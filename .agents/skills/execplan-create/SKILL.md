@@ -11,7 +11,7 @@ description: 複数ファイル・複数セッションにまたがる作業の�
 ## 手順
 
 1. **重複を確かめる**: `.agents/plans/` に同じ目的の ExecPlan が無いか見る。あれば新しく作らず、そちらを `execplan-update` で進める
-2. **ファイル名を決める**: 既存の最大の連番の次を振り、`.agents/plans/{連番3桁}-{機能名}.md` にする
+2. **ファイル名を決める**: 既存の最大の連番の次を振り、`.agents/plans/plan-{連番3桁}-{機能名}.md` にする
 3. **雛形をコピーする**: [references/execplan-template.md](references/execplan-template.md) の `<!-- ここから下をコピーする -->` より下を写す
 4. **読書順どおりに読んでから書く**: `AGENTS.md` → `docs/requirements.md` → `docs/context-loading-guide.md` → 対象設計書 → `docs/architecture/open-questions.md`。読んだものを `Source Documents` に残す
 5. **冒頭の状態行を埋める**: `Status: todo`・`Approved: 未`・`Next Actor: human — 着手の了承`・`GitHub: 未同期`。`Autonomy Level` / `Scope` / `Excluded` は [agent-authority.md](../../knowledge/agent-authority.md) に従う。`Milestone` はロードマップのマイルストーン ID、`Depends On` は先に `main` へ入っている必要がある ExecPlan の連番

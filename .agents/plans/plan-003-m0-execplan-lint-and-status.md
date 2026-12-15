@@ -2,7 +2,7 @@
 
 Status: todo
 Autonomy Level: B（実行＋報告）
-Scope: `.agents/scripts/plans.py`・`.agents/scripts/tests/`（新設）・`.agents/PLANS.md`・`.agents/skills/execplan-create/`・`.agents/skills/execplan-update/`・`.agents/plans/001-*.md` と `002-*.md` の冒頭の状態行・`.github/workflows/harness.yml`（新設）・`docs/architecture/mvp-implementation-roadmap.md` の依存関係の図・`CLAUDE.md` のコマンド欄
+Scope: `.agents/scripts/plans.py`・`.agents/scripts/tests/`（新設）・`.agents/PLANS.md`・`.agents/skills/execplan-create/`・`.agents/skills/execplan-update/`・`.agents/plans/plan-001-*.md` と `plan-002-*.md` の冒頭の状態行・`.github/workflows/harness.yml`（新設）・`docs/architecture/mvp-implementation-roadmap.md` の依存関係の図・`CLAUDE.md` のコマンド欄
 Excluded: `.claude/hooks/` の判定ロジック、既存 ExecPlan 001・002 の本文の書き換え、GitHub の設定変更（ブランチ保護・必須チェック）、Laravel
 レビュー強度: 厳格 — CI と ExecPlan の検査という守りの仕組みそのものを作るため
 Milestone: M0
@@ -120,7 +120,7 @@ AI が仮決めしてよいこと: パーサの実装方法、エラーメッセ
 
 ## Context and Orientation
 
-ExecPlan は `.agents/plans/{連番3桁}-{名前}.md` に置く Markdown で、仕様は `.agents/PLANS.md`、雛形は `.agents/skills/execplan-create/references/execplan-template.md` にある。タイトル（`# ` で始まる1行目）の直下に、次の10行の状態行が並ぶ。
+ExecPlan は `.agents/plans/plan-{連番3桁}-{名前}.md` に置く Markdown で（連番は `plan-` の直後の3桁から読む）、仕様は `.agents/PLANS.md`、雛形は `.agents/skills/execplan-create/references/execplan-template.md` にある。タイトル（`# ` で始まる1行目）の直下に、次の10行の状態行が並ぶ。
 
     Status: todo | in_progress | paused | done
     Autonomy Level: A（…）| B（…）| C（…）
@@ -143,7 +143,7 @@ Tulpa は WBS を持たない。マイルストーンは `docs/architecture/mvp-
 
 ## Plan of Work
 
-U1 では `.agents/scripts/plans.py` に、ExecPlan ファイルを読んで「タイトル・状態行の辞書・見出しの一覧・Progress の単位一覧・受け入れ条件の `[U<n>]` 一覧」を返すパーサを書く。`lint` はこの結果に規則を当て、`ファイル:行: メッセージ` の形でエラーを出す。規則は `.agents/PLANS.md` の各節に対応させ、どの規則がどの節に基づくかをコード上の識別子で辿れるようにする。
+U1 では `.agents/scripts/plans.py` に、ExecPlan ファイルを読んで「タイトル・状態行の辞書・見出しの一覧・Progress の単位一覧・受け入れ条件の `[U<n>]` 一覧」を返すパーサを書く。`lint` はこの結果に規則を当て（ファイル名が `plan-{連番3桁}-{英小文字・数字・ハイフン}.md` の形で、連番が重複しないことも検査する）、`ファイル:行: メッセージ` の形でエラーを出す。規則は `.agents/PLANS.md` の各節に対応させ、どの規則がどの節に基づくかをコード上の識別子で辿れるようにする。
 
 U2 では `Depends On` の連番が実在するか、自分自身を含む循環が無いかを検査し、ロードマップの見出しからマイルストーン ID を読んで、`Milestone` 行がそのどれか（または `-`）であるかを検査する。
 
@@ -174,7 +174,7 @@ U5 では `harness` ワークフローを作る。すべての PR で走らせ�
 
 ## Validation and Acceptance
 
-- [U1] 状態行の欠落・順序違い・未知の `Status` 値・`Approved` の不正な形・`Next Actor` の不正な形、必須節の欠落、Progress の書式違反、受け入れ条件の無い単位を含むテスト用 ExecPlan それぞれで、`lint` が該当行を示すエラーと終了コード 1 を返す（単体テストで確かめる）
+- [U1] 状態行の欠落・順序違い・未知の `Status` 値・`Approved` の不正な形・`Next Actor` の不正な形、必須節の欠落、Progress の書式違反、受け入れ条件の無い単位、`plan-` で始まらないファイル名・連番の重複を含むテスト用 ExecPlan それぞれで、`lint` が該当行を示すエラーと終了コード 1 を返す（単体テストで確かめる）
 - [U2] 存在しない連番への依存、自己依存、3つの ExecPlan の循環、ロードマップに無い `Milestone` のそれぞれで `lint` が失敗する（単体テスト）
 - [U3] リポジトリで `plans.py graph` を実行すると、003〜011 の依存関係がロードマップ「4.1.1」に計画時点で書いた図と同じ関係で出る。その後ロードマップの図はコマンドへの案内に置き換わっている
 - [U3] テスト用の一時 Git リポジトリで、依存先が `main` 上で `done` のときだけ `ready` に現れる。`Approved: 未` のとき、`paused` で `Next Actor: human — …` のときは現れない。`Approved` が日付の `todo` は `Next Actor` が `human — 着手の了承` のままでも現れる。`--ref` に存在しない参照を渡すとエラーで止まる（単体テスト）
@@ -200,7 +200,7 @@ python3（3.12 以上を CI で使う。ローカルは 3.10 以上で動くよ�
 
     {
       "id": "003",
-      "path": ".agents/plans/003-m0-execplan-lint-and-status.md",
+      "path": ".agents/plans/plan-003-m0-execplan-lint-and-status.md",
       "title": "…",
       "status": "todo",
       "milestone": "M0",

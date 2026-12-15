@@ -1,6 +1,6 @@
 # ExecPlan の雛形
 
-`execplan-create` スキルがこのファイルをコピーして `.agents/plans/{連番}-{機能名}.md` を作る。
+`execplan-create` スキルがこのファイルをコピーして `.agents/plans/plan-{連番3桁}-{機能名}.md` を作る。
 コピーするのは `<!-- ここから下をコピーする -->` より下だけ。書き方のルールは [.agents/PLANS.md](../../../PLANS.md)。
 
 <!-- ここから下をコピーする -->

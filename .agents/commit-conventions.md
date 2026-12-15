@@ -168,7 +168,7 @@ Learnings:
 - 原則と事例は同じ文書に溜めないほうが保守しやすい
 
 Refs:
-- .agents/plans/001-agent-learning-system.md
+- .agents/plans/plan-001-agent-learning-system.md
 ```
 
 日本語運用に置き換える場合の例:

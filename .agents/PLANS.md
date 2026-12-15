@@ -34,12 +34,12 @@ ExecPlan は必須ではない。作業の大きさで、何を正本にする�
 .agents/
 ├── PLANS.md              # この仕様書
 └── plans/
-    ├── 001-auth.md       # 認証・認可
-    ├── 002-work-record.md # 稼働記録
+    ├── plan-003-m0-execplan-lint-and-status.md
+    ├── plan-007-m1-auth-and-roles.md
     └── ...
 ```
 
-ファイル名は `{連番}-{機能名}.md` の形式とします。
+ファイル名は `plan-{連番3桁}-{機能名}.md` の形式とします（機能名は英小文字・数字・ハイフン）。先頭の `plan-` は、ExecPlan の連番を Issue・PR の番号や他の番号付きファイルと見分けるための印で、ブランチ名 `plan/{連番3桁}-{機能名}` と揃えています。本文や会話では「ExecPlan 003」と書きます。
 
 ---
 

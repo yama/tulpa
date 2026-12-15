@@ -72,7 +72,7 @@
 
 ## Plan of Work
 
-まず `.agents/plans/001-agent-learning-system.md` と `.agents/agent-improvement.md` を追加し、保存先、昇格基準、圧縮方針、レビュー境界を文書として定義する。次に `.agents/learnings/` と `.agents/knowledge/` を作成し、前者を一次記録、後者を人間向けの整理済み知識置き場にする。続いて `.agents/scripts/record_learning.php`、`.agents/scripts/summarize_learnings.php`、`.agents/scripts/propose_agent_updates.php` を追加し、標準 PHP だけで記録・要約・提案ができるようにする。
+まず `.agents/plans/plan-001-agent-learning-system.md` と `.agents/agent-improvement.md` を追加し、保存先、昇格基準、圧縮方針、レビュー境界を文書として定義する。次に `.agents/learnings/` と `.agents/knowledge/` を作成し、前者を一次記録、後者を人間向けの整理済み知識置き場にする。続いて `.agents/scripts/record_learning.php`、`.agents/scripts/summarize_learnings.php`、`.agents/scripts/propose_agent_updates.php` を追加し、標準 PHP だけで記録・要約・提案ができるようにする。
 
 最後に `AGENTS.md` へ短い運用ポリシーを追加し、新しいスキル `.agents/skills/agent-self-improvement/SKILL.md` と参照資料を追加して、今後のエージェントが同じ流儀で知見を扱える状態にする。さらに `.agents/knowledge/MEMORY.md` を知識索引とし、`.agents/scripts/refresh_memory.php` で再生成できるようにする。加えて、トピック別 `knowledge` ノートと `future-considerations.md` を用意し、`.agents/scripts/audit_learnings.php` で棚卸しを補助する。
 

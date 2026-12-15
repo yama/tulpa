@@ -2,7 +2,7 @@
 
 Status: todo
 Autonomy Level: B（実行＋報告）
-Scope: `.agents/scripts/github_sync.py` とそのテスト（新設）・`.agents/github-sync.json`（新設、秘密情報を含まない設定）・`.github/pull_request_template.md`（新設）・`scripts/verify.sh` のスイート登録・`.agents/PLANS.md` の `GitHub` 行の説明・`.agents/skills/execplan-run/SKILL.md` の同期手順の記述・`.agents/plans/005-*.md` の `GitHub` 行（自分の Issue の書き戻し）・`AGENTS.md` の GitHub 操作節
+Scope: `.agents/scripts/github_sync.py` とそのテスト（新設）・`.agents/github-sync.json`（新設、秘密情報を含まない設定）・`.github/pull_request_template.md`（新設）・`scripts/verify.sh` のスイート登録・`.agents/PLANS.md` の `GitHub` 行の説明・`.agents/skills/execplan-run/SKILL.md` の同期手順の記述・`.agents/plans/plan-005-*.md` の `GitHub` 行（自分の Issue の書き戻し）・`AGENTS.md` の GitHub 操作節
 Excluded: GitHub の設定（Projects の作成とフィールド定義、ラベル・マイルストーンの作成、Secrets、ブランチ保護）は人が行う。GitHub Actions からの自動同期、手書きの Issue（ExecPlan を持たない作業）の編集
 レビュー強度: 厳格 — 外部サービス（GitHub）への送信を自動化するため
 Milestone: M0
