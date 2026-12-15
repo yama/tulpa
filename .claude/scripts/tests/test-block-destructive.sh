@@ -1127,8 +1127,7 @@ mkdir -p "$RESET_FILESWAP/note"
 printf 'memo\n' > "$RESET_FILESWAP/note/memo.txt"
 check_in deny 'G-2 ファイルだった場所のディレクトリ' "$RESET_FILESWAP" 'git reset --hard HEAD~1'
 
-# **ignore 済みのファイルは数えない**（`git ls-files --exclude-standard`）——
-# 再生成できる前提の置き場で、`git checkout` も黙って上書きする。割り切りとして固定する
+# **ignore 済みのファイルも上書きされる**（警告も確認も無い）。reset 先と衝突すれば止める
 RESET_IGNORED=$(reset_repo ignored)
 mkdir -p "$RESET_IGNORED/build"
 printf 'out\n' > "$RESET_IGNORED/build/out.txt"
@@ -1137,8 +1136,28 @@ git -C "$RESET_IGNORED" rm -r -q build >/dev/null 2>&1
 printf 'build/\n' > "$RESET_IGNORED/.gitignore"
 reset_commit "$RESET_IGNORED" ignore-build .gitignore
 mkdir -p "$RESET_IGNORED/build"
-printf 'out\n' > "$RESET_IGNORED/build/out.txt"
-check_in pass 'G-2 ignore 済みは数えない（割り切り）' "$RESET_IGNORED" 'git reset --hard HEAD~1'
+printf 'precious\n' > "$RESET_IGNORED/build/out.txt"
+check_in deny 'G-2 ignore 済みでも reset 先と衝突すれば止める' "$RESET_IGNORED" 'git reset --hard HEAD~1'
+# 対照: 衝突しない ignore 済み（reset 先に無い名前）だけなら通す。
+# 大きな ignore 済みの置き場（vendor/ 相当）が在っても辿らない
+rm -f "$RESET_IGNORED/build/out.txt"
+printf 'other\n' > "$RESET_IGNORED/build/other.txt"
+printf 'vendor/\n' >> "$RESET_IGNORED/.gitignore"
+git -C "$RESET_IGNORED" add .gitignore >/dev/null 2>&1
+reset_commit "$RESET_IGNORED" ignore-vendor .gitignore
+mkdir -p "$RESET_IGNORED/vendor/pkg"
+for i in $(seq 1 200); do printf 'x\n' > "$RESET_IGNORED/vendor/pkg/f$i.php"; done
+check_in pass 'G-2 衝突しない ignore 済みは通す' "$RESET_IGNORED" 'git reset --hard HEAD~2'
+# ignore 済みのファイルが、reset 先ではディレクトリになる形も止める
+RESET_IGNSWAP=$(reset_repo ignswap)
+mkdir -p "$RESET_IGNSWAP/cache"
+printf 'c\n' > "$RESET_IGNSWAP/cache/c.txt"
+reset_commit "$RESET_IGNSWAP" add-cache cache/c.txt
+git -C "$RESET_IGNSWAP" rm -r -q cache >/dev/null 2>&1
+printf 'cache\n' > "$RESET_IGNSWAP/.gitignore"
+reset_commit "$RESET_IGNSWAP" ignore-cache .gitignore
+printf 'now a file\n' > "$RESET_IGNSWAP/cache"
+check_in deny 'G-2 ignore 済みのファイルがディレクトリへ置き換わる' "$RESET_IGNSWAP" 'git reset --hard HEAD~1'
 
 # reset 先を解決できない・綴りから決まらない形は deny（fail-closed）
 check_in deny 'G-2 存在しない ref'    "$RESET_CLEAN" 'git reset --hard no/such/ref'

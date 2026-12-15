@@ -1447,18 +1447,17 @@ def worktree_dirty(top):
     return True, [line[3:].strip() for line in out.splitlines() if line.strip()]
 
 
-def untracked_paths(top):
-    """未追跡ファイル（ignore 済みを除く）をリポジトリ相対で返す。
+def tracked_paths(top):
+    """今の index に載っている（追跡中の）パスをリポジトリ相対で返す。
 
-    戻り値は (判定できたか, パス一覧)。`-z` で受けるのは、`core.quotePath` の
+    戻り値は (判定できたか, パスの集合)。`-z` で受けるのは、`core.quotePath` の
     クォートを解かずに済ませるため。`--full-name` が無いと cwd 相対になり、
     `git ls-tree` の出力（リポジトリ相対）と突き合わせられない
     """
-    decided, out = git_output(top, ["ls-files", "-z", "--others",
-                                    "--exclude-standard", "--full-name"])
+    decided, out = git_output(top, ["ls-files", "-z", "--full-name"])
     if not decided:
-        return False, []
-    return True, [path for path in out.split("\0") if path]
+        return False, set()
+    return True, set(path for path in out.split("\0") if path)
 
 
 def reset_target(rest):
@@ -1484,35 +1483,52 @@ def reset_target(rest):
     return True, word.value
 
 
-def reset_conflicts(top, commit, untracked):
-    """未追跡ファイルのうち、reset 先のツリーに当たるものを返す。
+def reset_conflicts(top, commit, tracked):
+    """reset 先にあって今は追跡していないパスのうち、作業ツリーに何かが在るものを返す。
 
     戻り値は (判定できたか, 衝突するパス一覧)。
 
     **`git reset --hard <commit>` は、reset 先で追跡されているパスに在る
     未追跡ファイルを追跡版で上書きする**（`git checkout` と違って警告も確認も無い）。
-    reflog は未コミットの内容を救わないので、**これは取り返しがつかない**
-    （再現を `test-block-destructive.sh` の G-2 に置いた）。
+    **ignore 済みのファイルも同じく上書きされる。** reflog は未コミットの内容を
+    救わないので、**これは取り返しがつかない**（再現を `test-block-destructive.sh` の G-2 に置いた）。
+
+    **未追跡ファイルを列挙しない。** 列挙すると ignore 済みの `vendor/` や
+    `node_modules` まで辿り、期限切れで判定不能になる。代わりに
+    「reset 先にあって index に無いパス」だけを作業ツリーで確かめる ——
+    件数は reset 先との差分に比例し、作業ツリーの大きさには依らない。
 
     同じパスの上書きだけでなく、**ファイルとディレクトリが入れ替わる形**も見る ——
-    未追跡の `lib` に対して reset 先が `lib/x.txt` を持つ場合も、その逆も、
+    未追跡の `lib`（ファイル）に対して reset 先が `lib/x.txt` を持つ場合も、
+    reset 先がファイル `lib` を持つのに作業ツリーにディレクトリ `lib` が在る場合も、
     作業ツリー側を消さないと展開できない
     """
     decided, out = git_output(top, ["ls-tree", "-r", "-z", "--name-only", commit])
     if not decided:
         return False, []
-    tree = set(path for path in out.split("\0") if path)
-    dirs = set()
-    for path in tree:
+    incoming = sorted(path for path in out.split("\0")
+                      if path and path not in tracked)
+    hits = []
+    seen = set()
+    for path in incoming:
+        # reset 先のパスそのもの: ファイル・リンク・ディレクトリのどれが在っても衝突
+        if os.path.lexists(os.path.join(top, path)):
+            if path not in seen:
+                seen.add(path)
+                hits.append(path)
+            continue
+        # 親: 追跡していない親の位置にファイル（リンク）が在れば、ディレクトリへ置き換わる
         parts = path.split("/")
         for i in range(1, len(parts)):
-            dirs.add("/".join(parts[:i]))
-    hits = []
-    for path in untracked:
-        parts = path.split("/")
-        parents = ["/".join(parts[:i]) for i in range(1, len(parts))]
-        if path in tree or path in dirs or any(p in tree for p in parents):
-            hits.append(path)
+            parent = "/".join(parts[:i])
+            if parent in tracked or parent in seen:
+                continue
+            full = os.path.join(top, parent)
+            if os.path.islink(full) or (os.path.lexists(full)
+                                        and not os.path.isdir(full)):
+                seen.add(parent)
+                hits.append(parent)
+                break
     return True, hits
 
 
@@ -1536,7 +1552,7 @@ def check_reset_hard(rest):
     |---|---|
     | 追跡ファイルがクリーン かつ 未追跡が reset 先と衝突しない | 通す |
     | 追跡ファイルに未コミットの変更 | ブロック |
-    | 未追跡ファイルが reset 先のツリーに在る（上書きされる） | ブロック |
+    | 未追跡ファイル（ignore 済みを含む）が reset 先のツリーに在る（上書きされる） | ブロック |
     | 判定できない（cwd・ref・git の実行） | ブロック（fail-closed） |
 
     通すのは「失われるものが無いと**実測できた**とき」だけ。
@@ -1568,18 +1584,19 @@ def check_reset_hard(rest):
     commit = commit.strip()
     if not decided or not commit:
         return _reset_denied("reset 先のコミットを解決できません: %s" % ref)
-    decided, untracked = untracked_paths(top)
+    decided, tracked = tracked_paths(top)
     if not decided:
-        return _reset_denied("未追跡ファイルを列挙できず、"
+        return _reset_denied("追跡中のファイルを列挙できず、"
                              "上書きされるものを判定できません: cwd=%s" % top)
-    # **未追跡が空でもツリーは引く。** 「reset 先に在るはずがない」と推論して
+    # **差分が無さそうでもツリーは引く。** 「reset 先に在るはずがない」と推論して
     # 通すと、ツリーを読めない状態（破損・巨大で timeout）まで通してしまう
-    decided, hits = reset_conflicts(top, commit, untracked)
+    decided, hits = reset_conflicts(top, commit, tracked)
     if not decided:
         return _reset_denied("reset 先のツリーを列挙できず、"
                              "上書きされるものを判定できません: %s" % ref)
     if hits:
-        return _reset_denied("未追跡ファイルが reset 先の内容で上書きされます: %s"
+        return _reset_denied("未追跡ファイル（ignore 済みを含む）が"
+                             "reset 先の内容で上書きされます: %s"
                              % _reset_paths(hits),
                              "。退避するか別名にしてから実行してください")
     return None                        # 失われるものが無いと実測できた
