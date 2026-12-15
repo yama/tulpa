@@ -140,13 +140,13 @@ GitHub の操作には GitHub CLI `gh` を使う（認証は人が済ませる�
 
 ## Plan of Work
 
-U1: `.agents/scripts/github_sync.py` に、`plans.py status --json` の結果から Issue のタイトル（`[ExecPlan 003] <タイトル>`）と本文を作る関数を書く。本文の冒頭に「この Issue は AI（Claude Code）が ExecPlan から自動生成した写しで、正本は ExecPlan。ここを編集しても次の同期で上書きされる」と明記し、ExecPlan への GitHub 上のリンク、状態・次の判断者・依存（Issue へのリンク）・単位のチェックリストの写し・最終同期時刻、マーカーを置く。テストは `.agents/scripts/tests/` に置き、偽の `gh` を一時ディレクトリに作って `PATH` の先頭に入れ、呼び出しの引数を記録し、用意した JSON を返させる。
+U1: `.agents/scripts/github_sync.py` に、`plans.py status --json` の結果から Issue のタイトル（`[plan-003] <タイトル>`。ファイル名・ブランチ名と同じ印）と本文を作る関数を書く。本文の冒頭に「この Issue は AI（Claude Code）が ExecPlan から自動生成した写しで、正本は ExecPlan。ここを編集しても次の同期で上書きされる」と明記し、ExecPlan への GitHub 上のリンク、状態・次の判断者・依存（Issue へのリンク）・単位のチェックリストの写し・最終同期時刻、マーカーを置く。テストは `.agents/scripts/tests/` に置き、偽の `gh` を一時ディレクトリに作って `PATH` の先頭に入れ、呼び出しの引数を記録し、用意した JSON を返させる。
 
 U2: 既定（`--apply` なし）では、行う予定の操作を一覧するだけで、書き込み系の `gh` 呼び出しを出さない。`--apply` では、マーカー照合 → 無ければ作成・あれば本文とラベルとマイルストーンの更新 → 新しく作ったら ExecPlan の `GitHub` 行を書き換える。書き換えたファイルはスクリプトではコミットしない（コミットは `execplan-run` か人が行う）。`--plan <連番>` で対象を絞れる。Issue の作成と `GitHub` 行の書き戻しは、その ExecPlan のブランチで `--plan <自分の連番>` を付けたときだけ行う（`execplan-run` の呼び方）。`--plan` を付けない全件の `--apply` は、`main` を取り出した作業ツリーでしか動かさない（現在のブランチが `main` でなければエラーで止める）。全件の実行は人が行い、書き戻しのコミットも人が `main` へ入れる（AI は `main` へ push できないため）。
 
 親 Issue は ExecPlan の最後の PR の本文の `Closes #<親 Issue>` で、子 Issue は各 PR の `Closes #<子 Issue>` で閉じる（`.agents/PLANS.md`「PR の分け方」）。スクリプトは Issue を閉じない。
 
-U3: `PR Split` のある ExecPlan では、PR ごとの子 Issue（`[ExecPlan 006 / PR1] …`）を作り、GitHub の sub-issue として親につなぐ。`Depends On` は、GitHub の Issue 依存関係（blocked by）として張る。この API が使えないと分かったら、止めて人に渡す（本文の記載だけで代用するかを人が決める）。
+U3: `PR Split` のある ExecPlan では、PR ごとの子 Issue（`[plan-006 / PR1] …`）を作り、GitHub の sub-issue として親につなぐ。`Depends On` は、GitHub の Issue 依存関係（blocked by）として張る。この API が使えないと分かったら、止めて人に渡す（本文の記載だけで代用するかを人が決める）。
 
 U4: Projects の番号は `.agents/github-sync.json` に置く（番号は秘密情報ではない）。フィールドの ID は実行時に名前から引く。Issue を Projects に追加し、「状態」「次の判断者」「ExecPlan」を更新する。`--print-setup` は、Projects・フィールド・ラベル・マイルストーンを作る `gh` コマンドを表示するだけで実行しない。
 

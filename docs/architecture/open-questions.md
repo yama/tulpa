@@ -44,50 +44,6 @@
 - 監視・障害対応
 - README やインストールガイドへの記載内容
 
-### 2.2 パスワード再設定をいつ入れるか
-
-状態: `未解決`（M1 を止めない）
-
-- M1 はログイン・ログアウトだけを作る（ExecPlan 007）。パスワード再設定はメール送信を伴う
-- 推奨: M3 の招待と同じメールの仕組みに載せ、M3 で入れる。MVP の公開までには必要
-- 決める人: メンテナ。M3 の ExecPlan を作る前に決める
-
-関連文書:
-
-- [requirements.md](../requirements.md) の 3.4、6.5.3
-- [mvp-implementation-roadmap.md](./mvp-implementation-roadmap.md) の M3
-
-### 2.3 権限外アクセスの応答
-
-状態: `未解決`（仮決めで実装を進め、ExecPlan 011 のマージ前に確認する）
-
-- 仮決め: ロールの範囲外の画面は 403、他人のデータ（別のエンジニアの契約など）は 404（存在を漏らさない）、未ログインはログイン画面へ
-- 影響: ExecPlan 007 のアクセス制御、009・010 の Policy、011 の画面とテスト
-- 決める人: メンテナ。ExecPlan 011 の PR で実際の振る舞いを見て確認する。確認後に [access-control-and-roles.md](./access-control-and-roles.md) へ反映する
-
-### 2.4 振込先口座の登録を MVP に入れるか
-
-状態: `未解決`（M1 を止めない）
-
-- [ui-and-screen-design.md](./ui-and-screen-design.md) の 3.1 は MVP のプロフィールと設定を「スキルシートと口座設定を中心」とする
-- 一方、[requirements.md](../requirements.md) は振込先の管理を「4.3 支払通知・請求」（Phase 2）に置き、ロードマップの M3 の分割案にも口座設定が無い
-- M1 では口座の属性を作らない（ExecPlan 009）。銀行口座は強いアクセス制御の対象（[access-control-and-roles.md](./access-control-and-roles.md) の 5）
-- 決める人: メンテナ。M3 の ExecPlan を作る前に決める。MVP に入れるなら M3 の分割案に足す
-
-### 2.5 要件定義書 7.2 の属性と M1 のモデルの差
-
-状態: `未解決`（M1 を止めない。ExecPlan 009・010 の着手前に確認する）
-
-M1 では将来フェーズ専用の属性を先回りしないため、[requirements.md](../requirements.md) の 7.2 の主要属性のうち次を作らない予定。
-
-- `Engineer` の `skills`・`ai_skills`: `SkillSheet` に持つ（[data-model.md](./data-model.md) の 3.4）。重ねて持たない
-- `Engineer` の `hourly_rate`・`invoice_no`: 支払通知（Phase 2）で使う。2.4 の振込先口座と合わせて決める
-- `Engineer` の `status`: 契約から導く（稼働中・未稼働）。列は持たない
-- `Project` の `ai_skills`: AI マッチング（Phase 3）で使う
-- `Contract` の支払いサイト: 7.2 に無いが 4.2.2 にあるため作る
-
-決める人: メンテナ。差を認めるなら 7.2 を「MVP で作る属性」と分けて書き直すかを合わせて決める。
-
 ---
 
 ## 3. 運用確定
@@ -200,3 +156,50 @@ M1 では将来フェーズ専用の属性を先回りしないため、[require
 3. `将来送り` の項目を MVP の migration や画面に持ち込もうとしていないか
 
 判断に迷ったら、まず設計書を更新し、必要なら `notes/` に個別メモを追加します。
+
+---
+
+## 7. 解消済み
+
+判断が固まり、設計書へ反映した項目の履歴。
+
+### 7.1 パスワード再設定をいつ入れるか
+
+状態: `解消済み`（2026-12-16 メンテナ決定）
+
+- M3 で、招待と同じメール送信の仕組みに載せて入れる。M1（ExecPlan 007）はログイン・ログアウトだけ
+
+反映先:
+
+- [mvp-implementation-roadmap.md](./mvp-implementation-roadmap.md) の 4.3 M3
+
+### 7.2 権限外アクセスの応答
+
+状態: `解消済み`（2026-12-16 メンテナ決定）
+
+- 未ログインはログイン画面へ。ロールの範囲外の画面は 403。他人のデータ（別のエンジニアの契約など）は 404 にして存在を漏らさない
+
+反映先:
+
+- [access-control-and-roles.md](./access-control-and-roles.md) の 6.4
+
+### 7.3 振込先口座の登録を MVP に入れるか
+
+状態: `解消済み`（2026-12-16 メンテナ決定）
+
+- MVP には入れず、支払通知と同じ Phase 2 で扱う。銀行口座は強いアクセス制御の対象のため、使う時点まで持たない
+
+反映先:
+
+- [ui-and-screen-design.md](./ui-and-screen-design.md) の 3.1・5.1
+- [requirements.md](../requirements.md) の 5.2.6
+
+### 7.4 要件定義書 7.2 の属性と M1 のモデルの差
+
+状態: `解消済み`（2026-12-16 メンテナ決定）
+
+- 将来フェーズ専用の属性は先回りして作らない。7.2 の表に、各属性をどのフェーズで作るかを書き分けた
+
+反映先:
+
+- [requirements.md](../requirements.md) の 7.2

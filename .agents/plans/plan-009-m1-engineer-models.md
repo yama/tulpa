@@ -3,7 +3,7 @@
 Status: todo
 Autonomy Level: B（実行＋報告）
 Scope: `app/Models/`（`Engineer`・`EngineerLead`・`SkillSheet`）・`app/Enums/`（見込みエンジニアの状態など）・`app/Policies/`（3モデルの Policy）・`database/migrations/`・`database/factories/`・`database/seeders/`（開発用データ）・3モデルのテスト・`docs/architecture/data-model.md`（決めた属性と理由の追記）・`docs/architecture/access-control-and-roles.md`（`Engineer`・`SkillSheet` の行の追加）
-Excluded: 画面（ExecPlan 011）、登録フォーム・初回連絡・面談・リマインダーの属性と `InterviewNote`（M3 の登録フォームの ExecPlan）、振込先口座（Open Questions Check を参照）、`Client`・`Project`・`Contract`（ExecPlan 010）、外部サービス連携・公開プロフィール（Phase 3）
+Excluded: 画面（ExecPlan 011）、登録フォーム・初回連絡・面談・リマインダーの属性と `InterviewNote`（M3 の登録フォームの ExecPlan）、振込先口座（Phase 2）、`Client`・`Project`・`Contract`（ExecPlan 010）、外部サービス連携・公開プロフィール（Phase 3）
 レビュー強度: 厳格 — 個人情報（氏名・メールアドレス・経歴）を扱い、Policy で閲覧境界を作るため
 Milestone: M1
 Depends On: 007
@@ -47,15 +47,15 @@ GitHub: 未同期
 - 登録フォームの入力項目（居住地・経験年数・希望する働き方など）、添付ファイル、初回連絡・面談・リマインダーの属性、`InterviewNote`: M3 の「エンジニア登録フォームと初回連絡・面談調整」で、フローと一緒に入れる（先回りしない）
 - 見込みエンジニアから正式登録への移行処理: 招待（M3）と一緒に作る。M1 では参照の列だけを持つ
 - エンジニアの稼働中・未稼働の状態の列: 契約から導けるため持たない（ExecPlan 011 で契約から表示する）
-- 時給・インボイス登録番号・振込先口座: 支払通知（Phase 2）に関わり、MVP の範囲が未確定（Open Questions Check）
+- 時給・インボイス登録番号・振込先口座: 支払通知（Phase 2）で作る（`docs/requirements.md` 7.2、`open-questions.md` 7.3）
 - スキルシートの版の管理（暫定テーブル定義の `version`・`is_current`）: 要件に版管理が無いため
 
 ## Open Questions Check
 
-`docs/architecture/open-questions.md` の次の項目（計画作成時の 2026-12-16 に追記済み）が関わる。M1 の実装は止めない。
+`docs/architecture/open-questions.md` の次の項目が関わる（どちらも 2026-12-16 にメンテナが決定）。
 
-- 2.5 要件定義書 7.2 の属性と M1 のモデルの差: `未解決`。着手前にメンテナの確認を得る（`Engineer` の `skills`・`ai_skills`・`hourly_rate`・`invoice_no`・`status` を作らない案）
-- 2.4 振込先口座の登録を MVP に入れるか: `未解決`。`ui-and-screen-design.md`「3.1」は MVP のプロフィールと設定を「スキルシートと口座設定を中心」とするが、要件定義書は振込先の管理を「4.3 支払通知・請求」（Phase 2）に置き、M3 の分割案にも口座設定が無い。M1 では口座の属性を作らない。M3 の計画前にメンテナが決める
+- 7.4 要件定義書 7.2 の属性と M1 のモデルの差: `解消済み`。7.2 の表に、各属性をどのフェーズで作るかが書いてある。`Engineer` は `user_id`・`engineer_lead_id` だけを持つ
+- 7.3 振込先口座の登録を MVP に入れるか: `解消済み`（Phase 2 で支払通知と一緒に作る）
 
 ## Terminology Check
 
@@ -71,7 +71,6 @@ AI が仮決めしてよいこと: 列の型と長さ、索引、スキルと AI
 
 止めて人に渡す条件:
 
-- 着手時に `open-questions.md` 2.5 が `未解決` のまま、メンテナの確認が無いとき（確認を依頼して待つ）
 
 - `data-model.md` の責務の分け方（見込みと確定の分離、スキルシートの独立）を変えたくなったとき
 - Scope Boundary の「やらないこと」の属性が、M1 の受け入れ条件を満たすために必要だと分かったとき
@@ -163,7 +162,7 @@ U5: 開発用データの Seeder（`local`・`testing` だけで動く。ExecPla
 - [U3] `SkillSheet` から `Engineer` を辿れる。同じエンジニアに2つ目のシートを作ると一意制約で失敗する。参照されているエンジニアを削除しようとすると外部キーで失敗する（機能テスト）
 - [U4] Policy のテストで、エンジニアは自分のエンジニア情報とスキルシートを閲覧でき、自分のスキルシートを更新でき、他のエンジニアのものは閲覧も更新もできない。クライアント担当者は3モデルとも閲覧できない。オーナーとエージェントは全件を閲覧できる
 - [U5] `./vendor/bin/sail artisan migrate:fresh --seed` の後、開発用エンジニアにスキルシートがある。CI の MySQL 8.0 と MariaDB 10.6 のジョブが通る
-- [U5] `data-model.md` に M1 の属性と見送った属性の理由（振込先口座は `open-questions.md` 2.4、7.2 との差は 2.5 を参照）があり、`access-control-and-roles.md` の表に `Engineer`・`SkillSheet` の行がある
+- [U5] `data-model.md` に M1 の属性と見送った属性の理由（振込先口座は `open-questions.md` 7.3、7.2 との差は 7.4 を参照）があり、`access-control-and-roles.md` の表に `Engineer`・`SkillSheet` の行がある
 
 ## Idempotence and Recovery
 

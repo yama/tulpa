@@ -58,7 +58,7 @@ GitHub: 未同期
 
 - `運用確定` 3.2 契約添付: `OrderDocument` は作らない
 - `将来送り` 4.1 契約と案件: 月途中の条件変更は扱わず、契約の更新は月初から有効とする。`agent_client` と `client_engineer_direct` は値として保存できるが、専用の分岐は作らない
-- `未解決` 2.3「権限外アクセスの応答」の仮決め（他人のデータは 404）に従う
+- `解消済み` 7.2「権限外アクセスの応答」（他人のデータは 404。`access-control-and-roles.md` 6.4）に従う
 
 ## Terminology Check
 
@@ -74,7 +74,6 @@ AI が仮決めしてよいこと: 列の型と長さ、索引、金額と時間
 
 止めて人に渡す条件:
 
-- 着手時に `open-questions.md` 2.5（`Project` の `ai_skills` を作らない案）について、メンテナの確認が無いとき
 
 - 契約の一意制約や履歴の持ち方を `contract-work-record-design.md` と違う形にしたくなったとき
 - クライアント担当者に見せる情報を `access-control-and-roles.md` より広げる必要が出たとき

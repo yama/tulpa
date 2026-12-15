@@ -2,7 +2,7 @@
 
 Status: todo
 Autonomy Level: B（実行＋報告）
-Scope: `app/Enums/UserRole.php`・`app/Models/User.php`・`users` テーブルのマイグレーション・認証（ログイン・ログアウト）のルートと画面・ロールによるアクセス制御（ミドルウェアなど）・ロール別のログイン後の振り分け・ロールごとの仮のダッシュボード・開発とテスト用ユーザーの Seeder と Factory・ルートとロールの対応表とその検査テスト・ブラウザテスト・`docs/architecture/access-control-and-roles.md`（決めた実装方針の追記）・`docs/architecture/open-questions.md`（2.2・2.3 の更新）・`docs/setup/development.md`（開発用ユーザーの記載）
+Scope: `app/Enums/UserRole.php`・`app/Models/User.php`・`users` テーブルのマイグレーション・認証（ログイン・ログアウト）のルートと画面・ロールによるアクセス制御（ミドルウェアなど）・ロール別のログイン後の振り分け・ロールごとの仮のダッシュボード・開発とテスト用ユーザーの Seeder と Factory・ルートとロールの対応表とその検査テスト・ブラウザテスト・`docs/architecture/access-control-and-roles.md`（決めた実装方針の追記）・`docs/setup/development.md`（開発用ユーザーの記載）
 Excluded: 招待・登録・パスワード再設定（M3）、業務モデル（ExecPlan 009・010）、共通レイアウトとナビゲーションの作り込み（ExecPlan 008）、二要素認証、外部 ID 連携
 レビュー強度: 厳格 — 認証・認可・権限境界を作るため
 Milestone: M1
@@ -30,7 +30,8 @@ GitHub: 未同期
 - `docs/architecture/mvp-implementation-roadmap.md`「4.1 M1」: 認証、4ロール、ロール別の導線、開発・テスト用ユーザーの Seeder。招待・登録は M3
 - `AGENTS.md`「設計原則」「コーディング規約」: Enum を使う、Controller に HTTP の責務だけ、オブザーバーを使わない
 - `.agents/knowledge/agent-authority.md`: 認証・認可ロジックの変更は設計レビューなしに行わない。この ExecPlan のレビュー強度を厳格にし、独立レビューを通す
-- `docs/architecture/open-questions.md`: 2.2 パスワード再設定の時期、2.3 権限外アクセスの応答（下の Open Questions Check）
+- `docs/architecture/open-questions.md`: 7.1 パスワード再設定の時期、7.2 権限外アクセスの応答（どちらも解消済み。下の Open Questions Check）
+- `docs/architecture/access-control-and-roles.md`「6.4 権限外アクセスの応答」
 
 ## Scope Boundary
 
@@ -47,16 +48,16 @@ GitHub: 未同期
 やらないこと（理由）:
 
 - 新規登録・招待（M3。登録はエージェントの招待から始まる設計のため、公開の登録画面は作らない）
-- パスワード再設定（メール送信を伴い、招待メールと同じ仕組みに載せるのが自然なため M3 を推奨。`open-questions.md` の 2.2）
+- パスワード再設定（メール送信を伴うため、招待と同じ仕組みに載せて M3 で入れる。`open-questions.md` の 7.1）
 - アカウントの無効化（クライアント担当者の無効化は `ClientContact` の属性で ExecPlan 010 が扱う）
 - モデル単位の認可（Policy）。業務モデルを作る ExecPlan 009・010 で、そのモデルと一緒に作る
 
 ## Open Questions Check
 
-`docs/architecture/open-questions.md` の次の2項目（計画作成時の 2026-12-16 に追記済み）が、この ExecPlan に関わる。
+`docs/architecture/open-questions.md` の次の2項目が、この ExecPlan に関わる（どちらも 2026-12-16 にメンテナが決定）。
 
-- 2.2 パスワード再設定をいつ入れるか: `未解決`。推奨は M3 の招待と同時。M1 の実装は止めない
-- 2.3 権限外アクセスの応答: `未解決`。この ExecPlan では Decision Log の仮決め（ロールの範囲外の画面は 403、他人のデータは 404）で実装し、M1 の最後（ExecPlan 011）のマージ前にメンテナの確認を得る。確認を得たら `access-control-and-roles.md` に反映して `解消済み` にする
+- 7.1 パスワード再設定をいつ入れるか: `解消済み`（M3 で招待と同時）
+- 7.2 権限外アクセスの応答: `解消済み`（ロールの範囲外の画面は 403、他人のデータは 404。`access-control-and-roles.md` 6.4）
 
 ## Terminology Check
 
@@ -115,8 +116,8 @@ AI が仮決めしてよいこと: ログイン画面の作り（Blade のフォ
   Rationale: `access-control-and-roles.md` はオーナーの閲覧を最も広く定めている。一方でシステム設定（Slack 連携など）は Phase 3 以降の機能に依存し、M1 で作るオーナー専用の画面が無い。
   Date/Author: 2026-12-16 / Claude（計画作成時の仮決め）
 - Decision: ロールの範囲外の画面へのアクセスは 403 を返す。他人のデータ（例: 別のエンジニアの契約）へのアクセスは 404 を返す（後続の ExecPlan の Policy で適用）。未ログインはログイン画面へ戻す。
-  Rationale: ロールの範囲は秘密ではないが、他人のデータの存在は秘密になりうる。メンテナの確認は ExecPlan 011 のマージ前に取る（Open Questions Check）。
-  Date/Author: 2026-12-16 / Claude（計画作成時の仮決め。要確認）
+  Rationale: ロールの範囲は秘密ではないが、他人のデータの存在は秘密になりうる。`access-control-and-roles.md` 6.4。
+  Date/Author: 2026-12-16 / メンテナ決定
 - Decision: 開発用ユーザーは `owner@example.test` のように予約ドメイン `.test` のメールアドレスで作り、パスワードは開発用の固定値にする。Seeder は `local` と `testing` の環境でだけ動き、それ以外では例外で止まる。
   Rationale: 実在のドメインに誤送信しないため。本番で既知のパスワードのアカウントが作られないため（Fail Fast）。
   Date/Author: 2026-12-16 / Claude（計画作成時の仮決め）
@@ -152,7 +153,7 @@ U4: `tests/` に、名前付きルートと「開けるロール」の対応表�
 
 U5: `database/seeders/` に開発用ユーザーの Seeder を作り、`DatabaseSeeder` から `local`・`testing` でだけ呼ぶ。本番環境で直接呼ぶと例外になることをテストする。
 
-U6: Pest Browser Testing で、4ロールそれぞれについて「ログイン → 自分の入口が表示される → 他のロールの入口を開くと 403 の画面 → ログアウトでログイン画面へ」を確かめる。未ログインで入口を開くとログイン画面になることも確かめる。`access-control-and-roles.md` に実装方針（ロールの判定の場所、オーナーの扱い、拒否の応答の仮決め）を追記し、`docs/setup/development.md` に開発用ユーザーのログイン方法を書く。
+U6: Pest Browser Testing で、4ロールそれぞれについて「ログイン → 自分の入口が表示される → 他のロールの入口を開くと 403 の画面 → ログアウトでログイン画面へ」を確かめる。未ログインで入口を開くとログイン画面になることも確かめる。`access-control-and-roles.md` に実装方針（ロールの判定の場所、オーナーの扱い、拒否の応答は 6.4 を参照）を追記し、`docs/setup/development.md` に開発用ユーザーのログイン方法を書く。
 
 ## Concrete Steps
 
@@ -171,7 +172,7 @@ U6: Pest Browser Testing で、4ロールそれぞれについて「ログイン
 - [U4] 対応表に無い名前付きルートを `routes/web.php` に一時的に足すと、ルート照合のテストが失敗する（確かめた後に消す）。対応表の全ルート×（未ログイン＋4ロール）の組み合わせが期待どおりの応答になる
 - [U5] `./vendor/bin/sail artisan db:seed` の後、4ユーザーでログインできる。本番環境の設定で Seeder を呼ぶと例外になる（機能テスト）
 - [U6] ブラウザテストで、4ロールのログイン・振り分け・他ロールの入口での 403・ログアウトが通る（`./vendor/bin/sail pest tests/Browser` と CI）
-- [U6] `access-control-and-roles.md` に実装方針が書かれ、`open-questions.md` の 2.3 の仮決めと食い違わない
+- [U6] `access-control-and-roles.md` に実装方針が書かれ、6.4 の拒否の応答と食い違わない
 
 ## Idempotence and Recovery
 

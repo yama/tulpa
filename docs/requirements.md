@@ -615,7 +615,7 @@ Phase 3以降の機能。ログイン不要で閲覧できる外部公開ペー�
 | ホーム | ダッシュボード |
 | 稼働 | 稼働記録・年間カレンダー |
 | 契約 | 契約詳細・月次稼働報告 |
-| プロフィール | スキルシート・口座・設定 |
+| プロフィール | スキルシート・設定（振込先口座は Phase 2。4.3 を参照） |
 
 ### 5.3 エージェント向け画面
 
@@ -795,11 +795,11 @@ Tulpaは小規模エージェント会社向けの軽量OSSとして設計する
 |------------|------|---------|
 | User | ユーザー共通 | name, email, password, role |
 | EngineerLead | 登録フォーム経由の見込みエンジニア | name, email, profile_text, skills, status, assigned_agent_id, first_contacted_at, interview_scheduled_at, reminder_mode |
-| Engineer | エンジニア情報 | user_id, skills, ai_skills, hourly_rate, invoice_no, status |
-| Client | クライアント企業 | name, address, status, notes, next_action_at |
+| Engineer | エンジニア情報 | user_id, engineer_lead_id（Phase 2: hourly_rate, invoice_no）※スキルは SkillSheet に持つ。稼働中・未稼働は契約から導き、列を持たない |
+| Client | クライアント企業 | name, address, notes（Phase 2: status, next_action_at） |
 | ClientContact | クライアント担当者 | client_id, user_id, name, email, is_active |
-| Project | 案件 | client_id, title, description, skills, ai_skills, rate_range, status |
-| Contract | 契約 | engineer_id, project_id, contract_party_type, start_date, end_date, rate, settlement_min, settlement_max |
+| Project | 案件 | client_id, title, description, skills, rate_range, status（Phase 3: ai_skills） |
+| Contract | 契約 | engineer_id, project_id, contract_party_type, start_date, end_date, rate, settlement_min, settlement_max, payment_terms |
 | WorkRecord | 日次稼働記録 | contract_id, date, start_time, end_time |
 | WorkReport | 月次稼働報告 | contract_id, year_month, status, total_hours, file_path, confirmed_at, returned_at, return_comment |
 | PaymentNotice | 支払通知 | contract_id, year_month, amount, pdf_path |
@@ -813,6 +813,8 @@ Tulpaは小規模エージェント会社向けの軽量OSSとして設計する
 | InterviewNote | 初回面談メモ | engineer_lead_id, author_user_id, audience(agent/engineer/internal), content, logged_at |
 | EngineerActivity | 外部サービス連携データ | engineer_id, service(github/wakatime等), data_json, fetched_at |
 | PublicProfile | 公開プロフィール設定 | engineer_id, slug, is_public, visible_sections, profile_text |
+
+括弧で「Phase 2:」などと書いた属性は、そのフェーズで作る。MVP では先回りして作らない。
 
 MVP実装時の判断をしやすくするため、主要エンティティを次のように読む。
 
