@@ -69,14 +69,31 @@ fi
 
 # 判定本体は「止めるなら理由を1行」「通すなら無出力」で返す。
 # 異常終了（非ゼロ）は判定不能なので deny に倒す
-# **全体の期限を settings.json の timeout（10秒）より先に切る。** git を何度も呼ぶ判定
+# **全体の期限（7秒）を settings.json の timeout（10秒）より先に切る。** git を何度も呼ぶ判定
 # （reset --hard）は1回ごとに5秒の期限しか持たず、合計で外側の期限を越えうる。
-# 外側で打ち切られると拒否が返らず、操作は通常の権限判定へ進んでしまう
-LIMIT=()
-command -v timeout &>/dev/null && LIMIT=(timeout 8)
-REASON=$(printf '%s' "$INPUT" | "${LIMIT[@]}" python3 "$JUDGE" 2>/dev/null)
+# 外側で打ち切られると拒否が返らず、操作は通常の権限判定へ進んでしまう。
+# 期限は coreutils の `timeout` に頼らず python3 で切る —— python3 は判定に必須なので、
+# ここまで来た時点で必ずある（`timeout` の無い環境で期限なしになるのを防ぐ）。
+# 期限切れはプロセスグループごと止め、終了コード 124 を返す
+REASON=$(printf '%s' "$INPUT" | python3 -c '
+import os, signal, subprocess, sys
+proc = subprocess.Popen([sys.executable, sys.argv[1]], stdin=sys.stdin,
+                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                        start_new_session=True)
+try:
+    out, _ = proc.communicate(timeout=7)
+except subprocess.TimeoutExpired:
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except OSError:
+        pass
+    proc.wait()
+    sys.exit(124)
+sys.stdout.buffer.write(out)
+sys.exit(proc.returncode)
+' "$JUDGE" 2>/dev/null)
 STATUS=$?
-if [ "$STATUS" -eq 124 ] && [ ${#LIMIT[@]} -gt 0 ]; then
+if [ "$STATUS" -eq 124 ]; then
   deny "破壊的コマンドの判定が時間内に終わりませんでした（block-destructive.py）。単独のコマンドとして実行し直してください"
 fi
 if [ "$STATUS" -ne 0 ]; then

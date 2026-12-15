@@ -431,12 +431,31 @@ check_raw_hook deny 'CP-3 判定本体が無ければ止める' "$MISSING_DIR/bl
 printf 'import sys\nsys.exit(9)\n' > "$MISSING_DIR/block-destructive.py"
 check_raw_hook deny 'CP-3 判定本体の異常終了で止める' "$MISSING_DIR/block-destructive.sh" \
   '{"tool_name":"Bash","tool_input":{"command":"ls -la"}}'
-# 判定が外側の期限（settings.json の timeout）より長引いても、拒否を返して止まること
-if command -v timeout >/dev/null 2>&1; then
-  printf 'import time\ntime.sleep(30)\n' > "$MISSING_DIR/block-destructive.py"
-  check_raw_hook deny 'CP-3 判定が長引けば期限内に止める' "$MISSING_DIR/block-destructive.sh" \
-    '{"tool_name":"Bash","tool_input":{"command":"ls -la"}}'
-fi
+# 判定が外側の期限（settings.json の timeout = 10秒）より長引いても、期限内に拒否を返すこと。
+# 期限は python3 で切るので、coreutils の `timeout` が無い PATH でも同じに止まること
+printf 'import time\ntime.sleep(30)\n' > "$MISSING_DIR/block-destructive.py"
+check_slow_hook() {
+  local label="$1" path="$2" start out rc got elapsed
+  start=$(date +%s)
+  out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"ls -la"}}' \
+    | PATH="$path" bash "$MISSING_DIR/block-destructive.sh" 2>/dev/null)
+  rc=$?
+  elapsed=$(( $(date +%s) - start ))
+  got=$(classify "$rc" "$out")
+  if [ "$got" = deny ] && [ "$elapsed" -lt 10 ]; then
+    OK=$((OK + 1)); printf '  ok   [%s] %s（%s秒）\n' "$got" "$label" "$elapsed"
+  else
+    NG=$((NG + 1)); FAILED+=("$label (期待 deny・10秒未満 / 実際 $got・${elapsed}秒)")
+    printf '  NG   [%s] %s（%s秒）\n' "$got" "$label" "$elapsed"
+  fi
+}
+check_slow_hook 'CP-3 判定が長引けば期限内に止める' "$PATH"
+NO_TIMEOUT_BIN=$(mktemp -d)
+for c in bash python3 cat dirname; do
+  ln -s "$(command -v "$c")" "$NO_TIMEOUT_BIN/$c"
+done
+check_slow_hook 'CP-3 timeout コマンドが無くても期限内に止める' "$NO_TIMEOUT_BIN"
+rm -rf "$NO_TIMEOUT_BIN"
 rm -rf "$MISSING_DIR"
 # 理由に制御文字（パス中のタブ）が入っても、拒否の JSON が壊れないこと
 TAB_DIR=$(mktemp -d)/$'tab\tdir'

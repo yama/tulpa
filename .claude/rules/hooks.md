@@ -35,5 +35,5 @@ Claude Code はフックの stdin をソケットで渡す。`cat /dev/stdin` �
 - `conversation-history-guard` はキャッシュ効率の保護なので **fail-open**。判定できなければ通すが、**通した理由を `systemMessage` で利用者へ出す**（黙って通さない）
 - 区切りをクォートしないヒアドキュメント・here-string の中の置換は実行される。走査はパーサの `command.expansions` も辿る
 - `settings.json` の登録は、フック本体が無ければ止める（起動したディレクトリが消えた場合に気づくため）
-- `block-destructive` の判定は `timeout 8` で包む。settings.json の `timeout`（10秒）で外側から打ち切られると拒否が返らず、操作が通常の権限判定へ進むため
+- `block-destructive` の判定は入口で 7 秒の期限を python3 で切る（`timeout` コマンドに頼らない。無い環境で期限なしになるため）。settings.json の `timeout`（10秒）で外側から打ち切られると拒否が返らず、操作が通常の権限判定へ進むため
 - 拒否の理由は JSON エンコーダで埋める。テストは出力を PreToolUse の拒否 JSON として読めるかまで確かめる（非空なら deny、とは見なさない）
