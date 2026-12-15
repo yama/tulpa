@@ -542,7 +542,8 @@ if p.returncode != 0:
 elif p.stdout.strip():
     try:
         d = json.loads(p.stdout.decode("ascii"))["hookSpecificOutput"]
-        ok = d["hookEventName"] == "PreToolUse" and d["permissionDecision"] == "deny"
+        ok = d["hookEventName"] == "PreToolUse" and d["permissionDecision"] == "deny" \
+            and isinstance(d["permissionDecisionReason"], str) and d["permissionDecisionReason"]
     except Exception:
         ok = False
     print("deny" if ok else "invalid", end="")
