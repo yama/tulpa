@@ -195,6 +195,7 @@ ExecPlanの書き方の仕様は [.agents/PLANS.md](.agents/PLANS.md) を参照�
 - **依頼されるまで push・Issue 作成・PR 作成・マージをしない**
 - **`main` へ直接 push しない**。作業はトピックブランチで行う（Claude Code ではフックが止める）
 - マージはメンテナが判断する
+- **PR をマージしたら、手元の `main` を最新化する**（`main` で `git pull --ff-only`）。古い `main` から次のブランチを切らないため。手元の `main` に未コミットの変更があるときは、捨てずに知らせる
 
 ---
 
