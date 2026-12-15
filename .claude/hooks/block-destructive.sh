@@ -25,8 +25,9 @@
 INPUT=$(cat)
 
 deny() {
-  # 理由は JSON エンコーダで埋める（パスにタブなどの制御文字が入っても JSON を壊さない）。
-  # python3 が使えないときは、引用符・バックスラッシュ・制御文字を落として埋める
+  # 理由は JSON エンコーダで埋め、ASCII だけで書き出す（ensure_ascii）。パスにタブ・
+  # UTF-8 でないバイトが入っても、標準出力の文字コードが ASCII でも JSON を壊さない。
+  # エンコーダが使えないときは、動的な理由を埋めず固定の拒否 JSON を返す
   if command -v python3 &>/dev/null \
      && printf '%s' "$1" | python3 -c '
 import json, sys
@@ -35,18 +36,16 @@ print(json.dumps({"hookSpecificOutput": {
     "hookEventName": "PreToolUse",
     "permissionDecision": "deny",
     "permissionDecisionReason": reason,
-}}, ensure_ascii=False))
+}}))
 ' 2>/dev/null; then
     exit 0
   fi
-  REASON=$(printf '%s' "$1" | tr -d '"\\' | tr -d '\000-\037')
-  [ -n "$REASON" ] || REASON="破壊的コマンドの判定ができないため止めました"
-  cat <<EOF
+  cat <<'EOF'
 {
   "hookSpecificOutput": {
     "hookEventName": "PreToolUse",
     "permissionDecision": "deny",
-    "permissionDecisionReason": "$REASON"
+    "permissionDecisionReason": "破壊的コマンドの判定ができないため止めました（block-destructive.sh）。python3 と block-destructive.py を確認してください"
   }
 }
 EOF

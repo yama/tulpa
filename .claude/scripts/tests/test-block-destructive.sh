@@ -480,6 +480,13 @@ check_fallback_hook() {
 }
 check_fallback_hook 'CP-3 python3 が無くても拒否の JSON が壊れない'
 rm -rf "$(dirname "$TAB_DIR")"
+# パスに UTF-8 でないバイトが入り、標準出力の文字コードが ASCII でも、拒否の JSON が壊れないこと
+BAD_DIR=$(mktemp -d)/$'bad\377dir'
+mkdir -p "$BAD_DIR"
+cp "$HOOK" "$BAD_DIR/block-destructive.sh"
+PYTHONIOENCODING=ascii check_raw_hook deny 'CP-3 UTF-8 でないバイトを含むパス（出力 ASCII）' "$BAD_DIR/block-destructive.sh" \
+  '{"tool_name":"Bash","tool_input":{"command":"ls -la"}}'
+rm -rf "$(dirname "$BAD_DIR")"
 
 section 'CP-2 テスト自身の健全性（壊れたフックを検知できること）'
 # フックは deny も通過も exit 0 で返す。非ゼロは「壊れた」以外に無いので、
