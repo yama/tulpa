@@ -105,7 +105,7 @@ ExecPlan を進捗の正本として、AI が「実装 → 検証 → 独立レ�
 
 作業項目:
 
-- Laravel 13 を Sail（MySQL 8.0）で導入し、Livewire 4・Tailwind CSS・品質ゲート（Pest、Pest Architecture Testing、Pest Browser Testing、Larastan、Pint、生成物の差分検査、MariaDB 10.6 互換）を CI に組み込む
+- Laravel 13 を Sail（MySQL 8.0）で導入し、Livewire 4・Tailwind CSS・daisyUI・品質ゲート（Pest、Pest Architecture Testing、Pest Browser Testing、Larastan、Pint、生成物の差分検査、MariaDB 10.6 互換）を CI に組み込む
 - メールアドレス・パスワード認証と 4 ロール、ロール別のアクセス制御とログイン後の導線、開発・テスト用ユーザーの Seeder を実装する
 - 本番品質の共通レイアウト、再利用できる UI コンポーネント、ロール別の基本ナビゲーションを用意する
 - `EngineerLead`, `Engineer`, `SkillSheet` の MVP モデルを実装する

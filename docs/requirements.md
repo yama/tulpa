@@ -685,7 +685,7 @@ MVPでは最小限の画面構成とする。
 
 ## 6. 技術スタック
 
-PHP 8.3+ / Laravel 13・Livewire 4（Alpine.js 同梱）・Tailwind CSSを採用する。レンタルサーバーでも動作する軽量設計はOSSとしての重要な要件であり、変えない。本番環境では Node.js・常駐ワーカー・Redis・WebSocket サーバを必須にしない（詳細は [ホスティング・運用制約](./architecture/hosting-and-operations-constraints.md)）。Claude API・Slack API・PWA対応を追加する。
+PHP 8.3+ / Laravel 13・Livewire 4（Alpine.js 同梱）・Tailwind CSS・daisyUIを採用する。レンタルサーバーでも動作する軽量設計はOSSとしての重要な要件であり、変えない。本番環境では Node.js・常駐ワーカー・Redis・WebSocket サーバを必須にしない（詳細は [ホスティング・運用制約](./architecture/hosting-and-operations-constraints.md)）。Claude API・Slack API・PWA対応を追加する。
 
 この章は技術スタックの SSOT とする。他の文書は版や構成を重ねて書かず、この章を参照する。
 
@@ -699,6 +699,7 @@ PHP 8.3+ / Laravel 13・Livewire 4（Alpine.js 同梱）・Tailwind CSSを採用
 | 画面の動的更新 | Livewire 4 | サーバー側で描画し、必要な箇所だけ通信する。JavaScript は Livewire がサーバーから配信するため本番でビルド不要 |
 | クライアント側の操作 | Alpine.js（Livewire 同梱版） | 開閉・タブ切替など通信不要な操作に使う。別途読み込まない |
 | CSS | Tailwind CSS | 開発環境でビルドし、生成物をリポジトリと配布物に含める。本番で Node.js 不要 |
+| UI の土台 | daisyUI（Tailwind CSS のプラグイン） | 部品の寸法と配色（テーマ）を揃え、ダークモードを端末の設定に追従させる。CSS だけで JS を増やさない。直接使わず Blade コンポーネントの中で使う。MIT ライセンスで有料版との境目が無い |
 | ORM | Eloquent | Laravel組み込み |
 | データベース | MySQL 8.0+ / MariaDB 10.6+ | 開発環境は MySQL 8.0。MariaDB 10.6 との互換を CI で検証する。CTE を利用可。JSON 列の中身を SQL で検索・集計しない（MariaDB では JSON がテキスト扱いのため） |
 | 認証 | Laravel Auth | Laravel組み込み。メールアドレス・パスワード認証を4ロール共通で使う |

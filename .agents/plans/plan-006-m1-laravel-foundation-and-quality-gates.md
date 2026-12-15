@@ -102,7 +102,7 @@ AI が仮決めしてよいこと: 雛形の配置手順、Composer・npm パッ
 ## PR Split
 
 - PR1: U1-U4（Laravel・Sail・Pest・Larastan・Pint・MariaDB 互換の CI）
-- PR2: U5-U8（Livewire・Tailwind と生成物の差分検査・Architecture Testing・Browser Testing・スキップ検出・文書）
+- PR2: U5-U8（Livewire・Tailwind・daisyUI と生成物の差分検査・Architecture Testing・Browser Testing・スキップ検出・文書）
 
 ## Progress
 
@@ -110,7 +110,7 @@ AI が仮決めしてよいこと: 雛形の配置手順、Composer・npm パッ
 - [ ] U2: Pest を入れて雛形のテストを Pest に揃え、テスト用 DB を開発用 DB から分ける
 - [ ] U3: Larastan と Pint を入れて設定し、雛形のコードで通す
 - [ ] U4: CI（`ci.yml`）を作り、Pint・Larastan・Pest を MySQL 8.0 と MariaDB 10.6 の両方で回す。`.env.example` の既定値と、その検査テストを入れる
-- [ ] U5: Livewire 4 と Tailwind CSS を入れ、共通レイアウトの最小形を用意し、`public/build` をコミットして CI で再ビルドとの差分を検査する
+- [ ] U5: Livewire 4 と Tailwind CSS・daisyUI を入れ、共通レイアウトの最小形を用意し、`public/build` をコミットして CI で再ビルドとの差分を検査する
 - [ ] U6: Pest Architecture Testing で設計制約を検査し、用語の検査テストを入れる
 - [ ] U7: Pest Browser Testing（Playwright）を Sail と CI で動かし、トップページのブラウザテストを通す。スキップ・0件実行が CI の失敗になることを確かめる
 - [ ] U8: 並行するワークツリーで Sail を同時に動かせる初期化手順を決め、`docs/setup/development.md`・`CLAUDE.md` のコマンドを実際の手順にする
@@ -152,7 +152,7 @@ Tulpa はフリーランスエンジニアとエージェント会社の業務�
 
 - PHP 8.3 以上、Laravel 13（Laravel 13 の最低要件が PHP 8.3）
 - 画面は Blade。部分更新が要る箇所だけ Livewire 4。通信の要らない UI 操作は Alpine.js（Livewire 同梱版）
-- Tailwind CSS は開発環境でビルドし、生成物を配布する。本番で Node.js を使わない
+- Tailwind CSS（daisyUI を含む）は開発環境でビルドし、生成物を配布する。本番で Node.js を使わない
 - MySQL 8.0 で開発し、MariaDB 10.6 でも動く。JSON 列の中身を SQL で検索・集計しない（MariaDB では JSON がテキスト扱い）
 - 開発環境は Laravel Sail。品質保証は Pest、Pest Architecture Testing、Pest Browser Testing（Playwright）、Larastan、Pint、GitHub Actions。テストの未実行・意図しないスキップは失敗扱い
 
@@ -179,7 +179,7 @@ U3: Larastan と Pint の設定ファイルを置き、雛形のコードで通�
 
 U4: `ci.yml` を作る。各ジョブは `verify.sh --suite <名前>` を呼ぶ。ジョブは少なくとも、Pint（`--test`）、Larastan、Pest（`services` に MySQL 8.0 と MariaDB 10.6 を置いた行列）。PHP は `shivammathur/setup-php` などで 8.3 を入れ、アクションはコミット SHA で固定し、`permissions: contents: read` にする。`.env.example` を Decision Log の既定値にし、その値を読むテストを書く。
 
-U5: Livewire 4 を入れ、`resources/views/components/layouts/app.blade.php` に最小の共通レイアウトを置く（本番品質の作り込みは ExecPlan 008）。Tailwind CSS を Vite の公式プラグインで入れ、Sail の中で `npm run build` し、`public/build` をコミットする。「`npm ci` → `npm run build` → `git diff --exit-code public/build`」を `verify.sh` のスイートとして登録し、CI のジョブから呼ぶ。Livewire のスクリプトがサーバから配信され、Vite の生成物に Livewire が含まれないことを確かめる。
+U5: Livewire 4 を入れ、`resources/views/components/layouts/app.blade.php` に最小の共通レイアウトを置く（本番品質の作り込みは ExecPlan 008）。Tailwind CSS を Vite の公式プラグインで入れ、daisyUI を `resources/css/app.css` の `@plugin` で読み込み（テーマは `light --default, dark --prefersdark`）、Sail の中で `npm run build` し、`public/build` をコミットする。「`npm ci` → `npm run build` → `git diff --exit-code public/build`」を `verify.sh` のスイートとして登録し、CI のジョブから呼ぶ。Livewire のスクリプトがサーバから配信され、Vite の生成物に Livewire が含まれないことを確かめる。
 
 U6: `tests/ArchTest.php` に Architecture Testing の規則を書く。Pest の `php`・`security`・`laravel` のプリセットを使い、`AGENTS.md` の規約から上の一覧を足す。用語の検査は、`app/`・`database/`・`resources/`・`routes/`・`tests/` のファイルを読み、使わない言葉が無いことを確かめる普通のテストにする（検査対象の語の一覧はテストの中に1か所で持ち、そのファイル自身は検査から除く）。Arch と用語の検査を `verify.sh` のスイートとして登録する。
 
@@ -242,7 +242,7 @@ Composer（本番）: `laravel/framework` ^13、`livewire/livewire` ^4。
 
 Composer（開発）: `laravel/sail`、`pestphp/pest`、`pestphp/pest-plugin-laravel`、`pestphp/pest-plugin-browser`（Pest Browser Testing。Architecture Testing は Pest 本体に含まれるかを確かめ、含まれなければ `pestphp/pest-plugin-arch`）、`larastan/larastan`、`laravel/pint`。
 
-npm（開発のみ）: `vite`、`laravel-vite-plugin`、`tailwindcss`、`@tailwindcss/vite`、`playwright`。
+npm（開発のみ）: `vite`、`laravel-vite-plugin`、`tailwindcss`、`@tailwindcss/vite`、`daisyui`、`playwright`。
 
 GitHub Actions: `actions/checkout`、`shivammathur/setup-php`、`actions/setup-node`（いずれもコミット SHA で固定）。サービスコンテナ `mysql:8.0` と `mariadb:10.6`。
 

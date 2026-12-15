@@ -101,7 +101,7 @@ Requirements
 
 ## 技術スタック
 
-PHP 8.3+ / Laravel 13、Livewire 4（Alpine.js 同梱）、Tailwind CSS、MySQL 8.0+ / MariaDB 10.6+ で構成し、レンタルサーバーでも動かしやすい軽量構成を保ちます。本番環境では Node.js・常駐ワーカー・Redis を必須にしません。
+PHP 8.3+ / Laravel 13、Livewire 4（Alpine.js 同梱）、Tailwind CSS + daisyUI、MySQL 8.0+ / MariaDB 10.6+ で構成し、レンタルサーバーでも動かしやすい軽量構成を保ちます。本番環境では Node.js・常駐ワーカー・Redis を必須にしません。
 
 一覧と開発・品質ツールは [docs/requirements.md](docs/requirements.md) の「6. 技術スタック」を参照してください。
 
