@@ -205,6 +205,9 @@ def linked_worktrees(cwd):
                 gitdir = handle.read().strip()
         except OSError:
             return None
+        # `worktree.useRelativePaths` で作ると、管理ディレクトリ基準の相対パスが入る
+        if not os.path.isabs(gitdir):
+            gitdir = os.path.join(admin, gitdir)
         found.append((os.path.normpath(os.path.dirname(gitdir)), admin))
     return found
 

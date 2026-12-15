@@ -41,6 +41,30 @@ export BLOCK_DESTRUCTIVE_GIT_COMMON_DIR="$EMPTY_GIT"
 # 直前の判定でフックが返した終了コード（error のときの原因表示に使う）
 LAST_RC=0
 
+# **出力が非空なら deny、とは見なさない。** 拒否の JSON が壊れても deny ケースが緑のまま
+# になるので、PreToolUse の拒否として読めるかまで確かめる。読めなければ invalid
+# （どの期待値にも一致しないので必ず失敗する）
+is_deny_json() {
+  python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)["hookSpecificOutput"]
+    ok = d["hookEventName"] == "PreToolUse" and d["permissionDecision"] == "deny" \
+        and isinstance(d["permissionDecisionReason"], str) and d["permissionDecisionReason"]
+except Exception:
+    ok = False
+sys.exit(0 if ok else 1)
+'
+}
+
+classify() {
+  local rc="$1" out="$2"
+  if [ "$rc" -ne 0 ]; then printf 'error'
+  elif [ -z "$out" ]; then printf 'pass'
+  elif printf '%s' "$out" | is_deny_json; then printf 'deny'
+  else printf 'invalid'; fi
+}
+
 # **フックの終了コードを見る。** 異常終了すると出力が空になり、見ないと `pass` と
 # 区別できない —— **壊れたフックがテストで緑になる**。フックは deny も通過も
 # `exit 0` で返すので、非ゼロは「壊れた」以外に無い。
@@ -50,13 +74,7 @@ judge() {
   out=$(printf '%s' "$json" | bash "$HOOK" 2>/dev/null)
   rc=$?
   LAST_RC=$rc
-  if [ "$rc" -ne 0 ]; then
-    printf 'error'
-  elif [ -z "$out" ]; then
-    printf 'pass'
-  else
-    printf 'deny'
-  fi
+  classify "$rc" "$out"
 }
 
 check() {
@@ -338,9 +356,7 @@ check_raw() {
   out=$(printf '%s' "$json" | bash "$HOOK" 2>/dev/null)
   rc=$?
   # judge() と同じく終了コードを見る（壊れたフックを pass と誤認しないため）
-  if [ "$rc" -ne 0 ]; then got=error
-  elif [ -z "$out" ]; then got=pass
-  else got=deny; fi
+  got=$(classify "$rc" "$out")
   if [ "$got" = "$expected" ]; then
     OK=$((OK + 1)); printf '  ok   [%s] %s\n' "$got" "$label"
   else
@@ -380,9 +396,7 @@ check_fallback() {
   local expected="$1" label="$2" json="$3" out got rc
   out=$(printf '%s' "$json" | PATH="$FB" /bin/bash "$HOOK" 2>/dev/null)
   rc=$?
-  if [ "$rc" -ne 0 ]; then got=error
-  elif [ -z "$out" ]; then got=pass
-  else got=deny; fi
+  got=$(classify "$rc" "$out")
   if [ "$got" = "$expected" ]; then
     OK=$((OK + 1)); printf '  ok   [%s] %s\n' "$got" "$label"
   else
@@ -403,9 +417,7 @@ check_raw_hook() {
   local expected="$1" label="$2" hook="$3" json="$4" out got rc
   out=$(printf '%s' "$json" | bash "$hook" 2>/dev/null)
   rc=$?
-  if [ "$rc" -ne 0 ]; then got=error
-  elif [ -z "$out" ]; then got=pass
-  else got=deny; fi
+  got=$(classify "$rc" "$out")
   if [ "$got" = "$expected" ]; then
     OK=$((OK + 1)); printf '  ok   [%s] %s\n' "$got" "$label"
   else
@@ -419,7 +431,36 @@ check_raw_hook deny 'CP-3 判定本体が無ければ止める' "$MISSING_DIR/bl
 printf 'import sys\nsys.exit(9)\n' > "$MISSING_DIR/block-destructive.py"
 check_raw_hook deny 'CP-3 判定本体の異常終了で止める' "$MISSING_DIR/block-destructive.sh" \
   '{"tool_name":"Bash","tool_input":{"command":"ls -la"}}'
+# 判定が外側の期限（settings.json の timeout）より長引いても、拒否を返して止まること
+if command -v timeout >/dev/null 2>&1; then
+  printf 'import time\ntime.sleep(30)\n' > "$MISSING_DIR/block-destructive.py"
+  check_raw_hook deny 'CP-3 判定が長引けば期限内に止める' "$MISSING_DIR/block-destructive.sh" \
+    '{"tool_name":"Bash","tool_input":{"command":"ls -la"}}'
+fi
 rm -rf "$MISSING_DIR"
+# 理由に制御文字（パス中のタブ）が入っても、拒否の JSON が壊れないこと
+TAB_DIR=$(mktemp -d)/$'tab\tdir'
+mkdir -p "$TAB_DIR"
+cp "$HOOK" "$TAB_DIR/block-destructive.sh"
+check_raw_hook deny 'CP-3 理由にタブを含むパス' "$TAB_DIR/block-destructive.sh" \
+  '{"tool_name":"Bash","tool_input":{"command":"ls -la"}}'
+check_fallback_hook() {
+  local label="$1" out got rc fb t
+  fb=$(mktemp -d)
+  for t in bash grep sed tr cat head; do ln -s "$(command -v "$t")" "$fb/$t"; done
+  out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | PATH="$fb" /bin/bash "$TAB_DIR/block-destructive.sh" 2>/dev/null)
+  rc=$?
+  rm -rf "$fb"
+  got=$(classify "$rc" "$out")
+  if [ "$got" = deny ]; then
+    OK=$((OK + 1)); printf '  ok   [%s] %s\n' "$got" "$label"
+  else
+    NG=$((NG + 1)); FAILED+=("$label (期待 deny / 実際 $got)")
+    printf '  NG   [%s] 期待 deny -- %s\n' "$got" "$label"
+  fi
+}
+check_fallback_hook 'CP-3 python3 が無くても拒否の JSON が壊れない'
+rm -rf "$(dirname "$TAB_DIR")"
 
 section 'CP-2 テスト自身の健全性（壊れたフックを検知できること）'
 # フックは deny も通過も exit 0 で返す。非ゼロは「壊れた」以外に無いので、
@@ -458,7 +499,12 @@ if p.returncode != 0:
     sys.stderr.write("rc=%d\n" % p.returncode)
     print("error", end="")
 elif p.stdout.strip():
-    print("deny", end="")
+    try:
+        d = json.loads(p.stdout)["hookSpecificOutput"]
+        ok = d["hookEventName"] == "PreToolUse" and d["permissionDecision"] == "deny"
+    except Exception:
+        ok = False
+    print("deny" if ok else "invalid", end="")
 else:
     print("pass", end="")
 '
@@ -960,9 +1006,7 @@ judge_in() {
   out=$(printf '%s' "$json" | bash "$HOOK" 2>/dev/null)
   rc=$?
   LAST_RC=$rc
-  if [ "$rc" -ne 0 ]; then printf 'error'
-  elif [ -z "$out" ]; then printf 'pass'
-  else printf 'deny'; fi
+  classify "$rc" "$out"
 }
 
 check_in() {
@@ -1082,6 +1126,29 @@ check_in pass 'G-2 ハッシュ指定'      "$RESET_CLEAN" \
   "git reset --hard $(git -C "$RESET_CLEAN" rev-parse HEAD~1 2>/dev/null)"
 check_in pass 'G-2 @ 指定'            "$RESET_CLEAN" 'git reset --hard @'
 check_in pass 'G-2 -q つき'           "$RESET_CLEAN" 'git reset -q --hard HEAD~1'
+
+section 'W-0 相対形式の gitdir も絶対パスで読む'
+# `worktree.useRelativePaths` で作ったワークツリーは、管理ファイルに相対パスが入る。
+# 相対のまま返すと、絶対パスで名指しされたワークツリーと一致せず使用中の確認へ進まない
+REL_REPO=$(mktemp -d)
+git -C "$REL_REPO" init -q
+git -C "$REL_REPO" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+git -C "$REL_REPO" worktree add -q "$REL_REPO/wt" -b wt >/dev/null 2>&1
+ADMIN="$REL_REPO/.git/worktrees/wt"
+python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$REL_REPO/wt/.git" "$ADMIN" > "$ADMIN/gitdir"
+got=$(BLOCK_DESTRUCTIVE_GIT_COMMON_DIR="$REL_REPO/.git" python3 -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+import worktree_usage
+print("\n".join(root for root, _ in worktree_usage.linked_worktrees(sys.argv[2])))
+' "$(dirname "$HOOK")" "$REL_REPO" 2>&1)
+if [ "$got" = "$REL_REPO/wt" ]; then
+  OK=$((OK + 1)); printf '  ok   %s\n' 'W-0 相対の gitdir を管理ディレクトリ基準で解決'
+else
+  NG=$((NG + 1)); FAILED+=("W-0 相対の gitdir (期待 $REL_REPO/wt / 実際 $got)")
+  printf '  NG   %s -- %s\n' 'W-0 相対の gitdir' "$got"
+fi
+rm -rf "$REL_REPO"
 
 section 'W-1 使用中のワークツリーは名指しでも消させない'
 # **別のセッションが、作業中のワークツリーを消した。** 消された側は全フックが

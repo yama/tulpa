@@ -25,8 +25,22 @@
 INPUT=$(cat)
 
 deny() {
-  # JSON を壊さないよう、理由文字列から " と \ を除去する
-  REASON=$(printf '%s' "$1" | tr -d '"\\')
+  # 理由は JSON エンコーダで埋める（パスにタブなどの制御文字が入っても JSON を壊さない）。
+  # python3 が使えないときは、引用符・バックスラッシュ・制御文字を落として埋める
+  if command -v python3 &>/dev/null \
+     && printf '%s' "$1" | python3 -c '
+import json, sys
+reason = sys.stdin.buffer.read().decode("utf-8", "replace")
+print(json.dumps({"hookSpecificOutput": {
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "deny",
+    "permissionDecisionReason": reason,
+}}, ensure_ascii=False))
+' 2>/dev/null; then
+    exit 0
+  fi
+  REASON=$(printf '%s' "$1" | tr -d '"\\' | tr -d '\000-\037')
+  [ -n "$REASON" ] || REASON="破壊的コマンドの判定ができないため止めました"
   cat <<EOF
 {
   "hookSpecificOutput": {
@@ -55,8 +69,17 @@ fi
 
 # 判定本体は「止めるなら理由を1行」「通すなら無出力」で返す。
 # 異常終了（非ゼロ）は判定不能なので deny に倒す
-REASON=$(printf '%s' "$INPUT" | python3 "$JUDGE" 2>/dev/null)
-if [ $? -ne 0 ]; then
+# **全体の期限を settings.json の timeout（10秒）より先に切る。** git を何度も呼ぶ判定
+# （reset --hard）は1回ごとに5秒の期限しか持たず、合計で外側の期限を越えうる。
+# 外側で打ち切られると拒否が返らず、操作は通常の権限判定へ進んでしまう
+LIMIT=()
+command -v timeout &>/dev/null && LIMIT=(timeout 8)
+REASON=$(printf '%s' "$INPUT" | "${LIMIT[@]}" python3 "$JUDGE" 2>/dev/null)
+STATUS=$?
+if [ "$STATUS" -eq 124 ] && [ ${#LIMIT[@]} -gt 0 ]; then
+  deny "破壊的コマンドの判定が時間内に終わりませんでした（block-destructive.py）。単独のコマンドとして実行し直してください"
+fi
+if [ "$STATUS" -ne 0 ]; then
   deny "破壊的コマンドの判定が異常終了しました（block-destructive.py）。python3 .claude/hooks/block-destructive.py で再現できます"
 fi
 
