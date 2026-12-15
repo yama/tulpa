@@ -64,109 +64,82 @@ ExecPlanは生きたドキュメントです。実装中に発見したことや
 
 ## ExecPlanのスケルトン
 
-以下をコピーして `.agents/plans/{連番}-{機能名}.md` として保存し、肉付けしてください。
+雛形は [.agents/skills/execplan-create/references/execplan-template.md](skills/execplan-create/references/execplan-template.md) にある。
+新しく作るときは `execplan-create` スキルを使う。進めるときは `execplan-update` スキルを使う。
 
 ---
 
-# {短く・行動指向の説明}
+## 冒頭の状態行
 
-このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
+タイトル直下に次の5行を置く。**`Status` がこの ExecPlan の状態の正本**。
 
-このドキュメントは [.agents/PLANS.md](.agents/PLANS.md) の仕様に従っています。
+```
+Status: todo
+Autonomy Level: B（実行＋報告）
+Scope: <触ってよい範囲>
+Excluded: <触らない範囲>
+レビュー強度: 標準 — <理由>
+```
 
-## Purpose / Big Picture
+- `Status` は `todo` / `in_progress` / `paused` / `done` の4つ。着手したら `in_progress`、中断したら `paused`、完了したら `done`
+- `Autonomy Level` / `Scope` / `Excluded` は [.agents/knowledge/agent-authority.md](knowledge/agent-authority.md) の書式に従う
+- `レビュー強度` は下の「レビュー強度」で決め、人が確認してから書く。空欄にしない
 
-このExecPlanを完了すると何ができるようになるか、どうすれば動作を確認できるかを数文で説明します。ユーザーが目にする変化を中心に書いてください。
+---
 
-## Source Documents
+## レビュー強度
 
-このタスクの判断根拠にした文書を列挙します。最低限、`AGENTS.md`、`docs/requirements.md`、対象領域の設計書、`docs/architecture/open-questions.md` の確認結果を残してください。必要なら、どの章やどの節を根拠にしたかも書きます。
+- **標準**: 新規ファイルの追加が中心で、下の高リスクに触れないもの
+- **厳格**: 次のどれかに触れるもの
+  1. 認証・認可・権限境界
+  2. 個人情報・契約・金額
+  3. 既存テーブルのマイグレーション・データの削除
+  4. 外部サービスへの送信（メール・Slack・Claude API など）
+  5. 削除が主題の変更
+  6. フック・CI など、守りの仕組みそのもの
 
-## Scope Boundary
+迷ったら厳格にする。強度は AI が推奨を出し、人が決める。
 
-このタスクで MVP として実装する範囲、やらない範囲、Phase 2/3 へ送る範囲を明記します。対象外にした理由も短く残します。
+---
 
-## Open Questions Check
+## Progress の書式
 
-`docs/architecture/open-questions.md` を確認し、このタスクに影響する項目があるかを書きます。影響がある場合は、実装を止めるのか、運用確定として扱うのか、将来送りとして無視するのかをここで固定します。
+**`Progress` がタスクの状態の正本**（時系列ログを兼ねる）。
 
-## Terminology Check
+- 1単位を1つのチェックボックスにする。値は `- [ ]` と `- [x]` の2つだけ（「着手中」は無い）
+- 完了したらチェックを付け、**同じ行へ** `（YYYY-MM-DD HH:MM JST）` と、何を終えて何を確かめたかを句点で区切って書く。折り返して2行目を作らない
+- 着手後は並べ替え・削除をしない。単位を足すときは末尾へ
+- 単位を分けた・やめたときは、元の行を残し、その行に理由を書き添える
+- 工数の見積・実績は持たない
 
-`AGENTS.md` の用語定義と衝突しないことを確認します。特にモデル名、画面ラベル、URL、状態名で別名を持ち込む場合は、その理由を書きます。
+```
+- [x] （2026-01-10 14:20 JST）稼働記録のモデルを追加した。マイグレーションが通ることを確認。
+- [ ] 一覧画面を追加する
+```
 
-## Design Priority
+## 受け入れ条件に単位を結ぶ
 
-文書間で迷いが出た場合の優先順位を書きます。基本は `AGENTS.md -> docs/requirements.md -> architecture docs -> notes -> ExecPlan 内の補足判断` とします。今回のタスクで例外がある場合だけ明記します。
+`Validation and Acceptance` の各行の先頭に `[U<n>]` を付け、`Progress` の何番目の単位の条件かを示す。
+全単位に1つ以上付け、条件の無い単位を残さない。
 
-## Progress
+---
 
-- [ ] （未着手）ステップ例
-- [x] （2026-03-01 09:00Z）完了したステップ例
+## 書き方の追加ルール
 
-## Surprises & Discoveries
+- **他ファイルは行番号でなく識別子で指す**（関数名・見出し・クラス名）。行番号は編集ですぐずれる
+- **確かめたことと推測を書き分ける**。推測には「未確認」と書く
+- **実データの件数・ID を焼き込まない**。条件で書く
+- **秘密情報（`.env`・鍵・接続情報）の中身を書かない**。在りかだけ書く
+- `Decision Log` の理由は技術的なものだけにする
 
-実装中に発見した予想外の挙動・バグ・最適化・知見を記録します。
+---
 
-- Observation: …
-  Evidence: …
+## 更新のタイミング
 
-## Decision Log
-
-実装中に行ったすべての判断を記録します。
-
-- Decision: …
-  Rationale: …
-  Date/Author: …
-
-## Outcomes & Retrospective
-
-主要なマイルストーン完了時または全体完了時に、達成したこと・残課題・学びをまとめます。
-
-## Context and Orientation
-
-このタスクに関連する現状を、何も知らない読者向けに説明します。関連するファイルのフルパス・関数名・モジュール名を明示します。前のExecPlanへの参照だけで済ませず、必要な文脈はここに書いてください。
-
-この節では、`Source Documents` に書いた文書のうち、実装に直接効く前提を要約して埋め込みます。単に文書名を並べるだけで終わらせません。
-
-## Plan of Work
-
-編集・追加する内容を散文で説明します。各編集について、ファイル名・場所（関数・クラス）・変更内容を明示します。
-
-## Concrete Steps
-
-実行するコマンドを作業ディレクトリとともに示します。コマンドの出力結果の期待値も記載します。実装が進んだらこのセクションを更新します。
-
-    # 例
-    cd /path/to/tulpa
-    php artisan make:model WorkRecord -m
-    # → app/Models/WorkRecord.php と database/migrations/xxx_create_work_records_table.php が生成される
-
-## Validation and Acceptance
-
-システムをどう起動・操作して何を確認するかを説明します。受け入れ条件は動作として書きます。
-
-    # 例
-    php artisan serve でサーバーを起動し、
-    http://localhost:8000/work-records にアクセスすると
-    稼働記録一覧ページが表示される（ステータスコード200）
-
-## Idempotence and Recovery
-
-手順を複数回実行しても安全かどうか説明します。失敗した場合のリトライ・ロールバック方法を記載します。
-
-## Artifacts and Notes
-
-重要なターミナル出力・差分・コードスニペットをインデントして記載します。
-
-## Interfaces and Dependencies
-
-使用するライブラリ・モジュール・サービスを明示します。作成・変更するクラス・インターフェース・関数シグネチャを具体的に示します。
-
-    # 例
-    app/Services/WorkRecordService.php に以下を定義する:
-
-        public function start(Contract $contract, Carbon $startedAt): WorkRecord
-        public function end(WorkRecord $record, Carbon $endedAt): WorkRecord
+- 単位を1つ終えるたびに `Progress` を更新する。まとめて後で書かない
+- 想定外を見つけたら、その場で `Surprises & Discoveries` に書く
+- 判断したら、その場で `Decision Log` に書く
+- **中断するとき**は、先に `Progress` と `Status: paused` を更新してから離れる。ブランチの push までにとどめ、PR 作成・マージはしない
 
 ---
 

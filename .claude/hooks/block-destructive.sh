@@ -1,0 +1,65 @@
+#!/bin/bash
+# PreToolUse (Bash): 破壊的コマンドをブロック
+#
+# 許可（settings.json の allow や、手元の権限モード）を絞る代わりに、実際に危険な操作だけを
+# 止める。許可を広げるときの安全側はこのフックが担う。
+#
+# **このファイルは入口だけを持つ。判定は block-destructive.py にある。**
+# 判定はシェルと同じ規則でトークン化してから行う ——
+# 正規表現でコマンド文字列を走査する方式は、クォートの内側と実行を区別できず、
+# `git commit -m "Drop table users_old"` を止めていた。
+# 設計と既知の限界は block-destructive.py の冒頭に書いてある。
+#
+# 検証は .claude/scripts/tests/test-block-destructive.sh（すり抜けと誤爆の両方を持つ）。
+# **判定を触ったら必ず走らせる。**
+
+# **`cat /dev/stdin` にしてはいけない。`cat` で読む。**
+# Claude Code はフックの stdin を**ソケット**で渡す。`/dev/stdin` は
+# `/proc/self/fd/0` へのシンボリックリンクで、パスとして開き直す形になるため、
+# ソケットでは `ENXIO`（そのようなデバイスやアドレスはありません）で失敗し、
+# **$INPUT が空になる**。
+# 空になると抽出が失敗し、フックは判定できない ——
+# 握りつぶせば全通過、fail-closed にすれば全拒否。**どちらも壊れる。**
+# `cat`（引数なし）は fd 0 をそのまま読むのでソケットでもパイプでも通る。
+# 検証は .claude/scripts/tests/test-block-destructive.sh の「stdin がソケット」節。
+INPUT=$(cat)
+
+deny() {
+  # JSON を壊さないよう、理由文字列から " と \ を除去する
+  REASON=$(printf '%s' "$1" | tr -d '"\\')
+  cat <<EOF
+{
+  "hookSpecificOutput": {
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "deny",
+    "permissionDecisionReason": "$REASON"
+  }
+}
+EOF
+  exit 0
+}
+
+HOOK_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+JUDGE="$HOOK_DIR/block-destructive.py"
+
+# **判定できないときは deny する（fail-closed）。** ここは規約の強制ではなく
+# 安全側の担保で、許可を広げてよい根拠そのもの。
+# 黙って通すと、許可の広さだけが残る。
+if ! command -v python3 &>/dev/null; then
+  deny "python3 が無いため破壊的コマンドの判定ができません（block-destructive.sh）。python3 を導入してください"
+fi
+
+if [ ! -f "$JUDGE" ]; then
+  deny "判定本体が見つからないため破壊的コマンドの判定ができません: $JUDGE"
+fi
+
+# 判定本体は「止めるなら理由を1行」「通すなら無出力」で返す。
+# 異常終了（非ゼロ）は判定不能なので deny に倒す
+REASON=$(printf '%s' "$INPUT" | python3 "$JUDGE" 2>/dev/null)
+if [ $? -ne 0 ]; then
+  deny "破壊的コマンドの判定が異常終了しました（block-destructive.py）。python3 .claude/hooks/block-destructive.py で再現できます"
+fi
+
+[ -n "$REASON" ] && deny "$REASON"
+
+exit 0
