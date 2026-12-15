@@ -25,30 +25,25 @@
 INPUT=$(cat)
 
 deny() {
-  # 理由は JSON エンコーダで埋め、ASCII だけで書き出す（ensure_ascii）。パスにタブ・
-  # UTF-8 でないバイトが入っても、標準出力の文字コードが ASCII でも JSON を壊さない。
-  # エンコーダが使えないときは、動的な理由を埋めず固定の拒否 JSON を返す
+  # 理由は JSON エンコーダで埋め、ASCII のバイト列として書き出す（ensure_ascii と
+  # stdout.buffer）。パスにタブ・UTF-8 でないバイトが入っても、標準出力の文字コード
+  # （PYTHONIOENCODING）が何でも JSON を壊さない。
+  # エンコーダが使えないときは、動的な理由を埋めず固定の拒否 JSON を返す。
+  # 固定 JSON は組み込みの printf で書く（外部コマンドに頼らない）。理由は \uXXXX で
+  # 書いてあり ASCII だけ。それも書けなければ終了コード 2 で止める
   if command -v python3 &>/dev/null \
      && printf '%s' "$1" | python3 -c '
 import json, sys
 reason = sys.stdin.buffer.read().decode("utf-8", "replace")
-print(json.dumps({"hookSpecificOutput": {
+sys.stdout.buffer.write(json.dumps({"hookSpecificOutput": {
     "hookEventName": "PreToolUse",
     "permissionDecision": "deny",
     "permissionDecisionReason": reason,
-}}))
+}}).encode("ascii") + b"\n")
 ' 2>/dev/null; then
     exit 0
   fi
-  cat <<'EOF'
-{
-  "hookSpecificOutput": {
-    "hookEventName": "PreToolUse",
-    "permissionDecision": "deny",
-    "permissionDecisionReason": "破壊的コマンドの判定ができないため止めました（block-destructive.sh）。python3 と block-destructive.py を確認してください"
-  }
-}
-EOF
+  printf '%s\n' '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "\u7834\u58ca\u7684\u30b3\u30de\u30f3\u30c9\u306e\u5224\u5b9a\u304c\u3067\u304d\u306a\u3044\u305f\u3081\u6b62\u3081\u307e\u3057\u305f\uff08block-destructive.sh\uff09\u3002python3 \u3068 block-destructive.py \u3092\u78ba\u8a8d\u3057\u3066\u304f\u3060\u3055\u3044"}}' || exit 2
   exit 0
 }
 
@@ -86,8 +81,7 @@ except subprocess.TimeoutExpired:
         os.killpg(proc.pid, signal.SIGKILL)
     except OSError:
         pass
-    proc.wait()
-    sys.exit(124)
+    sys.exit(124)             # 止まらない子（割り込めない I/O）を待たない
 sys.stdout.buffer.write(out)
 sys.exit(proc.returncode)
 ' "$JUDGE" 2>/dev/null)

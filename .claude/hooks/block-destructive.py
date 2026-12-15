@@ -48,6 +48,8 @@ import itertools
 import json
 import os
 import re
+import stat
+import subprocess
 import sys
 
 # --- 判定に使う定数 -------------------------------------------------------
@@ -1447,17 +1449,37 @@ def worktree_dirty(top):
     return True, [line[3:].strip() for line in out.splitlines() if line.strip()]
 
 
+def git_paths(top, args):
+    """`git ... -z` が返すパスを**バイト列のまま**集めて返す。
+
+    戻り値は (判定できたか, パスのリスト)。**デコードしない** —— UTF-8 でない名前を
+    置換デコードすると、作業ツリーで別の名前を探して衝突を見逃す。表示用の変換は
+    理由文を作るときだけ（`_display_path`）
+    """
+    if not top or not os.path.isdir(top):
+        return False, []
+    try:
+        proc = subprocess.run(
+            ["git", "--no-optional-locks", "-C", top] + args,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=worktree_usage.GIT_STATUS_TIMEOUT,
+        )
+    except Exception:                  # git が無い・実行できない・タイムアウト
+        return False, []
+    if proc.returncode != 0:
+        return False, []
+    return True, [path for path in proc.stdout.split(b"\0") if path]
+
+
 def tracked_paths(top):
-    """今の index に載っている（追跡中の）パスをリポジトリ相対で返す。
+    """今の index に載っている（追跡中の）パスをリポジトリ相対のバイト列で返す。
 
     戻り値は (判定できたか, パスの集合)。`-z` で受けるのは、`core.quotePath` の
     クォートを解かずに済ませるため。`--full-name` が無いと cwd 相対になり、
     `git ls-tree` の出力（リポジトリ相対）と突き合わせられない
     """
-    decided, out = git_output(top, ["ls-files", "-z", "--full-name"])
-    if not decided:
-        return False, set()
-    return True, set(path for path in out.split("\0") if path)
+    decided, paths = git_paths(top, ["ls-files", "-z", "--full-name"])
+    return decided, set(paths)
 
 
 def reset_target(rest):
@@ -1501,35 +1523,78 @@ def reset_conflicts(top, commit, tracked):
     同じパスの上書きだけでなく、**ファイルとディレクトリが入れ替わる形**も見る ——
     未追跡の `lib`（ファイル）に対して reset 先が `lib/x.txt` を持つ場合も、
     reset 先がファイル `lib` を持つのに作業ツリーにディレクトリ `lib` が在る場合も、
-    作業ツリー側を消さないと展開できない
+    作業ツリー側を消さないと展開できない。
+
+    **確かめられなかったパスは衝突なしと見なさない。** 調べるのはリポジトリの
+    ルートを基準にした相対パスの lstat（ルートが深くても ENAMETOOLONG にならない）で、
+    「無い」と分かった場合と、調べられなかった場合を分け、後者は判定不能にする
     """
-    decided, out = git_output(top, ["ls-tree", "-r", "-z", "--name-only", commit])
+    decided, paths = git_paths(top, ["ls-tree", "-r", "-z", "--name-only", commit])
     if not decided:
         return False, []
-    incoming = sorted(path for path in out.split("\0")
-                      if path and path not in tracked)
-    hits = []
-    seen = set()
-    for path in incoming:
-        # reset 先のパスそのもの: ファイル・リンク・ディレクトリのどれが在っても衝突
-        if os.path.lexists(os.path.join(top, path)):
-            if path not in seen:
-                seen.add(path)
-                hits.append(path)
-            continue
-        # 親: 追跡していない親の位置にファイル（リンク）が在れば、ディレクトリへ置き換わる
-        parts = path.split("/")
-        for i in range(1, len(parts)):
-            parent = "/".join(parts[:i])
-            if parent in tracked or parent in seen:
+    incoming = sorted(path for path in paths if path not in tracked)
+    if not incoming:
+        return True, []
+    try:
+        root = os.open(top, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    except OSError:
+        return False, []
+    try:
+        hits = []
+        seen = set()
+        for path in incoming:
+            # reset 先のパスそのもの: ファイル・リンク・ディレクトリのどれが在っても衝突
+            kind = _probe(root, path)
+            if kind is None:
+                return False, []
+            if kind != "absent":
+                if path not in seen:
+                    seen.add(path)
+                    hits.append(path)
                 continue
-            full = os.path.join(top, parent)
-            if os.path.islink(full) or (os.path.lexists(full)
-                                        and not os.path.isdir(full)):
-                seen.add(parent)
-                hits.append(parent)
-                break
-    return True, hits
+            # 親: 追跡していない親の位置にファイル（リンク）が在れば、ディレクトリへ置き換わる
+            parts = path.split(b"/")
+            for i in range(1, len(parts)):
+                parent = b"/".join(parts[:i])
+                if parent in tracked or parent in seen:
+                    continue
+                kind = _probe(root, parent)
+                if kind is None:
+                    return False, []
+                if kind in ("link", "other"):
+                    seen.add(parent)
+                    hits.append(parent)
+                    break
+                if kind == "absent":
+                    break              # 親が無ければ、その下にも何も無い
+        return True, [_display_path(path) for path in hits]
+    finally:
+        os.close(root)
+
+
+def _probe(root, path):
+    """ルートからの相対パス `path`（バイト列）に何が在るかを返す。
+
+    "absent"（無いと分かった）/ "dir" / "link" / "other"（ファイルなど）、
+    **調べられなかったら None**。途中がファイルで辿れない（ENOTDIR）のも「無い」——
+    その位置は親の検査が拾う
+    """
+    try:
+        info = os.lstat(path, dir_fd=root)
+    except (FileNotFoundError, NotADirectoryError):
+        return "absent"
+    except OSError:
+        return None
+    if stat.S_ISLNK(info.st_mode):
+        return "link"
+    if stat.S_ISDIR(info.st_mode):
+        return "dir"
+    return "other"
+
+
+def _display_path(path):
+    """理由文に載せるための表示用の変換（判定には使わない）"""
+    return path.decode("utf-8", "replace")
 
 
 def _reset_denied(reason, advice=""):

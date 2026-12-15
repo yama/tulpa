@@ -48,7 +48,8 @@ is_deny_json() {
   python3 -c '
 import json, sys
 try:
-    d = json.load(sys.stdin)["hookSpecificOutput"]
+    text = sys.stdin.buffer.read().decode("ascii")   # 非 ASCII・UTF-16 は通さない
+    d = json.loads(text)["hookSpecificOutput"]
     ok = d["hookEventName"] == "PreToolUse" and d["permissionDecision"] == "deny" \
         and isinstance(d["permissionDecisionReason"], str) and d["permissionDecisionReason"]
 except Exception:
@@ -57,12 +58,21 @@ sys.exit(0 if ok else 1)
 '
 }
 
+# **フックの標準出力はファイルで受け、バイト列のまま検査する。** `$()` は NUL を
+# 落とすので、UTF-16 の拒否 JSON が読める形に化けて緑になる
+OUTF=$(mktemp)
+
 classify() {
-  local rc="$1" out="$2"
+  local rc="$1"
   if [ "$rc" -ne 0 ]; then printf 'error'
-  elif [ -z "$out" ]; then printf 'pass'
-  elif printf '%s' "$out" | is_deny_json; then printf 'deny'
+  elif [ ! -s "$OUTF" ]; then printf 'pass'
+  elif is_deny_json <"$OUTF"; then printf 'deny'
   else printf 'invalid'; fi
+}
+
+# 直前の拒否理由（classify が deny を返した後に読む）
+deny_reason() {
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"])' <"$OUTF"
 }
 
 # **フックの終了コードを見る。** 異常終了すると出力が空になり、見ないと `pass` と
@@ -71,10 +81,10 @@ classify() {
 judge() {
   local cmd="$1" json out rc
   json=$(printf '%s' "$cmd" | python3 -c 'import sys,json; print(json.dumps({"tool_input":{"command":sys.stdin.read()}}))')
-  out=$(printf '%s' "$json" | bash "$HOOK" 2>/dev/null)
+  printf '%s' "$json" | bash "$HOOK" >"$OUTF" 2>/dev/null
   rc=$?
   LAST_RC=$rc
-  classify "$rc" "$out"
+  classify "$rc"
 }
 
 check() {
@@ -353,10 +363,10 @@ section 'R-9 抽出の失敗は握りつぶさない（fail-closed）'
 # コマンド文字列では表現できないので生の JSON を流す
 check_raw() {
   local expected="$1" label="$2" json="$3" out got rc
-  out=$(printf '%s' "$json" | bash "$HOOK" 2>/dev/null)
+  printf '%s' "$json" | bash "$HOOK" >"$OUTF" 2>/dev/null
   rc=$?
   # judge() と同じく終了コードを見る（壊れたフックを pass と誤認しないため）
-  got=$(classify "$rc" "$out")
+  got=$(classify "$rc")
   if [ "$got" = "$expected" ]; then
     OK=$((OK + 1)); printf '  ok   [%s] %s\n' "$got" "$label"
   else
@@ -394,9 +404,9 @@ done
 
 check_fallback() {
   local expected="$1" label="$2" json="$3" out got rc
-  out=$(printf '%s' "$json" | PATH="$FB" /bin/bash "$HOOK" 2>/dev/null)
+  printf '%s' "$json" | PATH="$FB" /bin/bash "$HOOK" >"$OUTF" 2>/dev/null
   rc=$?
-  got=$(classify "$rc" "$out")
+  got=$(classify "$rc")
   if [ "$got" = "$expected" ]; then
     OK=$((OK + 1)); printf '  ok   [%s] %s\n' "$got" "$label"
   else
@@ -415,9 +425,9 @@ MISSING_DIR=$(mktemp -d)
 cp "$HOOK" "$MISSING_DIR/block-destructive.sh"
 check_raw_hook() {
   local expected="$1" label="$2" hook="$3" json="$4" out got rc
-  out=$(printf '%s' "$json" | bash "$hook" 2>/dev/null)
+  printf '%s' "$json" | bash "$hook" >"$OUTF" 2>/dev/null
   rc=$?
-  got=$(classify "$rc" "$out")
+  got=$(classify "$rc")
   if [ "$got" = "$expected" ]; then
     OK=$((OK + 1)); printf '  ok   [%s] %s\n' "$got" "$label"
   else
@@ -437,12 +447,14 @@ printf 'import time\ntime.sleep(30)\n' > "$MISSING_DIR/block-destructive.py"
 check_slow_hook() {
   local label="$1" path="$2" start out rc got elapsed
   start=$(date +%s)
-  out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"ls -la"}}' \
-    | PATH="$path" bash "$MISSING_DIR/block-destructive.sh" 2>/dev/null)
+  printf \'%s\' \'{"tool_name":"Bash","tool_input":{"command":"ls -la"}}\' \
+    | PATH="$path" bash "$MISSING_DIR/block-destructive.sh" >"$OUTF" 2>/dev/null
   rc=$?
   elapsed=$(( $(date +%s) - start ))
-  got=$(classify "$rc" "$out")
-  if [ "$got" = deny ] && [ "$elapsed" -lt 10 ]; then
+  got=$(classify "$rc")
+  # 汎用の異常終了による拒否と区別する（期限切れの経路を通ったことまで確かめる）
+  if [ "$got" = deny ] && [ "$elapsed" -lt 10 ] \
+     && deny_reason | grep -q '時間内に終わりませんでした'; then
     OK=$((OK + 1)); printf '  ok   [%s] %s（%s秒）\n' "$got" "$label" "$elapsed"
   else
     NG=$((NG + 1)); FAILED+=("$label (期待 deny・10秒未満 / 実際 $got・${elapsed}秒)")
@@ -467,10 +479,10 @@ check_fallback_hook() {
   local label="$1" out got rc fb t
   fb=$(mktemp -d)
   for t in bash grep sed tr cat head; do ln -s "$(command -v "$t")" "$fb/$t"; done
-  out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | PATH="$fb" /bin/bash "$TAB_DIR/block-destructive.sh" 2>/dev/null)
+  printf '%s' '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | PATH="$fb" /bin/bash "$TAB_DIR/block-destructive.sh" >"$OUTF" 2>/dev/null
   rc=$?
   rm -rf "$fb"
-  got=$(classify "$rc" "$out")
+  got=$(classify "$rc")
   if [ "$got" = deny ]; then
     OK=$((OK + 1)); printf '  ok   [%s] %s\n' "$got" "$label"
   else
@@ -487,6 +499,9 @@ cp "$HOOK" "$BAD_DIR/block-destructive.sh"
 PYTHONIOENCODING=ascii check_raw_hook deny 'CP-3 UTF-8 でないバイトを含むパス（出力 ASCII）' "$BAD_DIR/block-destructive.sh" \
   '{"tool_name":"Bash","tool_input":{"command":"ls -la"}}'
 rm -rf "$(dirname "$BAD_DIR")"
+# 標準出力の文字コードが UTF-16 でも、拒否の JSON は ASCII のバイト列で返す
+PYTHONIOENCODING=utf-16 check_raw 'deny' 'CP-3 標準出力が UTF-16 でも ASCII で返す' \
+  '{"tool_name":"Bash","tool_input":{"command":"git push origin main"}}'
 
 section 'CP-2 テスト自身の健全性（壊れたフックを検知できること）'
 # フックは deny も通過も exit 0 で返す。非ゼロは「壊れた」以外に無いので、
@@ -526,7 +541,7 @@ if p.returncode != 0:
     print("error", end="")
 elif p.stdout.strip():
     try:
-        d = json.loads(p.stdout)["hookSpecificOutput"]
+        d = json.loads(p.stdout.decode("ascii"))["hookSpecificOutput"]
         ok = d["hookEventName"] == "PreToolUse" and d["permissionDecision"] == "deny"
     except Exception:
         ok = False
@@ -1029,10 +1044,10 @@ reset_commit() {
 judge_in() {
   local dir="$1" cmd="$2" json out rc
   json=$(printf '%s' "$cmd" | python3 -c 'import sys, json; print(json.dumps({"session_id":"t","hook_event_name":"PreToolUse","cwd":sys.argv[1],"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' "$dir")
-  out=$(printf '%s' "$json" | bash "$HOOK" 2>/dev/null)
+  printf '%s' "$json" | bash "$HOOK" >"$OUTF" 2>/dev/null
   rc=$?
   LAST_RC=$rc
-  classify "$rc" "$out"
+  classify "$rc"
 }
 
 check_in() {
@@ -1158,6 +1173,30 @@ printf 'cache\n' > "$RESET_IGNSWAP/.gitignore"
 reset_commit "$RESET_IGNSWAP" ignore-cache .gitignore
 printf 'now a file\n' > "$RESET_IGNSWAP/cache"
 check_in deny 'G-2 ignore 済みのファイルがディレクトリへ置き換わる' "$RESET_IGNSWAP" 'git reset --hard HEAD~1'
+# UTF-8 でない名前も、置換デコードせずに同じ名前で確かめる
+RESET_RAWNAME=$(reset_repo rawname)
+printf 'tracked\n' > "$RESET_RAWNAME/"$'bad\377.txt'
+reset_commit "$RESET_RAWNAME" add-bad $'bad\377.txt'
+git -C "$RESET_RAWNAME" rm -q $'bad\377.txt' >/dev/null 2>&1
+reset_commit "$RESET_RAWNAME" drop-bad
+printf 'untracked\n' > "$RESET_RAWNAME/"$'bad\377.txt'
+check_in deny 'G-2 UTF-8 でない名前の衝突' "$RESET_RAWNAME" 'git reset --hard HEAD~1'
+# ルートが深く、絶対パスが PATH_MAX（4096）を超えても衝突を見逃さない（ルート基準の相対で調べる）。
+# ルートは 4096 未満（git は動く）、ルート + 名前で超える長さにする
+DEEP="$RESET_TMP/deep"
+for i in $(seq 1 20); do DEEP="$DEEP/$(printf 'd%.0s' $(seq 1 200))"; done
+LONG_NAME=$(printf 'n%.0s' $(seq 1 200)).txt
+mkdir -p "$DEEP"
+(cd "$DEEP" && git init -q -b work . >/dev/null 2>&1)
+printf 'a\n' > "$DEEP/a.txt"
+reset_commit "$DEEP" init a.txt
+(cd "$DEEP" && printf 'tracked\n' > "$LONG_NAME")
+reset_commit "$DEEP" add-long "$LONG_NAME"
+git -C "$DEEP" rm -q "$LONG_NAME" >/dev/null 2>&1
+reset_commit "$DEEP" drop-long
+(cd "$DEEP" && printf 'untracked\n' > "$LONG_NAME")
+check_in deny 'G-2 深いルートでも衝突を止める' "$DEEP" 'git reset --hard HEAD~1'
+check_in pass 'G-2 深いルートでも衝突しなければ通す' "$DEEP" 'git reset --hard'
 
 # reset 先を解決できない・綴りから決まらない形は deny（fail-closed）
 check_in deny 'G-2 存在しない ref'    "$RESET_CLEAN" 'git reset --hard no/such/ref'
