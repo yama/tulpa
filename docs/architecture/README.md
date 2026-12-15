@@ -11,8 +11,7 @@
 | [access-control-and-roles.md](./access-control-and-roles.md) | 4 ロールの責務、閲覧・操作境界、強いアクセス制御対象の整理 |
 | [data-model.md](./data-model.md) | 主要エンティティ、参照関係、履歴保持、MVP と将来拡張の境界 |
 | [hosting-and-operations-constraints.md](./hosting-and-operations-constraints.md) | レンタルサーバ前提の実装制約、運用前提、避けるべきインフラ依存 |
-| [mvp-implementation-roadmap.md](./mvp-implementation-roadmap.md) | MVP をどの順で実装し、どの粒度で ExecPlan に分けるか |
-| [mvp-wbs.md](./mvp-wbs.md) | MVP の簡易進捗管理とタスク単位の完了判定 |
+| [mvp-implementation-roadmap.md](./mvp-implementation-roadmap.md) | マイルストーンの範囲・完了条件・順序と ExecPlan の分割案。進捗の状態は各 ExecPlan が持つ |
 | [open-questions.md](./open-questions.md) | 実装前に確認すべき未決事項、運用吸収項目、将来再設計項目 |
 | [artifacts/README.md](./artifacts/README.md) | 暫定 ER 図、テーブル定義、画面遷移図、詳細設計サンプル |
 | [review-worklist.md](./review-worklist.md) | MVP 文書レビューの優先順、観点、未決事項チェック |

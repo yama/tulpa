@@ -27,7 +27,6 @@ docs/
 │   ├── data-model.md
 │   ├── hosting-and-operations-constraints.md
 │   ├── mvp-implementation-roadmap.md
-│   ├── mvp-wbs.md
 │   ├── open-questions.md
 │   ├── review-worklist.md
 │   ├── ui-and-screen-design.md
@@ -65,7 +64,7 @@ docs/
 | 開発者向けセットアップ | [setup/development.md](./setup/development.md) |
 | 導入ガイドの現状 | [setup/installation.md](./setup/installation.md) |
 | MVP をどの順で実装するか | [architecture/mvp-implementation-roadmap.md](./architecture/mvp-implementation-roadmap.md) |
-| MVP の進捗をどう管理するか | [architecture/mvp-wbs.md](./architecture/mvp-wbs.md) |
+| MVP の進捗をどう管理するか | 各 ExecPlan（`.agents/plans/`）の状態行。仕様は `.agents/PLANS.md` |
 | レンタルサーバ前提の実装制約 | [architecture/hosting-and-operations-constraints.md](./architecture/hosting-and-operations-constraints.md) |
 | ロール設計、閲覧・操作境界 | [architecture/access-control-and-roles.md](./architecture/access-control-and-roles.md) |
 | エンティティ責務、履歴保持 | [architecture/data-model.md](./architecture/data-model.md) |

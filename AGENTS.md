@@ -39,13 +39,12 @@ AI エージェントは、コードを書く前に次の順で文書を確認�
 
 ## 技術スタック
 
-- PHP 8.2+ / Laravel 13
-- Alpine.js + htmx（ビルド不要・CDN配信）
-- Tailwind CSS（ビルド済み軽量版）
-- MySQL 8.0+ / MariaDB 10.6+
-- Claude API（AIマッチング・オプション）
-- Slack API（通知連携・オプション）
-- PWA（Service Worker + Web App Manifest）
+版と構成の正本は [docs/requirements.md](docs/requirements.md) の「6. 技術スタック」。ここには重ねて書かない。
+実装時に必ず守る制約だけを挙げる。
+
+- 本番環境で Node.js・常駐ワーカー・Redis・WebSocket サーバを必須にしない（[ホスティング・運用制約](docs/architecture/hosting-and-operations-constraints.md)）
+- 開発環境は Laravel Sail。PHP・Composer・Node.js をホストで回さない
+- MySQL 8.0 で開発し、MariaDB 10.6 でも動くことを CI で確かめる
 
 ---
 
@@ -118,9 +117,12 @@ class WorkReportService
 
 ### フロントエンド
 
+- 画面はサーバーサイドレンダリング（Blade）を基本とし、部分更新が要る箇所だけ Livewire 4 を使う
+- 通信が要らない UI 操作（開閉・タブ切替・入力補助）は Alpine.js で処理する。Alpine.js は Livewire 同梱版を使い、別途読み込まない
+- Livewire の通信を増やさない。入力のたびに送信しない（`wire:model` は既定の遅延送信のまま。`.live` は理由があるときだけ）、`wire:poll` を使わない、一覧・集計は必要になってから読み込む
 - Alpine.jsはインラインで書く（別ファイルに分離しない）
-- htmxはサーバーサイドレンダリングを基本とする
-- JavaScriptで状態管理しない。状態はサーバーに持たせる
+- 業務データの状態は JavaScript で持たない。状態はサーバーに持たせる
+- 共通の見た目は Blade コンポーネントにまとめ、画面ごとに Tailwind のクラスを書き散らさない
 
 ---
 
@@ -166,7 +168,10 @@ app/
 - ExecPlanだけを読めば、前提知識なしに実装を完遂できる状態を維持する
 - 小さな修正・バグ修正はExecPlan不要。複雑な機能・複数ファイルにまたがる変更には必須
 
-ExecPlanの書き方の仕様は [.agents/PLANS.md](.agents/PLANS.md) を参照。作るときは `execplan-create`、進めるときは `execplan-update` スキルを使う（`.agents/skills/`）。
+ExecPlanの書き方の仕様は [.agents/PLANS.md](.agents/PLANS.md) を参照。作るときは `execplan-create`、記録を更新するときは `execplan-update`、了承済みの ExecPlan を自律実行するときは `execplan-run` スキルを使う（`.agents/skills/`）。
+
+- 完了は自己申告で判断しない。検証コマンドの終了コード（ローカルの検証と CI）と独立レビューの結果で判断する
+- テストを消す・スキップにする・閾値を下げることで検証を通さない
 
 ## 開発フロー
 
@@ -192,7 +197,9 @@ ExecPlanの書き方の仕様は [.agents/PLANS.md](.agents/PLANS.md) を参照�
 
 ## GitHub 操作
 
-- **依頼されるまで push・Issue 作成・PR 作成・マージをしない**
+- **依頼されるまで push・Issue 作成・PR 作成・マージをしない**。例外は人が着手を了承した ExecPlan を `execplan-run` で進める場合で、トピックブランチの push・draft PR・Issue と Projects の同期まで行える（[agent-authority.md](.agents/knowledge/agent-authority.md)）
+- **進捗の正本は作業の大きさで決まる**（`.agents/PLANS.md`「作業の大きさと正本」）。すぐ終わる作業は PR、今はやらない作業は Issue、複数セッション・設計判断を含む作業は ExecPlan が正本。ExecPlan がある作業では GitHub Issue・Projects はそこからの一方向の写しで、直接編集して状態を変えない
+- **AI が作った Issue・PR・コメントには、AI が作成したことを本文に明記する**（`ai-generated` ラベルも付ける）
 - **`main` へ直接 push しない**。作業はトピックブランチで行う（Claude Code ではフックが止める）
 - マージはメンテナが判断する
 - **PR をマージしたら、手元の `main` を最新化する**（`main` で `git pull --ff-only`）。古い `main` から次のブランチを切らないため。手元の `main` に未コミットの変更があるときは、捨てずに知らせる

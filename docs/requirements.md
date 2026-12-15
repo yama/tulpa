@@ -685,25 +685,39 @@ MVPでは最小限の画面構成とする。
 
 ## 6. 技術スタック
 
-PHP 8.2+ / Laravel 13・Alpine.js + htmx・Tailwind CSSを採用する。レンタルサーバーでも動作する軽量設計はOSSとしての重要な要件であり、変えない。Claude API・Slack API・PWA対応を追加する。
+PHP 8.3+ / Laravel 13・Livewire 4（Alpine.js 同梱）・Tailwind CSSを採用する。レンタルサーバーでも動作する軽量設計はOSSとしての重要な要件であり、変えない。本番環境では Node.js・常駐ワーカー・Redis・WebSocket サーバを必須にしない（詳細は [ホスティング・運用制約](./architecture/hosting-and-operations-constraints.md)）。Claude API・Slack API・PWA対応を追加する。
+
+この章は技術スタックの SSOT とする。他の文書は版や構成を重ねて書かず、この章を参照する。
 
 ### 6.1 技術スタック一覧
 
 | レイヤー | 技術 | 備考 |
 |---------|------|------|
-| 言語 | PHP 8.2+ | 型宣言・Attributes・Enumの活用 |
+| 言語 | PHP 8.3+ | 型宣言・Attributes・Enumの活用。Laravel 13 の最低要件 |
 | フレームワーク | Laravel 13 | ルーティング・ORM・認証・テンプレートを包括 |
-| テンプレート | Blade | Laravel組み込み |
+| テンプレート | Blade | Laravel組み込み。共通部品は Blade コンポーネントにする |
+| 画面の動的更新 | Livewire 4 | サーバー側で描画し、必要な箇所だけ通信する。JavaScript は Livewire がサーバーから配信するため本番でビルド不要 |
+| クライアント側の操作 | Alpine.js（Livewire 同梱版） | 開閉・タブ切替など通信不要な操作に使う。別途読み込まない |
+| CSS | Tailwind CSS | 開発環境でビルドし、生成物をリポジトリと配布物に含める。本番で Node.js 不要 |
 | ORM | Eloquent | Laravel組み込み |
-| フロントエンド | Alpine.js + htmx | ビルド不要、CDN配信 |
-| CSS | Tailwind CSS | ビルド済み軽量版を同梱 |
-| データベース | MySQL 8.0+ / MariaDB 10.6+ | JSON型・CTE対応 |
-| 認証 | Laravel Auth | Laravel組み込み |
-| PDF生成 | TCPDF / mPDF | 支払通知・請求書・スキルシート生成 |
-| AI連携 | Claude API | マッチング・サマリー生成 |
+| データベース | MySQL 8.0+ / MariaDB 10.6+ | 開発環境は MySQL 8.0。MariaDB 10.6 との互換を CI で検証する。CTE を利用可。JSON 列の中身を SQL で検索・集計しない（MariaDB では JSON がテキスト扱いのため） |
+| 認証 | Laravel Auth | Laravel組み込み。メールアドレス・パスワード認証を4ロール共通で使う |
+| PDF生成 | TCPDF / mPDF | 支払通知・請求書・スキルシート生成（Phase 2 以降） |
+| AI連携 | Claude API | マッチング・サマリー生成（オプション） |
 | Slack連携 | Slack Web API | 通知・メッセージ連携（オプション） |
 | メール送信 | Laravel Mail | 通知・招待メール |
 | PWA | Service Worker + Web App Manifest | スマホからホーム画面追加・オフライン対応 |
+
+### 6.1.1 開発環境と品質保証
+
+| 用途 | 技術 | 備考 |
+|------|------|------|
+| 開発環境 | Laravel Sail（Docker） | MySQL 8.0 を含む。PHP・Node.js・Composer はコンテナ内で動かし、ホストへ入れない |
+| 自動テスト | Pest | 単体・機能テストと、Pest Architecture Testing による設計制約の検証 |
+| E2E テスト | Pest Browser Testing（Playwright） | 4ロールのログイン・画面遷移・権限外アクセスの拒否を実ブラウザで検証する。Playwright は開発環境と CI だけで使う |
+| 静的解析 | Larastan | |
+| コードスタイル | Laravel Pint | |
+| CI | GitHub Actions | 上記をすべて実行し、合否はジョブの結果で判断する。テストの未実行・意図しないスキップは失敗扱い |
 
 ### 6.2 PWA対応について
 

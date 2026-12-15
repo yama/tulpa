@@ -1,0 +1,21 @@
+{
+    "id": "20261216T090000+0900-execplan-replaces-wbs",
+    "recorded_at": "2026-12-16T09:00:00+09:00",
+    "source": "chat",
+    "scope": "planning",
+    "title": "AI 駆動開発では WBS を持たず、ExecPlan を計画と進捗の単位にする",
+    "observation": "ロードマップ・WBS・ExecPlan の3層にすると、WBS に残るのはタスク ID と ExecPlan の対応と完了条件だけになり、ロードマップ・ExecPlan と重複した。状態を WBS に書くと ExecPlan と二重管理になる。",
+    "impact": "WBS を廃止し、ロードマップは範囲・完了条件・順序と ExecPlan の分割案だけ、状態と依存は ExecPlan の状態行だけが持つ形にした。一覧はツールで集計する。",
+    "candidate_rule": "計画の単位は『1つの動く成果と受け入れ条件』を持つ ExecPlan とし、工数見積もり型のタスク表を別に持たない。状態の一覧は ExecPlan から集計する。",
+    "confidence": "high",
+    "promotion_target": "reference",
+    "status": "captured",
+    "evidence": [
+        "メンテナとの会話で WBS は AI 駆動開発に照らして不要と判断した（2026-12-16）",
+        "docs/architecture/mvp-wbs.md を削除し、内容をロードマップと ExecPlan に移した"
+    ],
+    "related_files": [
+        "docs/architecture/mvp-implementation-roadmap.md",
+        ".agents/PLANS.md"
+    ]
+}

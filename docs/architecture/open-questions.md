@@ -44,6 +44,36 @@
 - 監視・障害対応
 - README やインストールガイドへの記載内容
 
+### 2.2 パスワード再設定をいつ入れるか
+
+状態: `未解決`（M1 を止めない）
+
+- M1 はログイン・ログアウトだけを作る（ExecPlan 007）。パスワード再設定はメール送信を伴う
+- 推奨: M3 の招待と同じメールの仕組みに載せ、M3 で入れる。MVP の公開までには必要
+- 決める人: メンテナ。M3 の ExecPlan を作る前に決める
+
+関連文書:
+
+- [requirements.md](../requirements.md) の 3.4、6.5.3
+- [mvp-implementation-roadmap.md](./mvp-implementation-roadmap.md) の M3
+
+### 2.3 権限外アクセスの応答
+
+状態: `未解決`（仮決めで実装を進め、ExecPlan 011 のマージ前に確認する）
+
+- 仮決め: ロールの範囲外の画面は 403、他人のデータ（別のエンジニアの契約など）は 404（存在を漏らさない）、未ログインはログイン画面へ
+- 影響: ExecPlan 007 のアクセス制御、009・010 の Policy、011 の画面とテスト
+- 決める人: メンテナ。ExecPlan 011 の PR で実際の振る舞いを見て確認する。確認後に [access-control-and-roles.md](./access-control-and-roles.md) へ反映する
+
+### 2.4 振込先口座の登録を MVP に入れるか
+
+状態: `未解決`（M1 を止めない）
+
+- [ui-and-screen-design.md](./ui-and-screen-design.md) の 3.1 は MVP のプロフィールと設定を「スキルシートと口座設定を中心」とする
+- 一方、[requirements.md](../requirements.md) は振込先の管理を「4.3 支払通知・請求」（Phase 2）に置き、ロードマップの M3 の分割案にも口座設定が無い
+- M1 では口座の属性を作らない（ExecPlan 009）。銀行口座は強いアクセス制御の対象（[access-control-and-roles.md](./access-control-and-roles.md) の 5）
+- 決める人: メンテナ。M3 の ExecPlan を作る前に決める。MVP に入れるなら M3 の分割案に足す
+
 ---
 
 ## 3. 運用確定

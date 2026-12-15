@@ -53,12 +53,20 @@ Claude Code エージェントへのエントリーポイントです。
 ## よく使うコマンド
 
 まだ Laravel は入っていない。**Laravel 導入後は Laravel Sail（Docker）で動かし、ホストへ PHP / Node を入れて回さない**
-（コマンドは導入時にここへ足す）。今あるのはフックのテストだけ。
+（コマンドは ExecPlan 006 で導入時にここへ足す）。今あるのはフックのテストだけ。
 
 ```bash
 bash .claude/scripts/tests/test-block-destructive.sh
 bash .claude/scripts/tests/test-conversation-history-guard.sh
 bash .claude/scripts/tests/test-hook-entry.sh
+```
+
+ExecPlan 003・004 で入る予定のコマンド（入ったら上へ移す）:
+
+```bash
+python3 .agents/scripts/plans.py lint     # ExecPlan の書式・依存関係の検査
+python3 .agents/scripts/plans.py ready    # 着手できる ExecPlan
+bash scripts/verify.sh                    # ローカルと CI で共通の検証入口
 ```
 
 ---
@@ -82,7 +90,8 @@ bash .claude/scripts/tests/test-hook-entry.sh
 ### スキルとサブエージェント
 
 - スキルの正本は `.agents/skills/`。`.claude/skills` はそこへのシンボリックリンク
-- ExecPlan は `execplan-create` で作り、`execplan-update` で進める
+- ExecPlan は `execplan-create` で作り、`execplan-update` で記録し、了承済みなら `execplan-run` で自律実行する（`execplan-run` は ExecPlan 004 で入る）
+- 進捗の正本は ExecPlan。マイルストーンの分割案と M0・M1 の依存関係は `docs/architecture/mvp-implementation-roadmap.md`
 - 広い範囲の探索は `explore` サブエージェント（`.claude/agents/explore.md`、読み取り専用）へ任せる
 
 ### エージェント権限境界
