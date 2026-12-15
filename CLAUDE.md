@@ -24,18 +24,66 @@ Claude Code エージェントへのエントリーポイントです。
 
 ---
 
+## このファイルに書くもの
+
+**常に守る規則と、打つコマンドだけ。** 毎セッション全文が読み込まれるので、長いほど読み飛ばされる。
+**200行以内に保つ。** 足す前に、次へ出せないかを先に見る。
+
+| 出し先 | 何を | いつ読まれる |
+|---|---|---|
+| `AGENTS.md` | 全エージェント共通の原則・用語・規約 | 作業の最初 |
+| `.claude/rules/*.md`（**`paths:` 必須**） | 特定のファイルに紐づく規則 | 該当ファイルを開いたとき |
+| `.agents/skills/` | 手順 | スキルを起動したとき |
+| `docs/`・`.agents/learnings/` | 設計・経緯・学び | 必要と判断したとき |
+
+`paths:` を書かない rule は毎セッション読まれる（分けても減らない）。
+
+---
+
+## 出力ルール
+
+- 体言止め・短文。敬語は要らない
+- クッション言葉・ぼかし表現を使わない
+- 「することができる」→「できる」のように冗長な表現を縮める
+- 技術的な正確さは保つ。削るのは飾りだけ
+- **変更したら必ず検証する。動くことを確かめるまで完了と見なさない**
+
+---
+
+## よく使うコマンド
+
+まだ Laravel は入っていない。**Laravel 導入後は Laravel Sail（Docker）で動かし、ホストへ PHP / Node を入れて回さない**
+（コマンドは導入時にここへ足す）。今あるのはフックのテストだけ。
+
+```bash
+bash .claude/scripts/tests/test-block-destructive.sh
+bash .claude/scripts/tests/test-conversation-history-guard.sh
+bash .claude/scripts/tests/test-hook-entry.sh
+```
+
+---
+
 ## Claude Code 固有の設定
 
-### 自動フック（`.claude/settings.json`）
+### フック（`.claude/settings.json` → `.claude/hooks/`）
 
-このリポジトリには `.claude/settings.json` に PostToolUse フックが設定されています。
-`git commit` 完了後、学びの記録を促すリマインダーが表示されます。
+| フック | いつ | 何をする |
+|---|---|---|
+| `session-start.sh` | セッション開始 | 直近のコミット5件を表示する |
+| `block-destructive.sh` | Bash の前 | `main` / `master` への push と削除、失うもののある `reset --hard`、`git clean -f`、重要なディレクトリの `rm -r`、DB を消すコマンド、別のセッションが使っているワークツリーの削除などを止める |
+| `conversation-history-guard.sh` | Bash・Read の前 | 会話履歴（`.claude/projects/**/*.jsonl`）の読み取りを止める。コンテキストへ二重に載るため |
+| `after-commit.sh` | Bash の後 | `git commit` の後に学びの記録を促す（本体は `scripts/after-commit-reminder.sh`） |
 
-フックの目的は **実行忘れの防止** です。記録の要否はエージェント自身が判断してください。
+- **`block-destructive` は python3 が要る。無ければ全て deny する**（fail-closed）
+- **フックの判定・表示を触ったら必ずテストを走らせる**。どれを走らせるかと書き方の規則は `.claude/rules/hooks.md`（CI でも回る）
+- 止められたら、理由を読んで別の安全な方法を取る。フックを外して通さない
+- Codex など他のエージェントでコミット後のリマインダーを使うときは `bash scripts/setup-git-hooks.sh` を実行する
 
-補足:
-- リマインダー本体は `scripts/after-commit-reminder.sh` を共通利用する
-- Codex など他エージェントで同じ挙動を有効化する場合は `bash scripts/setup-git-hooks.sh` を実行する
+### スキルとサブエージェント
+
+- スキルの正本は `.agents/skills/`。`.claude/skills` はそこへのシンボリックリンク
+- ExecPlan は `execplan-create` で作り、`execplan-update` で進める
+- 広い範囲の探索は `explore` サブエージェント（`.claude/agents/explore.md`、読み取り専用）へ任せる
 
 ### エージェント権限境界
 

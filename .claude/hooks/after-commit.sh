@@ -27,7 +27,8 @@ fi
 
 # git commit コマンドのときだけ共通リマインダーを表示する
 if echo "$COMMAND" | grep -qE "git commit"; then
-    bash scripts/after-commit-reminder.sh
+    HOOK_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+    bash "$HOOK_DIR/../../scripts/after-commit-reminder.sh"
 fi
 
 exit 0
