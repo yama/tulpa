@@ -163,10 +163,9 @@ app/
 
 複雑な機能の実装や大きなリファクタリングを行う場合は、ExecPlan（`.agents/PLANS.md` に定義）に従って設計から実装まで進める。
 
-- 実装前に必ずExecPlanを作成し、設計を確定させてから着手する
+- ExecPlan を作るかどうかは `.agents/PLANS.md`「作業の大きさと正本」で決める（作るなら、設計を確定させてから着手する）
 - ExecPlanは生きたドキュメント。実装中に発見したことや設計変更は必ず記録する
 - ExecPlanだけを読めば、前提知識なしに実装を完遂できる状態を維持する
-- 小さな修正・バグ修正はExecPlan不要。複雑な機能・複数ファイルにまたがる変更には必須
 
 ExecPlanの書き方の仕様は [.agents/PLANS.md](.agents/PLANS.md) を参照。作るときは `execplan-create`、記録を更新するときは `execplan-update`、了承済みの ExecPlan を自律実行するときは `execplan-run` スキルを使う（`.agents/skills/`）。
 
@@ -175,12 +174,10 @@ ExecPlanの書き方の仕様は [.agents/PLANS.md](.agents/PLANS.md) を参照�
 
 ## 開発フロー
 
-1. タスクの複雑さを判断する
-   - シンプルな修正 → そのまま実装
-   - 複雑な機能・大きな変更 → ExecPlanを作成してから実装
+1. タスクの大きさで進め方を決める（`.agents/PLANS.md`「作業の大きさと正本」）
 2. 実装前にこのAGENTS.mdの設計原則・用語定義を確認する
 3. 実装後にボーイスカウトルールを適用する
-4. ExecPlanのProgressセクションを更新する
+4. ExecPlan があれば Progress セクションを更新する
 
 ## コミット運用
 

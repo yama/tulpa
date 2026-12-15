@@ -17,7 +17,7 @@ description: 進行中の ExecPlan を作業に合わせて更新する（単位
 | 想定外を見つけた | `Surprises & Discoveries` | `Observation:` と `Evidence:`（確かめた事実） |
 | 判断した | `Decision Log` | `Decision:` / `Rationale:`（技術的な理由だけ） / `Date/Author:` |
 | 中断する・判断待ちになった | `Status`・`Next Actor`・`Progress` | 先に `Progress` を最新にし、`Status: paused` と `Next Actor: human — <待っている判断>`（AI が再開できる中断なら `AI`）にしてから離れる |
-| 完了した | `Status`・`Next Actor`・`Outcomes & Retrospective` | 全単位の受け入れ条件を満たしたことを確かめてから `done`・`human — レビューとマージ` にし、達成・残課題・学びをまとめる |
+| 完了した | `Status`・`Next Actor`・`Outcomes & Retrospective` | 全単位の受け入れ条件を満たしたことを確かめてから `done`・`Next Actor: なし` にし、達成・残課題・学びをまとめる |
 
 ## 守ること
 

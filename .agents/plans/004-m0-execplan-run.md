@@ -2,8 +2,8 @@
 
 Status: todo
 Autonomy Level: B（実行＋報告）
-Scope: `.agents/skills/execplan-run/`（新設）・`.claude/agents/implementer.md` と `.claude/agents/reviewer.md`（新設）・`scripts/verify.sh` とそのテスト（新設）・`.github/workflows/harness.yml`・`.github/workflows/claude_hooks.yml`・`.gitignore`・`.agents/PLANS.md`・`.agents/skills/execplan-update/SKILL.md`・`.agents/knowledge/agent-authority.md`・`.agents/knowledge/agent-workflow.md`・`AGENTS.md` の ExecPlans 節・`CLAUDE.md`・`CODEX.md`
-Excluded: `.claude/hooks/` の判定ロジック、GitHub 同期スクリプト（ExecPlan 005）、Laravel の検証（ExecPlan 006 で入口へ足す）、GitHub の設定変更
+Scope: `.agents/skills/execplan-run/`（新設）・`.claude/agents/implementer.md` と `.claude/agents/reviewer.md`（新設）・`scripts/verify.sh` とそのテスト（新設）・`.github/workflows/harness.yml`・`.github/workflows/claude_hooks.yml`・`.gitignore`・`.agents/PLANS.md`・`.agents/skills/execplan-update/SKILL.md`・`.agents/knowledge/agent-authority.md`・`.agents/knowledge/agent-workflow.md`・`AGENTS.md` の ExecPlans 節・`CLAUDE.md`・`CODEX.md`・`.claude/hooks/block-destructive.py` とそのテスト（U6 の範囲）
+Excluded: `.claude/hooks/` の判定ロジックのうち U6 以外の変更、GitHub 同期スクリプト（ExecPlan 005）、Laravel の検証（ExecPlan 006 で入口へ足す）、GitHub の設定変更
 レビュー強度: 厳格 — 自律実行の権限と品質ゲートという守りの仕組みそのものを作るため
 Milestone: M0
 Depends On: 003
@@ -71,6 +71,7 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 
 - 権限規定（`agent-authority.md`）の3層の境界を動かす必要が出たとき
 - ブランチ保護・必須チェックの設定が要るとき（必要なチェック名を添えて人に渡す）
+- リハーサル用 ExecPlan の了承と、途中でのセッションの切り替え（U5。人に依頼して待つ）
 - リハーサルで使った一時ブランチ・ワークツリーを消すとき（削除は人の確認を取る）
 - 検証・レビュー・修正のループが3回で収束しないとき
 
@@ -90,9 +91,10 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 
 - [ ] U1: `scripts/verify.sh` を作り、既存のフックテスト・`plans.py` のテスト・`plans.py lint` をスイートとして登録し、入口自体のテストを書く。`harness`・`claude_hooks` ワークフローを入口経由にまとめる
 - [ ] U2: `implementer` と `reviewer` のサブエージェント定義を作る
-- [ ] U3: `execplan-run` スキルを書く（選択・準備・単位ループ・記録・完了・中断・再開・並行・人への依頼）
+- [ ] U3: `execplan-run` スキルを書く（選択・準備・単位ループ・記録・完了・中断・再開・並行・PR の分割・人への依頼）
 - [ ] U4: 権限規定・`execplan-update`・`AGENTS.md`・`CLAUDE.md`・`CODEX.md`・`agent-workflow.md` を `execplan-run` に合わせて更新する
 - [ ] U5: リハーサル用 ExecPlan で1単位の実行と、中断・別セッションでの再開を通し、結果を `Artifacts and Notes` に残す
+- [ ] U6: フック `block-destructive` に、`gh pr merge`・`gh pr ready` の拒否と、`sail artisan …` を `php artisan …` と同じに判定する対応を足し、フックのテストを足す
 
 ## Surprises & Discoveries
 
@@ -142,25 +144,28 @@ Claude Code のフック（`.claude/hooks/`）が、`main` / `master` への pus
 
 ## Plan of Work
 
-U1: `scripts/verify.sh` は、登録されたスイートを順に実行し、スイートごとの成否・実行件数・所要時間を表示して、1つでも失敗・欠落・0件実行があれば非ゼロで終わる。結果は `.agents/state/verify/latest.json`（`.gitignore` に入れる）に、HEAD のコミット SHA と作業ツリーの未コミット変更の有無とともに書く。未コミットの変更がある状態の結果は、単位の完了の根拠にしない（記録に `dirty: true` が残る）。スイートの登録は `verify.sh` の中の一覧で持ち、後続の ExecPlan が足す。`--suite <名前>` で1つだけ実行できる。CI は `harness` ワークフローから `verify.sh` を呼び、`claude_hooks` ワークフローは `harness` に統合して消すか、残す理由を `Decision Log` に書く。
+U1: `scripts/verify.sh` は、登録されたスイートを順に実行し、スイートごとの成否・実行件数・所要時間を表示して、1つでも失敗・欠落・0件実行があれば非ゼロで終わる。結果は `.agents/state/verify/latest.json`（`.gitignore` に入れる）に、HEAD のコミット SHA と作業ツリーの未コミット変更の有無とともに書く。未コミットの変更がある状態の結果は、単位の完了の根拠にしない（記録に `dirty: true` が残る）。スイートの登録は `verify.sh` の中の一覧で持ち、後続の ExecPlan が足す。`--suite <名前>`（複数指定可）で一部だけを実行できる。CI の各ジョブも必ず `verify.sh --suite <名前>` を呼び、テストのコマンドをワークフローに直接書かない（ローカルと CI で入口を1つにするため）。`harness` ワークフローはハーネスのスイート（フックのテスト・`plans.py` のテストと `lint`・`verify.sh` 自身のテスト）だけを指定し、Laravel のスイートは ExecPlan 006 の `ci.yml` が指定する。`claude_hooks` ワークフローは `harness` に統合して消すか、残す理由を `Decision Log` に書く。
 
 U2: `implementer` は、統括役から「ExecPlan のパス・単位番号・その単位の受け入れ条件・Scope と Excluded・作業ディレクトリ」を受け取り、その単位だけを実装し、`verify.sh` を実行し、変更したファイルと検証結果と気づいた想定外（`Surprises & Discoveries` の候補）を返す。ExecPlan の状態行と `Progress` は書き換えない。テストの削除・スキップ化・閾値の引き下げをしない。`reviewer` は読み取り専用で、差分（`git diff <単位の開始コミット>..HEAD`）・受け入れ条件・ExecPlan の制約・`AGENTS.md` の原則を受け取り、指摘を「修正必須 / 推奨 / 参考」に分けて、根拠（ファイルと行）を添えて返す。テストを実行してよい。
 
 U3: `execplan-run` スキルの本文は、次の流れを短い手順で書く。
 
 1. 選択: `git fetch` の後、引数で指定された ExecPlan か、`plans.py ready --json` の先頭を選ぶ。`Approved` が `未` なら止める。リモートに同じ連番のブランチがあり、自分の作業でなければ別の ExecPlan を選ぶ
-2. 準備: `origin/main` から `plan/<連番>-<名前>` ブランチとワークツリーを作る（再開時は既存のものを使う）。`Status: in_progress`・`Next Actor: AI` にしてコミットし、push して draft PR を作る（本文に AI 作成の明記と `Closes #<Issue>`）
+2. 準備: `origin/main` から `plan/<連番>-<名前>` ブランチとワークツリーを作る（再開時は既存のものを使う。PR を分ける ExecPlan は `.agents/PLANS.md`「PR の分け方」のブランチ名と順序に従う）。ワークツリーの初期化（`.env` のポート割り当てなど）は `docs/setup/development.md` に従う。`Status: in_progress`・`Next Actor: AI` にしてコミットし、同期スクリプトがあれば `--plan <連番> --apply` で Issue を作ってから、push して draft PR を作る（本文に AI 作成の明記と、Issue があれば `Closes #<Issue>`）
 3. 単位ループ: 未完了の最初の単位について、実装役に依頼 → 統括役が `verify.sh` を実行 → レビュー役に依頼（モデルは `レビュー強度` で選ぶ）→ 修正必須があれば実装役に修正を依頼して再検証・再レビュー（3回まで）→ 通ったら `execplan-update` の書式で `Progress` を記録してコミット・push
 4. 記録: 想定外は `Surprises & Discoveries`、仮決めは `Decision Log` にその場で書く
-5. 同期: `.agents/scripts/github_sync.py` があれば状態が変わるたびに実行する（ExecPlan 005）。無ければ飛ばし、飛ばしたことを報告に書く
-6. 完了: 全単位が終わったら `verify.sh` を全スイートで実行し、`Status: done`・`Next Actor: human — レビューとマージ` にし、`Outcomes & Retrospective` を書いて push する。Ready for review 化とマージは人が行う
+5. 同期: `.agents/scripts/github_sync.py` があれば、状態が変わるたびに `--plan <自分の連番> --apply` で実行する（ExecPlan 005）。他の ExecPlan は同期しない（作業ブランチ上の他の ExecPlan は古い写しのため）。無ければ飛ばし、飛ばしたことを報告に書く
+6. 完了: 全単位が終わったら `verify.sh` を全スイートで実行し、`Status: done`・`Next Actor: なし` にし、`Outcomes & Retrospective` を書いて push する。Ready for review 化とマージは人が行う
 7. 中断・判断待ち: `Progress` を最新にし、`Status: paused` と `Next Actor` を書き、判断に要る材料（選択肢・推奨・影響）を ExecPlan と PR に残してコミット・push する。その後 `plans.py ready` で次の ExecPlan があれば続ける
 8. 再開: `in_progress` か `paused` の ExecPlan について、ブランチとワークツリーを見つけ、`git status --short` と `Progress` と最新のコミットを照合してから、未完了の最初の単位に戻る。未コミットの変更は捨てずに中身を確かめる
 9. 並行: 別の ExecPlan を同時に進めるときは、別のセッションで同じスキルを呼ぶ。同じワークツリーを2つのセッションで使わない
+10. PR の分割: `## PR Split` のある ExecPlan は、PR ごとの最後の単位で `Status: paused`・`Next Actor: human — PR<n> のレビューとマージ` にして止め、マージ後に `origin/main` から次の PR のブランチを切って再開する（`.agents/PLANS.md`「PR の分け方」）
 
 U4: 権限規定の「了承済み ExecPlan の範囲でのリモート操作」から `execplan-run` の手順へリンクし、`execplan-update` と `execplan-run` の責務の境目（記録の書き方は `execplan-update`、ループと判断は `execplan-run`）を両方に書く。`CLAUDE.md` の予定コマンド欄の `verify.sh` を実在のコマンドへ移し、`CODEX.md` にサブエージェントが無い場合の進め方を1行で書く。
 
-U5: リハーサル用の ExecPlan（例: `scripts/` に小さなシェル関数とテストを足すだけのもの）を一時ブランチで作り、人の了承を得て `execplan-run` を通す。1単位目の途中でセッションを終え、新しいセッションで再開できることを確かめる。リハーサルのブランチは `main` に入れない。
+U5: リハーサル用の ExecPlan（例: `scripts/` に小さなシェル関数とテストを足すだけのもの）を一時ブランチで作り、人の了承を得て `execplan-run` を通す。1単位目の途中でセッションを終え、新しいセッションで再開できることを確かめる。リハーサルのブランチは `main` に入れない。リハーサル用 ExecPlan の連番は `900` 番台を使い（一時ブランチ限り）、実在の ExecPlan の連番と重ならないようにする。了承は、人が一時ブランチ上の `Approved` に書くことで代える（リハーサル限りの例外として `Decision Log` に書く）。
+
+U6: 権限規定で人が行うと決めた操作（マージ・Ready for review 化）を、文書だけでなくフックで止める。`gh pr merge` と `gh pr ready` を deny にする。M1 では `artisan` を Sail 経由（`./vendor/bin/sail artisan`・`sail artisan`）で呼ぶため、既存の `check_artisan` の判定（`config:cache`・`optimize` の拒否など）を Sail 経由にも効かせる。`.claude/rules/hooks.md` に従ってテストを足す。
 
 ## Concrete Steps
 
@@ -183,10 +188,11 @@ U5: リハーサル用の ExecPlan（例: `scripts/` に小さなシェル関数
 - [U1] PR で `harness` ワークフローが `verify.sh` を呼んで成功する。フックのテストもその中で実行されている（ジョブのログで件数を確かめる）
 - [U2] `.claude/agents/implementer.md` と `reviewer.md` があり、`reviewer` の `tools` に編集系のツールが含まれない
 - [U3] `.agents/skills/execplan-run/SKILL.md` があり、Claude Code で `/execplan-run` として呼び出せる（スキル一覧に出る）
-- [U3] スキル本文に、選択・準備・単位ループ・記録・同期・完了・中断・再開・並行の手順と、ループ上限と止める条件がある（レビュー役が本文と権限規定を照合して食い違いが無いと返す）
+- [U3] スキル本文に、選択・準備・単位ループ・記録・同期・完了・中断・再開・並行・PR の分割の手順と、ループ上限と止める条件がある（レビュー役が本文と権限規定を照合して食い違いが無いと返す）
 - [U4] `agent-authority.md`・`execplan-update`・`execplan-run` の三者で、リモート操作の範囲と記録の責務が同じ内容で書かれている（レビュー役が照合する）。`plans.py lint` が通る
 - [U5] リハーサル ExecPlan の1単位が完了し、その `Progress` 行に完了時刻・検証を通したコミットの SHA・レビュー結果が書かれている。そのコミットで `verify.sh` を実行し直すと終了コード 0 になる
 - [U5] 1単位目の途中でセッションを終えた後、新しいセッションで `execplan-run` を呼ぶと、同じブランチ・ワークツリーで同じ単位から再開し、完了済みの単位をやり直さない
+- [U6] フックのテストで、`gh pr merge 5`・`gh pr ready 5`・`./vendor/bin/sail artisan config:cache`・`sail artisan optimize` が deny になり、`gh pr view 5`・`./vendor/bin/sail artisan migrate` は deny にならない。`bash .claude/scripts/tests/test-block-destructive.sh` が通る
 
 ## Idempotence and Recovery
 

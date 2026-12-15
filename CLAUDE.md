@@ -91,7 +91,7 @@ bash scripts/verify.sh                    # ローカルと CI で共通の検�
 
 - スキルの正本は `.agents/skills/`。`.claude/skills` はそこへのシンボリックリンク
 - ExecPlan は `execplan-create` で作り、`execplan-update` で記録し、了承済みなら `execplan-run` で自律実行する（`execplan-run` は ExecPlan 004 で入る）
-- 進捗の正本は ExecPlan。マイルストーンの分割案と M0・M1 の依存関係は `docs/architecture/mvp-implementation-roadmap.md`
+- 進捗と依存関係の正本は ExecPlan（`Depends On`）。マイルストーンの範囲と分割案は `docs/architecture/mvp-implementation-roadmap.md`
 - 広い範囲の探索は `explore` サブエージェント（`.claude/agents/explore.md`、読み取り専用）へ任せる
 
 ### エージェント権限境界

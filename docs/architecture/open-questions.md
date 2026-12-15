@@ -74,6 +74,20 @@
 - M1 では口座の属性を作らない（ExecPlan 009）。銀行口座は強いアクセス制御の対象（[access-control-and-roles.md](./access-control-and-roles.md) の 5）
 - 決める人: メンテナ。M3 の ExecPlan を作る前に決める。MVP に入れるなら M3 の分割案に足す
 
+### 2.5 要件定義書 7.2 の属性と M1 のモデルの差
+
+状態: `未解決`（M1 を止めない。ExecPlan 009・010 の着手前に確認する）
+
+M1 では将来フェーズ専用の属性を先回りしないため、[requirements.md](../requirements.md) の 7.2 の主要属性のうち次を作らない予定。
+
+- `Engineer` の `skills`・`ai_skills`: `SkillSheet` に持つ（[data-model.md](./data-model.md) の 3.4）。重ねて持たない
+- `Engineer` の `hourly_rate`・`invoice_no`: 支払通知（Phase 2）で使う。2.4 の振込先口座と合わせて決める
+- `Engineer` の `status`: 契約から導く（稼働中・未稼働）。列は持たない
+- `Project` の `ai_skills`: AI マッチング（Phase 3）で使う
+- `Contract` の支払いサイト: 7.2 に無いが 4.2.2 にあるため作る
+
+決める人: メンテナ。差を認めるなら 7.2 を「MVP で作る属性」と分けて書き直すかを合わせて決める。
+
 ---
 
 ## 3. 運用確定

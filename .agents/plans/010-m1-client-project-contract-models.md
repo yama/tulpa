@@ -2,7 +2,7 @@
 
 Status: todo
 Autonomy Level: B（実行＋報告）
-Scope: `app/Models/`（`Client`・`ClientContact`・`Project`・`Contract`）・`app/Enums/`（`ContractPartyType`・案件の状態など）・`app/Services/ContractService.php`・`app/Policies/`（4モデルの Policy）・`database/migrations/`・`database/factories/`・`database/seeders/`（開発用データ）・ログイン時のクライアント担当者の有効性の確認（ExecPlan 007 の認証処理への追加）・4モデルのテスト・`docs/architecture/data-model.md`・`docs/architecture/workflows/project-contract-lifecycle.md`（決めた属性と規則の追記）
+Scope: `app/Models/`（`Client`・`ClientContact`・`Project`・`Contract`）・`app/Enums/`（`ContractPartyType`・案件の状態など）・`app/Services/ContractService.php`・`app/Policies/`（4モデルの Policy）・`database/migrations/`・`database/factories/`・`database/seeders/`（開発用データ）・ログイン時のクライアント担当者の有効性の確認（ExecPlan 007 の認証処理への追加）・4モデルのテスト・`docs/architecture/data-model.md`・`docs/architecture/workflows/project-contract-lifecycle.md`・`docs/architecture/access-control-and-roles.md`（決めた属性と規則の追記）・ExecPlan 007 の `UserFactory` と開発用 Seeder（クライアント担当者の紐付け）
 Excluded: 画面（ExecPlan 011）、招待（M3）、稼働記録・月次報告（M2）、`OrderDocument`（契約添付。`運用確定` で MVP 必須ではない）、CRM 属性（クライアントの営業状態・次のアクション日。Phase 2）、請求・支払（Phase 2）
 レビュー強度: 厳格 — 契約金額（単価・精算幅・支払いサイト）と、クライアント担当者の閲覧境界を扱うため
 Milestone: M1
@@ -74,6 +74,8 @@ AI が仮決めしてよいこと: 列の型と長さ、索引、金額と時間
 
 止めて人に渡す条件:
 
+- 着手時に `open-questions.md` 2.5（`Project` の `ai_skills` を作らない案）について、メンテナの確認が無いとき
+
 - 契約の一意制約や履歴の持ち方を `contract-work-record-design.md` と違う形にしたくなったとき
 - クライアント担当者に見せる情報を `access-control-and-roles.md` より広げる必要が出たとき
 - `将来送り` の項目（月途中の条件変更など）が M1 の受け入れ条件に必要だと分かったとき
@@ -94,11 +96,11 @@ AI が仮決めしてよいこと: 列の型と長さ、索引、金額と時間
 ## Progress
 
 - [ ] U1: `Client` と `ClientContact` のマイグレーション・モデル・Factory を作り、関連をテストする
-- [ ] U2: クライアント担当者のログイン時に有効な `ClientContact` を確かめる処理を足し、テストする
+- [ ] U2: 開発用・テスト用のクライアント担当者を `ClientContact` に紐付けたうえで、ログイン時に有効な `ClientContact` を確かめる処理を足し、テストする
 - [ ] U3: `Project` と状態の Enum のマイグレーション・モデル・Factory を作り、関連をテストする
 - [ ] U4: `Contract`・`ContractPartyType`・`ContractService` を作り、一意制約・日付の検証・更新の規則をテストする
 - [ ] U5: 4モデルの Policy を作り、ロール×操作の組み合わせをテストする
-- [ ] U6: 開発用データの Seeder を足し、`data-model.md`・`project-contract-lifecycle.md` に決めた属性と規則を追記する
+- [ ] U6: 開発用データの Seeder を足し、`data-model.md`・`project-contract-lifecycle.md`・`access-control-and-roles.md` に決めた属性と規則を追記する
 
 ## Surprises & Discoveries
 
@@ -145,7 +147,7 @@ Tulpa の中心は `Client`（クライアント企業）と `Project`（案件�
 | Client | 全件 | 全件 | 不可 | 自社の基本情報のみ（内部メモは不可） |
 | ClientContact | 全件 | 全件 | 不可 | 自分自身のアカウント情報のみ |
 | Project | 全件 | 全件 | 自分に関連する案件のみ | 自社関連のみ |
-| Contract | 全件 | 全件 | 自分に関連する契約のみ | 原則不可 |
+| Contract | 全件 | 全件 | 自分が当事者の契約のみ（`agent_engineer`・`client_engineer_direct`。`agent_client` は見せない） | 原則不可 |
 
 ExecPlan 007 で `UserRole`・ログイン処理・拒否の応答の仮決め（他人のデータは 404）、ExecPlan 009 で `Engineer` が入っている。テストは Pest、検証の入口は `bash scripts/verify.sh`、CI は MySQL 8.0 と MariaDB 10.6 の両方。
 
@@ -153,15 +155,15 @@ ExecPlan 007 で `UserRole`・ログイン処理・拒否の応答の仮決め�
 
 U1: `clients` と `client_contacts` を作る。`client_contacts.user_id` は任意かつ一意。`Client` に `contacts()`・`projects()`、`ClientContact` に `client()`・`user()`、`User` に `clientContact()` を足す。
 
-U2: ExecPlan 007 のログイン処理に、クライアント担当者のロールなら有効な `ClientContact` があることの確認を足す。無効なら、認証情報の誤りと同じ扱いで拒否する（無効化の事実を外に出さない）。ログイン中に無効化された場合も、次のリクエストで締め出す。
+U2: 先に、ExecPlan 007 の `UserFactory` のクライアント担当者の状態が有効な `ClientContact` も作るように直し、開発用 Seeder のクライアント担当者を `ClientContact` に紐付ける（この単位で既存の 007・008 のテストが落ちないように）。そのうえで、ExecPlan 007 のログイン処理に、クライアント担当者のロールなら有効な `ClientContact` があることの確認を足す。無効なら、認証情報の誤りと同じ扱いで拒否する（無効化の事実を外に出さない）。ログイン中に無効化された場合も、次のリクエストで締め出す。
 
 U3: `projects` と案件の状態の Enum（稼働前・稼働中・終了）を作る。単価レンジは下限と上限の整数、稼働率は百分率の整数。`Project` に `client()`・`contracts()` を足す。
 
-U4: `contracts` と `App\Enums\ContractPartyType` を作り、一意制約を張る。`app/Services/ContractService.php` に、契約の登録（日付の前後、精算幅の下限 ≤ 上限、案件の状態との整合）と、更新（Decision Log の規則）を書く。Eloquent のオブザーバーは使わない。
+U4: `contracts` と `App\Enums\ContractPartyType` を作り、一意制約を張る。`app/Services/ContractService.php` に、契約の登録（日付の前後、精算幅の下限 ≤ 上限、終了した案件には登録できない）と、更新（Decision Log の規則）を書く。Eloquent のオブザーバーは使わない。
 
-U5: 4つの Policy を Context の表のとおりに作る。エンジニアの「自分に関連する案件」は、自分の契約がある案件と定義する。ロール×操作×（自分・自社のデータ／他人・他社のデータ）をデータ駆動のテストで網羅する。
+U5: 4つの Policy を Context の表のとおりに作る。エンジニアの「自分の契約」は、`engineer_id` が自分で、かつ当事者の組み合わせが `agent_engineer` か `client_engineer_direct` のものと定義する（`agent_client` はクライアント向けの請求条件で、エンジニアの責務に不要なため、`access-control-and-roles.md`「5」に従い見せない）。一覧の取得にも同じ条件を使えるよう、クエリのスコープとして1か所に置く。「自分に関連する案件」は、その契約がある案件と定義する。ロール×操作×（自分・自社のデータ／他人・他社のデータ）をデータ駆動のテストで網羅する。
 
-U6: 開発用データの Seeder で、クライアント2社・担当者・案件・契約（`agent_client` と `agent_engineer` の併存、更新済みの契約を含む）を作り、ExecPlan 007 の開発用クライアント担当者を `ClientContact` に紐付ける。`data-model.md` と `project-contract-lifecycle.md` に、M1 で決めた属性・型・更新の規則を追記する。
+U6: 開発用データの Seeder で、クライアント2社・担当者・案件・契約（`agent_client` と `agent_engineer` の併存、更新済みの契約を含む）を作る。`data-model.md` と `project-contract-lifecycle.md` に M1 で決めた属性・型・更新の規則を、`access-control-and-roles.md` の表に「エンジニアは `agent_client` の契約を見られない」ことを追記する。
 
 ## Concrete Steps
 
@@ -172,11 +174,11 @@ U6: 開発用データの Seeder で、クライアント2社・担当者・案�
 ## Validation and Acceptance
 
 - [U1] クライアントから担当者と案件を、担当者からクライアントとユーザーを辿れる。同じユーザーを2つの担当者に紐付けると一意制約で失敗する（機能テスト）
-- [U2] 無効な `ClientContact` に紐付くユーザーと、`ClientContact` の無いクライアント担当者のユーザーは、正しいパスワードでもログインできず、表示は誤ったパスワードの場合と同じになる。ログイン中に無効化されると、次の画面遷移でログイン画面へ戻される（機能テスト）
+- [U2] 無効な `ClientContact` に紐付くユーザーと、`ClientContact` の無いクライアント担当者のユーザーは、正しいパスワードでもログインできず、表示は誤ったパスワードの場合と同じになる。ログイン中に無効化されると、次の画面遷移でログイン画面へ戻される（機能テスト）。ExecPlan 007・008 の既存のテストが通り続ける
 - [U3] 案件の状態が Enum として読め、案件からクライアントと契約を辿れる（機能テスト）
 - [U4] 同じ案件・同じエンジニアで `agent_client` と `agent_engineer` の契約を両方保存できる。同じ組み合わせ・同じ開始日の2件目は一意制約で失敗する（機能テスト）
 - [U4] `ContractService` で、終了日が開始日より前、精算幅の下限が上限より大きい、更新の開始日が月初でない、直前の契約と期間が重なる、のそれぞれが検証エラーになる。開始済みの契約の条件の書き換えが拒否され、開始前の契約は書き換えられる（機能テスト）
-- [U5] Policy のテストで、クライアント担当者は自社の基本情報を閲覧できるが内部メモと契約は閲覧できず、他社のクライアント・案件は閲覧できない。エンジニアは自分の契約と、自分の契約がある案件だけを閲覧できる。オーナーとエージェントは全件を閲覧・作成できる
+- [U5] Policy のテストで、クライアント担当者は自社の基本情報を閲覧できるが内部メモと契約は閲覧できず、他社のクライアント・案件は閲覧できない。エンジニアは自分の `agent_engineer`・`client_engineer_direct` の契約と、その契約がある案件だけを閲覧でき、自分の `agent_client` の契約は閲覧できない。オーナーとエージェントは全件を閲覧・作成できる
 - [U6] `./vendor/bin/sail artisan migrate:fresh --seed` の後、開発用クライアント担当者でログインできる。CI の MySQL 8.0 と MariaDB 10.6 のジョブが通る。設計書2つに M1 の属性と更新の規則が追記されている
 
 ## Idempotence and Recovery

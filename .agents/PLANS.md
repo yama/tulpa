@@ -14,28 +14,15 @@ ExecPlanは生きたドキュメントです。実装中に発見したことや
 
 ## ExecPlanを作成するタイミング
 
-**必要**
-
-- 新しい機能の実装（複数ファイルにまたがるもの）
-- 大きなリファクタリング
-- データモデルの変更
-- 外部API連携（Claude API・Slack API等）の実装
-
-**不要**
-
-- バグ修正
-- 小さなUI調整
-- 単一ファイルの軽微な変更
+ExecPlan は必須ではない。作業の大きさで、何を正本にするかを決める。この表が唯一の判断基準（`AGENTS.md` からもここを参照する）。
 
 ### 作業の大きさと正本
 
-ExecPlan は必須ではない。作業の大きさで、何を正本にするかを決める。
-
 | 作業 | 進め方 | 正本 |
 |---|---|---|
-| すぐ終わる（1つの PR に収まり、設計判断を含まない） | Claude Code の plan モードなどで計画し、そのまま PR を出す | PR（本文に目的・受け入れ条件・検証結果を書く） |
+| すぐ終わる（1つの PR に収まり、設計判断を含まない。バグ修正・小さな UI 調整・単一ファイルの軽微な変更など） | Claude Code の plan モードなどで計画し、そのまま PR を出す | PR（本文に目的・受け入れ条件・検証結果を書く） |
 | 今はやらない・判断待ち・人に頼む | Issue を作り、着手したら 1 Issue = 1 PR で閉じる | Issue |
-| 複数セッションにまたがる・設計判断を含む・上の「必要」に当たる | ExecPlan を作る | ExecPlan（Issue・Projects は写し） |
+| 複数セッションにまたがる・設計判断を含む（複数ファイルにまたがる新機能、大きなリファクタリング、データモデルの変更、外部 API 連携など） | ExecPlan を作る | ExecPlan（Issue・Projects は写し） |
 
 途中で規模や設計判断が出てきたら、その時点で重い段へ移す（PR や Issue から ExecPlan を作り、以後は ExecPlan を正本にする）。同じ内容を PR・Issue・ExecPlan の複数に書き分けない。
 
@@ -104,7 +91,13 @@ GitHub: 未同期
 - `Milestone` は `docs/architecture/mvp-implementation-roadmap.md` のマイルストーン ID。どれにも属さない ExecPlan は `-`。マイルストーンの進捗は、この行で ExecPlan を集計して見る
 - `Depends On` は先に `main` へ入っている必要がある ExecPlan の連番をカンマ区切りで書く。無ければ `なし`。依存は ExecPlan 単位で持ち、単位どうしの依存は `Progress` の順序で表す
 - `Approved` は人が着手を了承した日付と了承者（例: `2026-12-16 yamamoto`）。了承前は `未`。**AI は自分で書き換えない**（人の了承を受けた指示があったときだけ転記する）。了承済みの ExecPlan だけが自律実行と、了承に含まれるリモート操作の対象になる
-- `Next Actor` は次に動く主体。`AI` か、`human — <何の判断・作業を待っているか>`。判断待ちで止めるときは `Status: paused` と組にする
+- `Next Actor` は次に動く主体。`AI` か、`human — <何の判断・作業を待っているか>`。判断待ちで止めるときは `Status: paused` と組にする。`done` にするときは `なし` にする（マージ待ちは PR で分かる）
+
+### 了承の記録と、着手できる ExecPlan
+
+- 了承は **`main` 上の ExecPlan** に記録する。人が `Approved` に日付と了承者を書き、`main` へ入れる（ExecPlan を追加する PR のレビュー中にその PR へ書いても、了承だけの小さな PR にしてもよい）。AI のブランチの上の `Approved` は了承として扱わない
+- 了承の時点で `Next Actor` を書き換える必要は無い。`execplan-run` が着手時に `AI` にする
+- 着手できる ExecPlan（`plans.py ready`）は、`main` 上で次をすべて満たすもの: `Approved` が日付、`Depends On` の ExecPlan がすべて `done`、`Status` が `todo`（または `paused` で `Next Actor: AI`）
 - `GitHub` は同期スクリプトが書く Issue 番号（例: `Issue #12`）。手で書かない。未同期なら `未同期`
 
 ## 本文に必ず置く節
@@ -117,7 +110,13 @@ GitHub: 未同期
 
 ## PR の分け方
 
-原則は **1 ExecPlan = 1 Issue = 1 PR**。1つの PR でレビューしきれない規模なら、`## PR Split` 節を置き、どの単位をどの PR に入れるかを `PR1: U1-U3` の形で書く。同期スクリプトは PR ごとに子 Issue を作り、ExecPlan の Issue を親にする。分けた PR も同じ ExecPlan を更新する。
+原則は **1 ExecPlan = 1 Issue = 1 PR**。1つの PR でレビューしきれない規模なら、`## PR Split` 節を置き、どの単位をどの PR に入れるかを `PR1: U1-U3` の形で書く。同期スクリプトは PR ごとに子 Issue を作り、ExecPlan の Issue を親にする。分けた PR も同じ ExecPlan を更新する。分けない ExecPlan には `## PR Split` 節を置かない。
+
+PR を分けたときの進め方（`execplan-run` が従う）:
+
+- ブランチは `plan/<連番>-<名前>-pr<番号>`。PR<n+1> のブランチは、PR<n> が `main` に入ってから `origin/main` から切る（積み重ねた PR は作らない）
+- PR<n> の最後の単位を終えたら `Status: paused`・`Next Actor: human — PR<n> のレビューとマージ` にして止める。マージ後に `execplan-run` を呼ぶと、次の PR の単位から再開する
+- 子 Issue は各 PR の本文の `Closes #<子 Issue>` で閉じ、親 Issue は最後の PR の本文に `Closes #<親 Issue>` を足して閉じる
 
 ## レビュー強度
 

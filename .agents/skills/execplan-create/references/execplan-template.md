@@ -96,7 +96,7 @@ AI が人に確認せず進めてよい範囲（実装方法の選択、仮決�
 
     # 例
     cd /path/to/tulpa
-    php artisan make:model WorkRecord -m
+    ./vendor/bin/sail artisan make:model WorkRecord -m
     # → app/Models/WorkRecord.php と database/migrations/xxx_create_work_records_table.php が生成される
 
 ## Validation and Acceptance
@@ -104,8 +104,8 @@ AI が人に確認せず進めてよい範囲（実装方法の選択、仮決�
 システムをどう起動・操作して何を確認するかを説明します。受け入れ条件は動作として書きます。各行の先頭に `[U<n>]` を付け、`Progress` の単位と結びます。
 
     # 例
-    php artisan serve でサーバーを起動し、
-    http://localhost:8000/work-records にアクセスすると
+    ./vendor/bin/sail up -d でサーバーを起動し、
+    http://localhost/work-records にアクセスすると
     稼働記録一覧ページが表示される（ステータスコード200）
 
 ## Idempotence and Recovery

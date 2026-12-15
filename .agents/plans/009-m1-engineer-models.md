@@ -2,7 +2,7 @@
 
 Status: todo
 Autonomy Level: B（実行＋報告）
-Scope: `app/Models/`（`Engineer`・`EngineerLead`・`SkillSheet`）・`app/Enums/`（見込みエンジニアの状態など）・`app/Policies/`（3モデルの Policy）・`database/migrations/`・`database/factories/`・`database/seeders/`（開発用データ）・3モデルのテスト・`docs/architecture/data-model.md`（決めた属性と理由の追記）
+Scope: `app/Models/`（`Engineer`・`EngineerLead`・`SkillSheet`）・`app/Enums/`（見込みエンジニアの状態など）・`app/Policies/`（3モデルの Policy）・`database/migrations/`・`database/factories/`・`database/seeders/`（開発用データ）・3モデルのテスト・`docs/architecture/data-model.md`（決めた属性と理由の追記）・`docs/architecture/access-control-and-roles.md`（`Engineer`・`SkillSheet` の行の追加）
 Excluded: 画面（ExecPlan 011）、登録フォーム・初回連絡・面談・リマインダーの属性と `InterviewNote`（M3 の登録フォームの ExecPlan）、振込先口座（Open Questions Check を参照）、`Client`・`Project`・`Contract`（ExecPlan 010）、外部サービス連携・公開プロフィール（Phase 3）
 レビュー強度: 厳格 — 個人情報（氏名・メールアドレス・経歴）を扱い、Policy で閲覧境界を作るため
 Milestone: M1
@@ -54,6 +54,7 @@ GitHub: 未同期
 
 `docs/architecture/open-questions.md` の次の項目（計画作成時の 2026-12-16 に追記済み）が関わる。M1 の実装は止めない。
 
+- 2.5 要件定義書 7.2 の属性と M1 のモデルの差: `未解決`。着手前にメンテナの確認を得る（`Engineer` の `skills`・`ai_skills`・`hourly_rate`・`invoice_no`・`status` を作らない案）
 - 2.4 振込先口座の登録を MVP に入れるか: `未解決`。`ui-and-screen-design.md`「3.1」は MVP のプロフィールと設定を「スキルシートと口座設定を中心」とするが、要件定義書は振込先の管理を「4.3 支払通知・請求」（Phase 2）に置き、M3 の分割案にも口座設定が無い。M1 では口座の属性を作らない。M3 の計画前にメンテナが決める
 
 ## Terminology Check
@@ -69,6 +70,8 @@ GitHub: 未同期
 AI が仮決めしてよいこと: 列の型と長さ、索引、スキルと AI ツール活用経験の持ち方（JSON か正規化か。下の Decision Log の制約内）、`EngineerLead` の状態の値（要件「4.4.4」の面談結果から導く）、Policy のメソッドの分け方、開発用データの件数。
 
 止めて人に渡す条件:
+
+- 着手時に `open-questions.md` 2.5 が `未解決` のまま、メンテナの確認が無いとき（確認を依頼して待つ）
 
 - `data-model.md` の責務の分け方（見込みと確定の分離、スキルシートの独立）を変えたくなったとき
 - Scope Boundary の「やらないこと」の属性が、M1 の受け入れ条件を満たすために必要だと分かったとき
@@ -93,7 +96,7 @@ AI が仮決めしてよいこと: 列の型と長さ、索引、スキルと AI
 - [ ] U2: `Engineer` のマイグレーション・モデル・Factory を作り、`User`・`EngineerLead` との関連をテストする
 - [ ] U3: `SkillSheet` のマイグレーション・モデル・Factory を作り、`Engineer` との関連をテストする
 - [ ] U4: 3モデルの Policy を作り、ロール×操作の組み合わせをテストする
-- [ ] U5: 開発用データの Seeder を足し、`data-model.md` を更新する
+- [ ] U5: 開発用データの Seeder を足し、`data-model.md` と `access-control-and-roles.md` を更新する
 
 ## Surprises & Discoveries
 
@@ -123,7 +126,7 @@ Tulpa はフリーランスエージェント会社の業務システム。エ�
 
 `SkillSheet` はエンジニアのスキル・経験のプロフィールで、エンジニア本人が編集する（編集画面は M3）。AI ツール活用経験は独立した項目にする（要件「4.5.3」）。`Engineer` にすべてを埋め込まず独立させるのは、将来の PDF 出力や AI の入力元にしても責務を崩さないため（`data-model.md`「3.4」）。
 
-閲覧の境界（`access-control-and-roles.md`「4」）:
+閲覧の境界（`EngineerLead` の行は `access-control-and-roles.md`「4」。`Engineer`・`SkillSheet` の行は同書の「エンジニアは自分の情報だけ」から導いた計画時の案で、U5 で同書の表に足す）:
 
 | データ | owner | agent | engineer | client_contact |
 |---|---|---|---|---|
@@ -145,7 +148,7 @@ U3: `skill_sheets` を作る。`engineer_id` は一意。技術スキル・AI �
 
 U4: `app/Policies/` に3つの Policy を作り、`view`・`viewAny`・`create`・`update` を Context の表のとおりに判定する。ロール×操作×（自分のデータ・他人のデータ）の組み合わせをデータ駆動のテストで網羅する。
 
-U5: 開発用データの Seeder（`local`・`testing` だけで動く。ExecPlan 007 と同じ守り）で、見込みエンジニア・エンジニア・スキルシートを数件ずつ作り、ExecPlan 007 の開発用エンジニアにも `Engineer` とスキルシートを付ける。`data-model.md` に、M1 で入れた属性と入れなかった属性とその理由を追記する。
+U5: 開発用データの Seeder（`local`・`testing` だけで動く。ExecPlan 007 と同じ守り）で、見込みエンジニア・エンジニア・スキルシートを数件ずつ作り、ExecPlan 007 の開発用エンジニアにも `Engineer` とスキルシートを付ける。`data-model.md` に、M1 で入れた属性と入れなかった属性とその理由を追記する。`access-control-and-roles.md`「4」の表に `Engineer`・`SkillSheet` の行を足す。
 
 ## Concrete Steps
 
@@ -160,7 +163,7 @@ U5: 開発用データの Seeder（`local`・`testing` だけで動く。ExecPla
 - [U3] `SkillSheet` から `Engineer` を辿れる。同じエンジニアに2つ目のシートを作ると一意制約で失敗する。参照されているエンジニアを削除しようとすると外部キーで失敗する（機能テスト）
 - [U4] Policy のテストで、エンジニアは自分のエンジニア情報とスキルシートを閲覧でき、自分のスキルシートを更新でき、他のエンジニアのものは閲覧も更新もできない。クライアント担当者は3モデルとも閲覧できない。オーナーとエージェントは全件を閲覧できる
 - [U5] `./vendor/bin/sail artisan migrate:fresh --seed` の後、開発用エンジニアにスキルシートがある。CI の MySQL 8.0 と MariaDB 10.6 のジョブが通る
-- [U5] `data-model.md` に M1 の属性と見送った属性の理由（振込先口座は `open-questions.md` 2.4 を参照）がある
+- [U5] `data-model.md` に M1 の属性と見送った属性の理由（振込先口座は `open-questions.md` 2.4、7.2 との差は 2.5 を参照）があり、`access-control-and-roles.md` の表に `Engineer`・`SkillSheet` の行がある
 
 ## Idempotence and Recovery
 

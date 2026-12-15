@@ -2,11 +2,11 @@
 
 Status: todo
 Autonomy Level: B（実行＋報告）
-Scope: `.agents/scripts/github_sync.py` とそのテスト（新設）・`.agents/github-sync.json`（新設、秘密情報を含まない設定）・`.github/pull_request_template.md`（新設）・`scripts/verify.sh` のスイート登録・`.agents/PLANS.md` の `GitHub` 行の説明・`.agents/skills/execplan-run/SKILL.md` の同期手順の記述（ExecPlan 004 が先に入っていれば）・`AGENTS.md` の GitHub 操作節
+Scope: `.agents/scripts/github_sync.py` とそのテスト（新設）・`.agents/github-sync.json`（新設、秘密情報を含まない設定）・`.github/pull_request_template.md`（新設）・`scripts/verify.sh` のスイート登録・`.agents/PLANS.md` の `GitHub` 行の説明・`.agents/skills/execplan-run/SKILL.md` の同期手順の記述・`.agents/plans/005-*.md` の `GitHub` 行（自分の Issue の書き戻し）・`AGENTS.md` の GitHub 操作節
 Excluded: GitHub の設定（Projects の作成とフィールド定義、ラベル・マイルストーンの作成、Secrets、ブランチ保護）は人が行う。GitHub Actions からの自動同期、手書きの Issue（ExecPlan を持たない作業）の編集
 レビュー強度: 厳格 — 外部サービス（GitHub）への送信を自動化するため
 Milestone: M0
-Depends On: 003
+Depends On: 003, 004
 Approved: 未
 Next Actor: human — 着手の了承
 GitHub: 未同期
@@ -76,7 +76,7 @@ AI が仮決めしてよいこと: Issue 本文の構成、マーカーの形式
 
 ## Quality Gates and Review
 
-単位ごとに `bash scripts/verify.sh` を実行し、終了コード 0 を確かめる。ExecPlan 004 がまだ `main` に入っていなければ、`python3 -m unittest discover -s .agents/scripts/tests -v` と `python3 .agents/scripts/plans.py lint` を使う。テストは本物の GitHub に接続せず、`PATH` の先頭に置いた偽の `gh` で、送られた呼び出しを記録して確かめる。
+単位ごとに `bash scripts/verify.sh` を実行し、終了コード 0 を確かめる。テストは本物の GitHub に接続せず、`PATH` の先頭に置いた偽の `gh` で、送られた呼び出しを記録して確かめる。
 
 レビューの観点:
 
@@ -87,10 +87,6 @@ AI が仮決めしてよいこと: Issue 本文の構成、マーカーの形式
 - GitHub の API エラーを握りつぶさず、どの ExecPlan のどの操作で失敗したかを出して非ゼロで終わるか
 - トークンや個人情報をログ・Issue 本文に出さないか
 
-## PR Split
-
-1つの PR に収める（目安の規模に収まるため）。
-
 ## Progress
 
 - [ ] U1: Issue の本文を ExecPlan から組み立てる部分と、マーカーによる既存 Issue の特定を作り、偽 `gh` を使ったテストの仕組みを用意する
@@ -98,7 +94,7 @@ AI が仮決めしてよいこと: Issue 本文の構成、マーカーの形式
 - [ ] U3: `PR Split` からの子 Issue と、`Depends On` からの依存関係を作る
 - [ ] U4: Projects の項目追加とフィールド更新、`--print-setup` を作る
 - [ ] U5: PR テンプレート、`verify.sh` へのスイート登録、`execplan-run`・`.agents/PLANS.md`・`AGENTS.md` の記述を合わせる
-- [ ] U6: 人が初回の GitHub 設定を済ませた後、この ExecPlan の Issue だけを対象に `--apply` を実行し、2回目が変更なしになることを確かめる。結果を人に見せてから全 ExecPlan を同期する
+- [ ] U6: 人が初回の GitHub 設定を済ませた後、この ExecPlan の Issue だけを対象に `--apply` を実行し、2回目が変更なしになることを確かめる。全件の同期は `main` に入った後に人が行う
 
 ## Surprises & Discoveries
 
@@ -146,15 +142,17 @@ GitHub の操作には GitHub CLI `gh` を使う（認証は人が済ませる�
 
 U1: `.agents/scripts/github_sync.py` に、`plans.py status --json` の結果から Issue のタイトル（`[ExecPlan 003] <タイトル>`）と本文を作る関数を書く。本文の冒頭に「この Issue は AI（Claude Code）が ExecPlan から自動生成した写しで、正本は ExecPlan。ここを編集しても次の同期で上書きされる」と明記し、ExecPlan への GitHub 上のリンク、状態・次の判断者・依存（Issue へのリンク）・単位のチェックリストの写し・最終同期時刻、マーカーを置く。テストは `.agents/scripts/tests/` に置き、偽の `gh` を一時ディレクトリに作って `PATH` の先頭に入れ、呼び出しの引数を記録し、用意した JSON を返させる。
 
-U2: 既定（`--apply` なし）では、行う予定の操作を一覧するだけで、書き込み系の `gh` 呼び出しを出さない。`--apply` では、マーカー照合 → 無ければ作成・あれば本文とラベルとマイルストーンの更新 → 新しく作ったら ExecPlan の `GitHub` 行を書き換える。書き換えたファイルはスクリプトではコミットしない（コミットは `execplan-run` か人が行う）。`--plan <連番>` で対象を絞れる。
+U2: 既定（`--apply` なし）では、行う予定の操作を一覧するだけで、書き込み系の `gh` 呼び出しを出さない。`--apply` では、マーカー照合 → 無ければ作成・あれば本文とラベルとマイルストーンの更新 → 新しく作ったら ExecPlan の `GitHub` 行を書き換える。書き換えたファイルはスクリプトではコミットしない（コミットは `execplan-run` か人が行う）。`--plan <連番>` で対象を絞れる。Issue の作成と `GitHub` 行の書き戻しは、その ExecPlan のブランチで `--plan <自分の連番>` を付けたときだけ行う（`execplan-run` の呼び方）。`--plan` を付けない全件の `--apply` は、`main` を取り出した作業ツリーでしか動かさない（現在のブランチが `main` でなければエラーで止める）。全件の実行は人が行い、書き戻しのコミットも人が `main` へ入れる（AI は `main` へ push できないため）。
+
+親 Issue は ExecPlan の最後の PR の本文の `Closes #<親 Issue>` で、子 Issue は各 PR の `Closes #<子 Issue>` で閉じる（`.agents/PLANS.md`「PR の分け方」）。スクリプトは Issue を閉じない。
 
 U3: `PR Split` のある ExecPlan では、PR ごとの子 Issue（`[ExecPlan 006 / PR1] …`）を作り、GitHub の sub-issue として親につなぐ。`Depends On` は、GitHub の Issue 依存関係（blocked by）として張る。この API が使えないと分かったら、止めて人に渡す（本文の記載だけで代用するかを人が決める）。
 
 U4: Projects の番号は `.agents/github-sync.json` に置く（番号は秘密情報ではない）。フィールドの ID は実行時に名前から引く。Issue を Projects に追加し、「状態」「次の判断者」「ExecPlan」を更新する。`--print-setup` は、Projects・フィールド・ラベル・マイルストーンを作る `gh` コマンドを表示するだけで実行しない。
 
-U5: `.github/pull_request_template.md` に、AI 作成の明記の欄、目的、受け入れ条件、検証結果、ExecPlan へのリンク（あれば）、`Closes #`（あれば）の欄を置く。`verify.sh` に同期スクリプトのテストをスイートとして登録する（004 が未マージなら、004 の側で登録する旨を `Decision Log` に書く）。`execplan-run` の同期手順・`.agents/PLANS.md` の `GitHub` 行・`AGENTS.md` の記述を実装に合わせる。
+U5: `.github/pull_request_template.md` に、AI 作成の明記の欄、目的、受け入れ条件、検証結果、ExecPlan へのリンク（あれば）、`Closes #`（あれば）の欄を置く。`verify.sh` に同期スクリプトのテストをスイートとして登録する。`execplan-run` の同期手順・`.agents/PLANS.md` の `GitHub` 行・`AGENTS.md` の記述を実装に合わせる。
 
-U6: 人に `--print-setup` の出力を渡して初回設定を依頼し（ここで `paused`・`Next Actor: human — GitHub の初回設定`）、終わったら `--plan 005 --apply` を2回実行して結果を見せる。了承を得てから全 ExecPlan を `--apply` で同期する。
+U6: 人に `--print-setup` の出力を渡して初回設定を依頼し（ここで `paused`・`Next Actor: human — GitHub の初回設定`）、終わったら `--plan 005 --apply` を2回実行して結果を見せる。全 ExecPlan の初回の同期は、この ExecPlan が `main` に入った後に、人が `main` の作業ツリーで `--apply` を実行する（手順を `Outcomes & Retrospective` に書いて渡す）。
 
 ## Concrete Steps
 

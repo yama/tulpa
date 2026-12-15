@@ -80,13 +80,14 @@ AI が仮決めしてよいこと: 雛形の配置手順、Composer・npm パッ
 - `Interfaces and Dependencies` に無い依存パッケージ（開発用を含む）を足したくなったとき
 - 共有ホスティングの制約（本番で Node.js 不要、常駐プロセス不要）を守れない構成しか取れないと分かったとき
 - MariaDB 10.6 で通らない Laravel 標準の機能があり、回避に設計の変更が要るとき
+- PR1 の最後の単位（U4）を終えたとき（PR1 のマージを待つ）
 - 必須チェックの設定（ブランチ保護）が要るとき。CI が通ったら、必須にすべきチェック名を `Outcomes & Retrospective` に書いて人に渡す
 - 既存のフックが Sail・Pest の正当な操作を止め、フックの変更が要るとき（フックの変更は別の作業として人に相談する）
 - 検証・レビュー・修正のループが3回で収束しないとき
 
 ## Quality Gates and Review
 
-単位ごとに `bash scripts/verify.sh` を実行し、終了コード 0 を確かめる。U5 以降は Laravel のスイートを含む。最終的な合否は PR 上の CI で決まる。
+単位ごとに `bash scripts/verify.sh` を実行し、終了コード 0 を確かめる。各ツールは、入れた単位で `verify.sh` にスイートとして登録する（U2: Pest、U3: Pint と Larastan、U5: 生成物の差分、U6: Arch、U7: Browser）。`ci.yml` の各ジョブは `bash scripts/verify.sh --suite <名前>` を呼び、テストのコマンドをワークフローに直接書かない。最終的な合否は PR 上の CI で決まる。
 
 レビューの観点:
 
@@ -96,6 +97,7 @@ AI が仮決めしてよいこと: 雛形の配置手順、Composer・npm パッ
 - 本番で Node.js が要らない構成か（`public/build` がコミットされ、Livewire のスクリプトがサーバから配信されるか）
 - 既存のリポジトリのファイル（`README.md`・`.gitignore`・`.editorconfig` など）を雛形で上書きして壊していないか
 - GitHub Actions のアクションがコミット SHA で固定され、権限が最小か
+- CI のジョブが `verify.sh --suite` 経由で、ローカルと同じ入口を使っているか
 
 ## PR Split
 
@@ -111,7 +113,7 @@ AI が仮決めしてよいこと: 雛形の配置手順、Composer・npm パッ
 - [ ] U5: Livewire 4 と Tailwind CSS を入れ、共通レイアウトの最小形を用意し、`public/build` をコミットして CI で再ビルドとの差分を検査する
 - [ ] U6: Pest Architecture Testing で設計制約を検査し、用語の検査テストを入れる
 - [ ] U7: Pest Browser Testing（Playwright）を Sail と CI で動かし、トップページのブラウザテストを通す。スキップ・0件実行が CI の失敗になることを確かめる
-- [ ] U8: `scripts/verify.sh` に Laravel のスイートを登録し、`docs/setup/development.md`・`CLAUDE.md` のコマンドを実際の手順にする
+- [ ] U8: 並行するワークツリーで Sail を同時に動かせる初期化手順を決め、`docs/setup/development.md`・`CLAUDE.md` のコマンドを実際の手順にする
 
 ## Surprises & Discoveries
 
@@ -160,7 +162,6 @@ Tulpa はフリーランスエンジニアとエージェント会社の業務�
 
 - Eloquent のイベント・オブザーバーを使わない（暗黙の挙動を避ける）
 - Enum は `app/Enums/` に置き、マジックナンバーを使わない
-- Controller に HTTP の責務だけを持たせ、ビジネスロジックは `app/Services/`・`app/Actions/` に置く
 - 用語: 「勤怠」「出勤」「退勤」「打刻」を使わず、`work_record`・`work_start`・`work_end`・`working_hours`・`work_confirmation`・`work_report` を使う
 - 本番で Redis を必須にしない（`Illuminate\Support\Facades\Redis` を `app/` で使わない）
 
@@ -172,19 +173,19 @@ Claude Code のフック `block-destructive` は、ローカルでの `php artis
 
 U1: 一時ディレクトリで Laravel 13 の雛形を作り（Composer の公式 Docker イメージなどを使い、ホストへ PHP を入れない）、リポジトリのルートへ移す。`README.md`・`LICENSE`・`.editorconfig`・`.gitignore`・`.github/` は雛形で上書きせず、必要な行だけ足す（Laravel の `.gitignore` の `/public/build` は除外しない）。`php artisan sail:install` で MySQL を選び、`compose.yaml` の MySQL のイメージを 8.0 系に固定し、PHP のランタイムを 8.3 にする。
 
-U2: Pest と `pestphp/pest-plugin-laravel` を入れ、雛形の PHPUnit のテストを Pest に移す。`phpunit.xml` でテスト用 DB（`testing`）を指定する。
+U2: Pest と `pestphp/pest-plugin-laravel` を入れ、雛形の PHPUnit のテストを Pest に移す。`phpunit.xml` でテスト用 DB（`testing`）を指定する。`verify.sh` に Pest のスイートを登録し、Laravel のスイートに共通の前提検査を入れる: ローカルでは Sail が起動していなければ、黙って飛ばさず起動方法を表示して失敗する。`bootstrap/cache/config.php` があれば（テストが開発用 DB に接続するおそれがあるため）失敗する。CI ではコンテナを使わずランナーで直接実行する（`CI` 環境変数で分ける）。
 
-U3: Larastan と Pint の設定ファイルを置き、雛形のコードで通す。Larastan のレベルは Decision Log の方針で決めて記録する。
+U3: Larastan と Pint の設定ファイルを置き、雛形のコードで通し、`verify.sh` にスイートとして登録する。Larastan のレベルは Decision Log の方針で決めて記録する。
 
-U4: `ci.yml` を作る。ジョブは少なくとも、Pint（`--test`）、Larastan、Pest（`services` に MySQL 8.0 と MariaDB 10.6 を置いた行列）。PHP は `shivammathur/setup-php` などで 8.3 を入れ、アクションはコミット SHA で固定し、`permissions: contents: read` にする。`.env.example` を Decision Log の既定値にし、その値を読むテストを書く。
+U4: `ci.yml` を作る。各ジョブは `verify.sh --suite <名前>` を呼ぶ。ジョブは少なくとも、Pint（`--test`）、Larastan、Pest（`services` に MySQL 8.0 と MariaDB 10.6 を置いた行列）。PHP は `shivammathur/setup-php` などで 8.3 を入れ、アクションはコミット SHA で固定し、`permissions: contents: read` にする。`.env.example` を Decision Log の既定値にし、その値を読むテストを書く。
 
-U5: Livewire 4 を入れ、`resources/views/components/layouts/app.blade.php` に最小の共通レイアウトを置く（本番品質の作り込みは ExecPlan 008）。Tailwind CSS を Vite の公式プラグインで入れ、Sail の中で `npm run build` し、`public/build` をコミットする。CI に「`npm ci` → `npm run build` → `git diff --exit-code public/build`」のジョブを足す。Livewire のスクリプトがサーバから配信され、Vite の生成物に Livewire が含まれないことを確かめる。
+U5: Livewire 4 を入れ、`resources/views/components/layouts/app.blade.php` に最小の共通レイアウトを置く（本番品質の作り込みは ExecPlan 008）。Tailwind CSS を Vite の公式プラグインで入れ、Sail の中で `npm run build` し、`public/build` をコミットする。「`npm ci` → `npm run build` → `git diff --exit-code public/build`」を `verify.sh` のスイートとして登録し、CI のジョブから呼ぶ。Livewire のスクリプトがサーバから配信され、Vite の生成物に Livewire が含まれないことを確かめる。
 
-U6: `tests/ArchTest.php` に Architecture Testing の規則を書く。Pest の `php`・`security`・`laravel` のプリセットを使い、`AGENTS.md` の規約から上の一覧を足す。用語の検査は、`app/`・`database/`・`resources/`・`routes/`・`tests/` のファイルを読み、使わない言葉が無いことを確かめる普通のテストにする（検査対象の語の一覧はテストの中に1か所で持つ）。
+U6: `tests/ArchTest.php` に Architecture Testing の規則を書く。Pest の `php`・`security`・`laravel` のプリセットを使い、`AGENTS.md` の規約から上の一覧を足す。用語の検査は、`app/`・`database/`・`resources/`・`routes/`・`tests/` のファイルを読み、使わない言葉が無いことを確かめる普通のテストにする（検査対象の語の一覧はテストの中に1か所で持ち、そのファイル自身は検査から除く）。Arch と用語の検査を `verify.sh` のスイートとして登録する。
 
-U7: Pest Browser Testing を入れ、Playwright を npm の開発依存として入れる。Sail のコンテナと CI のランナーでブラウザ（Chromium）を入れる手順を決める。トップページを開いて表示を確かめるブラウザテストを1つ書く。Pest の実行で、スキップ・未完了・リスキー・0件実行を失敗にする設定（PHPUnit の `failOnSkipped` などの属性かコマンドの引数）を入れる。さらに JUnit 形式の結果を出力し、テストスイート（Unit・Feature・Arch・Browser）ごとに1件以上実行されたことを確かめる小さな検査を CI に足す。わざとスキップするテストを一時的に入れて CI が落ちることを確かめ、その一時的な変更は消す。
+U7: Pest Browser Testing を入れ、Playwright を npm の開発依存として入れる。Sail のコンテナと CI のランナーでブラウザ（Chromium）を入れる手順を決める。トップページを開いて表示を確かめるブラウザテストを1つ書き、`verify.sh` に Browser のスイートとして登録する。Pest の実行で、スキップ・未完了・リスキー・0件実行を失敗にする設定（PHPUnit の `failOnSkipped` などの属性かコマンドの引数）を入れる。さらに JUnit 形式の結果を出力し、テストスイート（Unit・Feature・Arch・Browser）ごとに1件以上実行されたことを確かめる小さな検査を CI に足す。わざとスキップするテストを一時的に入れて CI が落ちることを確かめ、その一時的な変更は消す。
 
-U8: `scripts/verify.sh` に、Pint・Larastan・Pest（Unit・Feature・Arch）・Pest Browser・生成物の差分のスイートを登録する。Sail が起動していないときは、黙って飛ばさず、起動方法を表示して失敗する。CI ではコンテナを使わずにランナーで直接実行する（`CI` 環境変数で分ける）。`docs/setup/development.md` に、起動・テスト・ビルド・ブラウザテストの手順と、`.agents/scripts/*.php` を Sail の中で実行する方法を書く。`CLAUDE.md` の「よく使うコマンド」に Sail のコマンドを足す（200行以内を保つ）。
+U8: 並行するワークツリー（ExecPlan 004 の「並行」）で Sail を同時に動かせるようにする。ワークツリーごとの `.env` に `APP_PORT`・`FORWARD_DB_PORT`・`VITE_PORT` などを重ならないように割り当てる決め方と、新しいワークツリーの初期化手順（`.env` の作成、`composer install`・`npm ci` を Sail の中で行う）を決める。`docs/setup/development.md` に、それと起動・テスト・ビルド・ブラウザテストの手順と、`.agents/scripts/*.php` を Sail の中で実行する方法を書く。`CLAUDE.md` の「よく使うコマンド」に Sail のコマンドを足す（200行以内を保つ）。
 
 ## Concrete Steps
 
@@ -219,7 +220,8 @@ U2〜U7 の後（コマンドの細部は実装に合わせて、このセクシ
 - [U6] `app/` に `kintai` を含む識別子を一時的に置くと、用語の検査テストが失敗する（確かめた後に消す）
 - [U7] Sail 内と CI で Pest Browser Testing のテストが実行され（JUnit の結果で Browser スイートの件数が1以上）、通る
 - [U7] `->skip()` を付けたテストを一時的に足すと、ローカルの Pest と CI がともに失敗する。Browser スイートのテストを全部消すと、CI のスイート件数の検査が失敗する（確かめた後に戻す）
-- [U8] Sail を起動した状態で `bash scripts/verify.sh` が Laravel のスイートを含めて終了コード 0 を返す。Sail を止めた状態では、起動方法を表示して非ゼロで終わる
+- [U2] Sail を止めた状態で `bash scripts/verify.sh` が起動方法を表示して非ゼロで終わる。`bootstrap/cache/config.php` を一時的に置くと非ゼロで終わる（確かめた後に消す）
+- [U8] 2つのワークツリーで Sail を同時に起動し、両方で `bash scripts/verify.sh` が Laravel のスイートを含めて終了コード 0 を返す
 - [U8] `docs/setup/development.md` の手順だけで、別のディレクトリにクローンしたリポジトリを起動し、テストまで通せる（新しいワークツリーで手順をなぞって確かめる）
 
 ## Idempotence and Recovery
@@ -228,7 +230,7 @@ U2〜U7 の後（コマンドの細部は実装に合わせて、このセクシ
 
 U1 で雛形を配置して壊れたら、自分の未コミットの変更を確かめたうえで、配置前のコミットからやり直す（`git reset --hard` はフックと権限規定で原則禁止なので使わない。新しいワークツリーを作り直す）。
 
-中断後の再開: ブランチ `plan/006-laravel-foundation`（PR を分けるので PR1・PR2 で別のブランチ名にしてよい。名前は `Decision Log` に書く）とそのワークツリーで、`Progress` の未完了の最初の単位から再開する。Sail のコンテナが残っていれば `./vendor/bin/sail ps` で確かめてから使う。
+中断後の再開: PR を分けるため、ブランチは `plan/006-laravel-foundation-pr1` と `plan/006-laravel-foundation-pr2`（`.agents/PLANS.md`「PR の分け方」）。PR1 の最後（U4）で `paused`・`Next Actor: human — PR1 のレビューとマージ` にして止め、マージ後に PR2 のブランチを `origin/main` から切る。そのワークツリーで、`Progress` の未完了の最初の単位から再開する。Sail のコンテナが残っていれば `./vendor/bin/sail ps` で確かめてから使う。
 
 ## Artifacts and Notes
 

@@ -130,7 +130,7 @@ ExecPlan は `.agents/plans/{連番3桁}-{名前}.md` に置く Markdown で、�
     Milestone: M0 | M1 | … | -
     Depends On: 003, 004 | なし
     Approved: 未 | YYYY-MM-DD 了承者
-    Next Actor: AI | human — 待っている判断
+    Next Actor: AI | human — 待っている判断 | なし（done のときだけ）
     GitHub: 未同期 | Issue #12
 
 本文には雛形の `## ` 見出し（`Purpose / Big Picture`、`Source Documents`、`Scope Boundary`、`Open Questions Check`、`Terminology Check`、`Design Priority`、`Autonomy and Stop Conditions`、`Quality Gates and Review`、`Progress`、`Surprises & Discoveries`、`Decision Log`、`Outcomes & Retrospective`、`Context and Orientation`、`Plan of Work`、`Concrete Steps`、`Validation and Acceptance`、`Idempotence and Recovery`、`Artifacts and Notes`、`Interfaces and Dependencies`）が並ぶ。`## PR Split` は任意。
@@ -147,7 +147,7 @@ U1 では `.agents/scripts/plans.py` に、ExecPlan ファイルを読んで「�
 
 U2 では `Depends On` の連番が実在するか、自分自身を含む循環が無いかを検査し、ロードマップの見出しからマイルストーン ID を読んで、`Milestone` 行がそのどれか（または `-`）であるかを検査する。
 
-U3 では `status`（人向けの表。`--milestone` で絞れる）、`graph`（`Depends On` からの依存関係図をテキストで出す）、`ready`（依存が満たされ、`Approved` が日付で、`Next Actor: AI`、`Status` が `todo` か `paused` の ExecPlan）を作る。依存先の状態は `--ref`（既定 `origin/main`）の `git show <ref>:<path>` で読む。参照が無い（fetch していない等）ときは黙って作業ツリーで代用せず、エラーで止める。
+U3 では `status`（人向けの表。`--milestone` で絞れる）、`graph`（`Depends On` からの依存関係図をテキストで出す）、`ready`（`.agents/PLANS.md`「了承の記録と、着手できる ExecPlan」の条件: `Approved` が日付、依存がすべて `done`、`Status` が `todo` か、`paused` で `Next Actor: AI`）を作る。依存先の状態は `--ref`（既定 `origin/main`）の `git show <ref>:<path>` で読む。参照が無い（fetch していない等）ときは黙って作業ツリーで代用せず、エラーで止める。
 
 U4 では 001・002 に状態行を入れ、`.agents/PLANS.md` に「書式導入前の完了済み ExecPlan の例外」を書く。
 
@@ -177,7 +177,7 @@ U5 では `harness` ワークフローを作る。すべての PR で走らせ�
 - [U1] 状態行の欠落・順序違い・未知の `Status` 値・`Approved` の不正な形・`Next Actor` の不正な形、必須節の欠落、Progress の書式違反、受け入れ条件の無い単位を含むテスト用 ExecPlan それぞれで、`lint` が該当行を示すエラーと終了コード 1 を返す（単体テストで確かめる）
 - [U2] 存在しない連番への依存、自己依存、3つの ExecPlan の循環、ロードマップに無い `Milestone` のそれぞれで `lint` が失敗する（単体テスト）
 - [U3] リポジトリで `plans.py graph` を実行すると、003〜011 の依存関係がロードマップ「4.1.1」に計画時点で書いた図と同じ関係で出る。その後ロードマップの図はコマンドへの案内に置き換わっている
-- [U3] テスト用の一時 Git リポジトリで、依存先が `main` 上で `done` のときだけ `ready` に現れ、`Approved: 未` や `Next Actor: human — …` のときは現れない。`--ref` に存在しない参照を渡すとエラーで止まる（単体テスト）
+- [U3] テスト用の一時 Git リポジトリで、依存先が `main` 上で `done` のときだけ `ready` に現れる。`Approved: 未` のとき、`paused` で `Next Actor: human — …` のときは現れない。`Approved` が日付の `todo` は `Next Actor` が `human — 着手の了承` のままでも現れる。`--ref` に存在しない参照を渡すとエラーで止まる（単体テスト）
 - [U4] リポジトリのルートで `python3 .agents/scripts/plans.py lint` が終了コード 0 を返す。001・002 の本文の差分が状態行だけである（`git diff` で確かめる）
 - [U5] PR で `harness` ワークフローが走り、成功する。わざと `lint` を失敗させるコミットを一時ブランチで push すると、`harness` が失敗する（確かめた後、その一時ブランチは消す。削除は人の確認を取る）
 - [U5] テストを0件にした状態で `python3 -m unittest discover` を実行すると終了コード 5 になり、ワークフローが失敗扱いにする
@@ -204,7 +204,7 @@ python3（3.12 以上を CI で使う。ローカルは 3.10 以上で動くよ�
       "title": "…",
       "status": "todo",
       "milestone": "M0",
-      "depends_on": ["001"],
+      "depends_on": [],
       "deps_satisfied": true,
       "approved": null | "2026-12-16 yamamoto",
       "next_actor": "AI" | "human",
