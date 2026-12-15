@@ -31,9 +31,9 @@ TRANSCRIPT = re.compile(
 def hits_command(command):
     parsed = shell_scan.commands(command)
     if parsed is None:
-        # 解析できない。判定できないものは通す（キャッシュ効率の保護であって
-        # 安全側のガードではない。入口の .sh に理由がある）
-        return False
+        # 解析できない。`None` を返し、入口の .sh が「通した理由」を利用者へ出す
+        # （判定できないものは通す。キャッシュ効率の保護であって安全側のガードではない）
+        return None
     return any(TRANSCRIPT.match(text)
                for _values, texts in parsed
                for text in texts)
@@ -44,9 +44,14 @@ def main():
     tool_input = data.get("tool_input") or {}
 
     command = tool_input.get("command")
-    if isinstance(command, str) and command and hits_command(command):
-        print("hit", end="")
-        return
+    if isinstance(command, str) and command:
+        hit = hits_command(command)
+        if hit is None:
+            print("unparsed", end="")
+            return
+        if hit:
+            print("hit", end="")
+            return
 
     # Read ツールは生のパスを受け取るので、そのまま当てる
     path = tool_input.get("file_path")

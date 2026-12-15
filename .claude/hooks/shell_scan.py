@@ -78,10 +78,15 @@ def _walk(text, bd, out, depth=0):
             for word in words + targets:
                 texts.extend(_texts_of(word, bd))
             out.append(([w.value for w in words], texts))
-            # 置換の中身は別のコマンド。**ヒアドキュメント本文は辿らない**（実行ではない）
-            for word in words + targets:
-                for sub in word.subs:
-                    _walk(sub, bd, out, depth + 1)
+            # 置換の中身は別のコマンド。**ヒアドキュメント本文そのものは辿らない**（実行ではない）。
+            # ただし区切りをクォートしないヒアドキュメント・here-string の中の置換は実行される。
+            # パーサはそれを `command.expansions` に入れるので、そちらも辿る
+            subs = [sub for word in words + targets for sub in word.subs]
+            for sub in command.expansions:
+                if sub not in subs:
+                    subs.append(sub)
+            for sub in subs:
+                _walk(sub, bd, out, depth + 1)
 
 
 def commands(text):

@@ -32,5 +32,6 @@ Claude Code はフックの stdin をソケットで渡す。`cat /dev/stdin` �
 ## 判定できないときの倒し方
 
 - `block-destructive` は守りなので **fail-closed**。python3 が無ければ全て deny する
-- `conversation-history-guard` はキャッシュ効率の保護なので **fail-open**。判定できなければ通す
+- `conversation-history-guard` はキャッシュ効率の保護なので **fail-open**。判定できなければ通すが、**通した理由を `systemMessage` で利用者へ出す**（黙って通さない）
+- 区切りをクォートしないヒアドキュメント・here-string の中の置換は実行される。走査はパーサの `command.expansions` も辿る
 - `settings.json` の登録は、フック本体が無ければ止める（起動したディレクトリが消えた場合に気づくため）

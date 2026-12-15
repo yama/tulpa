@@ -38,7 +38,9 @@ judge() {
   rc=$?
   if [ "$rc" -ne 0 ]; then printf 'error'
   elif [ -z "$out" ]; then printf 'pass'
-  else printf 'deny'; fi
+  elif printf '%s' "$out" | grep -q '"permissionDecision": "deny"'; then printf 'deny'
+  elif printf '%s' "$out" | grep -q '"systemMessage"'; then printf 'warn'
+  else printf 'unknown'; fi
 }
 
 check() {
@@ -60,7 +62,9 @@ judge_read() {
   rc=$?
   if [ "$rc" -ne 0 ]; then printf 'error'
   elif [ -z "$out" ]; then printf 'pass'
-  else printf 'deny'; fi
+  elif printf '%s' "$out" | grep -q '"permissionDecision": "deny"'; then printf 'deny'
+  elif printf '%s' "$out" | grep -q '"systemMessage"'; then printf 'warn'
+  else printf 'unknown'; fi
 }
 
 check_read() {
@@ -141,6 +145,10 @@ check pass '<<- で字下げ'         $'cat > /tmp/body.md <<-EOF\n\t履歴は .
 check pass '本文の後に別コマンド' $'cat > /tmp/b.md <<\'EOF\'\n.claude/projects/p/x.jsonl\nEOF\necho done'
 # 本文を落としても、その後のコマンドは見る
 check deny '本文の後が実際の読み取り' $'cat > /tmp/b.md <<\'EOF\'\nmemo\nEOF\ncat ~/.claude/projects/p/x.jsonl'
+# 区切りをクォートしなければ、本文の中の置換は実行される
+check deny '本文の中の置換'           $'cat <<EOF\n$(cat ~/.claude/projects/p/x.jsonl)\nEOF'
+check pass '本文の中の置換（クォート区切り）' $'cat <<\'EOF\'\n$(cat ~/.claude/projects/p/x.jsonl)\nEOF'
+check deny 'here-string の中の置換'   'grep foo <<< "$(cat ~/.claude/projects/p/x.jsonl)"'
 
 section 'クォート・コメントの内側を「実行されないテキスト」と誤認しないこと'
 # **すり抜け側の誤り。** クォート内の `<<EOF` をヒアドキュメント開始と読むと、
@@ -204,7 +212,9 @@ check_raw() {
   rc=$?
   if [ "$rc" -ne 0 ]; then got=error
   elif [ -z "$out" ]; then got=pass
-  else got=deny; fi
+  elif printf '%s' "$out" | grep -q '"permissionDecision": "deny"'; then got=deny
+  elif printf '%s' "$out" | grep -q '"systemMessage"'; then got=warn
+  else got=unknown; fi
   if [ "$got" = "$expected" ]; then
     OK=$((OK + 1)); printf '  ok   [%s] %s\n' "$got" "$label"
   else
@@ -213,15 +223,15 @@ check_raw() {
   fi
 }
 check_raw pass 'command キーが無い' '{"tool_name":"Bash","tool_input":{}}'
-check_raw pass 'JSON が壊れている'  '{"tool_name":"Bash","tool_input":'
+# 通すが、判定できなかったことは警告で出す
+check_raw warn 'JSON が壊れている'  '{"tool_name":"Bash","tool_input":'
 check_raw pass '空コマンド'          '{"tool_name":"Bash","tool_input":{"command":""}}'
 check_raw pass 'tool_input が無い'   '{"tool_name":"Bash"}'
 
 # **クォートが閉じていない入力は deny 側へ倒す**。
 # bash はこれを構文エラーにするので**そもそも実行されない**（`bash -n` が rc=2 で
 # 「対応する " を探索中に EOF」）。パーサは入力の末尾まで読んで語を作るため、
-# 読む意図は取れる。以前 pass だったのは shlex が例外を投げていた副産物で、
-# 「判定不能だから通す」という判断ではなかった。
+# 読む意図は取れる。
 # **本当の判定不能（下の check_raw 3件）は通ることを別に固定している。**
 check deny 'クォートが閉じていない' 'cat "~/.claude/projects/p/x.jsonl'
 
@@ -275,6 +285,28 @@ HOOK="$BROKEN_S"
 check_socket error 'ソケット: 異常終了を error として検出' 'cat x.jsonl'
 HOOK="$_SAVED_HOOK"
 rm -f "$BROKEN_S"
+
+section '判定できないときは通すが、黙って通さない'
+# 判定本体の無いフックを一時ディレクトリに置き、警告つきで通ることを見る
+TMP_HOOKS=$(mktemp -d)
+cp "$HOOK" "$TMP_HOOKS/"
+fail_open() {
+  local label="$1" out rc
+  out=$(printf '%s' '{"tool_name":"Read","tool_input":{"file_path":"/home/u/.claude/projects/p/x.jsonl"}}' | bash "$TMP_HOOKS/conversation-history-guard.sh" 2>/dev/null)
+  rc=$?
+  if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q '"systemMessage"' \
+     && ! printf '%s' "$out" | grep -q 'permissionDecision' \
+     && printf '%s' "$out" | python3 -c 'import sys,json; json.load(sys.stdin)' 2>/dev/null; then
+    OK=$((OK + 1)); printf '  ok   [warn] %s\n' "$label"
+  else
+    NG=$((NG + 1)); FAILED+=("$label (期待 warn / 実際 rc=$rc out=$out)")
+    printf '  NG   %s\n' "$label"
+  fi
+}
+fail_open '判定本体が無い'
+printf '%s\n' 'import sys' 'sys.exit("boom")' > "$TMP_HOOKS/conversation-history-guard.py"
+fail_open '判定本体が異常終了'
+rm -rf "$TMP_HOOKS"
 
 # `/dev/stdin` を使っていないことは **test-block-destructive.sh の S-2 が
 # `.claude/hooks/` 配下全体を機械で見て落とす**。

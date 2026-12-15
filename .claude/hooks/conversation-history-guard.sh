@@ -58,16 +58,28 @@ REASON_TEXT='会話履歴（トランスクリプト）の読み取りをブロ�
 
 # **判定できないときは通す（fail-open）。** ここはキャッシュ効率の保護で、
 # 安全側のガードではない —— 止める側の損が大きい。
-# なお python3 が無い環境では `block-destructive.sh` が全 deny するため、
-# その状態で作業が続くことは無い（`.claude/rules/hooks.md`）。
-command -v python3 &>/dev/null || exit 0
+# ただし**黙って通さない**（AGENTS.md「隠蔽の禁止」）。Read には block-destructive が
+# 掛からないので、ここが壊れても他で気づけない。通した理由を systemMessage で利用者へ出す。
+warn() {
+  MSG=$(printf '%s' "会話履歴の読み取りガードが判定できず、通しました（$1）" | tr -d '"\\' | tr '\n\t' '  ')
+  printf '{"systemMessage": "%s"}\n' "$MSG"
+  exit 0
+}
+
+command -v python3 &>/dev/null || warn "python3 が見つかりません"
 
 HOOK_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 JUDGE="$HOOK_DIR/conversation-history-guard.py"
-[ -f "$JUDGE" ] || exit 0
+[ -f "$JUDGE" ] || warn "判定本体が見つかりません: $JUDGE"
 
-VERDICT=$(printf '%s' "$INPUT" | python3 "$JUDGE" 2>/dev/null) || exit 0
+ERR_FILE=$(mktemp) || warn "一時ファイルを作れません"
+VERDICT=$(printf '%s' "$INPUT" | python3 "$JUDGE" 2>"$ERR_FILE")
+STATUS=$?
+ERR=$(tail -n 1 "$ERR_FILE" | cut -c1-200)
+rm -f "$ERR_FILE"
+[ "$STATUS" -eq 0 ] || warn "判定本体が異常終了しました（終了コード $STATUS）: ${ERR:-出力なし}"
 
 [ "$VERDICT" = "hit" ] && deny "$REASON_TEXT"
+[ "$VERDICT" = "unparsed" ] && warn "コマンドを解析できません"
 
 exit 0
