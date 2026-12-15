@@ -539,7 +539,7 @@ parent.close()
 if p.returncode != 0:
     sys.stderr.write("rc=%d\n" % p.returncode)
     print("error", end="")
-elif p.stdout.strip():
+elif p.stdout:                      # 空白だけの出力は通常経路と同じく invalid
     try:
         d = json.loads(p.stdout.decode("ascii"))["hookSpecificOutput"]
         ok = d["hookEventName"] == "PreToolUse" and d["permissionDecision"] == "deny" \
