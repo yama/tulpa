@@ -15,7 +15,7 @@ description: 複数ファイル・複数セッションにまたがる作業の�
 3. **雛形をコピーする**: [references/execplan-template.md](references/execplan-template.md) の `<!-- ここから下をコピーする -->` より下を写す
 4. **読書順どおりに読んでから書く**: `AGENTS.md` → `docs/requirements.md` → `docs/context-loading-guide.md` → 対象設計書 → `docs/architecture/open-questions.md`。読んだものを `Source Documents` に残す
 5. **冒頭の状態行を埋める**: `Status: todo`・`Approved: 未`・`Next Actor: human — 着手の了承`・`GitHub: 未同期`。`Autonomy Level` / `Scope` / `Excluded` は [agent-authority.md](../../knowledge/agent-authority.md) に従う。`Milestone` はロードマップのマイルストーン ID、`Depends On` は先に `main` へ入っている必要がある ExecPlan の連番
-6. **レビュー強度を人に確かめる**: `.agents/PLANS.md`「レビュー強度」で推奨を出し、理由を添えて「標準 / 厳格」を人に選んでもらう。決まってから書く
+6. **レビュー強度を決める**: `.agents/PLANS.md`「レビュー強度」で「標準 / 厳格」を決め、理由を添えて書く。迷ったら厳格
 7. **Progress を単位に分ける**: 1単位1チェックボックス。`Validation and Acceptance` の各行に `[U<n>]` を付け、条件の無い単位を残さない
 8. **自己点検**（全部満たしてから渡す）
    - この ExecPlan と、識別子で指した正本だけを読めば、前提知識の無い人が着手できるか。書式・表・権限・ブランチ名などを書き写していないか
@@ -29,4 +29,7 @@ description: 複数ファイル・複数セッションにまたがる作業の�
    - `Depends On` に循環が無いか（`python3 .agents/scripts/plans.py lint` があれば実行する）
    - 他ファイルを行番号で指していないか。秘密情報の中身を書いていないか
 9. **PR を出す**: `execplan/{連番3桁}-{機能名}` のブランチで、ExecPlan の追加と、ロードマップの分割案からその概要を消す変更を1つの PR にする（`plan/` のブランチは作業中の印なので使わない）
-10. **人に見せて止まる**: 着手は人の了承を得てから。了承は人が `main` 上の ExecPlan の `Approved` に書き、同時に `Next Actor: AI` にする（[PLANS.md](../../PLANS.md)「状態の表」）。了承前は作成の PR より先の操作（作業ブランチ・同期）をしない
+10. **了承を得る**（[PLANS.md](../../PLANS.md)「状態の表」の了承の遷移）:
+    - **標準**: 先に同じ PR で `Approved: <日付> AI（独立レビュー合格）`・`Next Actor: AI` をコミットして push し、その head を別のエージェント（実装と独立したレビュー役。ExecPlan 004 の後は `reviewer` サブエージェント）に、ExecPlan と `.agents/PLANS.md` を渡してレビューさせる。不合格なら `Approved: 未`・`Next Actor: human — 着手の了承` に戻して指摘を直し、また先に了承を書いてからレビューさせる（3回で合格しなければ戻したまま人に渡す）。自動レビュー（CodeRabbit・Codex）の指摘対応を先に済ませ、レビュー役には ExecPlan と `.agents/PLANS.md` に加えて PR 全体の差分と閉じたスレッドの対応も渡す（このレビューが「自律マージの条件」6 を兼ねる）。合格したら結果を PR のコメントに残し（書式は同じ条件 6。合格の後にコミットを足さない）、[agent-authority.md](../../knowledge/agent-authority.md)「自律マージの条件」でマージする
+    - **厳格**: 人に見せて止まる。了承は人が `Approved` に書き、同時に `Next Actor: AI` にする
+    - どちらも、了承が `main` に入るまで作成の PR より先の操作（作業ブランチ・同期）をしない
