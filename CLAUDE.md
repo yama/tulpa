@@ -53,19 +53,22 @@ Claude Code エージェントへのエントリーポイントです。
 ## よく使うコマンド
 
 まだ Laravel は入っていない。**Laravel 導入後は Laravel Sail（Docker）で動かし、ホストへ PHP / Node を入れて回さない**
-（コマンドは ExecPlan 006 で導入時にここへ足す）。今あるのはフックのテストだけ。
+（コマンドは ExecPlan 006 で導入時にここへ足す）。今あるのはハーネスのコマンドとテスト。
 
 ```bash
+python3 .agents/scripts/plans.py lint     # ExecPlan の書式・依存関係・Milestone の検査
+python3 .agents/scripts/plans.py status   # ExecPlan ごとの状態（--json・--milestone M1）
+python3 .agents/scripts/plans.py graph    # 依存関係
+python3 .agents/scripts/plans.py ready    # 着手できる ExecPlan（origin/main 上で判定。先に git fetch）
+python3 -m unittest discover -s .agents/scripts/tests -v
 bash .claude/scripts/tests/test-block-destructive.sh
 bash .claude/scripts/tests/test-conversation-history-guard.sh
 bash .claude/scripts/tests/test-hook-entry.sh
 ```
 
-ExecPlan 003・004 で入る予定のコマンド（入ったら上へ移す）:
+ExecPlan 004 で入る予定のコマンド（入ったら上へ移す）:
 
 ```bash
-python3 .agents/scripts/plans.py lint     # ExecPlan の書式・依存関係の検査
-python3 .agents/scripts/plans.py ready    # 着手できる ExecPlan
 bash scripts/verify.sh                    # ローカルと CI で共通の検証入口
 ```
 

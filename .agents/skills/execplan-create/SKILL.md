@@ -23,6 +23,6 @@ description: 複数ファイル・複数セッションにまたがる作業の�
    - `Scope Boundary` に「やらないこと」が書かれているか
    - `Open Questions Check` が埋まっているか
    - `Autonomy and Stop Conditions` と `Quality Gates and Review` が、このタスク固有の内容で埋まっているか
-   - `Depends On` に循環が無いか（`python3 .agents/scripts/plans.py lint` があれば実行する）
+   - `Depends On` に循環が無いか（`python3 .agents/scripts/plans.py lint` を実行する）
    - 他ファイルを行番号で指していないか。秘密情報の中身を書いていないか
 9. **人に見せて止まる**: 着手は人の了承を得てから。了承は人が `main` 上の ExecPlan の `Approved` に書く（[PLANS.md](../../PLANS.md)「了承の記録と、着手できる ExecPlan」）。了承前は push・PR 作成・GitHub 同期をしない

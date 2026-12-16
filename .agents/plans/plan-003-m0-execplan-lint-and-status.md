@@ -1,6 +1,6 @@
 # ExecPlan の書式検査・状態集計とハーネスの CI を用意する
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `.agents/scripts/plans.py`・`.agents/scripts/tests/`（新設）・`.agents/PLANS.md`・`.agents/skills/execplan-create/`・`.agents/skills/execplan-update/`・`.agents/plans/plan-001-*.md` と `plan-002-*.md` の冒頭の状態行・`.github/workflows/harness.yml`（新設）・`docs/architecture/mvp-implementation-roadmap.md` の依存関係の図・`CLAUDE.md` のコマンド欄
 Excluded: `.claude/hooks/` の判定ロジック、既存 ExecPlan 001・002 の本文の書き換え、GitHub の設定変更（ブランチ保護・必須チェック）、Laravel
@@ -8,7 +8,7 @@ Excluded: `.claude/hooks/` の判定ロジック、既存 ExecPlan 001・002 の
 Milestone: M0
 Depends On: なし
 Approved: 2026-12-16 yamamoto
-Next Actor: human — 着手の了承
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -113,6 +113,12 @@ AI が仮決めしてよいこと: パーサの実装方法、エラーメッセ
 - Decision: 001・002 のように書式導入前に完了した ExecPlan は、状態行の不明な値を `-` で埋めることを許し、その許可は `Status: done` の ExecPlan に限る。必須節の検査は連番 003 以降に適用する。この例外は `.agents/PLANS.md` に明記する。
   Rationale: 過去の記録の本文を後から作り直すのは事実の捏造になりうる。例外を書式の仕様として明記すれば、黙って飛ばす検査にはならない。
   Date/Author: 2026-12-16 / Claude（計画作成時の仮決め）
+- Decision: この ExecPlan は、ExecPlan 自体を追加する PR #4 がマージされる前に、そのブランチ（`worktree-m0-m1-execplans`）から `plan/003-execplan-lint-and-status` を切って進める。ワークツリーも PR #4 と同じものを使う。PR は `main` 向けに作り、PR #4 のマージ後は差分が 003 の分だけになる。
+  Rationale: メンテナが「スムーズな開発のために進めて」と指示した（2026-12-16）。003 の仕様（`PLANS.md` の書式）は PR #4 にしか無く、`main` から切ると検査対象が存在しない。PR を積み重ねない規則（`.agents/PLANS.md`「PR の分け方」）の一度限りの例外で、PR #4 は文書だけの変更のため衝突の危険は小さい。
+  Date/Author: 2026-12-16 / Claude（メンテナの指示による例外）
+- Decision: `ready` が読む参照に旧形式（`plan-` の無いファイル名・状態行なし）の ExecPlan があると、黙って飛ばさず終了コード 2 で止める。
+  Rationale: Fail Fast。現在の `origin/main` は旧形式なので、PR #4 とこの ExecPlan が `main` に入るまで `ready` はエラーになる。入れば解消する。
+  Date/Author: 2026-12-16 / Claude
 
 ## Outcomes & Retrospective
 
@@ -207,7 +213,7 @@ python3（3.12 以上を CI で使う。ローカルは 3.10 以上で動くよ�
       "depends_on": [],
       "deps_satisfied": true,
       "approved": null | "2026-12-16 yamamoto",
-      "next_actor": "AI" | "human",
+      "next_actor": "AI" | "human" | null,   // null は Next Actor: なし（done）
       "next_actor_reason": "…",
       "review_strength": "標準" | "厳格",
       "github_issue": null | 12,

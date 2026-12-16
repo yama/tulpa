@@ -93,6 +93,13 @@ GitHub: 未同期
 - `Approved` は人が着手を了承した日付と了承者（例: `2026-12-16 yamamoto`）。了承前は `未`。**AI は自分で書き換えない**（人の了承を受けた指示があったときだけ転記する）。了承済みの ExecPlan だけが自律実行と、了承に含まれるリモート操作の対象になる
 - `Next Actor` は次に動く主体。`AI` か、`human — <何の判断・作業を待っているか>`。判断待ちで止めるときは `Status: paused` と組にする。`done` にするときは `なし` にする（マージ待ちは PR で分かる）
 
+### 書式導入前に完了した ExecPlan
+
+001・002 は状態行と必須節を定める前に完了した。過去の記録を後から作り直さないため、次の例外を置く（`plans.py lint` もこの例外だけを許す）。
+
+- 連番 003 より前で `Status: done` の ExecPlan に限り、状態行の分からない値を `-` で埋めてよい
+- 必須節・`U<n>`・受け入れ条件の検査は連番 003 以降に適用する
+
 ### 了承の記録と、着手できる ExecPlan
 
 - 了承は **`main` 上の ExecPlan** に記録する。人が `Approved` に日付と了承者を書き、`main` へ入れる（ExecPlan を追加する PR のレビュー中にその PR へ書いても、了承だけの小さな PR にしてもよい）。AI のブランチの上の `Approved` は了承として扱わない
@@ -171,7 +178,7 @@ PR を分けたときの進め方（`execplan-run` が従う）:
 - 想定外を見つけたら、その場で `Surprises & Discoveries` に書く
 - 判断したら、その場で `Decision Log` に書く
 - **中断するとき**は、先に `Progress`・`Status: paused`・`Next Actor` を更新してから離れる。リモート操作は [agent-authority.md](knowledge/agent-authority.md) の範囲にとどめ、マージはしない
-- 書式は `python3 .agents/scripts/plans.py lint` で機械的に検査する（ExecPlan 003 で用意する。用意されるまでは目視）
+- 書式は `python3 .agents/scripts/plans.py lint` で機械的に検査する。PR では `harness` ワークフローも同じ検査を回す
 
 ---
 
