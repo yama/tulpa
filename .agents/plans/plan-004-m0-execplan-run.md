@@ -7,8 +7,8 @@ Excluded: `.claude/hooks/` の判定ロジックのうち U6 以外の変更、G
 レビュー強度: 厳格 — 自律実行の権限と品質ゲートという守りの仕組みそのものを作るため
 Milestone: M0
 Depends On: 003
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-17 yamamoto
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
