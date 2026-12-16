@@ -149,12 +149,12 @@ U1: `scripts/verify.sh` は、登録されたスイートを順に実行し、�
 
 U2: `implementer` は、統括役から「ExecPlan のパス・単位番号・その単位の受け入れ条件・Scope と Excluded・作業ディレクトリ」を受け取り、その単位だけを実装し、`verify.sh` を実行し、変更したファイルと検証結果と気づいた想定外（`Surprises & Discoveries` の候補）を返す。ExecPlan の状態行と `Progress` は書き換えない。テストの削除・スキップ化・閾値の引き下げをしない。`reviewer` は読み取り専用で、差分（`git diff <単位の開始コミット>..HEAD`）・受け入れ条件・ExecPlan の制約・`AGENTS.md` の原則を受け取り、指摘を「修正必須 / 推奨 / 参考」に分けて、根拠（ファイルと行）を添えて返す。テストを実行してよい。
 
-U3: `plans.py ready` に `--exclude-in-flight` を足す。`gh pr list --state open --json headRefName,isCrossRepository` の結果から、同じリポジトリ（`isCrossRepository` が false）で head が `plan/{連番3桁}-` で始まる open PR を持つ ExecPlan を除く。`gh` が無い・認証が無い・失敗したときは、作業中を判定できないので終了コード 2 で止める（作業中を見落として重複着手しないため）。テストでは、`gh` の出力を環境変数で指定したフィクスチャファイルに差し替える。
+U3: `plans.py ready` に `--exclude-in-flight` を足す。open PR を全件（`gh pr list` の既定の上限 30 件で切らず、ページングするか十分大きな `--limit` で取得し、取得件数が上限に達したらエラーにする）取得した結果（`headRefName`・`isCrossRepository`）から、同じリポジトリ（`isCrossRepository` が false）で head が `plan/{連番3桁}-` で始まる open PR を持つ ExecPlan を除く。`gh` が無い・認証が無い・失敗したときは、作業中を判定できないので終了コード 2 で止める（作業中を見落として重複着手しないため）。テストでは、`gh` の出力を環境変数で指定したフィクスチャファイルに差し替える。
 
 U4: `execplan-run` スキルの本文は、次の流れを短い手順で書く。
 
-1. 選択: `git fetch` の後、引数で連番が指定されればその ExecPlan、無ければ `plans.py ready --json --exclude-in-flight` の先頭を選ぶ。了承は `origin/main` 上の `Approved` だけで判断し、`未` なら止める。指定された ExecPlan に open PR があれば、新しく始めずに再開（8）へ進む。指定が無いときは作業中の ExecPlan を選ばない（`.agents/PLANS.md`「着手できる ExecPlan と再開」）
-2. 準備: `origin/main` から作業ブランチ（名前は `.agents/PLANS.md`「ExecPlanの保存場所」の規則でファイル名から導く）とワークツリーを作る。ワークツリーの初期化（`.env` のポート割り当てなど）は ExecPlan 006 が `docs/setup/development.md` に書く。それまでは初期化は要らない。同じ名前のブランチが open PR 無しでリモートに残っていれば、作らずに止めて人に渡す（`.agents/PLANS.md`「PR を閉じてやり直す」）。状態を着手の遷移（`.agents/PLANS.md`「状態の表」）どおりに変えてコミットし、同期スクリプトがあれば `--plan <連番> --apply` で Issue を作ってから、**すぐ push して draft PR を作る**（本文に AI 作成の明記と、Issue があれば `Closes #<Issue>`）。draft PR が作業中の印になる
+1. 選択: `git fetch` の後、引数で連番が指定されればその ExecPlan、無ければ `plans.py ready --json --exclude-in-flight` の先頭を選ぶ。了承は `origin/main` 上の `Approved` だけで判断し、`未` なら止める。指定された ExecPlan に open PR があれば、新しく始めずに再開（8）へ進む。open PR が無ければ、指定が無いときと同じ着手の条件（`plans.py ready --json` にその連番が含まれること）を確かめ、含まれなければ理由を示して止める。指定が無いときは作業中の ExecPlan を選ばない（`.agents/PLANS.md`「着手できる ExecPlan と再開」）
+2. 準備: `origin/main` から作業ブランチ（名前は `.agents/PLANS.md`「ExecPlanの保存場所」の規則でファイル名から導く）とワークツリーを作る。ワークツリーの初期化（`.env` のポート割り当てなど）は ExecPlan 006 が `docs/setup/development.md` に書く。それまでは初期化は要らない。同じ名前のブランチが open PR 無しでリモートに残っていれば、作らずに止めて人に渡す（`.agents/PLANS.md`「PR を閉じてやり直す」）。状態を着手の遷移（`.agents/PLANS.md`「状態の表」）どおりに変えてコミットし、同期スクリプトがあれば `--plan <連番> --apply` で Issue を作ってから、**すぐ push して draft PR を作る**（本文に AI 作成の明記と、Issue があれば `Closes #<Issue>`。`ai-generated` ラベルを付ける）。draft PR が作業中の印になる
 3. 単位ループ: 未完了の最初の単位について、単位の開始コミットを控える → 実装役に依頼 → 統括役が実装をローカルでコミットする → 統括役がそのコミットで `verify.sh` を実行（未コミットの変更が無い状態で `dirty: false` の記録を残す）→ レビュー役に `<開始コミット>..HEAD` の差分で依頼（モデルは `レビュー強度` で選ぶ）→ 修正必須があれば実装役に修正を依頼し、修正もコミットしてから再検証・再レビュー（3回まで）→ 通ったら `execplan-update` の書式で `Progress` を記録して別のコミットにし、push する
 4. 記録: 想定外は `Surprises & Discoveries`、仮決めは `Decision Log` にその場で書く
 5. 同期: `.agents/scripts/github_sync.py` があれば、状態が変わるたびに `--plan <自分の連番> --apply` で実行する（ExecPlan 005）。他の ExecPlan は同期しない（作業ブランチ上の他の ExecPlan は古い写しのため）。無ければ飛ばし、飛ばしたことを報告に書く
@@ -190,6 +190,7 @@ U6: 権限規定で人だけが行うと決めたマージを、文書だけで�
 - [U1] PR で `harness` ワークフローが `verify.sh` を呼んで成功する。フックのテストもその中で実行されている（ジョブのログで件数を確かめる）
 - [U2] `.claude/agents/implementer.md` と `reviewer.md` があり、`reviewer` の `tools` に編集系のツールが含まれない
 - [U3] フィクスチャで `plan/005-…` を head とする open PR があるとき、`plans.py ready --json --exclude-in-flight` が 005 を返さず、`--exclude-in-flight` を付けないと返す
+- [U3] 31件以上の open PR を返すフィクスチャで、31件目以降にある作業中の ExecPlan も除かれる
 - [U3] `gh` の失敗をフィクスチャで再現すると、`--exclude-in-flight` 付きの `ready` が終了コード 2 で止まる。`python3 -m unittest discover -s .agents/scripts/tests` が通る
 - [U4] `test -f .claude/skills/execplan-run/SKILL.md` が成功し（`.agents/skills/` へのシンボリックリンク経由）、前付けの `name` が `execplan-run`
 - [U5] `grep -rn "ExecPlan 004 で用意する" AGENTS.md CLAUDE.md CODEX.md .agents docs --exclude-dir=plans` が何も返さない（用意したものを未来形で書いた注記が残っていない）。`plans.py lint` が通る
