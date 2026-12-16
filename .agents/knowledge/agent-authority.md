@@ -23,7 +23,7 @@ AIエンジニアリングの進化では、エージェントの実行能力が
 **ローカル実行**
 - テスト・lint・ビルドコマンドの実行
 - `git add` / `git commit`（意味のある区切りで）
-- `.agents/scripts/` の全スクリプト（record, summarize, propose, refresh, audit）
+- `.agents/scripts/` のローカルで完結するスクリプト（record, summarize, propose, refresh, audit、`plans.py`）。GitHub へ書き込む同期スクリプトは下の「了承済み ExecPlan の範囲でのリモート操作」の条件でだけ `--apply` で実行する
 - ローカルブランチの作成
 
 **知識管理**
@@ -32,14 +32,14 @@ AIエンジニアリングの進化では、エージェントの実行能力が
 
 **了承済み ExecPlan の範囲でのリモート操作**
 
-人が `Approved` を書いた ExecPlan（`.agents/PLANS.md`「冒頭の状態行」）を `execplan-run` で進めるときに限り、次を確認なしで行ってよい。了承が、その ExecPlan に必要なリモート操作をまとめて許可したものとして扱う。
+人が `Approved` を書いた ExecPlan（了承は `main` 上の記録だけ。`.agents/PLANS.md`「状態の表」）を `execplan-run`（ExecPlan 004 で用意する。それまでは `.agents/PLANS.md`「導入期の規則」） で進めるときに限り、次を確認なしで行ってよい。了承が、その ExecPlan に必要なリモート操作をまとめて許可したものとして扱う。
 
 - その ExecPlan のトピックブランチへの `git push`（`main` / `master` は不可。フックも止める）
 - その ExecPlan の **draft** PR の作成・本文の更新
 - その ExecPlan に対応する GitHub Issue・子 Issue の作成・更新と、Projects の項目・フィールドの更新（同期スクリプト経由のみ）
 - 上記 Issue・PR への進捗コメント
 
-AI が作った Issue・PR・コメントには、AI が作成したことを本文に明記し、`ai-generated` ラベルを付ける。
+AI が作った Issue・PR・コメントには、AI が作成したことを本文に明記する。Issue と PR には `ai-generated` ラベルも付ける（コメントにはラベルを付けられない）。
 
 ### 2. 確認後に実行（Confirm First）
 

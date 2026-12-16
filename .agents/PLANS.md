@@ -6,7 +6,7 @@
 
 ## ExecPlanとは
 
-ExecPlanは「完全に自己完結した設計書」です。ExecPlanだけを読めば、このリポジトリに関する前提知識がない人（またはAI）でも、実装を完遂できる状態を目指します。
+ExecPlanは「自己完結した設計書」です。ExecPlanと、そこから識別子で指した正本だけを読めば、このリポジトリに関する前提知識がない人（またはAI）でも、実装を完遂できる状態を目指します。
 
 ExecPlanは生きたドキュメントです。実装中に発見したことや設計変更は必ずExecPlanに記録します。「なぜその判断をしたか」が後から読んでわかることが重要です。
 
@@ -35,11 +35,17 @@ ExecPlan は必須ではない。作業の大きさで、何を正本にする�
 ├── PLANS.md              # この仕様書
 └── plans/
     ├── plan-003-m0-execplan-lint-and-status.md
-    ├── plan-007-m1-auth-and-roles.md
+    ├── plan-004-m0-execplan-run.md
     └── ...
 ```
 
-ファイル名は `plan-{連番3桁}-{機能名}.md` の形式とします（機能名は英小文字・数字・ハイフン）。先頭の `plan-` は、ExecPlan の連番を Issue・PR の番号や他の番号付きファイルと見分けるための印で、ブランチ名 `plan/{連番3桁}-{機能名}` と揃えています。本文や会話では「ExecPlan 003」と書きます。
+ファイル名は `plan-{連番3桁}-{機能名}.md` の形式とします（機能名は英小文字・数字・ハイフン）。先頭の `plan-` は、ExecPlan の連番を Issue・PR の番号や他の番号付きファイルと見分けるための印です。本文や会話では「ExecPlan 003」と書きます。
+
+作業ブランチはファイル名から導きます: `plan/` ＋ ファイル名から `plan-` と `.md` を除いたもの（例: `plan-007-m1-auth-and-roles.md` → `plan/007-m1-auth-and-roles`）。PR を分けるときは末尾に `-pr<番号>` を足します。ExecPlan の本文にブランチ名を書き写さず、「この ExecPlan の作業ブランチ」と書きます。ツールはブランチを連番の接頭辞 `plan/{連番3桁}-` で見分けます。
+
+### ExecPlan のファイルを作る時期
+
+ExecPlan のファイルは、**依存する ExecPlan が `main` に入った（または次に入る）ものだけ**作ります。それより先の作業は、ロードマップ（`docs/architecture/mvp-implementation-roadmap.md`）の「ExecPlan の分割案」に、目的・範囲・依存・未決事項・詳細化のときに満たす条件だけの概要で置きます。存在しないコードの上に何層も先の手順を書くと、書式や前提が変わるたびに古くなり、レビューでも実行前の誤りを見つけにくいためです。連番は分割案で予約し、ファイルを作るときに使います。
 
 ---
 
@@ -47,7 +53,7 @@ ExecPlan は必須ではない。作業の大きさで、何を正本にする�
 
 ### 原則
 
-- **自己完結**: 外部ドキュメント・ブログ・他のExecPlanへの参照だけで済ませない。必要な知識はExecPlan内に埋め込む
+- **自己完結**: 判断に要る要点（なぜその境界か、何を守るか）は ExecPlan に書く。ただし、書式・表・スキーマ・用語・権限の境界など**他に正本がある事実は書き写さず、正本を識別子（ファイルと見出し）で指す**。書き写すと、正本を直したときに写しが古いまま残る
 - **初心者向け**: このリポジトリを初めて見る人が読んでも実装できる水準で書く
 - **動作する成果物**: コードが書けた、ではなく「動作するものができた」を完了の定義とする
 - **観察可能な受け入れ条件**: 「HealthCheckクラスを追加した」ではなく「`/health` にアクセスするとHTTP 200が返る」のように、人間が確認できる形で書く
@@ -57,20 +63,20 @@ ExecPlan は必須ではない。作業の大きさで、何を正本にする�
 
 - 散文（prose）を基本とする。箇条書き・チェックリストは乱用しない
 - 専門用語を使う場合は直後に定義する
-- 「前述の通り」「アーキテクチャドキュメントによれば」は使わない。必要な説明はここに書く
+- 「前述の通り」「アーキテクチャドキュメントによれば」のような出典のぼかしは使わない。正本を指すときはファイルと見出しで指す
 
 ---
 
 ## ExecPlanのスケルトン
 
 雛形は [.agents/skills/execplan-create/references/execplan-template.md](skills/execplan-create/references/execplan-template.md) にある。
-新しく作るときは `execplan-create`、記録を更新するときは `execplan-update`、了承済みの ExecPlan を自律実行するときは `execplan-run` スキルを使う（`execplan-run` は ExecPlan 004 で用意する）。
+新しく作るときは `execplan-create`、記録を更新するときは `execplan-update`、了承済みの ExecPlan を自律実行するときは `execplan-run` スキルを使う。`execplan-run` と `plans.py` が無いあいだの進め方は、下の「導入期の規則」に従う。
 
 ---
 
 ## 冒頭の状態行
 
-タイトル直下に次の10行を置く。**`Status` がこの ExecPlan の状態の正本**。GitHub Issue・Projects は写しで、状態を独自に持たない。工数見積もり型の WBS は持たない。ロードマップ（`docs/architecture/mvp-implementation-roadmap.md`）は ExecPlan の分割案だけを持ち、状態を持たない。
+タイトル直下に次の10行を置く。**`Status` がこの ExecPlan の状態の正本**（どの ref のものが正本かは下の「状態の表」）。GitHub Issue・Projects は写しで、状態を独自に持たない。工数見積もり型の WBS は持たない。ロードマップ（`docs/architecture/mvp-implementation-roadmap.md`）は ExecPlan の分割案だけを持ち、状態を持たない。
 
 ```
 Status: todo
@@ -91,14 +97,68 @@ GitHub: 未同期
 - `Milestone` は `docs/architecture/mvp-implementation-roadmap.md` のマイルストーン ID。どれにも属さない ExecPlan は `-`。マイルストーンの進捗は、この行で ExecPlan を集計して見る
 - `Depends On` は先に `main` へ入っている必要がある ExecPlan の連番をカンマ区切りで書く。無ければ `なし`。依存は ExecPlan 単位で持ち、単位どうしの依存は `Progress` の順序で表す
 - `Approved` は人が着手を了承した日付と了承者（例: `2026-12-16 yamamoto`）。了承前は `未`。**AI は自分で書き換えない**（人の了承を受けた指示があったときだけ転記する）。了承済みの ExecPlan だけが自律実行と、了承に含まれるリモート操作の対象になる
-- `Next Actor` は次に動く主体。`AI` か、`human — <何の判断・作業を待っているか>`。判断待ちで止めるときは `Status: paused` と組にする。`done` にするときは `なし` にする（マージ待ちは PR で分かる）
+- `Next Actor` は次に動く主体。`AI` か、`human — <何の判断・作業を待っているか>` か、`なし`（`done` のときだけ）。許される組み合わせは下の「状態の表」
 
-### 了承の記録と、着手できる ExecPlan
-
-- 了承は **`main` 上の ExecPlan** に記録する。人が `Approved` に日付と了承者を書き、`main` へ入れる（ExecPlan を追加する PR のレビュー中にその PR へ書いても、了承だけの小さな PR にしてもよい）。AI のブランチの上の `Approved` は了承として扱わない
-- 了承の時点で `Next Actor` を書き換える必要は無い。`execplan-run` が着手時に `AI` にする
-- 着手できる ExecPlan（`plans.py ready`）は、`main` 上で次をすべて満たすもの: `Approved` が日付、`Depends On` の ExecPlan がすべて `done`、`Status` が `todo`（または `paused` で `Next Actor: AI`）
 - `GitHub` は同期スクリプトが書く Issue 番号（例: `Issue #12`）。手で書かない。未同期なら `未同期`
+
+## 状態の表
+
+状態は `Status`・`Approved`・`Next Actor` の組で表す。**この節の3つの表が状態の唯一の定義**で、ツール（`plans.py`・`execplan-run`・同期スクリプト）と他の文書はここを指し、書き写さない。表に無い組・遷移はエラーにする（許可リスト）。
+
+### どの ref が何の正本か
+
+| ref | 正本として持つもの |
+|---|---|
+| `main` | 了承（`Approved`）、依存の完了（`done`）、着手前（`todo`）の状態、PR 分割の区切りでマージされた `paused` |
+| 作業ブランチ（`plan/{連番3桁}-…`） | 着手後の `Status`・`Next Actor`・`Progress`・記録の節。マージで `main` に入る |
+| GitHub の open PR | 作業中かどうか。作業ブランチを head とする open PR（draft を含む）があれば作業中 |
+
+`execplan-run` は着手の最初のコミット（`Status: in_progress`）をすぐ push して draft PR を作る。だから作業中の ExecPlan は必ず open PR を持ち、`main` だけを見ても作業中を取り違えない。
+
+### 許される組
+
+| Status | Approved | Next Actor | 意味 |
+|---|---|---|---|
+| `todo` | `未` | `human — 着手の了承` | 了承待ち |
+| `todo` | 日付 | `AI` | 了承済み。依存が `done` なら着手できる |
+| `todo` | 日付 | `human — <理由>` | 了承済みだが、着手前に人の作業が要る（初期設定など） |
+| `in_progress` | 日付 | `AI` | 作業中（作業ブランチの上だけに現れる） |
+| `paused` | 日付 | `AI` | AI が再開してよい中断（PR 分割の区切りなど） |
+| `paused` | 日付 | `human — <理由>` | 人の判断・作業待ち |
+| `done` | 日付 | `なし` | 全単位の受け入れ条件を確かめた |
+
+### 遷移
+
+| 契機 | 誰が | どの ref で | 変化 |
+|---|---|---|---|
+| 了承 | 人（AI は人の指示があるときだけ転記） | `main` へ入る PR | `todo`・`未`・`human — 着手の了承` → `todo`・日付・`AI` |
+| 着手 | `execplan-run` | 作業ブランチの最初のコミット（push して draft PR） | `todo` → `in_progress`・`AI` |
+| 単位の完了 | `execplan-run` | 作業ブランチ | `Progress` だけ変わる |
+| 人の判断が要る | `execplan-run` | 作業ブランチ | → `paused`・`human — <理由>` |
+| 人が判断した | 人（PR のコメントで指示し、AI が転記してよい） | 作業ブランチ | `paused`・`human` → `paused`・`AI` |
+| 再開 | `execplan-run` | 作業ブランチ | `paused`・`AI` → `in_progress`・`AI` |
+| PR 分割の区切り | `execplan-run` | PR<n> のブランチ | → `paused`・`AI`（PR<n> がマージされると `main` に現れ、次の PR を始めてよい合図になる） |
+| 全単位の完了 | `execplan-run` | 作業ブランチ | → `done`・`なし`。PR を Ready にし、マージするのは人 |
+| `done` の後のレビュー指摘 | AI（人の依頼で） | 同じ作業ブランチ | 状態は `done` のまま。修正をコミットし、`Decision Log` か `Surprises & Discoveries` に記録する。既存の `Progress` の行は書き換えない。単位を足す規模なら末尾に単位を足して `in_progress` に戻す |
+| マージ | 人 | `main` | 作業ブランチの状態がそのまま `main` の状態になる |
+| PR を閉じてやめる | 人 | — | `main` は元の状態のまま。ブランチを消すのも人 |
+
+### 着手できる ExecPlan と再開
+
+- 着手できる ExecPlan は、`main` 上で `Approved` が日付・`Depends On` がすべて `done`・`Status` が `todo` か `paused`・`Next Actor: AI` で、**作業中でない**（open PR が無い）もの。`plans.py ready` は git だけで判定できる前半を返し、`execplan-run` が open PR のあるものを除く
+- 作業中の ExecPlan を再開するのは、人が連番を指定して `execplan-run` を呼んだときだけ（その open PR のブランチで続ける）。連番を指定しない呼び出しは作業中の ExecPlan を選ばない。どのセッションの作業かは記録しない（人が指定する）
+
+### 了承の効力
+
+了承は、了承した時点の `main` 上の内容に対するもの。了承の後に次を変えるには人の再了承が要る: 状態行の `Autonomy Level`・`Scope`・`Excluded`・`レビュー強度`・`Depends On`、`Autonomy and Stop Conditions` の節、受け入れ条件の削除と緩和。AI が作業中にこれらを変える必要に気づいたら、`paused`・`human — 再了承: <何を変えたいか>` で止める。単位の追加、受け入れ条件の追加（厳しくする方向）、記録の節の更新は了承の範囲内。
+
+## 導入期の規則
+
+ExecPlan 003 は `plans.py` を、004 は `execplan-run` を作る ExecPlan で、着手の時点ではその道具が無い。この節は 003・004 だけに当てはまり、005 以降には使わない。
+
+- **ExecPlan 003（完了）**: メンテナの指示で次の4点を例外として行い、メンテナが追認した。計画の PR（PR #4）のマージ前にそのブランチから切って着手した（積み重ねた PR）。了承は PR #4 のブランチ上の記録で進めた。`execplan-run` 無しで push と draft PR の作成をした。`Progress` を単位ごとでなく最後にまとめて記録した
+- **ExecPlan 004**: PR #4 と 003 が `main` に入ってから、`main` 上の了承で着手する。`execplan-run` が無いので、エージェントのセッションがこの文書の手順を手で行う（着手のコミットを push して draft PR、単位ごとにコミット → 検証 → 独立レビュー（サブエージェント）→ `Progress` の記録）。検証は `verify.sh` ができる単位までは `python3 .agents/scripts/plans.py lint` と `python3 -m unittest discover -s .agents/scripts/tests` で行う。例外は「`execplan-run` を使わない」ことだけ
+- 他の文書で、まだ無い道具に触れるときは「（ExecPlan 00N で用意する。それまでは `.agents/PLANS.md`「導入期の規則」）」と書く
 
 ## 本文に必ず置く節
 
@@ -115,7 +175,7 @@ GitHub: 未同期
 PR を分けたときの進め方（`execplan-run` が従う）:
 
 - ブランチは `plan/<連番>-<名前>-pr<番号>`。PR<n+1> のブランチは、PR<n> が `main` に入ってから `origin/main` から切る（積み重ねた PR は作らない）
-- PR<n> の最後の単位を終えたら `Status: paused`・`Next Actor: human — PR<n> のレビューとマージ` にして止める。マージ後に `execplan-run` を呼ぶと、次の PR の単位から再開する
+- PR<n> の最後の単位を終えたら `Status: paused`・`Next Actor: AI` にし、`Progress` の末尾の単位の行に「PR<n+1> は PR<n> のマージ後」と書いて止める。PR<n> がマージされると `main` 上でこの状態になり、`ready` に現れる（マージ待ちは open PR で分かるので `human` にしない）
 - 子 Issue は各 PR の本文の `Closes #<子 Issue>` で閉じ、親 Issue は最後の PR の本文に `Closes #<親 Issue>` を足して閉じる
 
 ## レビュー強度
@@ -162,6 +222,12 @@ PR を分けたときの進め方（`execplan-run` が従う）:
 - **実データの件数・ID を焼き込まない**。条件で書く
 - **秘密情報（`.env`・鍵・接続情報）の中身を書かない**。在りかだけ書く
 - `Decision Log` の理由は技術的なものだけにする
+- **各単位の受け入れ条件は、その単位までに作った物だけで確かめられるように書く**。後の単位で作るルート・画面・部品を前提にしない。前提が要るなら単位の順序を変えるか、その単位で仮の物を作る
+- **「一時的に壊して確かめ、元に戻す」型の受け入れ条件を書かない**。失敗の再現はフィクスチャを使う恒久テストにする（検査やフックなど守りの仕組みも同じ）。一時ブランチや一時コミットは、消すときに人の確認が要り、検証のコミットとも両立しないため
+- **受け入れ条件はコマンドの終了コードか、観察できる結果で書く**。レビュー役の判断を受け入れ条件にしない（観点は `Quality Gates and Review` に書く）
+- **検査を作る ExecPlan は、列挙した失敗例に加えて「書式に合わないものはすべて拒否する」を受け入れ条件にする**（許可リスト）。列挙した例だけを落とす検査は、列挙外を黙って通す
+- **業務ルール（契約・金額・権限・状態遷移）は設計書で決め、ExecPlan は参照する**。ExecPlan の `Decision Log` で AI が決めてよいのは実装方法だけ。設計書に無い業務ルールが要るときは `docs/architecture/open-questions.md` に書き、人の判断を待つ
+- **業務ルールを持つ ExecPlan は、正常系の通しシナリオを受け入れ条件に1本以上書く**（例: 1月開始の契約を4月1日から新しい条件に更新できる）。拒否する条件だけを並べない
 
 ---
 
@@ -170,8 +236,9 @@ PR を分けたときの進め方（`execplan-run` が従う）:
 - 単位を1つ終えるたびに `Progress` を更新する。まとめて後で書かない
 - 想定外を見つけたら、その場で `Surprises & Discoveries` に書く
 - 判断したら、その場で `Decision Log` に書く
+- 設計書の決定を変えたら、その語で ExecPlan と設計書を検索し、写しや「仮決め」の残りを直す
 - **中断するとき**は、先に `Progress`・`Status: paused`・`Next Actor` を更新してから離れる。リモート操作は [agent-authority.md](knowledge/agent-authority.md) の範囲にとどめ、マージはしない
-- 書式は `python3 .agents/scripts/plans.py lint` で機械的に検査する（ExecPlan 003 で用意する。用意されるまでは目視）
+- 書式は `python3 .agents/scripts/plans.py lint` で機械的に検査する（ExecPlan 003 で用意する。それまでは `.agents/PLANS.md`「導入期の規則」に従い目視）
 
 ---
 

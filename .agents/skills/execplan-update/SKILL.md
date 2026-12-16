@@ -24,6 +24,8 @@ description: 進行中の ExecPlan を作業に合わせて更新する（単位
 - **その場で書く**。まとめて後から書かない。次のセッションが続きを拾える状態を保つ
 - **完了は動作で判断する**。「書いた」ではなく、受け入れ条件のコマンドを実際に実行して確かめる
 - **リモート操作は権限規定の範囲まで**。了承済みの ExecPlan ならトピックブランチの push・draft PR・GitHub 同期まで（[agent-authority.md](../../knowledge/agent-authority.md)）。マージはしない
-- 書き終えたら `python3 .agents/scripts/plans.py lint` を実行する（ExecPlan 003 で用意する）
+- 書き終えたら `python3 .agents/scripts/plans.py lint` を実行する（ExecPlan 003 で用意する。それまでは `.agents/PLANS.md` と目視で照合する）
+- 状態を変えるときは `.agents/PLANS.md`「状態の表」の遷移に従う。表に無い遷移が要るなら止めて人に渡す
+- 設計書の決定を変えたら、その語で ExecPlan と設計書を検索し、写しや「仮決め」の残りを直す
 - 自律実行のループ（実装・検証・レビュー・修正）は `execplan-run` が持つ。このスキルは記録の書き方だけを持つ
 - 学びが他の作業にも効くなら、`.agents/learnings/` への記録も検討する（[agent-improvement.md](../../agent-improvement.md)）
