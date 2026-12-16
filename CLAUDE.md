@@ -59,7 +59,7 @@ Claude Code エージェントへのエントリーポイントです。
 python3 .agents/scripts/plans.py lint     # ExecPlan の書式・依存関係・Milestone の検査
 python3 .agents/scripts/plans.py status   # ExecPlan ごとの状態（--json・--milestone M1）
 python3 .agents/scripts/plans.py graph    # 依存関係
-python3 .agents/scripts/plans.py ready    # 着手できる ExecPlan（origin/main 上で判定。先に git fetch）
+python3 .agents/scripts/plans.py ready    # 着手できる ExecPlan（origin/main 上で判定。先に git fetch。open PR のあるものは除かない）
 python3 -m unittest discover -s .agents/scripts/tests -v
 bash .claude/scripts/tests/test-block-destructive.sh
 bash .claude/scripts/tests/test-conversation-history-guard.sh

@@ -136,6 +136,10 @@ AI が仮決めしてよいこと: パーサの実装方法、エラーメッセ
 - Decision: コードフェンスの判定を `code_block_lines` の1か所にまとめ、CommonMark の規則で閉じる（開始と同じ記号で開始以上の長さ、後ろは空白だけ。バッククォートの開始は情報文字列にバッククォートを含めない）。見出しの読み取りと `section_lines` の両方がこれを使う。
   Rationale: 2か所でフェンスらしい行ごとに真偽値を反転していたため、4個のバッククォートの中の3個のフェンスで外側を閉じたと誤認し、コード例の中の `## Progress` を見出しとして読んで正しい文書を落としていた（Codex の指摘）。判定を重複させていたことが根本の原因。`done` の後のレビュー指摘として、状態は `done` のまま記録する。
   Date/Author: 2026-12-17 / Claude（レビューの指摘による）
+
+- Decision: CodeRabbit の指摘を原因で3つに分けて直した。(1) フェンスの判定の適用漏れと改行: 受け入れ条件とロードマップのマイルストーン見出しもフェンスの外だけを読み、CRLF を LF と同じ行として読む。(2) 入力を黙って別の物で代用・展開しない（Fail Fast）: 空の `--ref` はエラー、参照は1度だけコミットに解決して一覧と本文を同じコミットから読む、ロードマップは「無い」と「読めない」を分ける、PR Split の範囲は展開する前に Progress の単位の数と比べる、循環の検査と `graph` の深さは再帰しない。(3) 状態の表とツールの食い違い: 最後の分割 PR は `done`・`なし`（全単位が完了した `paused`・`AI` を `lint` が拒否する）、了承済みの人待ちの理由を `着手の了承` で始めない規則を PLANS.md に書いた（ツールはもともと拒否していた）、`--exclude-in-flight` が 004 までは無いことを PLANS.md と CLAUDE.md に書いた。テストのフィクスチャのコミットは開発者の署名・フック設定を継承しない。
+  Rationale: 指摘ごとではなく、同じ原因の未指摘箇所（例: 循環検査の再帰）もまとめて直すため。状態の組の許可リストは変えていない。受け入れ条件 U3（計画時点の図との比較）と U5（一時コミットで失敗を確かめる）は実施済みで、書き換えると削除に当たるため変えず、人に判断を渡した。
+  Date/Author: 2026-12-17 / Claude（レビューの指摘による）
 ## Outcomes & Retrospective
 
 達成: ExecPlan の書式・依存・Milestone を `plans.py lint` と PR ごとの `harness` ワークフローで機械的に検査できるようになった。状態・依存関係・着手できる ExecPlan は `plans.py status / graph / ready` で ExecPlan から集計できる（WBS の代わり）。`status --json`・`ready --json` は 004・005 の入力になる。
@@ -211,13 +215,13 @@ U5 では `harness` ワークフローを作る。すべての PR で走らせ�
 - [U3] テスト用の一時 Git リポジトリで、依存先が `main` 上で `done` のときだけ `ready` に現れる。`Approved: 未` のとき、`Next Actor` が `AI` でない（`todo` や `paused` で `human — …`）ときは現れない。`Next Actor: AI` の `todo` と `paused` だけが現れる。`main` 上に `in_progress` があるとエラーで止まる。`--ref` に存在しない参照を渡すとエラーで止まる（単体テスト）
 - [U4] リポジトリのルートで `python3 .agents/scripts/plans.py lint` が終了コード 0 を返す。001・002 の本文の差分が状態行だけである（`git diff` で確かめる）
 - [U5] PR で `harness` ワークフローが走り、成功する。わざと `lint` を失敗させるコミットを一時ブランチで push すると、`harness` が失敗する（確かめた後、その一時ブランチは消す。削除は人の確認を取る）
-- [U5] テストを0件にした状態で `python3 -m unittest discover` を実行すると終了コード 5 になり、ワークフローが失敗扱いにする
+- [U5] テストを0件にした状態で `python3 -m unittest discover` を実行すると終了コード 5 になり、ワークフローが失敗扱いにする。対照として空の一時ディレクトリを `-s` に渡すと終了コード 5、CI と同じ `python3 -m unittest discover -s .agents/scripts/tests` は終了コード 0（リポジトリのルートで `-s` を付けないと `.agents/scripts/tests` を探索しないため、0件の検出は CI と同じ探索条件で確かめる）
 
 ## Idempotence and Recovery
 
 `plans.py` は読み取りだけで、何度実行しても状態を変えない。U4 の状態行の追加は手作業の編集で、やり直しは `git checkout -- <file>` で戻せる（自分の未コミット変更に限る）。
 
-中断後の再開: ブランチ `plan/003-execplan-lint-and-status` とそのワークツリーで、`Progress` の未完了の最初の単位から再開する。再開前に `git status --short` で未コミットの変更を確かめ、自分の途中の変更なら単位の受け入れ条件を再実行してから続ける。
+中断後の再開: この ExecPlan の作業ブランチ（名前の例外は `.agents/PLANS.md`「導入期の規則」）とそのワークツリーで、`Progress` の未完了の最初の単位から再開する。再開前に `git status --short` で未コミットの変更を確かめ、自分の途中の変更なら単位の受け入れ条件を再実行してから続ける。
 
 ## Artifacts and Notes
 
@@ -240,7 +244,7 @@ python3（3.12 以上を CI で使う。ローカルは 3.10 以上で動くよ�
       "approved": null | "2026-12-16 yamamoto",
       "next_actor": "AI" | "human" | null,   // null は Next Actor: なし（done）
       "next_actor_reason": "…" | null,
-      "review_strength": "標準" | "厳格",
+      "review_strength": "標準" | "厳格" | null,   // null は書式導入前の 001・002（レビュー強度: -）
       "github_issue": null | 12,
       "units": [{"id": "U1", "done": false, "text": "…"}],
       "pr_split": [{"name": "PR1", "units": ["U1", "U2"]}]

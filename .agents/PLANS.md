@@ -130,7 +130,7 @@ GitHub: 未同期
 | `done` | 日付 | `なし` | 全単位の受け入れ条件を確かめた |
 | `done` | `-` | `なし` | 書式導入前に完了した ExecPlan 001・002 だけ（下の「書式導入前に完了した ExecPlan」） |
 
-`Next Actor` の `human — <理由>` の理由は自由に書けるが、了承待ちは補足を付けずに `human — 着手の了承` と書く（ツールが了承待ちを見分けるため）。補足は `Decision Log` に書く。`human — 着手の了承` は `Approved: 未` とだけ組める。
+`Next Actor` の `human — <理由>` の理由は自由に書けるが、了承待ちは補足を付けずに `human — 着手の了承` と書く（ツールが了承待ちを見分けるため）。補足は `Decision Log` に書く。`human — 着手の了承` は `Approved: 未` とだけ組める。了承済みの人待ちの理由は `着手の了承` で始めない（了承待ちと見分けられなくなる）。
 
 ### 遷移
 
@@ -146,7 +146,7 @@ GitHub: 未同期
 | 人の判断が要る | `execplan-run` | 作業ブランチ | → `paused`・`human — <理由>` |
 | 人が判断した | 人（PR のコメントで指示し、AI が転記してよい） | 作業ブランチ | `paused`・`human` → `paused`・`AI` |
 | 再開 | `execplan-run` | 作業ブランチ | `paused`・`AI` → `in_progress`・`AI` |
-| PR 分割の区切り | `execplan-run` | PR<n> のブランチ | → `paused`・`AI`（PR<n> がマージされると `main` に現れ、次の PR を始めてよい合図になる） |
+| PR 分割の区切り（次の PR があるときだけ。最後の PR は「全単位の完了」） | `execplan-run` | PR<n> のブランチ | → `paused`・`AI`（PR<n> がマージされると `main` に現れ、次の PR を始めてよい合図になる） |
 | 全単位の完了 | `execplan-run` | 作業ブランチ | → `done`・`なし`。`execplan-run` が PR を Ready for review にする。マージは人が行うか、人の指示で AI が行う（`agent-authority.md`「確認後に実行」の条件） |
 | レビュー指摘（`done` の後、または PR 分割の区切りの `paused`・`AI` の後） | AI（人の依頼で） | 同じ作業ブランチ | 状態は変えない。修正をコミットし、`Decision Log` か `Surprises & Discoveries` に記録する。既存の `Progress` の行は書き換えない。単位を足す規模なら末尾に単位を足して `in_progress` に戻し、PR を draft に戻す（`gh pr ready --undo`）。全単位を終えたら再び Ready にする |
 | マージ | 人、または人の指示で AI | `main` | 作業ブランチの状態がそのまま `main` の状態になる。`in_progress` や `paused`・`human` の PR はマージしない |
@@ -158,7 +158,7 @@ GitHub: 未同期
 
 ### 着手できる ExecPlan と再開
 
-- 着手できる ExecPlan は、`main` 上で `Approved` が日付・`Depends On` がすべて `done`・`Status` が `todo` か `paused`・`Next Actor: AI` で、**作業中でない**（open PR が無い）もの。`plans.py ready` は git だけで判定できる条件を返し、`--exclude-in-flight` を付けると open PR のあるものも除く（`execplan-run` は付けて呼ぶ）。`main` 上に `in_progress` があれば、途中の PR がマージされた誤りなので `ready` はエラーで止まる（`paused`・`human` は着手の対象から外れるだけ）
+- 着手できる ExecPlan は、`main` 上で `Approved` が日付・`Depends On` がすべて `done`・`Status` が `todo` か `paused`・`Next Actor: AI` で、**作業中でない**（open PR が無い）もの。`plans.py ready` は git だけで判定できる条件を返し、`--exclude-in-flight` を付けると open PR のあるものも除く（`execplan-run` は付けて呼ぶ。このオプションは ExecPlan 004 で用意する。それまでは `ready` の結果に open PR のあるものも残るので、`gh pr list --state open` で作業中のブランチを別に確かめる）。`main` 上に `in_progress` があれば、途中の PR がマージされた誤りなので `ready` はエラーで止まる（`paused`・`human` は着手の対象から外れるだけ）
 - 作業中の ExecPlan を再開するのは、人が連番を指定して `execplan-run` を呼んだときだけ（その open PR のブランチで続ける）。`paused`・`human` のまま呼ばれたら、人の判断を確かめて「人が判断した」と「再開」の2つの遷移を記録してから続ける。連番を指定しない呼び出しは作業中の ExecPlan を選ばない。どのセッションの作業かは記録しない（人が指定する）
 
 ### 了承の効力
@@ -193,7 +193,7 @@ ExecPlan 003 は `plans.py` を、004 は `execplan-run` を作る ExecPlan で�
 PR を分けたときの進め方（`execplan-run` が従う）:
 
 - ブランチは `plan/<連番>-<名前>-pr<番号>`。PR<n+1> のブランチは、PR<n> が `main` に入ってから `origin/main` から切る（積み重ねた PR は作らない）
-- PR<n> の最後の単位を終えたら `Status: paused`・`Next Actor: AI` にし、PR<n> の最後の単位の `Progress` の行に「PR<n+1> は PR<n> のマージ後」と書き添え、PR<n> を Ready for review にして止める。PR<n+1> の最初のコミットも着手と同じく、すぐ push して draft PR を作る。PR<n> がマージされると `main` 上でこの状態になり、`ready` に現れる（マージ待ちは open PR で分かるので `human` にしない）
+- 次の PR がある PR<n> の最後の単位を終えたら `Status: paused`・`Next Actor: AI` にし、PR<n> の最後の単位の `Progress` の行に「PR<n+1> は PR<n> のマージ後」と書き添え、PR<n> を Ready for review にして止める。PR<n+1> の最初のコミットも着手と同じく、すぐ push して draft PR を作る。PR<n> がマージされると `main` 上でこの状態になり、`ready` に現れる（マージ待ちは open PR で分かるので `human` にしない）。最後の PR の最後の単位を終えたら、区切りではなく「全単位の完了」で `done`・`なし` にする（`lint` は全単位が完了した `paused`・`AI` を拒否する）
 - 子 Issue は各 PR の本文の `Closes #<子 Issue>` で閉じ、親 Issue は最後の PR の本文に `Closes #<親 Issue>` を足して閉じる
 
 ## レビュー強度
