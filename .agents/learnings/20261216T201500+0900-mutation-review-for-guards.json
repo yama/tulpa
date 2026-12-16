@@ -1,0 +1,21 @@
+{
+    "id": "20261216T201500+0900-mutation-review-for-guards",
+    "recorded_at": "2026-12-16T20:15:00+09:00",
+    "source": "review",
+    "scope": "testing",
+    "title": "守りの仕組み（検査ツール・CI）は、規則を壊す変異と崩れた入力で独立レビューする",
+    "observation": "ExecPlan 003 の plans.py は実装者のテスト 47 件がすべて通っていたが、独立レビューが規則を1つずつ壊した 56 種の変異のうち 16 種が生き残り、崩れた入力（`* [ ]` の単位、空白なしの Depends On など）を黙って通す穴が2件あった。",
+    "impact": "穴を塞いでテストを 91 件にした。ready が崩れた入力から「着手可」を返す不具合は、004 の自律実行で誤った ExecPlan に着手する原因になりえた。",
+    "candidate_rule": "検査ツール・フック・CI など『落とすべきものを通す』と危険な仕組みのレビューでは、レビュー役に規則を1つずつ壊す変異と崩れた入力を実際に作らせ、生き残った変異を指摘として返させる。",
+    "confidence": "high",
+    "promotion_target": "skill",
+    "status": "captured",
+    "evidence": [
+        "ExecPlan 003 の Surprises & Discoveries",
+        "PR #5 のコミット d1dd5b7・3b30133"
+    ],
+    "related_files": [
+        ".agents/plans/plan-003-m0-execplan-lint-and-status.md",
+        ".agents/scripts/tests/test_plans.py"
+    ]
+}
