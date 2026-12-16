@@ -2,13 +2,13 @@
 
 Status: todo
 Autonomy Level: B（実行＋報告）
-Scope: `.agents/skills/execplan-run/`（新設）・`.agents/scripts/plans.py` とそのテスト（U5 の範囲）・`.claude/agents/implementer.md` と `.claude/agents/reviewer.md`（新設）・`scripts/verify.sh` とそのテスト（新設）・`.github/workflows/harness.yml`・`.github/workflows/claude_hooks.yml`・`.gitignore`・`.agents/PLANS.md`・`.agents/skills/execplan-update/SKILL.md`・`.agents/knowledge/agent-authority.md`・`.agents/knowledge/agent-workflow.md`・`AGENTS.md` の ExecPlans 節・`CLAUDE.md`・`CODEX.md`・`.claude/hooks/block-destructive.py` とそのテスト（U6 の範囲）
+Scope: `.agents/skills/execplan-run/`（新設）・`.agents/scripts/plans.py` とそのテスト（U1 の検査件数の出力と U3 の範囲）・`.claude/agents/implementer.md` と `.claude/agents/reviewer.md`（新設）・`scripts/verify.sh` とそのテスト（新設）・`.github/workflows/harness.yml`・`.github/workflows/claude_hooks.yml`・`.gitignore`・`.agents/PLANS.md`・`.agents/skills/execplan-update/SKILL.md`・`.agents/knowledge/agent-authority.md`・`.agents/knowledge/agent-workflow.md`・`AGENTS.md` の ExecPlans 節と GitHub 操作の節・`docs/context-loading-guide.md`・`CLAUDE.md`・`CODEX.md`・`.claude/hooks/block-destructive.py` とそのテスト（U6 の範囲）
 Excluded: `.claude/hooks/` の判定ロジックのうち U6 以外の変更、GitHub 同期スクリプト（ExecPlan 005）、Laravel の検証（ExecPlan 006 で入口へ足す）、GitHub の設定変更
 レビュー強度: 厳格 — 自律実行の権限と品質ゲートという守りの仕組みそのものを作るため
 Milestone: M0
 Depends On: 003
 Approved: 未
-Next Actor: human — 着手の了承（構造の見直しで内容を変えたため再了承）
+Next Actor: human — 着手の了承
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -95,10 +95,10 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 
 - [ ] U1: `scripts/verify.sh` を作り、既存のフックテスト・`plans.py` のテスト・`plans.py lint` をスイートとして登録し、入口自体のテストを書く。`harness`・`claude_hooks` ワークフローを入口経由にまとめる
 - [ ] U2: `implementer` と `reviewer` のサブエージェント定義を作る
-- [ ] U3: `execplan-run` スキルを書く（選択・準備・単位ループ・記録・完了・中断・再開・並行・PR の分割・人への依頼）
-- [ ] U4: 権限規定・`execplan-update`・`AGENTS.md`・`CLAUDE.md`・`CODEX.md`・`agent-workflow.md` を `execplan-run` に合わせて更新する
-- [ ] U5: `plans.py ready` に `--exclude-in-flight` を足し、作業中（open PR のある）ExecPlan を除けるようにする。テストは `gh` の出力をフィクスチャで差し替えて書く
-- [ ] U6: フック `block-destructive` に、`gh pr merge`・`gh pr ready`（`gh api` 経由の同じ操作を含む）の拒否と、`sail artisan …` を `php artisan …` と同じに判定する対応を足し、フックのテストを足す
+- [ ] U3: `plans.py ready` に `--exclude-in-flight` を足し、作業中（open PR のある）ExecPlan を除けるようにする。テストは `gh` の出力をフィクスチャで差し替えて書く
+- [ ] U4: `execplan-run` スキルを書く（選択・準備・単位ループ・記録・完了・中断・再開・並行・PR の分割・人への依頼）
+- [ ] U5: 権限規定・`execplan-update`・`AGENTS.md`・`CLAUDE.md`・`CODEX.md`・`agent-workflow.md` を `execplan-run` に合わせて更新する
+- [ ] U6: フック `block-destructive` に、`gh pr merge`（`gh api` 経由のマージを含む）の拒否と、`sail artisan …` を `php artisan …` と同じに判定する対応を足し、フックのテストを足す
 
 ## Surprises & Discoveries
 
@@ -135,7 +135,7 @@ Tulpa はフリーランスエージェント業務の OSS で、まだアプリ
 
 ExecPlan 003 で作った `python3 .agents/scripts/plans.py` は、`lint`（書式検査）、`status --json`（全 ExecPlan の状態）、`ready --json`（`.agents/PLANS.md`「着手できる ExecPlan と再開」のうち git だけで判定できる条件を `origin/main` 上で満たす ExecPlan）、`graph` を持つ。
 
-権限は `.agents/knowledge/agent-authority.md` が正本。了承済みの ExecPlan を `execplan-run` で進めるときに限り、トピックブランチへの push、draft PR の作成・更新、同期スクリプト経由の Issue・Projects の更新、進捗コメントを確認なしで行える。マージ、Ready for review 化、GitHub の設定変更、依存パッケージの追加（ExecPlan に書かれていないもの）は人の判断。
+権限は `.agents/knowledge/agent-authority.md` が正本。了承済みの ExecPlan を `execplan-run` で進めるときに限り、トピックブランチへの push、draft PR の作成・更新、同期スクリプト経由の Issue・Projects の更新、進捗コメントを確認なしで行える。マージ、GitHub の設定変更、依存パッケージの追加（ExecPlan に書かれていないもの）は人の判断。PR は作業中は draft、全単位の完了で `execplan-run` が Ready for review にする。
 
 Claude Code のフック（`.claude/hooks/`）が、`main` / `master` への push、失うもののある `git reset --hard`、使用中のワークツリーの削除などを止める。フックで止められたら、フックを外さずに別の安全な方法を取る。
 
@@ -145,29 +145,29 @@ Claude Code のフック（`.claude/hooks/`）が、`main` / `master` への pus
 
 ## Plan of Work
 
-U1: `scripts/verify.sh` は、登録されたスイートを順に実行し、スイートごとの成否・検査件数・所要時間を表示して、1つでも失敗・欠落・0件があれば非ゼロで終わる。検査件数は、テストのスイートなら実行したテストの数、検査のスイート（`plans.py lint`・後の Pint・Larastan・生成物の差分など）なら検査した対象（ExecPlan・ファイル）の数で、どちらも0なら失敗にする。結果は `.agents/state/verify/<SHA>.json` と `latest.json`（どちらも `.gitignore` に入れる）に、HEAD のコミット SHA と作業ツリーの未コミット変更の有無とともに書く。未コミットの変更がある状態の結果は、単位の完了の根拠にしない（記録に `dirty: true` が残る）。スイートの登録は `verify.sh` の中の一覧で持ち、後続の ExecPlan が足す。`--suite <名前>`（複数指定可）で一部だけを実行できる。CI の各ジョブも必ず `verify.sh --suite <名前>` を呼び、テストのコマンドをワークフローに直接書かない（ローカルと CI で入口を1つにするため）。`harness` ワークフローはハーネスのスイート（フックのテスト・`plans.py` のテストと `lint`・`verify.sh` 自身のテスト）だけを指定し、Laravel のスイートは ExecPlan 006 の `ci.yml` が指定する。`claude_hooks` ワークフローは `harness` に統合して消すか、残す理由を `Decision Log` に書く。
+U1: `scripts/verify.sh` は、登録されたスイートを順に実行し、スイートごとの成否・検査件数・所要時間を表示して、1つでも失敗・欠落・0件があれば非ゼロで終わる。検査件数は、テストのスイートなら実行したテストの数、検査のスイート（`plans.py lint`・後の Pint・Larastan・生成物の差分など）なら検査した対象（ExecPlan・ファイル）の数で、どちらも0なら失敗にする。結果は `.agents/state/verify/<SHA>.json` と `latest.json`（どちらも `.gitignore` に入れる）に、HEAD のコミット SHA と作業ツリーの未コミット変更の有無とともに書く。未コミットの変更がある状態の結果は、単位の完了の根拠にしない（記録に `dirty: true` が残る）。スイートの登録は `verify.sh` の中の一覧で持ち、後続の ExecPlan が足す。`--suite <名前>`（複数指定可）で一部だけを実行できる。スイートの一覧は環境変数で別のファイルに差し替えられるようにし、`verify.sh` 自身のテストはフィクスチャの一覧で `verify.sh` を呼ぶ（全スイートの実行から自分自身を再帰で呼ばない）。`plans.py lint` は成功時に検査した ExecPlan の数を出す（件数の取り出しに使う）。CI の各ジョブも必ず `verify.sh --suite <名前>` を呼び、テストのコマンドをワークフローに直接書かない（ローカルと CI で入口を1つにするため）。`harness` ワークフローはハーネスのスイート（フックのテスト・`plans.py` のテストと `lint`・`verify.sh` 自身のテスト）だけを指定し、Laravel のスイートは ExecPlan 006 の `ci.yml` が指定する。`claude_hooks` ワークフローは `harness` に統合して消すか、残す理由を `Decision Log` に書く。
 
 U2: `implementer` は、統括役から「ExecPlan のパス・単位番号・その単位の受け入れ条件・Scope と Excluded・作業ディレクトリ」を受け取り、その単位だけを実装し、`verify.sh` を実行し、変更したファイルと検証結果と気づいた想定外（`Surprises & Discoveries` の候補）を返す。ExecPlan の状態行と `Progress` は書き換えない。テストの削除・スキップ化・閾値の引き下げをしない。`reviewer` は読み取り専用で、差分（`git diff <単位の開始コミット>..HEAD`）・受け入れ条件・ExecPlan の制約・`AGENTS.md` の原則を受け取り、指摘を「修正必須 / 推奨 / 参考」に分けて、根拠（ファイルと行）を添えて返す。テストを実行してよい。
 
-U3: `execplan-run` スキルの本文は、次の流れを短い手順で書く。
+U3: `plans.py ready` に `--exclude-in-flight` を足す。`gh pr list --state open --json headRefName,isCrossRepository` の結果から、同じリポジトリ（`isCrossRepository` が false）で head が `plan/{連番3桁}-` で始まる open PR を持つ ExecPlan を除く。`gh` が無い・認証が無い・失敗したときは、作業中を判定できないので終了コード 2 で止める（作業中を見落として重複着手しないため）。テストでは、`gh` の出力を環境変数で指定したフィクスチャファイルに差し替える。
+
+U4: `execplan-run` スキルの本文は、次の流れを短い手順で書く。
 
 1. 選択: `git fetch` の後、引数で連番が指定されればその ExecPlan、無ければ `plans.py ready --json --exclude-in-flight` の先頭を選ぶ。了承は `origin/main` 上の `Approved` だけで判断し、`未` なら止める。指定された ExecPlan に open PR があれば、新しく始めずに再開（8）へ進む。指定が無いときは作業中の ExecPlan を選ばない（`.agents/PLANS.md`「着手できる ExecPlan と再開」）
-2. 準備: `origin/main` から作業ブランチ（名前は `.agents/PLANS.md`「ExecPlanの保存場所」の規則でファイル名から導く）とワークツリーを作る。ワークツリーの初期化（`.env` のポート割り当てなど）は `docs/setup/development.md` に従う。状態を着手の遷移（`.agents/PLANS.md`「状態の表」）どおりに変えてコミットし、同期スクリプトがあれば `--plan <連番> --apply` で Issue を作ってから、**すぐ push して draft PR を作る**（本文に AI 作成の明記と、Issue があれば `Closes #<Issue>`）。draft PR が作業中の印になる
+2. 準備: `origin/main` から作業ブランチ（名前は `.agents/PLANS.md`「ExecPlanの保存場所」の規則でファイル名から導く）とワークツリーを作る。ワークツリーの初期化（`.env` のポート割り当てなど）は ExecPlan 006 が `docs/setup/development.md` に書く。それまでは初期化は要らない。同じ名前のブランチが open PR 無しでリモートに残っていれば、作らずに止めて人に渡す（`.agents/PLANS.md`「PR を閉じてやり直す」）。状態を着手の遷移（`.agents/PLANS.md`「状態の表」）どおりに変えてコミットし、同期スクリプトがあれば `--plan <連番> --apply` で Issue を作ってから、**すぐ push して draft PR を作る**（本文に AI 作成の明記と、Issue があれば `Closes #<Issue>`）。draft PR が作業中の印になる
 3. 単位ループ: 未完了の最初の単位について、単位の開始コミットを控える → 実装役に依頼 → 統括役が実装をローカルでコミットする → 統括役がそのコミットで `verify.sh` を実行（未コミットの変更が無い状態で `dirty: false` の記録を残す）→ レビュー役に `<開始コミット>..HEAD` の差分で依頼（モデルは `レビュー強度` で選ぶ）→ 修正必須があれば実装役に修正を依頼し、修正もコミットしてから再検証・再レビュー（3回まで）→ 通ったら `execplan-update` の書式で `Progress` を記録して別のコミットにし、push する
 4. 記録: 想定外は `Surprises & Discoveries`、仮決めは `Decision Log` にその場で書く
 5. 同期: `.agents/scripts/github_sync.py` があれば、状態が変わるたびに `--plan <自分の連番> --apply` で実行する（ExecPlan 005）。他の ExecPlan は同期しない（作業ブランチ上の他の ExecPlan は古い写しのため）。無ければ飛ばし、飛ばしたことを報告に書く
-6. 完了: 全単位が終わったら `verify.sh` を全スイートで実行し、完了の遷移どおりに状態を変え、`Outcomes & Retrospective` を書いて push する。Ready for review 化とマージは人が行う
+6. 完了: 全単位が終わったら `verify.sh` を全スイートで実行し、完了の遷移どおりに状態を変え、`Outcomes & Retrospective` を書いて push し、PR を Ready for review にする（Codex の自動レビューが始まる）。マージは人が行う
 6a. `done` の後のレビュー指摘: 人の依頼で同じ作業ブランチで直す。状態の扱いは `.agents/PLANS.md`「状態の表」の該当行に従う
 7. 中断・判断待ち: `Progress` を最新にし、`Status: paused` と `Next Actor` を書き、判断に要る材料（選択肢・推奨・影響）を ExecPlan と PR に残してコミット・push する。その後 `plans.py ready` で次の ExecPlan があれば続ける
-8. 再開: 人が連番を指定したときだけ行う。その ExecPlan の open PR のブランチとワークツリーを見つけ（ワークツリーが無ければ作る）、`git status --short` と `Progress` と最新のコミットを照合してから、未完了の最初の単位に戻る。未コミットの変更は捨てずに中身を確かめる
+8. 再開: 人が連番を指定したときだけ行う。その ExecPlan の open PR のブランチとワークツリーを見つけ（ワークツリーが無ければ作る。別のセッションが使っているワークツリーは使わない）、`paused`・`human` なら人の判断を確かめて記録し（`.agents/PLANS.md`「着手できる ExecPlan と再開」）、`git status --short` と `Progress` と最新のコミットを照合してから、未完了の最初の単位に戻る。未コミットの変更は捨てずに中身を確かめる
 9. 並行: 別の ExecPlan を同時に進めるときは、別のセッションで同じスキルを呼ぶ。同じワークツリーを2つのセッションで使わない
 10. PR の分割: `## PR Split` のある ExecPlan は `.agents/PLANS.md`「PR の分け方」に従う。PR<n> がマージされると `main` 上で `paused`・`AI` になり、`ready` に現れるので、次の PR のブランチを `origin/main` から切って続ける
 
-U4: 権限規定の「了承済み ExecPlan の範囲でのリモート操作」から `execplan-run` の手順へリンクし、`execplan-update` と `execplan-run` の責務の境目（記録の書き方は `execplan-update`、ループと判断は `execplan-run`）を両方に書く。`CLAUDE.md` の予定コマンド欄の `verify.sh` を実在のコマンドへ移し、`CODEX.md` にサブエージェントが無い場合の進め方を1行で書く。
+U5: 権限規定の「了承済み ExecPlan の範囲でのリモート操作」から `execplan-run` の手順へリンクし、`execplan-update` と `execplan-run` の責務の境目（記録の書き方は `execplan-update`、ループと判断は `execplan-run`）を両方に書く。`CLAUDE.md` の予定コマンド欄の `verify.sh` を実在のコマンドへ移し、`CODEX.md` にサブエージェントが無い場合の進め方を1行で書く。
 
-U5: `plans.py ready` に `--exclude-in-flight` を足す。`gh pr list --state open --json headRefName` の結果から、head が `plan/{連番3桁}-` で始まる open PR を持つ ExecPlan を除く。`gh` が無い・認証が無い・失敗したときは、作業中を判定できないので終了コード 2 で止める（作業中を見落として重複着手しないため）。テストでは、`gh` の出力を環境変数で指定したフィクスチャファイルに差し替える。
-
-U6: 権限規定で人が行うと決めた操作（マージ・Ready for review 化）を、文書だけでなくフックでも止める。`gh pr merge`・`gh pr ready` と、`gh api` で同じ操作をするもの（`pulls/<番号>/merge` への書き込み、GraphQL の `mergePullRequest`・`markPullRequestReadyForReview`）を deny にする。フックは Claude Code にだけ効く安全網で、権限の境界そのものは `agent-authority.md` が持つ（Codex などには効かないことを `agent-authority.md` に書く）。M1 では `artisan` を Sail 経由（`./vendor/bin/sail artisan`・`sail artisan`）で呼ぶため、既存の `check_artisan` の判定（`config:cache`・`optimize` の拒否など）を Sail 経由にも効かせる。`.claude/rules/hooks.md` に従ってテストを足す。
+U6: 権限規定で人だけが行うと決めたマージを、文書だけでなくフックでも止める。`gh pr merge` と、`gh api` で同じ操作をするもの（`pulls/<番号>/merge` への書き込み、GraphQL の `mergePullRequest`）を deny にする。Ready for review 化は `execplan-run` が行う操作なので止めない。フックは Claude Code にだけ効く安全網で、権限の境界そのものは `agent-authority.md` が持つ（Codex などには効かないことを `agent-authority.md` に書く）。M1 では `artisan` を Sail 経由（`./vendor/bin/sail artisan`・`sail artisan`）で呼ぶため、既存の `check_artisan` の判定（`config:cache`・`optimize` の拒否など）を Sail 経由にも効かせる。`.claude/rules/hooks.md` に従ってテストを足す。
 
 ## Concrete Steps
 
@@ -189,11 +189,11 @@ U6: 権限規定で人が行うと決めた操作（マージ・Ready for review
 - [U1] すべて通るとき `verify.sh` が終了コード 0 で終わり、`.agents/state/verify/latest.json` に HEAD の SHA・`dirty` の値・スイートごとの結果が書かれる。`git status` に `latest.json` が出ない
 - [U1] PR で `harness` ワークフローが `verify.sh` を呼んで成功する。フックのテストもその中で実行されている（ジョブのログで件数を確かめる）
 - [U2] `.claude/agents/implementer.md` と `reviewer.md` があり、`reviewer` の `tools` に編集系のツールが含まれない
-- [U3] `.agents/skills/execplan-run/SKILL.md` があり、Claude Code で `/execplan-run` として呼び出せる（スキル一覧に出る）
-- [U4] `grep -rn "ExecPlan 004 で用意する" AGENTS.md CLAUDE.md CODEX.md .agents docs` が何も返さない（用意したものを未来形で書いた注記が残っていない）。`plans.py lint` が通る
-- [U5] フィクスチャで `plan/005-…` を head とする open PR があるとき、`plans.py ready --json --exclude-in-flight` が 005 を返さず、`--exclude-in-flight` を付けないと返す
-- [U5] `gh` の失敗をフィクスチャで再現すると、`--exclude-in-flight` 付きの `ready` が終了コード 2 で止まる。`python3 -m unittest discover -s .agents/scripts/tests` が通る
-- [U6] フックのテストで、`gh pr merge 5`・`gh pr ready 5`・`gh api -X PUT repos/o/r/pulls/5/merge`・`gh api graphql -f query='mutation{markPullRequestReadyForReview(…)}'`・`./vendor/bin/sail artisan config:cache`・`sail artisan optimize` が deny になり、`gh pr view 5`・`./vendor/bin/sail artisan migrate` は deny にならない。`bash .claude/scripts/tests/test-block-destructive.sh` が通る
+- [U3] フィクスチャで `plan/005-…` を head とする open PR があるとき、`plans.py ready --json --exclude-in-flight` が 005 を返さず、`--exclude-in-flight` を付けないと返す
+- [U3] `gh` の失敗をフィクスチャで再現すると、`--exclude-in-flight` 付きの `ready` が終了コード 2 で止まる。`python3 -m unittest discover -s .agents/scripts/tests` が通る
+- [U4] `test -f .claude/skills/execplan-run/SKILL.md` が成功し（`.agents/skills/` へのシンボリックリンク経由）、前付けの `name` が `execplan-run`
+- [U5] `grep -rn "ExecPlan 004 で用意する" AGENTS.md CLAUDE.md CODEX.md .agents docs --exclude-dir=plans` が何も返さない（用意したものを未来形で書いた注記が残っていない）。`plans.py lint` が通る
+- [U6] フックのテストで、`gh pr merge 5`・`gh api -X PUT repos/o/r/pulls/5/merge`・`gh api graphql -f query='mutation{mergePullRequest(…)}'`・`./vendor/bin/sail artisan config:cache`・`sail artisan optimize` が deny になり、`gh pr view 5`・`gh pr ready 5`・`./vendor/bin/sail artisan migrate` は deny にならない。`bash .claude/scripts/tests/test-block-destructive.sh` が通る
 
 ## Idempotence and Recovery
 

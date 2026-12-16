@@ -196,7 +196,7 @@ ExecPlanの書き方の仕様は [.agents/PLANS.md](.agents/PLANS.md) を参照�
 
 ## GitHub 操作
 
-- **依頼されるまで push・Issue 作成・PR 作成・マージをしない**。例外は人が着手を了承した ExecPlan を `execplan-run` で進める場合（ExecPlan 004 で用意する。それまでは `.agents/PLANS.md`「導入期の規則」）で、トピックブランチの push・draft PR・Issue と Projects の同期まで行える（[agent-authority.md](.agents/knowledge/agent-authority.md)）
+- **依頼されるまで push・Issue 作成・PR 作成・マージをしない**。例外は人が着手を了承した ExecPlan を `execplan-run` で進める場合（ExecPlan 004 で用意する。それまでは `.agents/PLANS.md`「導入期の規則」）で、トピックブランチの push・PR の作成と Ready for review 化・Issue と Projects の同期まで行える（[agent-authority.md](.agents/knowledge/agent-authority.md)）
 - **進捗の正本は作業の大きさで決まる**（`.agents/PLANS.md`「作業の大きさと正本」）。すぐ終わる作業は PR、今はやらない作業は Issue、複数セッション・設計判断を含む作業は ExecPlan が正本。ExecPlan がある作業では GitHub Issue・Projects はそこからの一方向の写しで、直接編集して状態を変えない
 - **AI が作った Issue・PR・コメントには、AI が作成したことを本文に明記する**（Issue と PR には `ai-generated` ラベルも付ける。コメントにはラベルを付けられない）
 - **`main` へ直接 push しない**。作業はトピックブランチで行う（Claude Code ではフックが止める）

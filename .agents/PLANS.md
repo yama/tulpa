@@ -111,9 +111,11 @@ GitHub: 未同期
 |---|---|
 | `main` | 了承（`Approved`）、依存の完了（`done`）、着手前（`todo`）の状態、PR 分割の区切りでマージされた `paused` |
 | 作業ブランチ（`plan/{連番3桁}-…`） | 着手後の `Status`・`Next Actor`・`Progress`・記録の節。マージで `main` に入る |
-| GitHub の open PR | 作業中かどうか。作業ブランチを head とする open PR（draft を含む）があれば作業中 |
+| GitHub の open PR | 作業中かどうか。同じリポジトリの作業ブランチを head とする open PR（draft を含む。fork からの PR は数えない）があれば作業中 |
 
-`execplan-run` は着手の最初のコミット（`Status: in_progress`）をすぐ push して draft PR を作る。だから作業中の ExecPlan は必ず open PR を持ち、`main` だけを見ても作業中を取り違えない。
+`execplan-run` は着手の最初のコミット（`Status: in_progress`）をすぐ push して draft PR を作る（PR を分けるときは PR ごとに同じことをする）。だから作業中の ExecPlan は必ず open PR を持ち、`main` だけを見ても作業中を取り違えない。draft は「まだ完成していない」印で、全単位を終えたら `execplan-run` が Ready for review にする（Codex の自動レビューが始まる）。
+
+作業ブランチではない PR（ExecPlan を作る・了承する・やめる PR、設計書だけの PR など）は、`plan/` で始まるブランチを使わない。ExecPlan を作る PR は `execplan/{連番3桁}-{機能名}` のブランチで出す。
 
 ### 許される組
 
@@ -126,38 +128,53 @@ GitHub: 未同期
 | `paused` | 日付 | `AI` | AI が再開してよい中断（PR 分割の区切りなど） |
 | `paused` | 日付 | `human — <理由>` | 人の判断・作業待ち |
 | `done` | 日付 | `なし` | 全単位の受け入れ条件を確かめた |
+| `done` | `-` | `なし` | 書式導入前に完了した ExecPlan 001・002 だけ（下の「書式導入前に完了した ExecPlan」） |
+
+`Next Actor` の `human — <理由>` の理由は自由に書けるが、了承待ちは補足を付けずに `human — 着手の了承` と書く（ツールが了承待ちを見分けるため）。補足は `Decision Log` に書く。
 
 ### 遷移
 
 | 契機 | 誰が | どの ref で | 変化 |
 |---|---|---|---|
-| 了承 | 人（AI は人の指示があるときだけ転記） | `main` へ入る PR | `todo`・`未`・`human — 着手の了承` → `todo`・日付・`AI` |
+| 作成 | AI（人の依頼で `execplan-create`）か人 | `execplan/…` ブランチの PR | ファイルを足す。`todo`・`未`・`human — 着手の了承` |
+| 了承 | 人（AI は人の指示があるときだけ転記） | `main` へ入る PR（作成の PR の中でもよい） | `todo`・`未`・`human — 着手の了承` → `todo`・日付・`AI`。着手前に人の作業が要るなら `todo`・日付・`human — <理由>` |
+| 着手前の人の作業が済んだ | 人（AI は人の指示で転記） | `main` へ入る PR | `todo`・日付・`human — <理由>` → `todo`・日付・`AI` |
+| 了承済みの内容を変える（着手前） | 変える PR を出す人か AI | `main` へ入る PR | 同じ PR で `Approved: 未`・`Next Actor: human — 着手の了承` に戻す。人がマージ前に新しい日付を書けば、そのまま了承になる（`Next Actor: AI` も同時に） |
+| 了承済みの内容を変える（作業中） | `execplan-run` が止め、人が再了承する | 作業ブランチの PR | → `paused`・`human — 再了承: <何を変えたいか>`。人が PR の中で `Approved` を新しい日付に書き換えれば（AI は人の指示で転記し、指示のコメントを `Decision Log` に結ぶ）再了承で、`paused`・`AI` になる |
 | 着手 | `execplan-run` | 作業ブランチの最初のコミット（push して draft PR） | `todo` → `in_progress`・`AI` |
 | 単位の完了 | `execplan-run` | 作業ブランチ | `Progress` だけ変わる |
 | 人の判断が要る | `execplan-run` | 作業ブランチ | → `paused`・`human — <理由>` |
 | 人が判断した | 人（PR のコメントで指示し、AI が転記してよい） | 作業ブランチ | `paused`・`human` → `paused`・`AI` |
 | 再開 | `execplan-run` | 作業ブランチ | `paused`・`AI` → `in_progress`・`AI` |
 | PR 分割の区切り | `execplan-run` | PR<n> のブランチ | → `paused`・`AI`（PR<n> がマージされると `main` に現れ、次の PR を始めてよい合図になる） |
-| 全単位の完了 | `execplan-run` | 作業ブランチ | → `done`・`なし`。PR を Ready にし、マージするのは人 |
-| `done` の後のレビュー指摘 | AI（人の依頼で） | 同じ作業ブランチ | 状態は `done` のまま。修正をコミットし、`Decision Log` か `Surprises & Discoveries` に記録する。既存の `Progress` の行は書き換えない。単位を足す規模なら末尾に単位を足して `in_progress` に戻す |
-| マージ | 人 | `main` | 作業ブランチの状態がそのまま `main` の状態になる |
-| PR を閉じてやめる | 人 | — | `main` は元の状態のまま。ブランチを消すのも人 |
+| 全単位の完了 | `execplan-run` | 作業ブランチ | → `done`・`なし`。`execplan-run` が PR を Ready for review にする。マージするのは人 |
+| レビュー指摘（`done` の後、または PR 分割の区切りの `paused`・`AI` の後） | AI（人の依頼で） | 同じ作業ブランチ | 状態は `done` のまま。修正をコミットし、`Decision Log` か `Surprises & Discoveries` に記録する。既存の `Progress` の行は書き換えない。単位を足す規模なら末尾に単位を足して `in_progress` に戻す |
+| マージ | 人 | `main` | 作業ブランチの状態がそのまま `main` の状態になる。`in_progress` や `paused`・`human` の PR はマージしない（`ready` がエラーで止める） |
+| PR を閉じてやり直す | 人 | — | `main` は元の状態のまま、また着手できる ExecPlan になる。残ったブランチは人が消す（消すまで `execplan-run` は同じ名前のブランチを作れないので止まる） |
+| ExecPlan をやめる | 人（AI は人の依頼で PR を作る） | `main` へ入る PR | ExecPlan のファイルを消し、ロードマップの分割案にやめた理由を1行残す。依存していた ExecPlan は `lint` が参照切れで知らせるので、`Depends On` を直すか同じ PR で消す |
+| `main` と衝突した | `execplan-run` | 作業ブランチ | `origin/main` をマージして解決する（rebase や force push はしない）。状態は変わらない |
+| マージ後に不具合が見つかった | — | — | 状態は戻さない。「作業の大きさと正本」の表に従い、小さな PR か新しい ExecPlan で直す |
 
 ### 着手できる ExecPlan と再開
 
-- 着手できる ExecPlan は、`main` 上で `Approved` が日付・`Depends On` がすべて `done`・`Status` が `todo` か `paused`・`Next Actor: AI` で、**作業中でない**（open PR が無い）もの。`plans.py ready` は git だけで判定できる前半を返し、`execplan-run` が open PR のあるものを除く
-- 作業中の ExecPlan を再開するのは、人が連番を指定して `execplan-run` を呼んだときだけ（その open PR のブランチで続ける）。連番を指定しない呼び出しは作業中の ExecPlan を選ばない。どのセッションの作業かは記録しない（人が指定する）
+- 着手できる ExecPlan は、`main` 上で `Approved` が日付・`Depends On` がすべて `done`・`Status` が `todo` か `paused`・`Next Actor: AI` で、**作業中でない**（open PR が無い）もの。`plans.py ready` は git だけで判定できる条件を返し、`--exclude-in-flight` を付けると open PR のあるものも除く（`execplan-run` は付けて呼ぶ）。`main` 上に `in_progress` か `paused`・`human` があれば、途中の PR がマージされた誤りなので `ready` はエラーで止まる
+- 作業中の ExecPlan を再開するのは、人が連番を指定して `execplan-run` を呼んだときだけ（その open PR のブランチで続ける）。`paused`・`human` のまま呼ばれたら、人の判断を確かめて「人が判断した」と「再開」の2つの遷移を記録してから続ける。連番を指定しない呼び出しは作業中の ExecPlan を選ばない。どのセッションの作業かは記録しない（人が指定する）
 
 ### 了承の効力
 
-了承は、了承した時点の `main` 上の内容に対するもの。了承の後に次を変えるには人の再了承が要る: 状態行の `Autonomy Level`・`Scope`・`Excluded`・`レビュー強度`・`Depends On`、`Autonomy and Stop Conditions` の節、受け入れ条件の削除と緩和。AI が作業中にこれらを変える必要に気づいたら、`paused`・`human — 再了承: <何を変えたいか>` で止める。単位の追加、受け入れ条件の追加（厳しくする方向）、記録の節の更新は了承の範囲内。
+了承は、了承した時点の `main` 上の内容に対するもの。了承の後に次を変えるには人の再了承が要る（記録の仕方は上の遷移の「了承済みの内容を変える」）: 状態行の `Autonomy Level`・`Scope`・`Excluded`・`レビュー強度`・`Depends On`、`Autonomy and Stop Conditions` の節、受け入れ条件の削除と緩和。単位の追加、受け入れ条件の追加（厳しくする方向）、記録の節の更新は了承の範囲内。
+
+## 書式導入前に完了した ExecPlan
+
+- ExecPlan 001・002（`Status: done`）に限り、状態行の分からない値を `-` で埋めてよい（状態の表の最後の行）
+- 必須節・`U<n>`・受け入れ条件の検査は 001・002 に適用しない。新しく作る ExecPlan には例外を使わない
 
 ## 導入期の規則
 
 ExecPlan 003 は `plans.py` を、004 は `execplan-run` を作る ExecPlan で、着手の時点ではその道具が無い。この節は 003・004 だけに当てはまり、005 以降には使わない。
 
-- **ExecPlan 003（完了）**: メンテナの指示で次の4点を例外として行い、メンテナが追認した。計画の PR（PR #4）のマージ前にそのブランチから切って着手した（積み重ねた PR）。了承は PR #4 のブランチ上の記録で進めた。`execplan-run` 無しで push と draft PR の作成をした。`Progress` を単位ごとでなく最後にまとめて記録した
-- **ExecPlan 004**: PR #4 と 003 が `main` に入ってから、`main` 上の了承で着手する。`execplan-run` が無いので、エージェントのセッションがこの文書の手順を手で行う（着手のコミットを push して draft PR、単位ごとにコミット → 検証 → 独立レビュー（サブエージェント）→ `Progress` の記録）。検証は `verify.sh` ができる単位までは `python3 .agents/scripts/plans.py lint` と `python3 -m unittest discover -s .agents/scripts/tests` で行う。例外は「`execplan-run` を使わない」ことだけ
+- **ExecPlan 003（完了）**: メンテナの指示で次の5点を例外として行い、メンテナが追認した。計画の PR（PR #4）のマージ前にそのブランチから切って着手した（積み重ねた PR）。作業ブランチの名前がファイル名からの規則と違う（`plan/003-execplan-lint-and-status`）。了承は PR #4 のブランチ上の記録で進めた。`execplan-run` 無しで push と draft PR の作成をした。`Progress` を単位ごとでなく最後にまとめて記録した
+- **ExecPlan 004**: PR #4 と 003 が `main` に入ってから、`main` 上の了承で着手する。選択は連番の指定で行い（`ready` の `--exclude-in-flight` はこの ExecPlan で作る）、`execplan-run` が無いので、エージェントのセッションがこの文書の手順を手で行う（着手のコミットを push して draft PR、単位ごとにコミット → 検証 → 独立レビュー（サブエージェント）→ `Progress` の記録）。検証は `verify.sh` ができる単位までは `python3 .agents/scripts/plans.py lint` と `python3 -m unittest discover -s .agents/scripts/tests` で行う。例外は「`execplan-run` を使わない」ことだけ
 - 他の文書で、まだ無い道具に触れるときは「（ExecPlan 00N で用意する。それまでは `.agents/PLANS.md`「導入期の規則」）」と書く
 
 ## 本文に必ず置く節
@@ -175,7 +192,7 @@ ExecPlan 003 は `plans.py` を、004 は `execplan-run` を作る ExecPlan で�
 PR を分けたときの進め方（`execplan-run` が従う）:
 
 - ブランチは `plan/<連番>-<名前>-pr<番号>`。PR<n+1> のブランチは、PR<n> が `main` に入ってから `origin/main` から切る（積み重ねた PR は作らない）
-- PR<n> の最後の単位を終えたら `Status: paused`・`Next Actor: AI` にし、`Progress` の末尾の単位の行に「PR<n+1> は PR<n> のマージ後」と書いて止める。PR<n> がマージされると `main` 上でこの状態になり、`ready` に現れる（マージ待ちは open PR で分かるので `human` にしない）
+- PR<n> の最後の単位を終えたら `Status: paused`・`Next Actor: AI` にし、PR<n> の最後の単位の `Progress` の行に「PR<n+1> は PR<n> のマージ後」と書き添え、PR<n> を Ready for review にして止める。PR<n+1> の最初のコミットも着手と同じく、すぐ push して draft PR を作る。PR<n> がマージされると `main` 上でこの状態になり、`ready` に現れる（マージ待ちは open PR で分かるので `human` にしない）
 - 子 Issue は各 PR の本文の `Closes #<子 Issue>` で閉じ、親 Issue は最後の PR の本文に `Closes #<親 Issue>` を足して閉じる
 
 ## レビュー強度

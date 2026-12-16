@@ -8,7 +8,7 @@ Excluded: `.claude/hooks/` の判定ロジック、既存 ExecPlan 001・002 の
 Milestone: M0
 Depends On: なし
 Approved: 2026-12-16 yamamoto
-Next Actor: human — 着手の了承
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
