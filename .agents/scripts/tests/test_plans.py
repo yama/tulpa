@@ -702,11 +702,31 @@ class StateTableTest(RepoTestCase):
                             self.assertIn(plans.RULE_STATE if akind != "-" else "Approved", out)
 
     def test_table_matches_plans_md(self) -> None:
-        # 許可リストが PLANS.md の表の行と同じ数であることを確かめる（表を変えたらツールも変える）
+        # 許可リストが PLANS.md の表の各行と一致することを確かめる（表を変えたらツールも変える）
         text = (REPO_ROOT / ".agents/PLANS.md").read_text(encoding="utf-8")
         section = text.split("### 許される組", 1)[1].split("\n### ", 1)[0]
-        rows = [l for l in section.splitlines() if l.startswith("| `")]
-        self.assertEqual(len(rows), len(plans.ALLOWED_STATES) + 1)  # + 書式導入前の行
+        approved = {"`未`": "未", "日付": "date", "`-`": "-"}
+        actor = {"`AI`": "AI", "`human — 着手の了承`": "approval", "`human — <理由>`": "human", "`なし`": "なし"}
+        rows = set()
+        for line in section.splitlines():
+            if line.startswith("| `"):
+                cells = [c.strip() for c in line.strip("|").split("|")]
+                rows.add((cells[0].strip("`"), approved[cells[1]], actor[cells[2]]))
+        self.assertEqual(rows, set(plans.ALLOWED_STATES) | {("done", "-", "なし")})
+
+    def test_approval_wait_with_supplement_is_rejected(self) -> None:
+        for approved in ("未", "2026-12-16 someone"):
+            with self.subTest(approved=approved):
+                self.write("plan-003-x.md", make_plan(approved=approved, next_actor="human — 着手の了承（補足）"))
+                self.assert_lint_fails("補足を付けずに")
+
+    def test_legacy_exception_is_only_done_dash_none(self) -> None:
+        done = ["- [x] U1: （2026-12-16 10:00 JST）a"]
+        for approved, actor in (("-", "AI"), ("-", "human — 確認"), ("未", "なし")):
+            with self.subTest(approved=approved, actor=actor):
+                self.write("plan-001-x.md", make_plan(status="done", approved=approved, next_actor=actor, progress=done))
+                code, out, _ = self.run_cli("lint")
+                self.assertEqual(code, 1, out)
 
 
 class RealRepositoryTest(unittest.TestCase):

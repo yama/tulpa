@@ -103,7 +103,7 @@ GitHub: 未同期
 
 ## 状態の表
 
-状態は `Status`・`Approved`・`Next Actor` の組で表す。**この節の3つの表が状態の唯一の定義**で、ツール（`plans.py`・`execplan-run`・同期スクリプト）と他の文書はここを指し、書き写さない。表に無い組・遷移はエラーにする（許可リスト）。
+状態は `Status`・`Approved`・`Next Actor` の組で表す。**この節の3つの表が状態の唯一の定義**で、ツール（`plans.py`・`execplan-run`・同期スクリプト）と他の文書はここを指し、書き写さない。表に無い組・遷移は使わない（許可リスト）。`plans.py lint` は組を、`plans.py ready` は `main` 上の作業途中の組を検査する。遷移は ref どうしの比較が要るので、ツールでは検査せず、`execplan-run` と人がこの表に従う。
 
 ### どの ref が何の正本か
 

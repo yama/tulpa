@@ -1,0 +1,22 @@
+{
+    "id": "20261216T230000+0900-plan-only-near-term",
+    "recorded_at": "2026-12-16T23:00:00+09:00",
+    "source": "review",
+    "scope": "planning",
+    "title": "レビュー指摘が収束しないときは点で直さず原因を分類し、計画は直近だけ詳細化する",
+    "observation": "9本の ExecPlan を一度も実行しないまま4層先まで詳細に書いた PR に、独立レビュー・Codex・CodeRabbit の3巡でそれぞれ別の指摘が出続けた。19件を原因で分類すると5つ（状態の置き場所と遷移の未定義、時系列でなぞっていない、規則の書き写し、検証手段の未検証、業務ルールの仮決め）に集約でき、同型の未指摘箇所が約35件あった。",
+    "impact": "状態の表を PLANS.md に一本化し、005〜011 をロードマップの概要に戻し、業務ルールを open-questions へ移した。PR は約2,300行から約1,100行に縮み、時系列の通しレビュー2回で修正必須が0件になった。",
+    "candidate_rule": "レビューが2巡しても別種の指摘が出るなら、修正を止めて原因で分類する。読むレビューで出ない欠陥は、空の状態から時系列でなぞる・状態の組を全部並べるレビューで探す。ExecPlan は依存先が main に入ったものだけ詳細に書く。",
+    "confidence": "high",
+    "promotion_target": "skill",
+    "status": "captured",
+    "evidence": [
+        "PR #4 のコミット 9742a7a・6708d69・7f73e23 と本文の「再構成」",
+        ".agents/PLANS.md「ExecPlan のファイルを作る時期」「状態の表」"
+    ],
+    "related_files": [
+        ".agents/PLANS.md",
+        "docs/architecture/mvp-implementation-roadmap.md",
+        ".agents/skills/execplan-create/SKILL.md"
+    ]
+}

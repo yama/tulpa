@@ -331,7 +331,12 @@ def state_key(header: dict[str, str]) -> tuple[str, str, str]:
     ap = header.get("Approved", "")
     approved = "未" if ap == "未" else ("-" if ap == LEGACY_PLACEHOLDER else "date")
     na = header.get("Next Actor", "")
-    actor = "approval" if na == APPROVAL_WAIT else ("human" if NEXT_HUMAN_RE.match(na) else na)
+    if na == APPROVAL_WAIT:
+        actor = "approval"
+    elif na.startswith(APPROVAL_WAIT):
+        actor = "approval+補足"  # 了承待ちは補足を付けずに書く（PLANS.md「許される組」）。どの組にも当たらない
+    else:
+        actor = "human" if NEXT_HUMAN_RE.match(na) else na
     return header.get("Status", ""), approved, actor
 
 
@@ -345,7 +350,11 @@ def check_state_combination(plan: Plan, legacy: bool) -> None:
         return
     if key not in ALLOWED_STATES:
         shown = f"Status: {h['Status']}・Approved: {h['Approved']}・Next Actor: {h['Next Actor']}"
-        hint = "（`human — 着手の了承` は `Approved: 未` とだけ組める）" if key[2] == "approval" or key[:2] == ("todo", "未") else ""
+        hint = ""
+        if key[2] == "approval+補足":
+            hint = "（了承待ちは補足を付けずに `human — 着手の了承` と書く。補足は Decision Log へ）"
+        elif key[2] == "approval" or key[:2] == ("todo", "未"):
+            hint = "（`human — 着手の了承` は `Approved: 未` とだけ組める）"
         plan.add(plan.header_lines["Status"], RULE_STATE, f"状態の組が状態の表に無い: {shown}{hint}")
 
 
