@@ -47,8 +47,8 @@ jobs:
         run: |
           set -o pipefail
           python3 -m unittest discover -s .agents/scripts/tests -v 2>&1 | tee "$RUNNER_TEMP/unittest.log"
-          if grep -Eq '^(OK|FAILED) \(.*skipped=' "$RUNNER_TEMP/unittest.log"; then
-            echo "::error::スキップされたテストがある（unittest の最後の行を見る）"
+          if tail -n 1 "$RUNNER_TEMP/unittest.log" | grep -Eq '^(OK|FAILED) \(.*skipped='; then
+            echo "::error::スキップされたテストがある（unittest の結果の最後の行を見る）"
             exit 1
           fi
 

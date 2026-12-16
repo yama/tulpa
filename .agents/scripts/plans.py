@@ -110,7 +110,7 @@ FENCE_CLOSE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 # 中身を必ず書く節（PLANS.md「本文に必ず置く節」）
 FILLED_SECTIONS = ["Autonomy and Stop Conditions", "Quality Gates and Review", "Idempotence and Recovery"]
 ACCEPT_RE = re.compile(r"^- \[U(\d+)\] \S")
-PR_SPLIT_RE = re.compile(r"^- PR(\d+): U(\d+)(?:-U(\d+))?(?:（.*）)?$")
+PR_SPLIT_RE = re.compile(r"^- PR(\d+): U([1-9]\d*)(?:-U([1-9]\d*))?(?:（.*）)?$")
 ROADMAP_MILESTONE_RE = re.compile(r"^## \d+\.\d+ (M\d+)\. ")
 
 
@@ -253,7 +253,10 @@ def parse_plan(path: str, text: str) -> Plan:
             continue
         plan.header[key] = line[len(prefix):].strip()
         plan.header_lines[key] = lineno
+    in_code, _ = code_block_lines(lines)
     for idx in range(12, len(lines)):
+        if in_code[idx]:
+            continue
         if lines[idx].startswith("## "):
             break
         if any(lines[idx].startswith(f"{k}: ") for k in HEADER_KEYS):
@@ -404,7 +407,7 @@ def check_body(plan: Plan) -> None:
         if not line.startswith("- "):
             plan.add(lineno, RULE_PROGRESS, f"Progress の単位行の後ろ、またはチェックボックスを含む行は `- [ ] U<n>: …` の形にする（折り返し・別の記法を使わない。実際: `{line[:40]}`）")
     if (plan.header.get("Status"), plan.header.get("Next Actor")) == ("paused", "AI") and plan.units and all(u["done"] for u in plan.units):
-        plan.add(plan.header_lines["Status"], RULE_STATE, "全単位が完了しているのに `paused`・`AI`（PR 分割の区切りは次の PR があるときだけ。最後の PR は `done`・`なし`）")
+        plan.add(plan.header_lines["Status"], RULE_STATE, "全単位が完了しているのに `paused`・`AI`（`paused`・`AI` は未完了の単位が残るときだけ。全単位が完了したら `done`・`なし`）")
     if plan.header.get("Status") == "done":
         for unit in plan.units:
             if unit["id"] and not unit["done"]:
@@ -451,6 +454,7 @@ def check_body(plan: Plan) -> None:
                 nums = {int(u[1:]) for u in seen}
                 gap = next(n for n in range(pr["first"], pr["last"] + 1) if n not in nums)
                 plan.add(pr["line"], RULE_PR_SPLIT, f"{pr['name']} の U{gap} が Progress に無い（範囲 U{pr['first']}-U{pr['last']} が Progress の単位の数 {len(seen)} より広い）")
+                covered.update(u for u in seen if pr["first"] <= int(u[1:]) <= pr["last"])  # 「どの PR にも入っていない」と二重に報告しない
                 continue
             for u in pr_units(pr):
                 if u not in seen:
@@ -566,7 +570,11 @@ def read_worktree(root: Path) -> tuple[dict[str, str], str | None]:
         raise PlansError(f"{PLANS_DIR} に ExecPlan 以外のファイルやディレクトリがある: {', '.join(others)}（ExecPlan は `plan-NNN-名前.md`）")
     files = {f"{PLANS_DIR}/{p.name}": decode(p.read_bytes(), f"{PLANS_DIR}/{p.name}") for p in sorted(plans_dir.glob("*.md"))}
     roadmap = root / ROADMAP
-    return files, decode(roadmap.read_bytes(), ROADMAP) if roadmap.is_file() else None
+    if not roadmap.exists():
+        return files, None
+    if not roadmap.is_file():
+        raise PlansError(f"{ROADMAP} がファイルではない")
+    return files, decode(roadmap.read_bytes(), ROADMAP)
 
 
 def decode(data: bytes, path: str) -> str:
@@ -606,8 +614,11 @@ def read_ref(root: Path, ref: str) -> tuple[dict[str, str], str | None]:
     if others:
         raise PlansError(f"{ref} の {PLANS_DIR} に ExecPlan 以外のファイルやディレクトリがある: {', '.join(others)}")
     # 無いときだけ None（lint が報告する）。読めない・git が失敗したときは元の診断で止める
-    if not git(root, "ls-tree", "--name-only", commit, "--", ROADMAP).strip():
+    entry = git(root, "ls-tree", commit, "--", ROADMAP).split()
+    if not entry:
         return files, None
+    if entry[1] != b"blob":
+        raise PlansError(f"{ref}:{ROADMAP} がファイルではない（{entry[1].decode()}）")
     return files, decode(git(root, "show", f"{commit}:{ROADMAP}"), f"{ref}:{ROADMAP}")
 
 

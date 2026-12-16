@@ -409,6 +409,16 @@ class ReadyTest(RepoTestCase):
                 self.assertEqual(code, 2)
                 self.assertIn("--ref が空", err)
 
+    def test_roadmap_directory_on_ref_is_not_reported_as_missing(self) -> None:
+        self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone"))
+        (self.root / plans.ROADMAP).unlink()
+        (self.root / plans.ROADMAP).mkdir()
+        (self.root / plans.ROADMAP / "x.md").write_text("x\n", encoding="utf-8")
+        self.commit_all()
+        code, _, err = self.run_cli("ready", "--ref", "main")
+        self.assertEqual(code, 2)
+        self.assertIn("ファイルではない", err)
+
     def test_undecodable_roadmap_on_ref_is_reported_as_unreadable(self) -> None:
         # ロードマップが無いことと、読めないことを分ける（元の診断を返す）
         self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone"))
@@ -770,6 +780,35 @@ class LintMoreRulesTest(RepoTestCase):
         self.assert_lint_fails("PR1 の U3 が Progress に無い")
         self.assertLess(time.monotonic() - start, 5)
 
+    def test_header_like_line_inside_fence_before_sections_is_not_duplicate(self) -> None:
+        text = make_plan().replace("GitHub: 未同期\n", "GitHub: 未同期\n\n```\nStatus: 例\n## 例\n```\n", 1)
+        self.write("plan-003-x.md", text)
+        code, out, _ = self.run_cli("lint")
+        self.assertEqual(code, 0, out)
+
+    def test_header_like_line_after_fence_before_sections_is_duplicate(self) -> None:
+        # フェンスの中の `## ` で走査を止めない
+        text = make_plan().replace("GitHub: 未同期\n", "GitHub: 未同期\n\n```\n## 例\n```\nStatus: todo\n", 1)
+        self.write("plan-003-x.md", text)
+        self.assert_lint_fails("重複している")
+
+    def test_zero_padded_unit_in_pr_split_is_rejected(self) -> None:
+        self.write("plan-003-x.md", make_plan(pr_split=["- PR1: U01-U02"]))
+        self.assert_lint_fails("`PR Split` の行は")
+
+    def test_too_wide_range_is_reported_once(self) -> None:
+        self.write("plan-003-x.md", make_plan(pr_split=["- PR1: U1-U5"]))
+        out = self.assert_lint_fails("PR1 の U3 が Progress に無い")
+        self.assertNotIn("どの PR にも入っていない", out)
+
+    def test_roadmap_directory_is_not_reported_as_missing(self) -> None:
+        (self.root / plans.ROADMAP).unlink()
+        (self.root / plans.ROADMAP).mkdir()
+        self.write("plan-003-x.md", make_plan())
+        code, _, err = self.run_cli("lint")
+        self.assertEqual(code, 2)
+        self.assertIn("ファイルではない", err)
+
     def test_checkbox_before_first_unit(self) -> None:
         self.write("plan-003-x.md", make_plan(progress=["* [ ] U1: 別の記法", "- [ ] U1: a", "- [ ] U2: b"]))
         self.assert_lint_fails("実際: `* [ ] U1: 別の記法`")
@@ -863,7 +902,19 @@ class StateTableTest(RepoTestCase):
         # 最後の PR は PR 分割の区切りではなく全単位の完了（`done`・`なし`）
         done = ["- [x] U1: （2026-12-16 10:00 JST）a", "- [x] U2: （2026-12-16 11:00 JST）b"]
         self.write("plan-003-x.md", make_plan(status="paused", progress=done, pr_split=["- PR1: U1", "- PR2: U2"]))
-        self.assert_lint_fails("最後の PR は `done`・`なし`")
+        self.assert_lint_fails("全単位が完了したら `done`・`なし`")
+
+    def test_human_decision_on_fully_done_plan_goes_to_done(self) -> None:
+        # 「人が判断した」で paused・human → paused・AI にする時点で全単位が完了なら done・なし（PLANS.md「許される組」の下の段落）
+        done = ["- [x] U1: （2026-12-16 10:00 JST）a", "- [x] U2: （2026-12-16 11:00 JST）b"]
+        self.write("plan-003-x.md", make_plan(status="paused", next_actor="human — 最終確認", progress=done))
+        code, out, _ = self.run_cli("lint")
+        self.assertEqual(code, 0, out)
+        self.write("plan-003-x.md", make_plan(status="paused", next_actor="AI", progress=done))
+        self.assert_lint_fails("全単位が完了したら `done`・`なし`")
+        self.write("plan-003-x.md", make_plan(status="done", next_actor="なし", progress=done))
+        code, out, _ = self.run_cli("lint")
+        self.assertEqual(code, 0, out)
 
     def test_paused_ai_with_remaining_unit_is_allowed(self) -> None:
         progress = ["- [x] U1: （2026-12-16 10:00 JST）a", "- [ ] U2: b"]
