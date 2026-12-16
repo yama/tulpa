@@ -98,7 +98,7 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 - [ ] U3: `plans.py ready` に `--exclude-in-flight` を足し、作業中（open PR のある）ExecPlan を除けるようにする。テストは `gh` の出力をフィクスチャで差し替えて書く
 - [ ] U4: `execplan-run` スキルを書く（選択・準備・単位ループ・記録・完了・中断・再開・並行・PR の分割・人への依頼）
 - [ ] U5: 権限規定・`execplan-update`・`AGENTS.md`・`CLAUDE.md`・`CODEX.md`・`agent-workflow.md` を `execplan-run` に合わせて更新する
-- [ ] U6: フック `block-destructive` に、`gh pr merge`（`gh api` 経由のマージを含む）の拒否と、`sail artisan …` を `php artisan …` と同じに判定する対応を足し、フックのテストを足す
+- [ ] U6: フック `block-destructive` に、`gh pr merge`（`gh api` 経由のマージを含む）で人に確認を求める（ask）対応と、`sail artisan …` を `php artisan …` と同じに判定する対応を足し、フックのテストを足す
 
 ## Surprises & Discoveries
 
@@ -125,6 +125,9 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
   Rationale: `agent-authority.md` の Safe Authority Loop（ループの終了条件を先に決める）に従う。
   Date/Author: 2026-12-16 / Claude（計画作成時の仮決め）
 
+- Decision: AI は、人が PR ごとに「マージして」と指示したときだけマージしてよい（必須チェックの成功・未解決スレッド0件を確かめ、merge commit で）。U6 のフックは `gh pr merge` を deny ではなく ask にする。
+  Rationale: メンテナの決定（2026-12-17）。受け入れ条件の緩和に当たるため、この指示を再了承として扱う（`.agents/PLANS.md`「了承の効力」）。フックは指示の有無を判定できないので、実行の直前に人が承認する形にした。
+  Date/Author: 2026-12-17 / メンテナ決定
 ## Outcomes & Retrospective
 
 （完了時に書く）
@@ -135,7 +138,7 @@ Tulpa はフリーランスエージェント業務の OSS で、まだアプリ
 
 ExecPlan 003 で作った `python3 .agents/scripts/plans.py` は、`lint`（書式検査）、`status --json`（全 ExecPlan の状態）、`ready --json`（`.agents/PLANS.md`「着手できる ExecPlan と再開」のうち git だけで判定できる条件を `origin/main` 上で満たす ExecPlan）、`graph` を持つ。
 
-権限は `.agents/knowledge/agent-authority.md` が正本。了承済みの ExecPlan を `execplan-run` で進めるときに限り、トピックブランチへの push、draft PR の作成・更新、同期スクリプト経由の Issue・Projects の更新、進捗コメントを確認なしで行える。マージ、GitHub の設定変更、依存パッケージの追加（ExecPlan に書かれていないもの）は人の判断。PR は作業中は draft、全単位の完了で `execplan-run` が Ready for review にする。
+権限は `.agents/knowledge/agent-authority.md` が正本。了承済みの ExecPlan を `execplan-run` で進めるときに限り、トピックブランチへの push、draft PR の作成・更新、同期スクリプト経由の Issue・Projects の更新、進捗コメントを確認なしで行える。マージは人の PR ごとの指示があるときだけ（条件は権限規定）。GitHub の設定変更、依存パッケージの追加（ExecPlan に書かれていないもの）は人の判断。PR は作業中は draft、全単位の完了で `execplan-run` が Ready for review にする。
 
 Claude Code のフック（`.claude/hooks/`）が、`main` / `master` への push、失うもののある `git reset --hard`、使用中のワークツリーの削除などを止める。フックで止められたら、フックを外さずに別の安全な方法を取る。
 
@@ -158,7 +161,7 @@ U4: `execplan-run` スキルの本文は、次の流れを短い手順で書く�
 3. 単位ループ: 未完了の最初の単位について、単位の開始コミットを控える → 実装役に依頼 → 統括役が実装をローカルでコミットする → 統括役がそのコミットで `verify.sh` を実行（未コミットの変更が無い状態で `dirty: false` の記録を残す）→ レビュー役に `<開始コミット>..HEAD` の差分で依頼（モデルは `レビュー強度` で選ぶ）→ 修正必須があれば実装役に修正を依頼し、修正もコミットしてから再検証・再レビュー（3回まで）→ 通ったら `execplan-update` の書式で `Progress` を記録して別のコミットにし、push する
 4. 記録: 想定外は `Surprises & Discoveries`、仮決めは `Decision Log` にその場で書く
 5. 同期: `.agents/scripts/github_sync.py` があれば、状態が変わるたびに `--plan <自分の連番> --apply` で実行する（ExecPlan 005）。他の ExecPlan は同期しない（作業ブランチ上の他の ExecPlan は古い写しのため）。無ければ飛ばし、飛ばしたことを報告に書く
-6. 完了: 全単位が終わったら `verify.sh` を全スイートで実行し、完了の遷移どおりに状態を変え、`Outcomes & Retrospective` を書いて push し、PR を Ready for review にする（Codex の自動レビューが始まる）。マージは人が行う
+6. 完了: 全単位が終わったら `verify.sh` を全スイートで実行し、完了の遷移どおりに状態を変え、`Outcomes & Retrospective` を書いて push し、PR を Ready for review にする（Codex の自動レビューが始まる）。自律ではマージしない。人に「マージして」と指示されたら、権限規定の条件を確かめてからマージする
 6a. `done` の後のレビュー指摘: 人の依頼で同じ作業ブランチで直す。状態の扱いは `.agents/PLANS.md`「状態の表」の該当行に従う
 7. 中断・判断待ち: `Progress` を最新にし、`Status: paused` と `Next Actor` を書き、判断に要る材料（選択肢・推奨・影響）を ExecPlan と PR に残してコミット・push する。その後 `plans.py ready --exclude-in-flight` で次の ExecPlan があれば続ける
 8. 再開: 人が連番を指定したときだけ行う。その ExecPlan の open PR のブランチとワークツリーを見つけ（ワークツリーが無ければ作る。別のセッションが使っているワークツリーは使わない）、`paused`・`human` なら人の判断を確かめて記録し（`.agents/PLANS.md`「着手できる ExecPlan と再開」）、`git status --short` と `Progress` と最新のコミットを照合してから、未完了の最初の単位に戻る。未コミットの変更は捨てずに中身を確かめる
@@ -167,7 +170,7 @@ U4: `execplan-run` スキルの本文は、次の流れを短い手順で書く�
 
 U5: 権限規定の「了承済み ExecPlan の範囲でのリモート操作」から `execplan-run` の手順へリンクし、`execplan-update` と `execplan-run` の責務の境目（記録の書き方は `execplan-update`、ループと判断は `execplan-run`）を両方に書く。`CLAUDE.md` の予定コマンド欄の `verify.sh` を実在のコマンドへ移し、`CODEX.md` にサブエージェントが無い場合の進め方を1行で書く。
 
-U6: 権限規定で人だけが行うと決めたマージを、文書だけでなくフックでも止める。`gh pr merge` と、`gh api` で同じ操作をするもの（`pulls/<番号>/merge` への書き込み、GraphQL の `mergePullRequest`）を deny にする。Ready for review 化は `execplan-run` が行う操作なので止めない。フックは Claude Code にだけ効く安全網で、権限の境界そのものは `agent-authority.md` が持つ（Codex などには効かないことを `agent-authority.md` に書く）。M1 では `artisan` を Sail 経由（`./vendor/bin/sail artisan`・`sail artisan`）で呼ぶため、既存の `check_artisan` の判定（`config:cache`・`optimize` の拒否など）を Sail 経由にも効かせる。`.claude/rules/hooks.md` に従ってテストを足す。
+U6: マージは人の指示があるときだけ行う操作なので、フックでも人の確認を挟む。`gh pr merge` と、`gh api` で同じ操作をするもの（`pulls/<番号>/merge` への書き込み、GraphQL の `mergePullRequest`）に ask（Claude Code が人に確認を求める）を返す。フックは指示の有無を判定できないため、deny にせず、実行の直前に人が承認する形にする。Ready for review 化は `execplan-run` が行う操作なので止めない。フックは Claude Code にだけ効く安全網で、権限の境界そのものは `agent-authority.md` が持つ（Codex などには効かないことを `agent-authority.md` に書く）。M1 では `artisan` を Sail 経由（`./vendor/bin/sail artisan`・`sail artisan`）で呼ぶため、既存の `check_artisan` の判定（`config:cache`・`optimize` の拒否など）を Sail 経由にも効かせる。`.claude/rules/hooks.md` に従ってテストを足す。
 
 ## Concrete Steps
 
@@ -194,7 +197,7 @@ U6: 権限規定で人だけが行うと決めたマージを、文書だけで�
 - [U3] `gh` の失敗をフィクスチャで再現すると、`--exclude-in-flight` 付きの `ready` が終了コード 2 で止まる。`python3 -m unittest discover -s .agents/scripts/tests` が通る
 - [U4] `test -f .claude/skills/execplan-run/SKILL.md` が成功し（`.agents/skills/` へのシンボリックリンク経由）、前付けの `name` が `execplan-run`
 - [U5] `grep -rn "ExecPlan 004 で用意する" AGENTS.md CLAUDE.md CODEX.md .agents docs --exclude-dir=plans` が何も返さない（用意したものを未来形で書いた注記が残っていない）。`plans.py lint` が通る
-- [U6] フックのテストで、`gh pr merge 5`・`gh api -X PUT repos/o/r/pulls/5/merge`・`gh api graphql -f query='mutation{mergePullRequest(…)}'`・`./vendor/bin/sail artisan config:cache`・`sail artisan optimize` が deny になり、`gh pr view 5`・`gh pr ready 5`・`./vendor/bin/sail artisan migrate` は deny にならない。`bash .claude/scripts/tests/test-block-destructive.sh` が通る
+- [U6] フックのテストで、`gh pr merge 5 --merge`・`gh api -X PUT repos/o/r/pulls/5/merge`・`gh api graphql -f query='mutation{mergePullRequest(…)}'` が ask になり、`./vendor/bin/sail artisan config:cache`・`sail artisan optimize` が deny になり、`gh pr view 5`・`gh pr ready 5`・`./vendor/bin/sail artisan migrate` は deny にも ask にもならない。`bash .claude/scripts/tests/test-block-destructive.sh` が通る
 
 ## Idempotence and Recovery
 
