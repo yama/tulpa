@@ -613,8 +613,8 @@ def is_ready(rec: dict) -> bool:
 
 
 def unfinished_on_ref(records: list[dict]) -> list[dict]:
-    """main に作業途中の状態があれば、途中の PR を誤ってマージしたことを示す。"""
-    return [r for r in records if r["status"] == "in_progress" or (r["status"] == "paused" and r["next_actor"] == "human")]
+    """main に in_progress があれば、途中の PR を誤ってマージしたことを示す（paused・human は判断待ちとして残してよい）。"""
+    return [r for r in records if r["status"] == "in_progress"]
 
 
 def format_table(records: list[dict]) -> str:

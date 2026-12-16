@@ -407,12 +407,12 @@ class ReadyTest(RepoTestCase):
         self.write("plan-004-b.md", make_plan(approved="2026-12-16 someone"))
         self.commit_all()
         self.assertEqual(self.ready_ids(), ["004"])
-    def test_paused_waiting_for_human_on_ref_is_an_error(self) -> None:
+    def test_paused_waiting_for_human_on_ref_is_not_ready(self) -> None:
+        # 判断待ちのまま誤ってマージされても判断待ちを解かない。止めずに対象から外すだけ
         self.write("plan-003-a.md", make_plan(status="paused", next_actor="human — 判断待ち"))
+        self.write("plan-004-b.md", make_plan(approved="2026-12-16 someone"))
         self.commit_all()
-        code, _, err = self.run_cli("ready", "--ref", "main")
-        self.assertEqual(code, 2)
-        self.assertIn("003（paused）", err)
+        self.assertEqual(self.ready_ids(), ["004"])
 
     def test_paused_for_ai_is_ready(self) -> None:
         self.write("plan-003-a.md", make_plan(status="paused"))

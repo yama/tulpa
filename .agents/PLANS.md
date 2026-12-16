@@ -149,8 +149,8 @@ GitHub: 未同期
 | PR 分割の区切り | `execplan-run` | PR<n> のブランチ | → `paused`・`AI`（PR<n> がマージされると `main` に現れ、次の PR を始めてよい合図になる） |
 | 全単位の完了 | `execplan-run` | 作業ブランチ | → `done`・`なし`。`execplan-run` が PR を Ready for review にする。マージするのは人 |
 | レビュー指摘（`done` の後、または PR 分割の区切りの `paused`・`AI` の後） | AI（人の依頼で） | 同じ作業ブランチ | 状態は変えない。修正をコミットし、`Decision Log` か `Surprises & Discoveries` に記録する。既存の `Progress` の行は書き換えない。単位を足す規模なら末尾に単位を足して `in_progress` に戻し、PR を draft に戻す（`gh pr ready --undo`）。全単位を終えたら再び Ready にする |
-| マージ | 人 | `main` | 作業ブランチの状態がそのまま `main` の状態になる。`in_progress` や `paused`・`human` の PR はマージしない（`ready` がエラーで止める） |
-| 途中の PR を誤ってマージした | 人（AI は人の依頼で PR を作る） | `main` へ入る PR | `main` 上の状態を `paused`・`AI` に直す。残りの単位は新しい作業ブランチで続ける |
+| マージ | 人 | `main` | 作業ブランチの状態がそのまま `main` の状態になる。`in_progress` や `paused`・`human` の PR はマージしない |
+| 途中の PR を誤ってマージした | 人（AI は人の依頼で PR を作る） | `main` へ入る PR | `in_progress` なら `paused`・`AI` に直し、残りの単位は新しい作業ブランチで続ける。`paused`・`human` ならそのまま残す（判断待ちを解かない。人の判断や再了承を記録した PR が `main` に入ってから `paused`・`AI` にする） |
 | PR を閉じてやり直す | 人 | — | `main` は元の状態のまま、また着手できる ExecPlan になる。残ったブランチは人が消す（消すまで `execplan-run` は同じ名前のブランチを作れないので止まる） |
 | ExecPlan をやめる | 人（AI は人の依頼で PR を作る） | `main` へ入る PR | ExecPlan のファイルを消し、ロードマップの分割案にやめた理由を1行残す。連番は再利用しない。対応する Issue は同期スクリプトか人が閉じる。依存していた ExecPlan は `lint` が参照切れで知らせるので、`Depends On` を直すか同じ PR で消す |
 | `main` と衝突した | `execplan-run` | 作業ブランチ | `origin/main` をマージして解決する（rebase や force push はしない）。状態は変わらない |
@@ -158,7 +158,7 @@ GitHub: 未同期
 
 ### 着手できる ExecPlan と再開
 
-- 着手できる ExecPlan は、`main` 上で `Approved` が日付・`Depends On` がすべて `done`・`Status` が `todo` か `paused`・`Next Actor: AI` で、**作業中でない**（open PR が無い）もの。`plans.py ready` は git だけで判定できる条件を返し、`--exclude-in-flight` を付けると open PR のあるものも除く（`execplan-run` は付けて呼ぶ）。`main` 上に `in_progress` か `paused`・`human` があれば、途中の PR がマージされた誤りなので `ready` はエラーで止まる
+- 着手できる ExecPlan は、`main` 上で `Approved` が日付・`Depends On` がすべて `done`・`Status` が `todo` か `paused`・`Next Actor: AI` で、**作業中でない**（open PR が無い）もの。`plans.py ready` は git だけで判定できる条件を返し、`--exclude-in-flight` を付けると open PR のあるものも除く（`execplan-run` は付けて呼ぶ）。`main` 上に `in_progress` があれば、途中の PR がマージされた誤りなので `ready` はエラーで止まる（`paused`・`human` は着手の対象から外れるだけ）
 - 作業中の ExecPlan を再開するのは、人が連番を指定して `execplan-run` を呼んだときだけ（その open PR のブランチで続ける）。`paused`・`human` のまま呼ばれたら、人の判断を確かめて「人が判断した」と「再開」の2つの遷移を記録してから続ける。連番を指定しない呼び出しは作業中の ExecPlan を選ばない。どのセッションの作業かは記録しない（人が指定する）
 
 ### 了承の効力
