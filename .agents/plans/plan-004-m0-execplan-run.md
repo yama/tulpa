@@ -132,7 +132,7 @@ Tulpa はフリーランスエージェント業務の OSS で、まだアプリ
 - `Depends On`: 先に `main` へ入っている必要がある ExecPlan の連番
 - `レビュー強度`: `標準` / `厳格`
 
-ExecPlan 003 で作る `python3 .agents/scripts/plans.py` は、`lint`（書式検査）、`status --json`（全 ExecPlan の状態）、`ready --json`（依存が満たされ、了承済みで、`Next Actor: AI` の ExecPlan）、`graph` を持つ。
+ExecPlan 003 で作る `python3 .agents/scripts/plans.py` は、`lint`（書式検査）、`status --json`（全 ExecPlan の状態）、`ready --json`（`.agents/PLANS.md`「了承の記録と、着手できる ExecPlan」の条件を `main` 上で満たす ExecPlan。了承済みの `todo` は `Next Actor` が `human — 着手の了承` のままでも含む）、`graph` を持つ。
 
 権限は `.agents/knowledge/agent-authority.md` が正本。了承済みの ExecPlan を `execplan-run` で進めるときに限り、トピックブランチへの push、draft PR の作成・更新、同期スクリプト経由の Issue・Projects の更新、進捗コメントを確認なしで行える。マージ、Ready for review 化、GitHub の設定変更、依存パッケージの追加（ExecPlan に書かれていないもの）は人の判断。
 
@@ -152,7 +152,7 @@ U3: `execplan-run` スキルの本文は、次の流れを短い手順で書く�
 
 1. 選択: `git fetch` の後、引数で指定された ExecPlan か、`plans.py ready --json` の先頭を選ぶ。`Approved` が `未` なら止める。リモートに同じ連番のブランチがあり、自分の作業でなければ別の ExecPlan を選ぶ
 2. 準備: `origin/main` から `plan/<連番>-<名前>` ブランチとワークツリーを作る（再開時は既存のものを使う。PR を分ける ExecPlan は `.agents/PLANS.md`「PR の分け方」のブランチ名と順序に従う）。ワークツリーの初期化（`.env` のポート割り当てなど）は `docs/setup/development.md` に従う。`Status: in_progress`・`Next Actor: AI` にしてコミットし、同期スクリプトがあれば `--plan <連番> --apply` で Issue を作ってから、push して draft PR を作る（本文に AI 作成の明記と、Issue があれば `Closes #<Issue>`）
-3. 単位ループ: 未完了の最初の単位について、実装役に依頼 → 統括役が `verify.sh` を実行 → レビュー役に依頼（モデルは `レビュー強度` で選ぶ）→ 修正必須があれば実装役に修正を依頼して再検証・再レビュー（3回まで）→ 通ったら `execplan-update` の書式で `Progress` を記録してコミット・push
+3. 単位ループ: 未完了の最初の単位について、単位の開始コミットを控える → 実装役に依頼 → 統括役が実装をローカルでコミットする → 統括役がそのコミットで `verify.sh` を実行（未コミットの変更が無い状態で `dirty: false` の記録を残す）→ レビュー役に `<開始コミット>..HEAD` の差分で依頼（モデルは `レビュー強度` で選ぶ）→ 修正必須があれば実装役に修正を依頼し、修正もコミットしてから再検証・再レビュー（3回まで）→ 通ったら `execplan-update` の書式で `Progress` を記録して別のコミットにし、push する
 4. 記録: 想定外は `Surprises & Discoveries`、仮決めは `Decision Log` にその場で書く
 5. 同期: `.agents/scripts/github_sync.py` があれば、状態が変わるたびに `--plan <自分の連番> --apply` で実行する（ExecPlan 005）。他の ExecPlan は同期しない（作業ブランチ上の他の ExecPlan は古い写しのため）。無ければ飛ばし、飛ばしたことを報告に書く
 6. 完了: 全単位が終わったら `verify.sh` を全スイートで実行し、`Status: done`・`Next Actor: なし` にし、`Outcomes & Retrospective` を書いて push する。Ready for review 化とマージは人が行う
