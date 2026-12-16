@@ -641,6 +641,47 @@ class LintMoreRulesTest(RepoTestCase):
         self.write("plan-003-x.md", text)
         self.assert_lint_fails("コードフェンスが閉じていない")
 
+    def assert_concrete_steps_lint_ok(self, body: str) -> None:
+        text = make_plan().replace("## Concrete Steps\n\n本文\n", f"## Concrete Steps\n\n{body}\n")
+        self.write("plan-003-x.md", text)
+        code, out, _ = self.run_cli("lint")
+        self.assertEqual(code, 0, out)
+
+    def test_longer_fence_is_not_closed_by_shorter_inner_fence(self) -> None:
+        # 4 個のバッククォートの中にある 3 個のフェンスと `## Progress` は、外側を閉じず見出しにもならない
+        self.assert_concrete_steps_lint_ok("````markdown\n```\n## Progress\n```\n````")
+
+    def test_tilde_fence_is_not_closed_by_backticks(self) -> None:
+        self.assert_concrete_steps_lint_ok("~~~markdown\n```\n## Progress\n```\n~~~")
+
+    def test_backtick_fence_is_not_closed_by_tildes(self) -> None:
+        self.assert_concrete_steps_lint_ok("```markdown\n~~~\n## Progress\n~~~\n```")
+
+    def test_closing_fence_may_be_longer_than_opening(self) -> None:
+        self.assert_concrete_steps_lint_ok("```\n## Progress\n`````")
+
+    def test_shorter_closing_fence_leaves_fence_open(self) -> None:
+        text = make_plan().replace("## Concrete Steps\n\n本文\n", "## Concrete Steps\n\n````\n```\n")
+        self.write("plan-003-x.md", text)
+        self.assert_lint_fails("コードフェンスが閉じていない")
+
+    def test_fence_line_with_trailing_text_does_not_close(self) -> None:
+        text = make_plan().replace("## Concrete Steps\n\n本文\n", "## Concrete Steps\n\n```\n``` 終わり\n")
+        self.write("plan-003-x.md", text)
+        self.assert_lint_fails("コードフェンスが閉じていない")
+
+    def test_backticks_with_backtick_in_info_string_are_not_a_fence(self) -> None:
+        # CommonMark ではインラインコード。フェンスとして開かない
+        self.assert_concrete_steps_lint_ok("``` `x` ```")
+
+    def test_nested_fence_inside_progress_keeps_following_units(self) -> None:
+        # section_lines 側も同じ判定を使う。内側の短いフェンスで外側を閉じない
+        self.write("plan-003-x.md", make_plan(progress=["- [ ] U1: a", "````", "```", "## メモ", "```", "````", "- [ ] U2: b"]))
+        out = self.assert_lint_fails("実際: `````")
+        self.assertNotIn("必須の節", out)
+        self.assertNotIn("U2 に受け入れ条件", out)
+        self.assertNotIn("U2 が Progress に無い", out)
+
     def test_checkbox_before_first_unit(self) -> None:
         self.write("plan-003-x.md", make_plan(progress=["* [ ] U1: 別の記法", "- [ ] U1: a", "- [ ] U2: b"]))
         self.assert_lint_fails("実際: `* [ ] U1: 別の記法`")

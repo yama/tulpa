@@ -132,6 +132,10 @@ AI が仮決めしてよいこと: パーサの実装方法、エラーメッセ
 - Decision: PR #4 の再構成（`.agents/PLANS.md`「状態の表」）を取り込み、`lint` に状態の組の許可リストを足した。`ready` は `Next Actor: AI` を必須にし、`main` 上に `in_progress` があればエラーで止める（`paused`・`human` は判断待ちとして残し、対象から外すだけ。CodeRabbit の指摘で、判断待ちを誤マージの扱いで解かないようにした）。
   Rationale: 状態の定義を表に一本化し、表に無い組をツールが黙って通さないため（独立レビューで、表に無い13通りの組が lint を通ると分かった）。`done` の後のレビュー指摘として、状態は `done` のまま記録する（`.agents/PLANS.md`「状態の表」の遷移）。
   Date/Author: 2026-12-16 / Claude（メンテナの決定: PR #5 のマージ前に直す）
+
+- Decision: コードフェンスの判定を `code_block_lines` の1か所にまとめ、CommonMark の規則で閉じる（開始と同じ記号で開始以上の長さ、後ろは空白だけ。バッククォートの開始は情報文字列にバッククォートを含めない）。見出しの読み取りと `section_lines` の両方がこれを使う。
+  Rationale: 2か所でフェンスらしい行ごとに真偽値を反転していたため、4個のバッククォートの中の3個のフェンスで外側を閉じたと誤認し、コード例の中の `## Progress` を見出しとして読んで正しい文書を落としていた（Codex の指摘）。判定を重複させていたことが根本の原因。`done` の後のレビュー指摘として、状態は `done` のまま記録する。
+  Date/Author: 2026-12-17 / Claude（レビューの指摘による）
 ## Outcomes & Retrospective
 
 達成: ExecPlan の書式・依存・Milestone を `plans.py lint` と PR ごとの `harness` ワークフローで機械的に検査できるようになった。状態・依存関係・着手できる ExecPlan は `plans.py status / graph / ready` で ExecPlan から集計できる（WBS の代わり）。`status --json`・`ready --json` は 004・005 の入力になる。

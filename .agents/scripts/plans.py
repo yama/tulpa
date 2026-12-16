@@ -102,7 +102,11 @@ UNIT_DONE_RE = re.compile(r"^- \[x\] U(\d+): （\d{4}-\d{2}-\d{2} \d{2}:\d{2} JS
 UNIT_ANY_RE = re.compile(r"^- \[[ x]\] U(\d+): (.*)$")
 CHECKBOX_LIKE_RE = re.compile(r"\[[ xX]?\]")
 UNIT_TIMESTAMP_RE = re.compile(r"^（(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) JST）")
-FENCE_RE = re.compile(r"^ {0,3}(```|~~~)")  # 4 字以上の字下げはコードブロックの中身で、フェンスではない
+# コードフェンス（CommonMark の fenced code block）。4 字以上の字下げはコードブロックの中身で、フェンスではない。
+# 開始は同じ記号 3 字以上（バッククォートの開始は情報文字列にバッククォートを含めない）。
+# 終了は開始と同じ記号で開始以上の長さ、後ろは空白だけ（code_block_lines）
+FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}(?!.*`)|~{3,})")
+FENCE_CLOSE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 # 中身を必ず書く節（PLANS.md「本文に必ず置く節」）
 FILLED_SECTIONS = ["Autonomy and Stop Conditions", "Quality Gates and Review", "Idempotence and Recovery"]
 ACCEPT_RE = re.compile(r"^- \[U(\d+)\] \S")
@@ -173,16 +177,36 @@ def section_lines(lines: list[str], sections: dict[str, int], name: str) -> list
     if name not in sections:
         return []
     start = sections[name]  # 見出しの行番号（1 始まり）
+    in_code, _ = code_block_lines(lines)
     out = []
-    in_fence = False
     for idx in range(start, len(lines)):
         line = lines[idx]
-        if FENCE_RE.match(line):
-            in_fence = not in_fence
-        elif not in_fence and line.startswith("## "):
+        if not in_code[idx] and line.startswith("## "):
             break
         out.append((idx + 1, line))
     return out
+
+
+def code_block_lines(lines: list[str]) -> tuple[list[bool], int | None]:
+    """各行がコードフェンス（フェンスの行を含む）の中かを返す。閉じていないフェンスがあれば、その開始の行番号（1 始まり）も返す。
+
+    フェンスの判定はここだけで行う（見出しの読み取りと section_lines が同じ判定を使う）。
+    """
+    in_code = []
+    opener: str | None = None  # 開いているフェンスの記号の並び（例: "````"）
+    opened_at: int | None = None
+    for idx, line in enumerate(lines):
+        if opener is None:
+            m = FENCE_OPEN_RE.match(line)
+            if m:
+                opener, opened_at = m.group(1), idx + 1
+            in_code.append(opener is not None)
+            continue
+        in_code.append(True)
+        m = FENCE_CLOSE_RE.match(line)
+        if m and m.group(1)[0] == opener[0] and len(m.group(1)) >= len(opener):
+            opener, opened_at = None, None
+    return in_code, opened_at
 
 
 def valid_date(text: str, fmt: str) -> bool:
@@ -230,13 +254,9 @@ def parse_plan(path: str, text: str) -> Plan:
 
 def plan_rest(plan: Plan, lines: list[str]) -> Plan:
     """見出し・Progress・受け入れ条件・PR Split を読む。"""
-    in_fence = False
+    in_code, plan.unclosed_fence = code_block_lines(lines)
     for idx, line in enumerate(lines):
-        if FENCE_RE.match(line):
-            in_fence = not in_fence
-            plan.unclosed_fence = idx + 1 if in_fence else None
-            continue
-        if not in_fence and line.startswith("## "):
+        if not in_code[idx] and line.startswith("## "):
             heading = line[3:].strip()
             if heading in plan.sections:
                 plan.add(idx + 1, RULE_SECTIONS, f"見出し `## {heading}` が重複している")
