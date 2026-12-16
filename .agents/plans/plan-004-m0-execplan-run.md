@@ -160,7 +160,7 @@ U4: `execplan-run` スキルの本文は、次の流れを短い手順で書く�
 5. 同期: `.agents/scripts/github_sync.py` があれば、状態が変わるたびに `--plan <自分の連番> --apply` で実行する（ExecPlan 005）。他の ExecPlan は同期しない（作業ブランチ上の他の ExecPlan は古い写しのため）。無ければ飛ばし、飛ばしたことを報告に書く
 6. 完了: 全単位が終わったら `verify.sh` を全スイートで実行し、完了の遷移どおりに状態を変え、`Outcomes & Retrospective` を書いて push し、PR を Ready for review にする（Codex の自動レビューが始まる）。マージは人が行う
 6a. `done` の後のレビュー指摘: 人の依頼で同じ作業ブランチで直す。状態の扱いは `.agents/PLANS.md`「状態の表」の該当行に従う
-7. 中断・判断待ち: `Progress` を最新にし、`Status: paused` と `Next Actor` を書き、判断に要る材料（選択肢・推奨・影響）を ExecPlan と PR に残してコミット・push する。その後 `plans.py ready` で次の ExecPlan があれば続ける
+7. 中断・判断待ち: `Progress` を最新にし、`Status: paused` と `Next Actor` を書き、判断に要る材料（選択肢・推奨・影響）を ExecPlan と PR に残してコミット・push する。その後 `plans.py ready --exclude-in-flight` で次の ExecPlan があれば続ける
 8. 再開: 人が連番を指定したときだけ行う。その ExecPlan の open PR のブランチとワークツリーを見つけ（ワークツリーが無ければ作る。別のセッションが使っているワークツリーは使わない）、`paused`・`human` なら人の判断を確かめて記録し（`.agents/PLANS.md`「着手できる ExecPlan と再開」）、`git status --short` と `Progress` と最新のコミットを照合してから、未完了の最初の単位に戻る。未コミットの変更は捨てずに中身を確かめる
 9. 並行: 別の ExecPlan を同時に進めるときは、別のセッションで同じスキルを呼ぶ。同じワークツリーを2つのセッションで使わない
 10. PR の分割: `## PR Split` のある ExecPlan は `.agents/PLANS.md`「PR の分け方」に従う。PR<n> がマージされると `main` 上で `paused`・`AI` になり、`ready` に現れるので、次の PR のブランチを `origin/main` から切って続ける
@@ -197,7 +197,7 @@ U6: 権限規定で人だけが行うと決めたマージを、文書だけで�
 
 ## Idempotence and Recovery
 
-`verify.sh` は検証を実行して記録を上書きするだけで、何度実行しても安全。`execplan-run` の準備手順は、ブランチ・ワークツリー・draft PR が既にあれば作らずに使う。
+`verify.sh` は検証を実行して記録を上書きするだけで、何度実行しても安全。`execplan-run` の準備手順は、open PR のある作業ブランチとそのワークツリーが既にあれば作らずに使う。open PR の無い同名のブランチが残っていれば使わずに止める（`.agents/PLANS.md`「状態の表」の「PR を閉じてやり直す」）。
 
 中断後の再開: この ExecPlan の作業ブランチとそのワークツリーで、`Progress` の未完了の最初の単位から再開する。
 

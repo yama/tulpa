@@ -32,10 +32,10 @@ AIエンジニアリングの進化では、エージェントの実行能力が
 
 **了承済み ExecPlan の範囲でのリモート操作**
 
-人が `Approved` を書いた ExecPlan（了承は `main` 上の記録だけ。`.agents/PLANS.md`「状態の表」）を `execplan-run`（ExecPlan 004 で用意する。それまでは `.agents/PLANS.md`「導入期の規則」） で進めるときに限り、次を確認なしで行ってよい。了承が、その ExecPlan に必要なリモート操作をまとめて許可したものとして扱う。
+人が `Approved` を書いた ExecPlan（了承は `main` 上の記録だけ。作業中の再了承だけは作業ブランチの PR の中で人が書く。`.agents/PLANS.md`「状態の表」）を `execplan-run`（ExecPlan 004 で用意する。それまでは `.agents/PLANS.md`「導入期の規則」） で進めるときに限り、次を確認なしで行ってよい。了承が、その ExecPlan に必要なリモート操作をまとめて許可したものとして扱う。
 
 - その ExecPlan のトピックブランチへの `git push`（`main` / `master` は不可。フックも止める）
-- その ExecPlan の PR の作成・本文の更新と、Ready for review 化（作業中は draft、全単位の完了で Ready。`.agents/PLANS.md`「状態の表」）
+- その ExecPlan の PR の作成・本文の更新と、Ready for review 化（作業中は draft、全単位の完了か PR 分割の区切りで Ready。`.agents/PLANS.md`「状態の表」）
 - その ExecPlan に対応する GitHub Issue・子 Issue の作成・更新と、Projects の項目・フィールドの更新（同期スクリプト経由のみ）
 - 上記 Issue・PR への進捗コメント
 
@@ -49,7 +49,7 @@ AI が作った Issue・PR・コメントには、AI が作成したことを本
 - 了承済み ExecPlan の範囲外の `git push` / `git push -u origin <branch>`
 - 了承済み ExecPlan の範囲外の PR の作成・更新・コメント投稿
 - PR のレビュー依頼・クローズ、Issue のクローズ（PR マージによる自動クローズを除く）
-- 了承済み ExecPlan の外での PR の作成。頼まれて作る PR は、完成していれば Ready for review で作る。壁打ちなど未完成のまま出すときだけ draft にする
+- 了承済み ExecPlan の外での PR の作成と Ready for review 化。頼まれて作る PR は、完成していれば Ready for review で作る。壁打ちなど未完成のまま出すときだけ draft にする
 - GitHub の設定変更（ブランチ保護・必須チェック・ラベル体系・Projects の作成とフィールド定義・Secrets・Actions の権限）
 - 依存パッケージの追加・メジャー更新（ExecPlan に書かれていないもの）
 

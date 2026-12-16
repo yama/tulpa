@@ -11,7 +11,7 @@ description: 複数ファイル・複数セッションにまたがる作業の�
 ## 手順
 
 1. **作る時期と重複を確かめる**: 依存する ExecPlan が `main` に入っている（または次に入る）ときだけ作る（`.agents/PLANS.md`「ExecPlan のファイルを作る時期」）。それより先ならロードマップの分割案に概要で置く。`.agents/plans/` に同じ目的の ExecPlan が無いか見る。ロードマップに概要と「詳細化のときに満たす条件」があれば、すべて反映する
-2. **ファイル名を決める**: ロードマップで予約した連番を使う（無ければ既存の最大の連番の次）。`.agents/plans/plan-{連番3桁}-{機能名}.md` にする
+2. **ファイル名を決める**: ロードマップで予約した連番を使う（無ければ、消した ExecPlan を含めてこれまで使った最大の連番の次。連番は再利用しない）。`.agents/plans/plan-{連番3桁}-{機能名}.md` にする
 3. **雛形をコピーする**: [references/execplan-template.md](references/execplan-template.md) の `<!-- ここから下をコピーする -->` より下を写す
 4. **読書順どおりに読んでから書く**: `AGENTS.md` → `docs/requirements.md` → `docs/context-loading-guide.md` → 対象設計書 → `docs/architecture/open-questions.md`。読んだものを `Source Documents` に残す
 5. **冒頭の状態行を埋める**: `Status: todo`・`Approved: 未`・`Next Actor: human — 着手の了承`・`GitHub: 未同期`。`Autonomy Level` / `Scope` / `Excluded` は [agent-authority.md](../../knowledge/agent-authority.md) に従う。`Milestone` はロードマップのマイルストーン ID、`Depends On` は先に `main` へ入っている必要がある ExecPlan の連番
@@ -28,4 +28,5 @@ description: 複数ファイル・複数セッションにまたがる作業の�
    - `Autonomy and Stop Conditions` と `Quality Gates and Review` が、このタスク固有の内容で埋まっているか
    - `Depends On` に循環が無いか（`python3 .agents/scripts/plans.py lint` があれば実行する）
    - 他ファイルを行番号で指していないか。秘密情報の中身を書いていないか
-9. **人に見せて止まる**: 着手は人の了承を得てから。了承は人が `main` 上の ExecPlan の `Approved` に書き、同時に `Next Actor: AI` にする（[PLANS.md](../../PLANS.md)「状態の表」）。了承前は push・PR 作成・GitHub 同期をしない
+9. **PR を出す**: `execplan/{連番3桁}-{機能名}` のブランチで、ExecPlan の追加と、ロードマップの分割案からその概要を消す変更を1つの PR にする（`plan/` のブランチは作業中の印なので使わない）
+10. **人に見せて止まる**: 着手は人の了承を得てから。了承は人が `main` 上の ExecPlan の `Approved` に書き、同時に `Next Actor: AI` にする（[PLANS.md](../../PLANS.md)「状態の表」）。了承前は作成の PR より先の操作（作業ブランチ・同期）をしない
