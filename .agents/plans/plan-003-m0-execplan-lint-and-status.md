@@ -100,7 +100,10 @@ AI が仮決めしてよいこと: パーサの実装方法、エラーメッセ
 
 ## Surprises & Discoveries
 
-（まだ無し）
+- 独立レビュー（Fable）が、規則を1つずつ壊した 56 種の変異でテストを回し、16 種が生き残った（規則はあるのにテストが無い・アサーションが弱い）。崩れた入力を約 60 種作って検査し、Progress の単位らしい行（`* [ ]`・`1. [ ]`・空行後の字下げ・コードフェンス内の見出し）を黙って読み飛ばす穴も見つかった。どれも塞いでテストを足した（47 件 → 84 件）。
+  Evidence: `.agents/scripts/tests/test_plans.py` の `LintReviewFindingsTest`・`LintMoreRulesTest`・`CollectionCommandsTest`
+- PR #4 を Ready for review にすると Codex の自動レビューが走り、004 の単位ループの順序（検証・レビューの前にコミットする）の矛盾を指摘した。PR #4 のブランチで直した。
+  Evidence: PR #4 のコミット `be20e5b`
 
 ## Decision Log
 
@@ -119,6 +122,12 @@ AI が仮決めしてよいこと: パーサの実装方法、エラーメッセ
 - Decision: `ready` が読む参照に旧形式（`plan-` の無いファイル名・状態行なし）の ExecPlan があると、黙って飛ばさず終了コード 2 で止める。
   Rationale: Fail Fast。現在の `origin/main` は旧形式なので、PR #4 とこの ExecPlan が `main` に入るまで `ready` はエラーになる。入れば解消する。
   Date/Author: 2026-12-16 / Claude
+- Decision: `status`・`ready`・`graph` は、読んだ ExecPlan の集まりに `lint` と同じ検査を通し、問題が1件でもあれば集計せず終了コード 2 で止める。
+  Rationale: 独立レビューで、`Depends On: 004,005`（空白なし）や連番の重複がある入力から `ready` が「着手可」を返すと分かった。004 は `ready` の先頭を着手対象に選ぶため、崩れた入力から状態を推測しない。
+  Date/Author: 2026-12-16 / Claude（レビューの指摘による）
+- Decision: ツールが課していて `PLANS.md` に無かった規則（PR Split の箇条書きの形、単位番号は U1 から連番、Progress の説明段落は最初の単位の前だけ、タイトルの次は空行、やめた単位は `[x]` にして理由を書く・`done` は全単位 `[x]`）を `PLANS.md` に書き足した。
+  Rationale: Design Priority（`PLANS.md` が正本）。状態の種類と状態行の項目は変えていないため、止める条件には当たらない。
+  Date/Author: 2026-12-16 / Claude（レビューの指摘による）
 
 ## Outcomes & Retrospective
 
@@ -214,7 +223,7 @@ python3（3.12 以上を CI で使う。ローカルは 3.10 以上で動くよ�
       "deps_satisfied": true,
       "approved": null | "2026-12-16 yamamoto",
       "next_actor": "AI" | "human" | null,   // null は Next Actor: なし（done）
-      "next_actor_reason": "…",
+      "next_actor_reason": "…" | null,
       "review_strength": "標準" | "厳格",
       "github_issue": null | 12,
       "units": [{"id": "U1", "done": false, "text": "…"}],

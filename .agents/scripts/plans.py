@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import re
 import subprocess
@@ -87,6 +88,11 @@ GITHUB_RE = re.compile(r"^Issue #(\d+)$")
 UNIT_TODO_RE = re.compile(r"^- \[ \] U(\d+): \S")
 UNIT_DONE_RE = re.compile(r"^- \[x\] U(\d+): （\d{4}-\d{2}-\d{2} \d{2}:\d{2} JST）\S")
 UNIT_ANY_RE = re.compile(r"^- \[[ x]\] U(\d+): (.*)$")
+CHECKBOX_LIKE_RE = re.compile(r"\[[ xX]?\]")
+UNIT_TIMESTAMP_RE = re.compile(r"^（(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) JST）")
+FENCE_RE = re.compile(r"^\s*(```|~~~)")
+# 中身を必ず書く節（PLANS.md「本文に必ず置く節」）
+FILLED_SECTIONS = ["Autonomy and Stop Conditions", "Quality Gates and Review", "Idempotence and Recovery"]
 ACCEPT_RE = re.compile(r"^- \[U(\d+)\] \S")
 PR_SPLIT_RE = re.compile(r"^- PR(\d+): U(\d+)(?:-U(\d+))?(?:（.*）)?$")
 ROADMAP_MILESTONE_RE = re.compile(r"^## \d+\.\d+ (M\d+)\. ")
@@ -115,6 +121,9 @@ class Plan:
     accepted_units: set[str] = field(default_factory=set)
     accepted_lines: dict[str, int] = field(default_factory=dict)
     unlinked_acceptance: list[int] = field(default_factory=list)
+    stray_progress: list[tuple[int, str]] = field(default_factory=list)
+    extra_header_lines: list[int] = field(default_factory=list)
+    filled: dict[str, bool] = field(default_factory=dict)
     pr_split: list[dict] = field(default_factory=list)
     problems: list[Problem] = field(default_factory=list)
 
@@ -152,12 +161,23 @@ def section_lines(lines: list[str], sections: dict[str, int], name: str) -> list
         return []
     start = sections[name]  # 見出しの行番号（1 始まり）
     out = []
+    in_fence = False
     for idx in range(start, len(lines)):
         line = lines[idx]
-        if line.startswith("## "):
+        if FENCE_RE.match(line):
+            in_fence = not in_fence
+        elif not in_fence and line.startswith("## "):
             break
         out.append((idx + 1, line))
     return out
+
+
+def valid_date(text: str, fmt: str) -> bool:
+    try:
+        datetime.datetime.strptime(text, fmt)
+    except ValueError:
+        return False
+    return True
 
 
 def parse_plan(path: str, text: str) -> Plan:
@@ -187,33 +207,45 @@ def parse_plan(path: str, text: str) -> Plan:
             continue
         plan.header[key] = line[len(prefix):].strip()
         plan.header_lines[key] = lineno
+    for idx in range(12, len(lines)):
+        if lines[idx].startswith("## "):
+            break
+        if any(lines[idx].startswith(f"{k}: ") for k in HEADER_KEYS):
+            plan.extra_header_lines.append(idx + 1)
     return plan_rest(plan, lines)
 
 
 def plan_rest(plan: Plan, lines: list[str]) -> Plan:
     """見出し・Progress・受け入れ条件・PR Split を読む。"""
+    in_fence = False
     for idx, line in enumerate(lines):
-        if line.startswith("## "):
+        if FENCE_RE.match(line):
+            in_fence = not in_fence
+            continue
+        if not in_fence and line.startswith("## "):
             heading = line[3:].strip()
             if heading in plan.sections:
                 plan.add(idx + 1, RULE_SECTIONS, f"見出し `## {heading}` が重複している")
             else:
                 plan.sections[heading] = idx + 1
 
-    # Progress の単位
-    prev_was_unit = False
+    # Progress の単位。最初の単位行より前の段落（書式の説明など）だけを許し、
+    # 単位行より後ろの単位以外の行・チェックボックスらしい行は check_body で報告する（黙って読み飛ばさない）
+    started = False
     for lineno, line in section_lines(lines, plan.sections, "Progress"):
         um = UNIT_ANY_RE.match(line)
         if um:
             plan.units.append({"id": f"U{um.group(1)}", "done": line.startswith("- [x]"), "text": um.group(2), "line": lineno})
-            prev_was_unit = True
-        elif line.startswith("- "):
-            plan.units.append({"id": None, "done": line.startswith("- [x]"), "text": line, "line": lineno})
-            prev_was_unit = True
-        elif line.strip() and line[0].isspace() and prev_was_unit:
-            plan.add(lineno, RULE_PROGRESS, "単位の行を折り返さない（1単位1行）")
-        else:
-            prev_was_unit = False
+            started = True
+        elif not line.strip():
+            continue
+        elif line.startswith("- ") or CHECKBOX_LIKE_RE.search(line) or started:
+            plan.stray_progress.append((lineno, line))
+            if line.startswith("- "):
+                plan.units.append({"id": None, "done": line.startswith("- [x]"), "text": line, "line": lineno})
+
+    for name in FILLED_SECTIONS:
+        plan.filled[name] = any(line.strip() for _, line in section_lines(lines, plan.sections, name))
 
     for lineno, line in section_lines(lines, plan.sections, "Validation and Acceptance"):
         am = ACCEPT_RE.match(line)
@@ -232,6 +264,8 @@ def plan_rest(plan: Plan, lines: list[str]) -> Plan:
             continue
         first = int(pm.group(2))
         last = int(pm.group(3)) if pm.group(3) else first
+        if last < first:
+            plan.add(lineno, RULE_PR_SPLIT, f"PR{pm.group(1)} の範囲 U{first}-U{last} が逆順")
         plan.pr_split.append(
             {"name": f"PR{pm.group(1)}", "units": [f"U{n}" for n in range(first, last + 1)], "line": lineno}
         )
@@ -253,16 +287,23 @@ def check_header(plan: Plan) -> None:
     if "Autonomy Level" in h and not (AUTONOMY_RE.match(h["Autonomy Level"]) or placeholder_ok("Autonomy Level")):
         plan.add(ln["Autonomy Level"], RULE_HEADER, "Autonomy Level は `A`・`B`・`C`（括弧で説明を付けてよい）")
     for key in ("Scope", "Excluded"):
-        if key in h and not h[key]:
-            plan.add(ln[key], RULE_HEADER, f"{key} を空にしない")
+        if key in h and (not h[key] or (h[key] == LEGACY_PLACEHOLDER and not legacy)):
+            plan.add(ln[key], RULE_HEADER, f"{key} を空や `-` にしない")
+    for lineno in plan.extra_header_lines:
+        plan.add(lineno, RULE_HEADER, "状態行の項目は3〜12行目に1つずつ置く（重複している）")
     if "レビュー強度" in h and not (STRENGTH_RE.match(h["レビュー強度"]) or placeholder_ok("レビュー強度")):
         plan.add(ln["レビュー強度"], RULE_HEADER, "レビュー強度は `標準 — 理由` か `厳格 — 理由`")
     if "Milestone" in h and not (MILESTONE_RE.match(h["Milestone"]) or h["Milestone"] == "-"):
         plan.add(ln["Milestone"], RULE_MILESTONE, "Milestone は `M<数字>` か `-`")
     if "Depends On" in h and not (h["Depends On"] == "なし" or DEPENDS_RE.match(h["Depends On"])):
         plan.add(ln["Depends On"], RULE_DEPENDS, "Depends On は `なし` か `003, 004` の形（3桁の連番をカンマと空白で区切る）")
-    if "Approved" in h and not (h["Approved"] == "未" or APPROVED_RE.match(h["Approved"]) or placeholder_ok("Approved")):
-        plan.add(ln["Approved"], RULE_HEADER, "Approved は `未` か `YYYY-MM-DD 了承者`")
+    elif len(plan.depends_on) != len(set(plan.depends_on)):
+        plan.add(ln["Depends On"], RULE_DEPENDS, "Depends On に同じ連番が重複している")
+    if "Approved" in h:
+        ap = h["Approved"]
+        ok = ap == "未" or placeholder_ok("Approved") or (APPROVED_RE.match(ap) and valid_date(ap.split()[0], "%Y-%m-%d"))
+        if not ok:
+            plan.add(ln["Approved"], RULE_HEADER, "Approved は `未` か `YYYY-MM-DD 了承者`（実在する日付）")
     if "Next Actor" in h:
         na = h["Next Actor"]
         if not (na in ("AI", "なし") or NEXT_HUMAN_RE.match(na)):
@@ -283,6 +324,16 @@ def check_body(plan: Plan) -> None:
         if name not in plan.sections:
             plan.add(1, RULE_SECTIONS, f"必須の節 `## {name}` が無い")
 
+    for name in FILLED_SECTIONS:
+        if name in plan.sections and not plan.filled.get(name):
+            plan.add(plan.sections[name], RULE_SECTIONS, f"`## {name}` の中身が空")
+    for lineno, line in plan.stray_progress:
+        if not line.startswith("- "):
+            plan.add(lineno, RULE_PROGRESS, f"Progress の単位行の後ろ、またはチェックボックスを含む行は `- [ ] U<n>: …` の形にする（折り返し・別の記法を使わない。実際: `{line[:40]}`）")
+    if plan.header.get("Status") == "done":
+        for unit in plan.units:
+            if unit["id"] and not unit["done"]:
+                plan.add(unit["line"], RULE_PROGRESS, f"`Status: done` なのに {unit['id']} が未完了（やめた単位も `[x]` にして理由を書く）")
     if "Progress" in plan.sections and not plan.units:
         plan.add(plan.sections["Progress"], RULE_PROGRESS, "Progress に単位（`- [ ] U1: …`）が1つも無い")
     seen: set[str] = set()
@@ -293,8 +344,10 @@ def check_body(plan: Plan) -> None:
             plan.add(line, RULE_PROGRESS, f"Progress の行は `- [ ] U<n>: …` か `- [x] U<n>: （YYYY-MM-DD HH:MM JST）…` の形にする（実際: `{unit['text'][:40]}`）")
             continue
         full = f"- [{'x' if unit['done'] else ' '}] {unit['id']}: {unit['text']}"
-        if unit["done"] and not UNIT_DONE_RE.match(full):
-            plan.add(line, RULE_PROGRESS, f"完了した {unit['id']} は `（YYYY-MM-DD HH:MM JST）` で書き始める")
+        if unit["done"]:
+            tm = UNIT_TIMESTAMP_RE.match(unit["text"])
+            if not UNIT_DONE_RE.match(full) or not (tm and valid_date(tm.group(1), "%Y-%m-%d %H:%M")):
+                plan.add(line, RULE_PROGRESS, f"完了した {unit['id']} は実在する日時の `（YYYY-MM-DD HH:MM JST）` で書き始める")
         if not unit["done"] and not UNIT_TODO_RE.match(full):
             plan.add(line, RULE_PROGRESS, f"{unit['id']} の説明が空")
         if unit["id"] in seen:
@@ -418,15 +471,25 @@ def read_worktree(root: Path) -> tuple[dict[str, str], str | None]:
     plans_dir = root / PLANS_DIR
     if not plans_dir.is_dir():
         raise PlansError(f"{PLANS_DIR} が無い（--root を確かめる）")
-    files = {f"{PLANS_DIR}/{p.name}": p.read_text(encoding="utf-8") for p in sorted(plans_dir.glob("*.md"))}
+    others = [p.name for p in sorted(plans_dir.iterdir()) if not (p.is_file() and p.suffix == ".md")]
+    if others:
+        raise PlansError(f"{PLANS_DIR} に ExecPlan 以外のファイルやディレクトリがある: {', '.join(others)}（ExecPlan は `plan-NNN-名前.md`）")
+    files = {f"{PLANS_DIR}/{p.name}": decode(p.read_bytes(), f"{PLANS_DIR}/{p.name}") for p in sorted(plans_dir.glob("*.md"))}
     roadmap = root / ROADMAP
-    return files, roadmap.read_text(encoding="utf-8") if roadmap.is_file() else None
+    return files, decode(roadmap.read_bytes(), ROADMAP) if roadmap.is_file() else None
 
 
-def git(root: Path, *args: str) -> str:
-    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8")
+def decode(data: bytes, path: str) -> str:
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise PlansError(f"{path} を UTF-8 として読めない（{exc.start} バイト目）") from exc
+
+
+def git(root: Path, *args: str) -> bytes:
+    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True)
     if result.returncode != 0:
-        raise PlansError(f"git {' '.join(args)} が失敗した: {result.stderr.strip()}")
+        raise PlansError(f"git {' '.join(args)} が失敗した: {result.stderr.decode('utf-8', 'replace').strip()}")
     return result.stdout
 
 
@@ -436,10 +499,20 @@ def read_ref(root: Path, ref: str) -> tuple[dict[str, str], str | None]:
     )
     if check.returncode != 0:
         raise PlansError(f"Git の参照 `{ref}` が無い（`git fetch` したか、--ref を確かめる）。作業ツリーでは代用しない")
-    names = git(root, "ls-tree", "--name-only", ref, f"{PLANS_DIR}/").split("\n")
-    files = {n: git(root, "show", f"{ref}:{n}") for n in names if n.endswith(".md")}
+    entries = [e for e in git(root, "ls-tree", "-z", ref, f"{PLANS_DIR}/").split(b"\0") if e]
+    files: dict[str, str] = {}
+    others = []
+    for entry in entries:
+        meta, _, raw_name = entry.partition(b"\t")
+        name = decode(raw_name, "（ファイル名）")
+        if meta.split()[1] != b"blob" or not name.endswith(".md"):
+            others.append(name)
+            continue
+        files[name] = decode(git(root, "show", f"{ref}:{name}"), f"{ref}:{name}")
+    if others:
+        raise PlansError(f"{ref} の {PLANS_DIR} に ExecPlan 以外のファイルやディレクトリがある: {', '.join(others)}")
     try:
-        roadmap = git(root, "show", f"{ref}:{ROADMAP}")
+        roadmap = decode(git(root, "show", f"{ref}:{ROADMAP}"), f"{ref}:{ROADMAP}")
     except PlansError:
         roadmap = None
     return files, roadmap
@@ -475,12 +548,16 @@ def to_record(plan: Plan, by_id: dict[str, Plan]) -> dict:
     }
 
 
-def load_records(files: dict[str, str]) -> list[dict]:
+def load_records(files: dict[str, str], roadmap_text: str | None, where: str) -> list[dict]:
+    """集計の前に lint と同じ検査を通す。崩れた ExecPlan から状態を推測しない（Fail Fast）。"""
+    if not files:
+        raise PlansError(f"{where} の {PLANS_DIR} に ExecPlan が1つも無い")
+    problems = lint_texts(files, roadmap_text)
+    if problems:
+        shown = "\n  ".join(str(p) for p in problems[:5])
+        more = f"\n  ほか {len(problems) - 5} 件" if len(problems) > 5 else ""
+        raise PlansError(f"{where} の ExecPlan が書式検査を通らないため集計しない（`plans.py lint` で確かめる）:\n  {shown}{more}")
     plans = [parse_plan(path, files[path]) for path in sorted(files)]
-    broken = [p for p in plans if p.id is None or any(k not in p.header for k in ("Status", "Depends On", "Approved", "Next Actor"))]
-    if broken:
-        names = ", ".join(p.path for p in broken)
-        raise PlansError(f"状態行を読めない ExecPlan がある: {names}（`plans.py lint` で確かめる）")
     by_id = {p.id: p for p in plans}
     return [to_record(p, by_id) for p in plans]
 
@@ -578,8 +655,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         ref = getattr(args, "ref", None)
-        files, _ = read_ref(root, ref) if ref else read_worktree(root)
-        records = load_records(files)
+        files, roadmap = read_ref(root, ref) if ref else read_worktree(root)
+        records = load_records(files, roadmap, f"`{ref}`" if ref else "作業ツリー")
         if args.command == "status":
             if args.milestone:
                 records = [r for r in records if r["milestone"] == args.milestone]

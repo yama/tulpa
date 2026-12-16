@@ -83,7 +83,12 @@ def make_plan(
     if pr_split is not None:
         out += ["## PR Split", ""] + pr_split + [""]
     out += ["## Progress", "", "書式の説明文。", ""]
-    out += progress if progress is not None else ["- [ ] U1: 最初の単位", "- [ ] U2: 次の単位"]
+    if progress is None:
+        if status == "done":
+            progress = ["- [x] U1: （2026-12-16 10:00 JST）最初の単位", "- [x] U2: （2026-12-16 11:00 JST）次の単位"]
+        else:
+            progress = ["- [ ] U1: 最初の単位", "- [ ] U2: 次の単位"]
+    out += progress
     out.append("")
     for name in SECTIONS_AFTER_PROGRESS:
         if name != drop_section:
@@ -244,7 +249,7 @@ class LintBodyTest(RepoTestCase):
 
     def test_wrapped_unit_line(self) -> None:
         self.write("plan-003-x.md", make_plan(progress=["- [ ] U1: 最初の単位", "  折り返した2行目", "- [ ] U2: 次"]))
-        self.assert_lint_fails("折り返さない")
+        self.assert_lint_fails("折り返し・別の記法を使わない")
 
     def test_unit_numbering(self) -> None:
         self.write("plan-003-x.md", make_plan(progress=["- [ ] U1: 一", "- [ ] U3: 三"], acceptance=["- [U1] a", "- [U3] c"]))
@@ -316,7 +321,10 @@ class StatusAndGraphTest(RepoTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.write("plan-003-a.md", make_plan(status="done", next_actor="なし", approved="2026-12-16 someone"))
-        self.write("plan-004-b.md", make_plan(depends="003", milestone="M1"))
+        self.write(
+            "plan-004-b.md",
+            make_plan(depends="003", milestone="M1", header_override={"GitHub": "Issue #12"}, pr_split=["- PR1: U1", "- PR2: U2"]),
+        )
         self.write("plan-005-c.md", make_plan(depends="003, 004", milestone="M1"))
 
     def test_status_json_schema(self) -> None:
@@ -334,6 +342,11 @@ class StatusAndGraphTest(RepoTestCase):
         self.assertEqual(rec["next_actor_reason"], "着手の了承")
         self.assertEqual(rec["review_strength"], "標準")
         self.assertEqual(rec["units"][0], {"id": "U1", "done": False, "text": "最初の単位"})
+        self.assertEqual(records[0]["units"][0]["done"], True)
+        self.assertEqual(records[1]["github_issue"], 12)
+        self.assertEqual(records[1]["pr_split"], [{"name": "PR1", "units": ["U1"]}, {"name": "PR2", "units": ["U2"]}])
+        self.assertIsNone(records[2]["github_issue"])
+        self.assertEqual(records[2]["pr_split"], [])
         self.assertFalse(records[2]["deps_satisfied"])
         self.assertIsNone(records[0]["next_actor"])
 
@@ -401,6 +414,34 @@ class ReadyTest(RepoTestCase):
         self.commit_all()
         self.assertEqual(self.ready_ids(), [])
 
+    def test_default_ref_is_origin_main(self) -> None:
+        self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone"))
+        self.commit_all()
+        code, _, err = self.run_cli("ready")
+        self.assertEqual(code, 2)
+        self.assertIn("`origin/main` が無い", err)
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        code, out, _ = self.run_cli("ready", "--json")
+        self.assertEqual(code, 0)
+        self.assertEqual([r["id"] for r in json.loads(out)], ["003"])
+
+    def test_duplicate_ids_on_ref_are_an_error(self) -> None:
+        self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone"))
+        self.write("plan-003-b.md", make_plan(status="done", next_actor="なし", approved="2026-12-16 someone"))
+        self.write("plan-004-c.md", make_plan(depends="003", approved="2026-12-16 someone"))
+        self.commit_all()
+        code, _, err = self.run_cli("ready", "--ref", "main")
+        self.assertEqual(code, 2)
+        self.assertIn("連番 003 が", err)
+
+    def test_non_ascii_filename_on_ref_is_checked(self) -> None:
+        self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone"))
+        self.write("plan-004-日本語.md", "壊れた中身\n")
+        self.commit_all()
+        code, _, err = self.run_cli("ready", "--ref", "main")
+        self.assertEqual(code, 2)
+        self.assertIn("plan-004-日本語.md", err)
+
     def test_missing_ref_is_an_error(self) -> None:
         self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone"))
         self.commit_all()
@@ -413,7 +454,173 @@ class ReadyTest(RepoTestCase):
         self.commit_all()
         code, _, err = self.run_cli("ready", "--ref", "main")
         self.assertEqual(code, 2)
-        self.assertIn("状態行を読めない", err)
+        self.assertIn("書式検査を通らないため集計しない", err)
+
+
+class LintReviewFindingsTest(RepoTestCase):
+    """独立レビューで見つかった「落とすべきものを通す」穴を塞いだことを確かめる。"""
+
+    def test_bullet_star_checkbox_in_progress(self) -> None:
+        self.write("plan-003-x.md", make_plan(progress=["- [ ] U1: a", "- [ ] U2: b", "* [ ] U3: c"]))
+        self.assert_lint_fails("実際: `* [ ] U3: c`")
+
+    def test_numbered_checkbox_in_progress(self) -> None:
+        self.write("plan-003-x.md", make_plan(progress=["- [ ] U1: a", "- [ ] U2: b", "1. [ ] U3: c"]))
+        self.assert_lint_fails("実際: `1. [ ] U3: c`")
+
+    def test_dash_without_space_in_progress(self) -> None:
+        self.write("plan-003-x.md", make_plan(progress=["- [ ] U1: a", "- [ ] U2: b", "-[ ] U3: c"]))
+        self.assert_lint_fails("実際: `-[ ] U3: c`")
+
+    def test_indented_unit_after_blank_line(self) -> None:
+        self.write("plan-003-x.md", make_plan(progress=["- [ ] U1: a", "- [ ] U2: b", "", "  - [ ] U3: c"]))
+        self.assert_lint_fails("実際: `  - [ ] U3: c`")
+
+    def test_unindented_continuation_line(self) -> None:
+        self.write("plan-003-x.md", make_plan(progress=["- [ ] U1: a", "続きの行", "- [ ] U2: b"]))
+        self.assert_lint_fails("実際: `続きの行`")
+
+    def test_paragraph_before_first_unit_is_allowed(self) -> None:
+        self.write("plan-003-x.md", make_plan(progress=["説明の段落。", "", "- [ ] U1: a", "- [ ] U2: b"]))
+        code, out, _ = self.run_cli("lint")
+        self.assertEqual(code, 0, out)
+
+    def test_heading_inside_code_fence_is_not_a_section(self) -> None:
+        self.write("plan-003-x.md", make_plan(progress=["- [ ] U1: a", "```", "## メモ", "```", "- [ ] U2: b"]))
+        out = self.assert_lint_fails("実際: ````")
+        self.assertNotIn("U2 に受け入れ条件", out)
+
+    def test_done_with_unchecked_unit(self) -> None:
+        self.write("plan-003-x.md", make_plan(status="done", next_actor="なし", progress=["- [x] U1: （2026-12-16 10:00 JST）a", "- [ ] U2: b"]))
+        self.assert_lint_fails("`Status: done` なのに U2 が未完了")
+
+    def test_filled_section_empty(self) -> None:
+        text = make_plan().replace("## Quality Gates and Review\n\n本文\n", "## Quality Gates and Review\n\n")
+        self.write("plan-003-x.md", text)
+        self.assert_lint_fails("`## Quality Gates and Review` の中身が空")
+
+    def test_scope_placeholder_for_strict_plan(self) -> None:
+        self.write("plan-003-x.md", make_plan(header_override={"Scope": "-"}))
+        self.assert_lint_fails("Scope を空や `-` にしない")
+
+    def test_empty_excluded(self) -> None:
+        self.write("plan-003-x.md", make_plan(header_override={"Excluded": ""}))
+        self.assert_lint_fails("Excluded を空や `-` にしない")
+
+    def test_reversed_pr_range(self) -> None:
+        self.write("plan-003-x.md", make_plan(pr_split=["- PR1: U1-U2", "- PR2: U2-U1"]))
+        self.assert_lint_fails("範囲 U2-U1 が逆順")
+
+    def test_impossible_approved_date(self) -> None:
+        self.write("plan-003-x.md", make_plan(approved="9999-99-99 x"))
+        self.assert_lint_fails("Approved は")
+
+    def test_impossible_unit_timestamp(self) -> None:
+        self.write("plan-003-x.md", make_plan(progress=["- [x] U1: （2026-99-99 99:99 JST）a", "- [ ] U2: b"]))
+        self.assert_lint_fails("実在する日時")
+
+    def test_duplicate_dependency(self) -> None:
+        self.write("plan-003-a.md", make_plan())
+        self.write("plan-004-b.md", make_plan(depends="003, 003"))
+        self.assert_lint_fails("同じ連番が重複")
+
+    def test_second_status_line(self) -> None:
+        text = make_plan().replace("GitHub: 未同期\n", "GitHub: 未同期\nStatus: done\n")
+        self.write("plan-003-x.md", text)
+        self.assert_lint_fails("3〜12行目に1つずつ")
+
+    def test_non_plan_file_in_plans_dir(self) -> None:
+        self.write("plan-003-x.md", make_plan())
+        self.write("plan-004-y.markdown", make_plan())
+        code, _, err = self.run_cli("lint")
+        self.assertEqual(code, 2)
+        self.assertIn("plan-004-y.markdown", err)
+
+    def test_subdirectory_in_plans_dir(self) -> None:
+        self.write("plan-003-x.md", make_plan())
+        (self.root / plans.PLANS_DIR / "archive").mkdir()
+        code, _, err = self.run_cli("lint")
+        self.assertEqual(code, 2)
+        self.assertIn("archive", err)
+
+    def test_invalid_utf8(self) -> None:
+        (self.root / plans.PLANS_DIR / "plan-003-x.md").write_bytes(b"# \xff\xfe\n")
+        code, _, err = self.run_cli("lint")
+        self.assertEqual(code, 2)
+        self.assertIn("UTF-8", err)
+
+
+class LintMoreRulesTest(RepoTestCase):
+    """実装した規則それぞれに、崩れた入力で落ちるテストを1つずつ置く。"""
+
+    def test_bad_milestone_format(self) -> None:
+        self.write("plan-003-x.md", make_plan(milestone="m0"))
+        self.assert_lint_fails("Milestone は `M<数字>` か `-`")
+
+    def test_bad_github_line(self) -> None:
+        self.write("plan-003-x.md", make_plan(header_override={"GitHub": "#12"}))
+        self.assert_lint_fails("GitHub は")
+
+    def test_bad_autonomy(self) -> None:
+        self.write("plan-003-x.md", make_plan(header_override={"Autonomy Level": "D"}))
+        self.assert_lint_fails("Autonomy Level は")
+
+    def test_duplicate_heading(self) -> None:
+        self.write("plan-003-x.md", make_plan() + "\n## Decision Log\n\n重複\n")
+        self.assert_lint_fails("見出し `## Decision Log` が重複")
+
+    def test_duplicate_unit(self) -> None:
+        self.write("plan-003-x.md", make_plan(progress=["- [ ] U1: a", "- [ ] U2: b", "- [ ] U2: c"]))
+        self.assert_lint_fails("U2 が重複")
+
+    def test_empty_unit_description(self) -> None:
+        self.write("plan-003-x.md", make_plan(progress=["- [ ] U1: a", "- [ ] U2: "]))
+        self.assert_lint_fails("U2 の説明が空")
+
+    def test_pr_numbering(self) -> None:
+        self.write("plan-003-x.md", make_plan(pr_split=["- PR1: U1", "- PR3: U2"]))
+        self.assert_lint_fails("PR1 から順に")
+
+    def test_pr_unit_not_in_progress(self) -> None:
+        self.write("plan-003-x.md", make_plan(pr_split=["- PR1: U1-U3"]))
+        self.assert_lint_fails("PR1 の U3 が Progress に無い")
+
+    def test_pr_split_without_lines(self) -> None:
+        self.write("plan-003-x.md", make_plan(pr_split=[]))
+        self.assert_lint_fails("PR の行が無い")
+
+    def test_missing_title(self) -> None:
+        self.write("plan-003-x.md", make_plan().replace("# テスト用の ExecPlan", "タイトルの無い行", 1))
+        self.assert_lint_fails("`# タイトル` ではない")
+
+    def test_second_line_not_blank(self) -> None:
+        self.write("plan-003-x.md", make_plan().replace("# テスト用の ExecPlan\n\n", "# テスト用の ExecPlan\n副題\n", 1))
+        self.assert_lint_fails("タイトルの次の行は空行")
+
+    def test_roadmap_without_milestones(self) -> None:
+        (self.root / plans.ROADMAP).write_text("# 見出しだけ\n", encoding="utf-8")
+        self.write("plan-003-x.md", make_plan(milestone="-"))
+        self.assert_lint_fails("マイルストーン見出しが無い")
+
+
+class CollectionCommandsTest(RepoTestCase):
+    def test_status_refuses_broken_plans(self) -> None:
+        self.write("plan-003-x.md", make_plan(depends="004,005"))
+        code, _, err = self.run_cli("status", "--json")
+        self.assertEqual(code, 2)
+        self.assertIn("書式検査を通らない", err)
+
+    def test_status_with_no_plans_is_an_error(self) -> None:
+        code, _, err = self.run_cli("status")
+        self.assertEqual(code, 2)
+        self.assertIn("1つも無い", err)
+
+    def test_graph_refuses_cycle(self) -> None:
+        self.write("plan-003-a.md", make_plan(depends="004"))
+        self.write("plan-004-b.md", make_plan(depends="003"))
+        code, _, err = self.run_cli("graph")
+        self.assertEqual(code, 2)
+        self.assertIn("循環", err)
 
 
 class RealRepositoryTest(unittest.TestCase):
