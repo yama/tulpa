@@ -73,8 +73,8 @@ REQUIRED_SECTIONS = [
     "Artifacts and Notes",
     "Interfaces and Dependencies",
 ]
-# 書式（状態行の必須節・U<n>）を導入した最初の連番。これより前の done の ExecPlan は例外扱い
-FIRST_STRICT_ID = 3
+# 書式（状態行・必須節・U<n>）を導入する前に完了した ExecPlan。PLANS.md「書式導入前に完了した ExecPlan」
+LEGACY_IDS = ("001", "002")
 LEGACY_PLACEHOLDER = "-"
 
 FILENAME_RE = re.compile(r"^plan-(\d{3})-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$")
@@ -90,7 +90,7 @@ UNIT_DONE_RE = re.compile(r"^- \[x\] U(\d+): （\d{4}-\d{2}-\d{2} \d{2}:\d{2} JS
 UNIT_ANY_RE = re.compile(r"^- \[[ x]\] U(\d+): (.*)$")
 CHECKBOX_LIKE_RE = re.compile(r"\[[ xX]?\]")
 UNIT_TIMESTAMP_RE = re.compile(r"^（(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) JST）")
-FENCE_RE = re.compile(r"^\s*(```|~~~)")
+FENCE_RE = re.compile(r"^ {0,3}(```|~~~)")  # 4 字以上の字下げはコードブロックの中身で、フェンスではない
 # 中身を必ず書く節（PLANS.md「本文に必ず置く節」）
 FILLED_SECTIONS = ["Autonomy and Stop Conditions", "Quality Gates and Review", "Idempotence and Recovery"]
 ACCEPT_RE = re.compile(r"^- \[U(\d+)\] \S")
@@ -122,6 +122,7 @@ class Plan:
     accepted_lines: dict[str, int] = field(default_factory=dict)
     unlinked_acceptance: list[int] = field(default_factory=list)
     stray_progress: list[tuple[int, str]] = field(default_factory=list)
+    unclosed_fence: int | None = None
     extra_header_lines: list[int] = field(default_factory=list)
     filled: dict[str, bool] = field(default_factory=dict)
     pr_split: list[dict] = field(default_factory=list)
@@ -133,7 +134,7 @@ class Plan:
 
     @property
     def is_legacy(self) -> bool:
-        return self.num is not None and self.num < FIRST_STRICT_ID
+        return self.id in LEGACY_IDS
 
     @property
     def depends_on(self) -> list[str]:
@@ -221,6 +222,7 @@ def plan_rest(plan: Plan, lines: list[str]) -> Plan:
     for idx, line in enumerate(lines):
         if FENCE_RE.match(line):
             in_fence = not in_fence
+            plan.unclosed_fence = idx + 1 if in_fence else None
             continue
         if not in_fence and line.startswith("## "):
             heading = line[3:].strip()
@@ -320,6 +322,8 @@ def check_header(plan: Plan) -> None:
 def check_body(plan: Plan) -> None:
     if plan.is_legacy:
         return  # 書式導入前の ExecPlan は本文を検査しない（PLANS.md の例外。done であることは check_header が見る）
+    if plan.unclosed_fence is not None:
+        plan.add(plan.unclosed_fence, RULE_SECTIONS, "コードフェンスが閉じていない（以降の見出しを読めない）")
     for name in REQUIRED_SECTIONS:
         if name not in plan.sections:
             plan.add(1, RULE_SECTIONS, f"必須の節 `## {name}` が無い")

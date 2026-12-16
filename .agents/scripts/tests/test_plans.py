@@ -442,6 +442,23 @@ class ReadyTest(RepoTestCase):
         self.assertEqual(code, 2)
         self.assertIn("plan-004-日本語.md", err)
 
+    def test_non_plan_entry_on_ref_is_an_error(self) -> None:
+        self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone"))
+        (self.root / plans.PLANS_DIR / "archive").mkdir()
+        (self.root / plans.PLANS_DIR / "archive" / "plan-009-old.md").write_text("x\n", encoding="utf-8")
+        self.commit_all()
+        code, _, err = self.run_cli("ready", "--ref", "main")
+        self.assertEqual(code, 2)
+        self.assertIn("archive", err)
+
+    def test_missing_roadmap_on_ref_is_an_error(self) -> None:
+        self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone"))
+        (self.root / plans.ROADMAP).unlink()
+        self.commit_all()
+        code, _, err = self.run_cli("ready", "--ref", "main")
+        self.assertEqual(code, 2)
+        self.assertIn("ロードマップが無い", err)
+
     def test_missing_ref_is_an_error(self) -> None:
         self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone"))
         self.commit_all()
@@ -601,6 +618,34 @@ class LintMoreRulesTest(RepoTestCase):
         (self.root / plans.ROADMAP).write_text("# 見出しだけ\n", encoding="utf-8")
         self.write("plan-003-x.md", make_plan(milestone="-"))
         self.assert_lint_fails("マイルストーン見出しが無い")
+
+    def test_indented_backticks_are_not_a_fence(self) -> None:
+        text = make_plan().replace("## Concrete Steps\n\n本文\n", "## Concrete Steps\n\n    ```bash を使う例\n")
+        self.write("plan-003-x.md", text)
+        code, out, _ = self.run_cli("lint")
+        self.assertEqual(code, 0, out)
+
+    def test_unclosed_fence(self) -> None:
+        text = make_plan().replace("## Concrete Steps\n\n本文\n", "## Concrete Steps\n\n```bash\n")
+        self.write("plan-003-x.md", text)
+        self.assert_lint_fails("コードフェンスが閉じていない")
+
+    def test_checkbox_before_first_unit(self) -> None:
+        self.write("plan-003-x.md", make_plan(progress=["* [ ] U1: 別の記法", "- [ ] U1: a", "- [ ] U2: b"]))
+        self.assert_lint_fails("実際: `* [ ] U1: 別の記法`")
+
+    def test_fence_inside_progress_hides_heading_only_inside(self) -> None:
+        # フェンスの中の見出しを節の終わりと見なさない（section_lines 側）。Progress に後続の単位が残る
+        self.write("plan-003-x.md", make_plan(progress=["- [ ] U1: a", "```", "## メモ", "```", "- [ ] U2: b"]))
+        out = self.assert_lint_fails("実際: ````")
+        self.assertNotIn("必須の節", out)
+        self.assertNotIn("U2 に受け入れ条件", out)
+
+    def test_new_low_number_plan_gets_no_legacy_exception(self) -> None:
+        legacy = "\n".join(["# 新しい ExecPlan", "", "Status: done", "Autonomy Level: -", "Scope: -", "Excluded: -", "レビュー強度: -",
+                            "Milestone: -", "Depends On: なし", "Approved: -", "Next Actor: なし", "GitHub: 未同期", ""])
+        self.write("plan-000-new.md", legacy)
+        self.assert_lint_fails("必須の節")
 
 
 class CollectionCommandsTest(RepoTestCase):
