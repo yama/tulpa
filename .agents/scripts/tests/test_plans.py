@@ -12,6 +12,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -374,12 +375,49 @@ class ReadyTest(RepoTestCase):
         subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True)
 
     def commit_all(self) -> None:
+        # 開発者の Git 設定（署名・フック）を継承しない。フィクスチャのコミットが環境で失敗しないように
         self.git("add", "-A")
-        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "x")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
+                 "-c", f"core.hooksPath={self.no_hooks}", "commit", "-q", "-m", "x")
 
     def setUp(self) -> None:
         super().setUp()
+        self._hooks_tmp = tempfile.TemporaryDirectory()
+        self.no_hooks = self._hooks_tmp.name
+        self.addCleanup(self._hooks_tmp.cleanup)
         self.git("init", "-q", "-b", "main")
+
+    def test_fixture_commit_ignores_signing_and_hooks(self) -> None:
+        # 署名が必須で署名プログラムが無い、pre-commit フックが失敗する、の両方でもフィクスチャはコミットできる
+        self.git("config", "commit.gpgsign", "true")
+        self.git("config", "gpg.program", "false")
+        hook = self.root / ".git" / "hooks" / "pre-commit"
+        hook.parent.mkdir(parents=True, exist_ok=True)
+        hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        hook.chmod(0o755)
+        self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone"))
+        self.commit_all()
+        self.assertEqual(self.ready_ids(), ["003"])
+
+    def test_empty_ref_is_an_error(self) -> None:
+        # シェル変数が空のまま `--ref "$REF"` を渡しても、作業ツリーで代用しない
+        self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone"))
+        self.commit_all()
+        for command in ("ready", "status", "graph"):
+            with self.subTest(command=command):
+                code, _, err = self.run_cli(command, "--ref", "")
+                self.assertEqual(code, 2)
+                self.assertIn("--ref が空", err)
+
+    def test_undecodable_roadmap_on_ref_is_reported_as_unreadable(self) -> None:
+        # ロードマップが無いことと、読めないことを分ける（元の診断を返す）
+        self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone"))
+        (self.root / plans.ROADMAP).write_bytes(b"\xff\xfe")
+        self.commit_all()
+        code, _, err = self.run_cli("ready", "--ref", "main")
+        self.assertEqual(code, 2)
+        self.assertIn("UTF-8 として読めない", err)
+        self.assertNotIn("ロードマップが無い", err)
 
     def ready_ids(self, ref: str = "main") -> list[str]:
         code, out, err = self.run_cli("ready", "--json", "--ref", ref)
@@ -625,6 +663,23 @@ class LintMoreRulesTest(RepoTestCase):
         self.write("plan-003-x.md", make_plan().replace("# テスト用の ExecPlan\n\n", "# テスト用の ExecPlan\n副題\n", 1))
         self.assert_lint_fails("タイトルの次の行は空行")
 
+    def test_roadmap_heading_inside_code_fence_is_not_a_milestone(self) -> None:
+        (self.root / plans.ROADMAP).write_text(ROADMAP_TEXT + "\n```\n## 4.9 M9. 見出しの例\n```\n", encoding="utf-8")
+        self.write("plan-003-x.md", make_plan(milestone="M9"))
+        self.assert_lint_fails("Milestone `M9` がロードマップ")
+
+    def test_long_dependency_chain_does_not_hit_recursion_limit(self) -> None:
+        # 循環の検査と graph の深さの計算は再帰しない。連番の小さい方が鎖の先頭（003 → 004 → … → 999）なので、
+        # 連番順に辿ると最初の1件で鎖を全部たどる
+        for n in range(3, 1000):
+            depends = "なし" if n == 999 else f"{n + 1:03d}"
+            self.write(f"plan-{n:03d}-x.md", make_plan(depends=depends, milestone="M0"))
+        code, out, _ = self.run_cli("lint")
+        self.assertEqual(code, 0, out[:500])
+        code, out, err = self.run_cli("graph")
+        self.assertEqual(code, 0, err)
+        self.assertTrue(out.strip().split("\n")[-1].lstrip().startswith("003 "))
+
     def test_roadmap_without_milestones(self) -> None:
         (self.root / plans.ROADMAP).write_text("# 見出しだけ\n", encoding="utf-8")
         self.write("plan-003-x.md", make_plan(milestone="-"))
@@ -681,6 +736,28 @@ class LintMoreRulesTest(RepoTestCase):
         self.assertNotIn("必須の節", out)
         self.assertNotIn("U2 に受け入れ条件", out)
         self.assertNotIn("U2 が Progress に無い", out)
+
+    def test_acceptance_inside_code_fence_does_not_count(self) -> None:
+        # コード例の `- [U2] …` を U2 の受け入れ条件として数えない
+        self.write("plan-003-x.md", make_plan(acceptance=["- [U1] a", "```", "- [U2] コマンドの出力例", "```"]))
+        self.assert_lint_fails("U2 に受け入れ条件")
+
+    def test_crlf_plan_is_read_like_lf(self) -> None:
+        (self.root / plans.PLANS_DIR / "plan-003-x.md").write_bytes(make_plan().replace("\n", "\r\n").encode("utf-8"))
+        code, out, _ = self.run_cli("lint")
+        self.assertEqual(code, 0, out)
+
+    def test_crlf_closing_fence_closes(self) -> None:
+        text = make_plan().replace("## Concrete Steps\n\n本文\n", "## Concrete Steps\n\n```\n## Progress\n```\n")
+        (self.root / plans.PLANS_DIR / "plan-003-x.md").write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
+        code, out, _ = self.run_cli("lint")
+        self.assertEqual(code, 0, out)
+
+    def test_huge_pr_range_is_rejected_without_expanding(self) -> None:
+        self.write("plan-003-x.md", make_plan(pr_split=["- PR1: U1-U100000000"]))
+        start = time.monotonic()
+        self.assert_lint_fails("PR1 の U3 が Progress に無い")
+        self.assertLess(time.monotonic() - start, 5)
 
     def test_checkbox_before_first_unit(self) -> None:
         self.write("plan-003-x.md", make_plan(progress=["* [ ] U1: 別の記法", "- [ ] U1: a", "- [ ] U2: b"]))
@@ -756,10 +833,32 @@ class StateTableTest(RepoTestCase):
         self.assertEqual(rows, set(plans.ALLOWED_STATES) | {("done", "-", "なし")})
 
     def test_approval_wait_with_supplement_is_rejected(self) -> None:
-        for approved in ("未", "2026-12-16 someone"):
-            with self.subTest(approved=approved):
-                self.write("plan-003-x.md", make_plan(approved=approved, next_actor="human — 着手の了承（補足）"))
-                self.assert_lint_fails("補足を付けずに")
+        self.write("plan-003-x.md", make_plan(approved="未", next_actor="human — 着手の了承（補足）"))
+        self.assert_lint_fails("補足を付けずに")
+
+    def test_approved_human_reason_must_not_start_with_approval_wait(self) -> None:
+        # 了承済みの人待ちの理由は自由だが、`着手の了承` で始めると了承待ちと見分けられない（PLANS.md「許される組」）
+        for actor in ("human — 着手の了承（補足）", "human — 着手の了承記録を転記する"):
+            with self.subTest(actor=actor):
+                self.write("plan-003-x.md", make_plan(approved="2026-12-16 someone", next_actor=actor))
+                self.assert_lint_fails("`着手の了承` で始めない")
+
+    def test_approved_human_reason_mentioning_approval_later_is_allowed(self) -> None:
+        self.write("plan-003-x.md", make_plan(approved="2026-12-16 someone", next_actor="human — 初期設定（着手の了承の後に頼んだもの）"))
+        code, out, _ = self.run_cli("lint")
+        self.assertEqual(code, 0, out)
+
+    def test_paused_ai_with_every_unit_done_is_rejected(self) -> None:
+        # 最後の PR は PR 分割の区切りではなく全単位の完了（`done`・`なし`）
+        done = ["- [x] U1: （2026-12-16 10:00 JST）a", "- [x] U2: （2026-12-16 11:00 JST）b"]
+        self.write("plan-003-x.md", make_plan(status="paused", progress=done, pr_split=["- PR1: U1", "- PR2: U2"]))
+        self.assert_lint_fails("最後の PR は `done`・`なし`")
+
+    def test_paused_ai_with_remaining_unit_is_allowed(self) -> None:
+        progress = ["- [x] U1: （2026-12-16 10:00 JST）a", "- [ ] U2: b"]
+        self.write("plan-003-x.md", make_plan(status="paused", progress=progress, pr_split=["- PR1: U1", "- PR2: U2"]))
+        code, out, _ = self.run_cli("lint")
+        self.assertEqual(code, 0, out)
 
     def test_legacy_exception_is_only_done_dash_none(self) -> None:
         done = ["- [x] U1: （2026-12-16 10:00 JST）a"]

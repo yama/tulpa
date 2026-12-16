@@ -172,8 +172,11 @@ class PlansError(Exception):
 # ---------------------------------------------------------------------------
 
 
-def section_lines(lines: list[str], sections: dict[str, int], name: str) -> list[tuple[int, str]]:
-    """見出し name の直後から次の `## ` 見出しまでの (行番号, 行) を返す。行番号は 1 始まり。"""
+def section_lines(lines: list[str], sections: dict[str, int], name: str, *, skip_code: bool = False) -> list[tuple[int, str]]:
+    """見出し name の直後から次の `## ` 見出しまでの (行番号, 行) を返す。行番号は 1 始まり。
+
+    skip_code=True ならコードフェンス（フェンスの行を含む）の中の行を返さない（コード例を本文として数えない）。
+    """
     if name not in sections:
         return []
     start = sections[name]  # 見出しの行番号（1 始まり）
@@ -183,7 +186,8 @@ def section_lines(lines: list[str], sections: dict[str, int], name: str) -> list
         line = lines[idx]
         if not in_code[idx] and line.startswith("## "):
             break
-        out.append((idx + 1, line))
+        if not (skip_code and in_code[idx]):
+            out.append((idx + 1, line))
     return out
 
 
@@ -209,6 +213,11 @@ def code_block_lines(lines: list[str]) -> tuple[list[bool], int | None]:
     return in_code, opened_at
 
 
+def split_lines(text: str) -> list[str]:
+    """行に分ける。CRLF（チェックアウト時の改行の変換）も LF と同じ行として扱う。"""
+    return text.replace("\r\n", "\n").split("\n")
+
+
 def valid_date(text: str, fmt: str) -> bool:
     try:
         datetime.datetime.strptime(text, fmt)
@@ -220,7 +229,7 @@ def valid_date(text: str, fmt: str) -> bool:
 def parse_plan(path: str, text: str) -> Plan:
     name = Path(path).name
     m = FILENAME_RE.match(name)
-    lines = text.split("\n")
+    lines = split_lines(text)
     title = lines[0][2:].strip() if lines and lines[0].startswith("# ") else ""
     plan = Plan(path=path, id=m.group(1) if m else None, title=title)
 
@@ -281,7 +290,7 @@ def plan_rest(plan: Plan, lines: list[str]) -> Plan:
     for name in FILLED_SECTIONS:
         plan.filled[name] = any(line.strip() for _, line in section_lines(lines, plan.sections, name))
 
-    for lineno, line in section_lines(lines, plan.sections, "Validation and Acceptance"):
+    for lineno, line in section_lines(lines, plan.sections, "Validation and Acceptance", skip_code=True):
         am = ACCEPT_RE.match(line)
         if am:
             plan.accepted_units.add(f"U{am.group(1)}")
@@ -300,9 +309,7 @@ def plan_rest(plan: Plan, lines: list[str]) -> Plan:
         last = int(pm.group(3)) if pm.group(3) else first
         if last < first:
             plan.add(lineno, RULE_PR_SPLIT, f"PR{pm.group(1)} の範囲 U{first}-U{last} が逆順")
-        plan.pr_split.append(
-            {"name": f"PR{pm.group(1)}", "units": [f"U{n}" for n in range(first, last + 1)], "line": lineno}
-        )
+        plan.pr_split.append({"name": f"PR{pm.group(1)}", "first": first, "last": last, "line": lineno})
     return plan
 
 
@@ -354,7 +361,8 @@ def state_key(header: dict[str, str]) -> tuple[str, str, str]:
     if na == APPROVAL_WAIT:
         actor = "approval"
     elif na.startswith(APPROVAL_WAIT):
-        actor = "approval+補足"  # 了承待ちは補足を付けずに書く（PLANS.md「許される組」）。どの組にも当たらない
+        # 理由を「着手の了承」で始めない（了承待ちと見分けるため。PLANS.md「許される組」）。どの組にも当たらない
+        actor = "approval+補足"
     else:
         actor = "human" if NEXT_HUMAN_RE.match(na) else na
     return header.get("Status", ""), approved, actor
@@ -371,8 +379,10 @@ def check_state_combination(plan: Plan, legacy: bool) -> None:
     if key not in ALLOWED_STATES:
         shown = f"Status: {h['Status']}・Approved: {h['Approved']}・Next Actor: {h['Next Actor']}"
         hint = ""
-        if key[2] == "approval+補足":
+        if key[2] == "approval+補足" and key[1] == "未":
             hint = "（了承待ちは補足を付けずに `human — 着手の了承` と書く。補足は Decision Log へ）"
+        elif key[2] == "approval+補足":
+            hint = "（了承済みの人待ちの理由は `着手の了承` で始めない。了承待ちと見分けられなくなる）"
         elif key[2] == "approval" or key[:2] == ("todo", "未"):
             hint = "（`human — 着手の了承` は `Approved: 未` とだけ組める）"
         plan.add(plan.header_lines["Status"], RULE_STATE, f"状態の組が状態の表に無い: {shown}{hint}")
@@ -393,6 +403,8 @@ def check_body(plan: Plan) -> None:
     for lineno, line in plan.stray_progress:
         if not line.startswith("- "):
             plan.add(lineno, RULE_PROGRESS, f"Progress の単位行の後ろ、またはチェックボックスを含む行は `- [ ] U<n>: …` の形にする（折り返し・別の記法を使わない。実際: `{line[:40]}`）")
+    if (plan.header.get("Status"), plan.header.get("Next Actor")) == ("paused", "AI") and plan.units and all(u["done"] for u in plan.units):
+        plan.add(plan.header_lines["Status"], RULE_STATE, "全単位が完了しているのに `paused`・`AI`（PR 分割の区切りは次の PR があるときだけ。最後の PR は `done`・`なし`）")
     if plan.header.get("Status") == "done":
         for unit in plan.units:
             if unit["id"] and not unit["done"]:
@@ -430,16 +442,22 @@ def check_body(plan: Plan) -> None:
         plan.add(plan.accepted_lines.get(unit_id, accept_line), RULE_ACCEPTANCE, f"受け入れ条件の {unit_id} が Progress に無い")
 
     if plan.pr_split:
-        covered: list[str] = []
+        covered: set[str] = set()
         for i, pr in enumerate(plan.pr_split, start=1):
             if pr["name"] != f"PR{i}":
                 plan.add(pr["line"], RULE_PR_SPLIT, f"PR は PR1 から順に振る（{pr['name']} の位置は PR{i}）")
-            for u in pr["units"]:
+            if pr["last"] - pr["first"] + 1 > len(seen):
+                # 展開する前に確かめる。Progress より広い範囲を1単位ずつ展開しない（最初の欠けた単位は len(seen)+1 歩以内に見つかる）
+                nums = {int(u[1:]) for u in seen}
+                gap = next(n for n in range(pr["first"], pr["last"] + 1) if n not in nums)
+                plan.add(pr["line"], RULE_PR_SPLIT, f"{pr['name']} の U{gap} が Progress に無い（範囲 U{pr['first']}-U{pr['last']} が Progress の単位の数 {len(seen)} より広い）")
+                continue
+            for u in pr_units(pr):
                 if u not in seen:
                     plan.add(pr["line"], RULE_PR_SPLIT, f"{pr['name']} の {u} が Progress に無い")
                 if u in covered:
                     plan.add(pr["line"], RULE_PR_SPLIT, f"{u} が複数の PR に入っている")
-                covered.append(u)
+                covered.add(u)
         missing = [u for u in sorted(seen, key=lambda u: int(u[1:])) if u not in covered]
         if missing:
             plan.add(plan.sections["PR Split"], RULE_PR_SPLIT, f"どの PR にも入っていない単位がある: {', '.join(missing)}")
@@ -447,8 +465,15 @@ def check_body(plan: Plan) -> None:
         plan.add(plan.sections["PR Split"], RULE_PR_SPLIT, "`## PR Split` に PR の行が無い（分けないなら節ごと消す）")
 
 
+def pr_units(pr: dict) -> list[str]:
+    return [f"U{n}" for n in range(pr["first"], pr["last"] + 1)]
+
+
 def roadmap_milestones(text: str) -> set[str]:
-    return {m.group(1) for line in text.split("\n") if (m := ROADMAP_MILESTONE_RE.match(line))}
+    """コードフェンスの外の `## 4.x Mn. …` 見出しだけをマイルストーンとして読む。"""
+    lines = split_lines(text)
+    in_code, _ = code_block_lines(lines)
+    return {m.group(1) for idx, line in enumerate(lines) if not in_code[idx] and (m := ROADMAP_MILESTONE_RE.match(line))}
 
 
 def check_collection(plans: list[Plan], milestones: set[str]) -> list[Problem]:
@@ -479,16 +504,24 @@ def check_collection(plans: list[Plan], milestones: set[str]) -> list[Problem]:
     graph = {pid: [d for d in p.depends_on if d in by_id and d != pid] for pid, p in by_id.items()}
     reported: set[frozenset] = set()
     state: dict[str, int] = {}  # 0 未訪問 / 1 訪問中 / 2 完了
-    stack: list[str] = []
-
-    def visit(node: str) -> None:
-        state[node] = 1
-        stack.append(node)
-        for dep in graph[node]:
-            if state.get(dep, 0) == 0:
-                visit(dep)
+    # 深さ優先探索を再帰せずに行う（長い依存の鎖でも再帰の上限に当たらない）
+    for start in sorted(graph):
+        if state.get(start, 0):
+            continue
+        state[start] = 1
+        path = [start]
+        frames = [iter(graph[start])]
+        while frames:
+            dep = next(frames[-1], None)
+            if dep is None:
+                frames.pop()
+                state[path.pop()] = 2
+            elif state.get(dep, 0) == 0:
+                state[dep] = 1
+                path.append(dep)
+                frames.append(iter(graph[dep]))
             elif state[dep] == 1:
-                cycle = stack[stack.index(dep):] + [dep]
+                cycle = path[path.index(dep):] + [dep]
                 key = frozenset(cycle)
                 if key not in reported:
                     reported.add(key)
@@ -496,12 +529,6 @@ def check_collection(plans: list[Plan], milestones: set[str]) -> list[Problem]:
                     problems.append(
                         Problem(p.path, p.header_lines.get("Depends On", 1), RULE_DEPENDS, "依存が循環している: " + " → ".join(cycle))
                     )
-        stack.pop()
-        state[node] = 2
-
-    for pid in sorted(graph):
-        if state.get(pid, 0) == 0:
-            visit(pid)
     return problems
 
 
@@ -557,12 +584,16 @@ def git(root: Path, *args: str) -> bytes:
 
 
 def read_ref(root: Path, ref: str) -> tuple[dict[str, str], str | None]:
+    if not ref:
+        raise PlansError("--ref が空（参照名を渡す）。作業ツリーでは代用しない")
     check = subprocess.run(
         ["git", "-C", str(root), "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], capture_output=True, text=True
     )
     if check.returncode != 0:
         raise PlansError(f"Git の参照 `{ref}` が無い（`git fetch` したか、--ref を確かめる）。作業ツリーでは代用しない")
-    entries = [e for e in git(root, "ls-tree", "-z", ref, f"{PLANS_DIR}/").split(b"\0") if e]
+    # 解決したコミットから全部を読む（途中で fetch されても、一覧と本文が別のコミットにならない）
+    commit = check.stdout.strip()
+    entries = [e for e in git(root, "ls-tree", "-z", commit, f"{PLANS_DIR}/").split(b"\0") if e]
     files: dict[str, str] = {}
     others = []
     for entry in entries:
@@ -571,14 +602,13 @@ def read_ref(root: Path, ref: str) -> tuple[dict[str, str], str | None]:
         if meta.split()[1] != b"blob" or not name.endswith(".md"):
             others.append(name)
             continue
-        files[name] = decode(git(root, "show", f"{ref}:{name}"), f"{ref}:{name}")
+        files[name] = decode(git(root, "show", f"{commit}:{name}"), f"{ref}:{name}")
     if others:
         raise PlansError(f"{ref} の {PLANS_DIR} に ExecPlan 以外のファイルやディレクトリがある: {', '.join(others)}")
-    try:
-        roadmap = decode(git(root, "show", f"{ref}:{ROADMAP}"), f"{ref}:{ROADMAP}")
-    except PlansError:
-        roadmap = None
-    return files, roadmap
+    # 無いときだけ None（lint が報告する）。読めない・git が失敗したときは元の診断で止める
+    if not git(root, "ls-tree", "--name-only", commit, "--", ROADMAP).strip():
+        return files, None
+    return files, decode(git(root, "show", f"{commit}:{ROADMAP}"), f"{ref}:{ROADMAP}")
 
 
 # ---------------------------------------------------------------------------
@@ -607,7 +637,7 @@ def to_record(plan: Plan, by_id: dict[str, Plan]) -> dict:
         "review_strength": (h.get("レビュー強度", "").split(" — ")[0] or None) if h.get("レビュー強度") != LEGACY_PLACEHOLDER else None,
         "github_issue": int(gm.group(1)) if gm else None,
         "units": [{"id": u["id"], "done": u["done"], "text": u["text"]} for u in plan.units if u["id"]],
-        "pr_split": [{"name": p["name"], "units": p["units"]} for p in plan.pr_split],
+        "pr_split": [{"name": p["name"], "units": pr_units(p)} for p in plan.pr_split],
     }
 
 
@@ -661,18 +691,21 @@ def format_graph(records: list[dict]) -> str:
     """依存の浅い順（同じ深さは連番順）に、各 ExecPlan とその依存先を並べる。"""
     by_id = {r["id"]: r for r in records}
     depth: dict[str, int] = {}
-
-    def d(pid: str, seen: frozenset = frozenset()) -> int:
-        if pid in depth:
-            return depth[pid]
-        if pid in seen:
-            return 0  # 循環は lint が報告する。ここでは表示を止めない
-        deps = [x for x in by_id[pid]["depends_on"] if x in by_id]
-        depth[pid] = 1 + max((d(x, seen | {pid}) for x in deps), default=-1)
-        return depth[pid]
-
-    for pid in by_id:
-        d(pid)
+    # 依存先から順に求める（再帰しない。長い依存の鎖でも再帰の上限に当たらない）
+    for start in sorted(by_id):
+        stack = [start]
+        on_stack = {start}
+        while stack:
+            pid = stack[-1]
+            deps = [x for x in by_id[pid]["depends_on"] if x in by_id]
+            pending = [x for x in deps if x not in depth and x not in on_stack]  # on_stack は循環（lint が報告する）
+            if pending:
+                stack.extend(pending)
+                on_stack.update(pending)
+                continue
+            depth[pid] = 1 + max((depth.get(x, 0) for x in deps), default=-1)
+            stack.pop()
+            on_stack.discard(pid)
     lines = []
     for r in sorted(records, key=lambda r: (depth[r["id"]], r["id"])):
         head = f"{'  ' * depth[r['id']]}{r['id']} [{r['milestone'] or '-'} {r['status']}] {r['title']}"
@@ -722,7 +755,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         ref = getattr(args, "ref", None)
-        files, roadmap = read_ref(root, ref) if ref else read_worktree(root)
+        files, roadmap = read_ref(root, ref) if ref is not None else read_worktree(root)
         records = load_records(files, roadmap, f"`{ref}`" if ref else "作業ツリー")
         if args.command == "status":
             if args.milestone:
