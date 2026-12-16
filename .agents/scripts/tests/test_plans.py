@@ -16,6 +16,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+REPO_ROOT = Path(__file__).resolve().parents[3]
 import plans  # noqa: E402
 
 ROADMAP_TEXT = """# ロードマップ
@@ -53,14 +54,19 @@ def make_plan(
     status: str = "todo",
     milestone: str = "M0",
     depends: str = "なし",
-    approved: str = "未",
-    next_actor: str = "human — 着手の了承",
+    approved: str | None = None,
+    next_actor: str | None = None,
     progress: list[str] | None = None,
     acceptance: list[str] | None = None,
     pr_split: list[str] | None = None,
     header_override: dict[str, str] | None = None,
     drop_section: str | None = None,
 ) -> str:
+    # 既定値は PLANS.md「状態の表」の許される組になるように決める
+    if approved is None:
+        approved = "未" if status == "todo" else "2026-12-16 someone"
+    if next_actor is None:
+        next_actor = "なし" if status == "done" else ("human — 着手の了承" if approved == "未" else "AI")
     header = {
         "Status": status,
         "Autonomy Level": "B（実行＋報告）",
@@ -192,12 +198,10 @@ class LintHeaderTest(RepoTestCase):
 
     def test_done_requires_next_actor_none(self) -> None:
         self.write("plan-003-x.md", make_plan(status="done", next_actor="AI"))
-        self.assert_lint_fails("`Next Actor: なし` にする")
-
+        self.assert_lint_fails("状態の組が状態の表に無い")
     def test_next_actor_none_requires_done(self) -> None:
         self.write("plan-003-x.md", make_plan(next_actor="なし"))
-        self.assert_lint_fails("`Status: done` のときだけ")
-
+        self.assert_lint_fails("状態の組が状態の表に無い")
     def test_strength_needs_reason(self) -> None:
         self.write("plan-003-x.md", make_plan(header_override={"レビュー強度": "厳格"}))
         self.assert_lint_fails("レビュー強度は")
@@ -383,7 +387,7 @@ class ReadyTest(RepoTestCase):
         return [r["id"] for r in json.loads(out)]
 
     def test_ready_requires_dependency_done_on_ref(self) -> None:
-        self.write("plan-003-a.md", make_plan(status="in_progress", next_actor="AI", approved="2026-12-16 someone"))
+        self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone", next_actor="human — 初期設定"))
         self.write("plan-004-b.md", make_plan(depends="003", approved="2026-12-16 someone"))
         self.commit_all()
         self.assertEqual(self.ready_ids(), [])
@@ -398,22 +402,29 @@ class ReadyTest(RepoTestCase):
         self.commit_all()
         self.assertEqual(self.ready_ids(), [])
 
-    def test_approved_todo_is_ready_even_if_next_actor_is_human(self) -> None:
-        self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone", next_actor="human — 着手の了承"))
-        self.commit_all()
-        self.assertEqual(self.ready_ids(), ["003"])
-
-    def test_paused_waiting_for_human_is_not_ready(self) -> None:
-        self.write("plan-003-a.md", make_plan(status="paused", approved="2026-12-16 someone", next_actor="human — 判断待ち"))
-        self.write("plan-004-b.md", make_plan(status="paused", approved="2026-12-16 someone", next_actor="AI"))
+    def test_approved_todo_waiting_for_human_is_not_ready(self) -> None:
+        self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone", next_actor="human — 初期設定"))
+        self.write("plan-004-b.md", make_plan(approved="2026-12-16 someone"))
         self.commit_all()
         self.assertEqual(self.ready_ids(), ["004"])
-
-    def test_in_progress_is_not_ready(self) -> None:
-        self.write("plan-003-a.md", make_plan(status="in_progress", approved="2026-12-16 someone", next_actor="AI"))
+    def test_paused_waiting_for_human_on_ref_is_an_error(self) -> None:
+        self.write("plan-003-a.md", make_plan(status="paused", next_actor="human — 判断待ち"))
         self.commit_all()
-        self.assertEqual(self.ready_ids(), [])
+        code, _, err = self.run_cli("ready", "--ref", "main")
+        self.assertEqual(code, 2)
+        self.assertIn("003（paused）", err)
 
+    def test_paused_for_ai_is_ready(self) -> None:
+        self.write("plan-003-a.md", make_plan(status="paused"))
+        self.commit_all()
+        self.assertEqual(self.ready_ids(), ["003"])
+    def test_in_progress_on_ref_is_an_error(self) -> None:
+        # 途中の PR を誤ってマージしたときは、着手できる ExecPlan を推測せずに止める
+        self.write("plan-003-a.md", make_plan(status="in_progress"))
+        self.commit_all()
+        code, _, err = self.run_cli("ready", "--ref", "main")
+        self.assertEqual(code, 2)
+        self.assertIn("作業途中の ExecPlan がある: 003（in_progress）", err)
     def test_default_ref_is_origin_main(self) -> None:
         self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone"))
         self.commit_all()
@@ -666,6 +677,36 @@ class CollectionCommandsTest(RepoTestCase):
         code, _, err = self.run_cli("graph")
         self.assertEqual(code, 2)
         self.assertIn("循環", err)
+
+
+class StateTableTest(RepoTestCase):
+    """PLANS.md「状態の表」の許される組だけが通る（許可リスト）。"""
+
+    APPROVED = {"未": "未", "date": "2026-12-16 someone", "-": "-"}
+    ACTORS = {"AI": "AI", "approval": "human — 着手の了承", "human": "human — 初期設定", "なし": "なし"}
+
+    def test_every_combination(self) -> None:
+        for status in plans.STATUSES:
+            for akind, approved in self.APPROVED.items():
+                for nkind, actor in self.ACTORS.items():
+                    with self.subTest(status=status, approved=approved, actor=actor):
+                        progress = None
+                        if status == "done":
+                            progress = ["- [x] U1: （2026-12-16 10:00 JST）a", "- [x] U2: （2026-12-16 11:00 JST）b"]
+                        self.write("plan-003-x.md", make_plan(status=status, approved=approved, next_actor=actor, progress=progress))
+                        code, out, _ = self.run_cli("lint")
+                        if (status, akind, nkind) in plans.ALLOWED_STATES:
+                            self.assertEqual(code, 0, out)
+                        else:
+                            self.assertEqual(code, 1, f"{status}/{approved}/{actor} が通った")
+                            self.assertIn(plans.RULE_STATE if akind != "-" else "Approved", out)
+
+    def test_table_matches_plans_md(self) -> None:
+        # 許可リストが PLANS.md の表の行と同じ数であることを確かめる（表を変えたらツールも変える）
+        text = (REPO_ROOT / ".agents/PLANS.md").read_text(encoding="utf-8")
+        section = text.split("### 許される組", 1)[1].split("\n### ", 1)[0]
+        rows = [l for l in section.splitlines() if l.startswith("| `")]
+        self.assertEqual(len(rows), len(plans.ALLOWED_STATES) + 1)  # + 書式導入前の行
 
 
 class RealRepositoryTest(unittest.TestCase):

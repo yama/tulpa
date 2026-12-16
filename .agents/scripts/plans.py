@@ -38,6 +38,18 @@ RULE_ACCEPTANCE = "PLANS.md「受け入れ条件に単位を結ぶ」"
 RULE_PR_SPLIT = "PLANS.md「PR の分け方」"
 RULE_DEPENDS = "PLANS.md「冒頭の状態行」Depends On"
 RULE_MILESTONE = "PLANS.md「冒頭の状態行」Milestone"
+RULE_STATE = "PLANS.md「許される組」"
+APPROVAL_WAIT = "human — 着手の了承"
+# PLANS.md「状態の表」の「許される組」。(Status, Approved の種類, Next Actor の種類)
+ALLOWED_STATES = {
+    ("todo", "未", "approval"): "了承待ち",
+    ("todo", "date", "AI"): "了承済み",
+    ("todo", "date", "human"): "了承済み・着手前の人の作業待ち",
+    ("in_progress", "date", "AI"): "作業中",
+    ("paused", "date", "AI"): "AI が再開してよい中断",
+    ("paused", "date", "human"): "人の判断・作業待ち",
+    ("done", "date", "なし"): "完了",
+}
 
 HEADER_KEYS = [
     "Status",
@@ -310,13 +322,31 @@ def check_header(plan: Plan) -> None:
         na = h["Next Actor"]
         if not (na in ("AI", "なし") or NEXT_HUMAN_RE.match(na)):
             plan.add(ln["Next Actor"], RULE_HEADER, "Next Actor は `AI`・`human — 待っている判断`・`なし` のどれか")
-        status = h.get("Status")
-        if na == "なし" and status != "done":
-            plan.add(ln["Next Actor"], RULE_HEADER, "`Next Actor: なし` は `Status: done` のときだけ")
-        if status == "done" and na != "なし":
-            plan.add(ln["Next Actor"], RULE_HEADER, "`Status: done` なら `Next Actor: なし` にする")
+    check_state_combination(plan, legacy)
     if "GitHub" in h and not (h["GitHub"] == "未同期" or GITHUB_RE.match(h["GitHub"])):
         plan.add(ln["GitHub"], RULE_HEADER, "GitHub は `未同期` か `Issue #<番号>`")
+
+
+def state_key(header: dict[str, str]) -> tuple[str, str, str]:
+    ap = header.get("Approved", "")
+    approved = "未" if ap == "未" else ("-" if ap == LEGACY_PLACEHOLDER else "date")
+    na = header.get("Next Actor", "")
+    actor = "approval" if na == APPROVAL_WAIT else ("human" if NEXT_HUMAN_RE.match(na) else na)
+    return header.get("Status", ""), approved, actor
+
+
+def check_state_combination(plan: Plan, legacy: bool) -> None:
+    """Status・Approved・Next Actor の組を PLANS.md「状態の表」の許可リストで検査する。"""
+    h = plan.header
+    if any(k not in h for k in ("Status", "Approved", "Next Actor")) or h["Status"] not in STATUSES:
+        return  # 個々の値の誤りは check_header が報告する
+    key = state_key(h)
+    if legacy and key == ("done", "-", "なし"):
+        return
+    if key not in ALLOWED_STATES:
+        shown = f"Status: {h['Status']}・Approved: {h['Approved']}・Next Actor: {h['Next Actor']}"
+        hint = "（`human — 着手の了承` は `Approved: 未` とだけ組める）" if key[2] == "approval" or key[:2] == ("todo", "未") else ""
+        plan.add(plan.header_lines["Status"], RULE_STATE, f"状態の組が状態の表に無い: {shown}{hint}")
 
 
 def check_body(plan: Plan) -> None:
@@ -567,11 +597,15 @@ def load_records(files: dict[str, str], roadmap_text: str | None, where: str) ->
 
 
 def is_ready(rec: dict) -> bool:
+    """PLANS.md「着手できる ExecPlan と再開」のうち git だけで判定できる条件。"""
     if rec["approved"] is None or not rec["deps_satisfied"]:
         return False
-    if rec["status"] == "todo":
-        return True
-    return rec["status"] == "paused" and rec["next_actor"] == "AI"
+    return rec["status"] in ("todo", "paused") and rec["next_actor"] == "AI"
+
+
+def unfinished_on_ref(records: list[dict]) -> list[dict]:
+    """main に作業途中の状態があれば、途中の PR を誤ってマージしたことを示す。"""
+    return [r for r in records if r["status"] == "in_progress" or (r["status"] == "paused" and r["next_actor"] == "human")]
 
 
 def format_table(records: list[dict]) -> str:
@@ -666,6 +700,13 @@ def main(argv: list[str] | None = None) -> int:
                 records = [r for r in records if r["milestone"] == args.milestone]
             print(json.dumps(records, ensure_ascii=False, indent=2) if args.json else format_table(records))
         elif args.command == "ready":
+            stuck = unfinished_on_ref(records)
+            if stuck:
+                names = ", ".join(f"{r['id']}（{r['status']}）" for r in stuck)
+                raise PlansError(
+                    f"`{ref or '作業ツリー'}` に作業途中の ExecPlan がある: {names}。途中の PR を誤ってマージしたときは "
+                    "PLANS.md「状態の表」の「途中の PR を誤ってマージした」に従って直す"
+                )
             records = [r for r in records if is_ready(r)]
             if args.json:
                 print(json.dumps(records, ensure_ascii=False, indent=2))

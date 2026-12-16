@@ -129,6 +129,9 @@ AI が仮決めしてよいこと: パーサの実装方法、エラーメッセ
   Rationale: Design Priority（`PLANS.md` が正本）。状態の種類と状態行の項目は変えていないため、止める条件には当たらない。
   Date/Author: 2026-12-16 / Claude（レビューの指摘による）
 
+- Decision: PR #4 の再構成（`.agents/PLANS.md`「状態の表」）を取り込み、`lint` に状態の組の許可リストを足した。`ready` は `Next Actor: AI` を必須にし、`main` 上に作業途中の状態（`in_progress`、`paused`・`human`）があればエラーで止める。
+  Rationale: 状態の定義を表に一本化し、表に無い組をツールが黙って通さないため（独立レビューで、表に無い13通りの組が lint を通ると分かった）。`done` の後のレビュー指摘として、状態は `done` のまま記録する（`.agents/PLANS.md`「状態の表」の遷移）。
+  Date/Author: 2026-12-16 / Claude（メンテナの決定: PR #5 のマージ前に直す）
 ## Outcomes & Retrospective
 
 達成: ExecPlan の書式・依存・Milestone を `plans.py lint` と PR ごとの `harness` ワークフローで機械的に検査できるようになった。状態・依存関係・着手できる ExecPlan は `plans.py status / graph / ready` で ExecPlan から集計できる（WBS の代わり）。`status --json`・`ready --json` は 004・005 の入力になる。
