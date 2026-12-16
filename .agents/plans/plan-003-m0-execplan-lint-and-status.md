@@ -1,6 +1,6 @@
 # ExecPlan の書式検査・状態集計とハーネスの CI を用意する
 
-Status: merged
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `.agents/scripts/plans.py`・`.agents/scripts/tests/`（新設）・`.agents/PLANS.md`・`.agents/skills/execplan-create/`・`.agents/skills/execplan-update/`・`.agents/plans/plan-001-*.md` と `plan-002-*.md` の冒頭の状態行・`.github/workflows/harness.yml`（新設）・`docs/architecture/mvp-implementation-roadmap.md` の依存関係の図・`CLAUDE.md` のコマンド欄
 Excluded: `.claude/hooks/` の判定ロジック、既存 ExecPlan 001・002 の本文の書き換え、GitHub の設定変更（ブランチ保護・必須チェック）、Laravel
