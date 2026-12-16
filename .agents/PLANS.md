@@ -158,7 +158,7 @@ GitHub: 未同期
 
 ### 着手できる ExecPlan と再開
 
-- 着手できる ExecPlan は、`main` 上で `Approved` が日付・`Depends On` がすべて `done`・`Status` が `todo` か `paused`・`Next Actor: AI` で、**作業中でない**（open PR が無い）もの。`plans.py ready` は git だけで判定できる条件を返し、`--exclude-in-flight` を付けると open PR のあるものも除く（`execplan-run` は付けて呼ぶ。このオプションは ExecPlan 004 で用意する。それまでは `ready` の結果に open PR のあるものも残るので、`gh pr list --state open` で作業中のブランチを別に確かめる）。`main` 上に `in_progress` があれば、途中の PR がマージされた誤りなので `ready` はエラーで止まる（`paused`・`human` は着手の対象から外れるだけ）
+- 着手できる ExecPlan は、`main` 上で `Approved` が日付・`Depends On` がすべて `done`・`Status` が `todo` か `paused`・`Next Actor: AI` で、**作業中でない**（open PR が無い）もの。`plans.py ready` は git だけで判定できる条件を返し、`--exclude-in-flight` を付けると open PR のあるものも除く（`execplan-run` は付けて呼ぶ。このオプションは ExecPlan 004 で用意する。それまでは `ready` の結果に open PR のあるものも残るので、`gh pr list --state open --limit 1000 --json headRefName` で作業中のブランチを全件取って別に確かめる。`--limit` を付けないと30件で切れる）。`main` 上に `in_progress` があれば、途中の PR がマージされた誤りなので `ready` はエラーで止まる（`paused`・`human` は着手の対象から外れるだけ）
 - 作業中の ExecPlan を再開するのは、人が連番を指定して `execplan-run` を呼んだときだけ（その open PR のブランチで続ける）。`paused`・`human` のまま呼ばれたら、人の判断を確かめて「人が判断した」と「再開」の2つの遷移を記録してから続ける。連番を指定しない呼び出しは作業中の ExecPlan を選ばない。どのセッションの作業かは記録しない（人が指定する）
 
 ### 了承の効力
@@ -193,7 +193,7 @@ ExecPlan 003 は `plans.py` を、004 は `execplan-run` を作る ExecPlan で�
 PR を分けたときの進め方（`execplan-run` が従う）:
 
 - ブランチは `plan/<連番>-<名前>-pr<番号>`。PR<n+1> のブランチは、PR<n> が `main` に入ってから `origin/main` から切る（積み重ねた PR は作らない）
-- 次の PR がある PR<n> の最後の単位を終えたら `Status: paused`・`Next Actor: AI` にし、PR<n> の最後の単位の `Progress` の行に「PR<n+1> は PR<n> のマージ後」と書き添え、PR<n> を Ready for review にして止める。PR<n+1> の最初のコミットも着手と同じく、すぐ push して draft PR を作る。PR<n> がマージされると `main` 上でこの状態になり、`ready` に現れる（マージ待ちは open PR で分かるので `human` にしない）。最後の PR の最後の単位を終えたら、区切りではなく「全単位の完了」で `done`・`なし` にする（`lint` は全単位が完了した `paused`・`AI` を拒否する）
+- 次の PR がある PR<n> の最後の単位を終えたら `Status: paused`・`Next Actor: AI` にし、PR<n> の最後の単位の `Progress` の行に「PR<n+1> は PR<n> のマージ後」と書き添え、PR<n> を Ready for review にして止める。PR<n+1> の最初のコミットも着手と同じく、すぐ push して draft PR を作る。PR<n> がマージされると `main` 上でこの状態になり、`ready` に現れる（マージ待ちは open PR で分かるので `human` にしない）。最後の PR の最後の単位を終えたら、区切りではなく「全単位の完了」で `done`・`なし` にする（`lint` は全単位が完了した `paused`・`AI` を拒否する）。後続の PR の単位をすべてやめるときは、受け入れ条件の削除に当たるので「了承済みの内容を変える（作業中）」で再了承を受け、人が `Approved` を書き換えたら `paused`・`AI` ではなく `done`・`なし` にする
 - 子 Issue は各 PR の本文の `Closes #<子 Issue>` で閉じ、親 Issue は最後の PR の本文に `Closes #<親 Issue>` を足して閉じる
 
 ## レビュー強度

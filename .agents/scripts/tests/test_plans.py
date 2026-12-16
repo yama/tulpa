@@ -668,6 +668,17 @@ class LintMoreRulesTest(RepoTestCase):
         self.write("plan-003-x.md", make_plan(milestone="M9"))
         self.assert_lint_fails("Milestone `M9` がロードマップ")
 
+    def test_graph_waits_for_every_dependency_depth(self) -> None:
+        # 003 → 004, 005、005 → 004、004 → 006。兄弟（004 と 005）の間の依存も深さに反映する（Codex の指摘の再現）
+        for n, depends in ((3, "004, 005"), (4, "006"), (5, "004"), (6, "なし")):
+            self.write(f"plan-{n:03d}-x.md", make_plan(depends=depends, milestone="M0"))
+        code, out, err = self.run_cli("graph")
+        self.assertEqual(code, 0, err)
+        order = [line.split()[0] for line in out.strip().split("\n")]
+        indent = {line.split()[0]: (len(line) - len(line.lstrip())) // 2 for line in out.strip().split("\n")}
+        self.assertEqual(order, ["006", "004", "005", "003"])
+        self.assertEqual(indent, {"006": 0, "004": 1, "005": 2, "003": 3})
+
     def test_long_dependency_chain_does_not_hit_recursion_limit(self) -> None:
         # 循環の検査と graph の深さの計算は再帰しない。連番の小さい方が鎖の先頭（003 → 004 → … → 999）なので、
         # 連番順に辿ると最初の1件で鎖を全部たどる

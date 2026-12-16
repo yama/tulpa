@@ -691,21 +691,30 @@ def format_graph(records: list[dict]) -> str:
     """依存の浅い順（同じ深さは連番順）に、各 ExecPlan とその依存先を並べる。"""
     by_id = {r["id"]: r for r in records}
     depth: dict[str, int] = {}
-    # 依存先から順に求める（再帰しない。長い依存の鎖でも再帰の上限に当たらない）
+
+
+    def deps_of(pid: str) -> list[str]:
+        return [x for x in by_id[pid]["depends_on"] if x in by_id]
+
+    # 深さ優先で依存先を1つずつたどり、全依存先の深さが決まってから親の深さを求める（後順）。
+    # 再帰しないので、長い依存の鎖でも再帰の上限に当たらない
     for start in sorted(by_id):
-        stack = [start]
-        on_stack = {start}
-        while stack:
-            pid = stack[-1]
-            deps = [x for x in by_id[pid]["depends_on"] if x in by_id]
-            pending = [x for x in deps if x not in depth and x not in on_stack]  # on_stack は循環（lint が報告する）
-            if pending:
-                stack.extend(pending)
-                on_stack.update(pending)
-                continue
-            depth[pid] = 1 + max((depth.get(x, 0) for x in deps), default=-1)
-            stack.pop()
-            on_stack.discard(pid)
+        if start in depth:
+            continue
+        path = [start]
+        on_path = {start}  # 今たどっている経路。ここに戻る辺は循環（lint が報告する。表示は止めない）
+        frames = [iter(deps_of(start))]
+        while frames:
+            dep = next(frames[-1], None)
+            if dep is None:
+                frames.pop()
+                pid = path.pop()
+                on_path.discard(pid)
+                depth[pid] = 1 + max((depth.get(x, 0) for x in deps_of(pid)), default=-1)
+            elif dep not in depth and dep not in on_path:
+                path.append(dep)
+                on_path.add(dep)
+                frames.append(iter(deps_of(dep)))
     lines = []
     for r in sorted(records, key=lambda r: (depth[r["id"]], r["id"])):
         head = f"{'  ' * depth[r['id']]}{r['id']} [{r['milestone'] or '-'} {r['status']}] {r['title']}"
