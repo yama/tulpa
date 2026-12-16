@@ -7,7 +7,7 @@ Excluded: `.claude/hooks/` の判定ロジックのうち U6 以外の変更、G
 レビュー強度: 厳格 — 自律実行の権限と品質ゲートという守りの仕組みそのものを作るため
 Milestone: M0
 Depends On: 003
-Approved: 未
+Approved: 2026-12-16 yamamoto
 Next Actor: human — 着手の了承
 GitHub: 未同期
 
