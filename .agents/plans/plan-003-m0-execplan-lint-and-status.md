@@ -1,6 +1,6 @@
 # ExecPlan の書式検査・状態集計とハーネスの CI を用意する
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `.agents/scripts/plans.py`・`.agents/scripts/tests/`（新設）・`.agents/PLANS.md`・`.agents/skills/execplan-create/`・`.agents/skills/execplan-update/`・`.agents/plans/plan-001-*.md` と `plan-002-*.md` の冒頭の状態行・`.github/workflows/harness.yml`（新設）・`docs/architecture/mvp-implementation-roadmap.md` の依存関係の図・`CLAUDE.md` のコマンド欄
 Excluded: `.claude/hooks/` の判定ロジック、既存 ExecPlan 001・002 の本文の書き換え、GitHub の設定変更（ブランチ保護・必須チェック）、Laravel
@@ -8,7 +8,7 @@ Excluded: `.claude/hooks/` の判定ロジック、既存 ExecPlan 001・002 の
 Milestone: M0
 Depends On: なし
 Approved: 2026-12-16 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -92,11 +92,11 @@ AI が仮決めしてよいこと: パーサの実装方法、エラーメッセ
 
 ## Progress
 
-- [ ] U1: ExecPlan のパーサと `lint` の状態行・必須節・Progress 書式・`[U<n>]` 対応の検査を作り、単体テストを書く
-- [ ] U2: `Depends On` の参照切れ・循環の検査と、`Milestone` がロードマップに実在するかの検査を足す
-- [ ] U3: `status`（`--milestone` 付き）・`ready`（`--json`・`--ref` 付き）・`graph` を作り、ロードマップの手書きの依存関係図を `graph` への案内に置き換える
-- [ ] U4: 既存 ExecPlan 001・002 の状態行を揃え、リポジトリ全体で `lint` が通る状態にする
-- [ ] U5: `.github/workflows/harness.yml` を作り、`.agents/PLANS.md`・スキル・`CLAUDE.md` のコマンド記述を実在するコマンドに合わせる
+- [x] U1: （2026-12-16 20:10 JST）ExecPlan のパーサと `lint` の状態行・必須節・Progress 書式・`[U<n>]` 対応・ファイル名の検査を作り、単体テストを書いた。検証: unittest 91 件・`lint` 通過（3b30133）。レビュー: Fable 2 回（初回は修正必須 2 件で修正、再レビューで修正必須 0 件）。
+- [x] U2: （2026-12-16 20:10 JST）`Depends On` の参照切れ・自己依存・循環・重複と、`Milestone` のロードマップ照合を足した。検証: U1 と同じ（3b30133）。レビュー: 同上。
+- [x] U3: （2026-12-16 20:10 JST）`status`・`ready`（既定 `origin/main`）・`graph` を作り、集計の前に `lint` と同じ検査を通すようにした。`graph` の出力が旧図と同じ関係であることを確かめ、ロードマップ 4.1.1 を案内に置き換えた。検証: 同上（3b30133）。レビュー: 同上。
+- [x] U4: （2026-12-16 20:10 JST）001・002 に状態行を入れ（差分は状態行の 11 行だけ）、`PLANS.md` に例外を書いた。リポジトリで `lint` 終了コード 0。検証: 同上（3b30133）。レビュー: 同上。
+- [x] U5: （2026-12-16 20:10 JST）`harness.yml` を作り、`CLAUDE.md`・スキル・`PLANS.md` を実在のコマンドに合わせた。PR #5 で成功（run 49780621248・49782710505）、`lint` を壊した一時コミットで失敗（run 49782568865）を確かめて取り消した。テスト 0 件の `unittest discover` は終了コード 5。レビュー: 同上。
 
 ## Surprises & Discoveries
 
@@ -131,7 +131,16 @@ AI が仮決めしてよいこと: パーサの実装方法、エラーメッセ
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+達成: ExecPlan の書式・依存・Milestone を `plans.py lint` と PR ごとの `harness` ワークフローで機械的に検査できるようになった。状態・依存関係・着手できる ExecPlan は `plans.py status / graph / ready` で ExecPlan から集計できる（WBS の代わり）。`status --json`・`ready --json` は 004・005 の入力になる。
+
+人に渡すこと:
+
+- 必須チェックの設定（ブランチ保護）: `main` への PR で `harness` ジョブ（ワークフロー `harness`）を必須にする。設定は人が行う
+- `ready` は `origin/main` を読むため、PR #4 とこの ExecPlan が `main` に入るまでは終了コード 2 で止まる（旧形式のファイルが残っているため）。入れば解消する
+
+残課題: 字下げや `* ` の箇条書きの受け入れ条件は検査対象外（参考扱い）。ExecPlan 編集時に検査を走らせるフックは作っていない（CI とスキルの手順で足りるかを運用で見る）。
+
+学び: 実装者が書いたテストだけでは「落とすべきものを通す」穴が残った。独立レビューが規則を1つずつ壊す変異と崩れた入力で確かめたことで 16 種の見逃しが見つかった。守りの仕組みには変異で確かめるレビューが効く。Progress は単位ごとではなく最後にまとめて記録した（同じセッションで全単位を続けて終えたため。各行の日時はまとめて記録した時刻）。
 
 ## Context and Orientation
 
