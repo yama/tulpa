@@ -7,7 +7,7 @@ Excluded: `.claude/hooks/` の判定ロジック、既存 ExecPlan 001・002 の
 レビュー強度: 厳格 — CI と ExecPlan の検査という守りの仕組みそのものを作るため
 Milestone: M0
 Depends On: なし
-Approved: 未
+Approved: 2026-12-16 yamamoto
 Next Actor: human — 着手の了承
 GitHub: 未同期
 
