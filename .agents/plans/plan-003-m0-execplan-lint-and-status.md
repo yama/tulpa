@@ -171,7 +171,7 @@ U1 では `.agents/scripts/plans.py` に、ExecPlan ファイルを読んで「�
 
 U2 では `Depends On` の連番が実在するか、自分自身を含む循環が無いかを検査し、ロードマップの見出しからマイルストーン ID を読んで、`Milestone` 行がそのどれか（または `-`）であるかを検査する。
 
-U3 では `status`（人向けの表。`--milestone` で絞れる）、`graph`（`Depends On` からの依存関係図をテキストで出す）、`ready`（`.agents/PLANS.md`「了承の記録と、着手できる ExecPlan」の条件: `Approved` が日付、依存がすべて `done`、`Status` が `todo` か、`paused` で `Next Actor: AI`）を作る。依存先の状態は `--ref`（既定 `origin/main`）の `git show <ref>:<path>` で読む。参照が無い（fetch していない等）ときは黙って作業ツリーで代用せず、エラーで止める。
+U3 では `status`（人向けの表。`--milestone` で絞れる）、`graph`（`Depends On` からの依存関係図をテキストで出す）、`ready`（`.agents/PLANS.md`「着手できる ExecPlan と再開」の条件: `Approved` が日付、依存がすべて `done`、`Status` が `todo` か、`paused` で `Next Actor: AI`）を作る。依存先の状態は `--ref`（既定 `origin/main`）の `git show <ref>:<path>` で読む。参照が無い（fetch していない等）ときは黙って作業ツリーで代用せず、エラーで止める。
 
 U4 では 001・002 に状態行を入れ、`.agents/PLANS.md` に「書式導入前の完了済み ExecPlan の例外」を書く。
 
