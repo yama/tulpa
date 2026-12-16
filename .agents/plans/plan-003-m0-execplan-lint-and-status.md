@@ -1,0 +1,216 @@
+# ExecPlan の書式検査・状態集計とハーネスの CI を用意する
+
+Status: todo
+Autonomy Level: B（実行＋報告）
+Scope: `.agents/scripts/plans.py`・`.agents/scripts/tests/`（新設）・`.agents/PLANS.md`・`.agents/skills/execplan-create/`・`.agents/skills/execplan-update/`・`.agents/plans/plan-001-*.md` と `plan-002-*.md` の冒頭の状態行・`.github/workflows/harness.yml`（新設）・`docs/architecture/mvp-implementation-roadmap.md` の依存関係の図・`CLAUDE.md` のコマンド欄
+Excluded: `.claude/hooks/` の判定ロジック、既存 ExecPlan 001・002 の本文の書き換え、GitHub の設定変更（ブランチ保護・必須チェック）、Laravel
+レビュー強度: 厳格 — CI と ExecPlan の検査という守りの仕組みそのものを作るため
+Milestone: M0
+Depends On: なし
+Approved: 2026-12-16 yamamoto
+Next Actor: AI
+GitHub: 未同期
+
+このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
+
+このドキュメントは [.agents/PLANS.md](../PLANS.md) の仕様に従っています。
+
+## Purpose / Big Picture
+
+Tulpa では ExecPlan（`.agents/plans/` の Markdown）を進捗の正本にする。この ExecPlan を完了すると、ExecPlan の書式の崩れ、依存関係の循環や参照切れ、ロードマップに無いマイルストーンの指定を、人の目ではなくコマンドで検出できる。あわせて、全 ExecPlan の状態と「次に誰が動くか」・依存関係の図を ExecPlan から集計して見られ、依存が満たされ AI が着手できる ExecPlan を機械的に選べる。Tulpa は WBS を持たないので、この集計が進捗一覧の唯一の出どころになる。
+
+確認方法は次のとおり。`python3 .agents/scripts/plans.py lint` がリポジトリの全 ExecPlan で終了コード 0 を返し、わざと崩した ExecPlan では行番号つきのエラーと終了コード 1 を返す。`python3 .agents/scripts/plans.py status` が ExecPlan ごとの状態表を出す。PR を出すと GitHub Actions の `harness` ワークフローが走り、検査かテストが落ちれば PR のチェックが失敗する。
+
+後続の ExecPlan 004（`execplan-run`）と 005（GitHub 同期）は、このツールの JSON 出力を入力に使う。
+
+## Source Documents
+
+- `AGENTS.md`「ExecPlans」「GitHub 操作」: 進捗の正本は ExecPlan で、Issue・Projects は写しという原則
+- `.agents/PLANS.md`「冒頭の状態行」「本文に必ず置く節」「PR の分け方」「Progress の書式」「受け入れ条件に単位を結ぶ」: 検査する書式の正本
+- `.agents/skills/execplan-create/references/execplan-template.md`: 必須の節の一覧
+- `docs/architecture/mvp-implementation-roadmap.md`「4.0 M0」「4.1.1」: M0 の範囲、マイルストーン ID の見出し（`## 4.x Mn.`）、計画時点の依存関係の図。WBS は持たず、状態は ExecPlan だけが持つ方針
+- `.agents/agent-improvement.md`「書く前に『仕組みで防げないか』を問う」: 注意書きより機械的な検査を優先する方針
+- `.claude/rules/hooks.md`・`.github/workflows/claude_hooks.yml`: 既存のハーネスのテストと CI の書き方（Actions は SHA で固定、`permissions: contents: read`）
+- `docs/architecture/open-questions.md`: このタスクに影響する `未解決` は無い
+
+## Scope Boundary
+
+やること:
+
+- ExecPlan を読み取るパーサと、`lint`・`status`・`ready`・`graph` の4つのサブコマンド。`status` と `ready` は `--json` で機械可読な出力を返す。`status` は `--milestone M1` で絞れる
+- `Milestone` 行がロードマップに実在するマイルストーン ID かの検査
+- ロードマップ「4.1.1」の手書きの依存関係図を、`graph` への案内に置き換える
+- 既存の ExecPlan 001・002 を、検査を通る状態行に揃える（本文は触らない）
+- ツール自体の単体テストと、PR ごとに走る `harness` ワークフロー
+
+やらないこと:
+
+- ExecPlan の自動生成・自動書き換え（`lint --fix` のような機能）。書き換えは人か `execplan-update` が行う
+- 検証の共通入口（`scripts/verify.sh`）。ExecPlan 004 で作り、そのとき `harness` ワークフローを入口経由に差し替える
+- GitHub との通信。ExecPlan 005 の範囲
+- ExecPlan 編集時に検査を走らせるフック。CI とスキルの手順で足りるかを運用で見て、取りこぼしが繰り返されたら別途検討する
+
+## Open Questions Check
+
+`docs/architecture/open-questions.md` の `未解決`（運用目標）はアプリの運用設計の論点で、このタスクには影響しない。`運用確定`・`将来送り` にも該当なし。
+
+## Terminology Check
+
+アプリの用語（稼働記録など）は扱わない。ExecPlan の状態名（`todo` / `in_progress` / `paused` / `done`）と見出し名は `.agents/PLANS.md` の表記をそのまま使い、別名を作らない。
+
+## Design Priority
+
+`AGENTS.md -> .agents/PLANS.md -> 雛形 -> この ExecPlan 内の補足判断`。検査ルールと `.agents/PLANS.md` が食い違ったら `.agents/PLANS.md` を正とし、ツールを合わせる。`.agents/PLANS.md` 側を直すべきだと判断したら、変更点を `Decision Log` に書いてから両方を直す。
+
+## Autonomy and Stop Conditions
+
+AI が仮決めしてよいこと: パーサの実装方法、エラーメッセージの文言、`status` の表の列、`--json` のスキーマ（`Interfaces and Dependencies` の最小項目を満たす範囲）、テストの構成、001・002 に入れる値（下の方針の範囲）。
+
+止めて人に渡す条件:
+
+- `.agents/PLANS.md` の書式そのもの（状態の種類、状態行の項目）を変えないと検査が成り立たないと分かったとき
+- 既存 ExecPlan 001・002 の本文を書き換えないと検査を通せないとき
+- ブランチ保護・必須チェックの設定が要るとき（設定は人が行う。必要なチェック名を `Outcomes & Retrospective` に書いて渡す）
+- 検証・レビュー・修正のループが3回で収束しないとき
+
+## Quality Gates and Review
+
+単位ごとに次を実行し、すべて終了コード 0 であることを確かめる。
+
+    python3 -m unittest discover -s .agents/scripts/tests -v
+    python3 .agents/scripts/plans.py lint
+    bash .claude/scripts/tests/test-hook-entry.sh
+
+`unittest` は Python 3.12 以降、テストが1件も実行されないと終了コード 5 を返す。CI は Python 3.12 を使い、0 件実行を失敗として扱えることを確かめる。
+
+レビューの観点:
+
+- 検査が「通るべきものを落とす」より「落とすべきものを通す」方が危険。各ルールに、崩れた入力で失敗するテストがあるか
+- 読めない ExecPlan・解釈できない行を黙って飛ばしていないか（Fail Fast。飛ばすなら理由を出力する）
+- 依存の循環検出が自己参照・3者以上の循環を捕まえるか
+- ワークフローが PR の差分の場所に関係なく走り、必須チェックにできる形か
+
+## Progress
+
+- [ ] U1: ExecPlan のパーサと `lint` の状態行・必須節・Progress 書式・`[U<n>]` 対応の検査を作り、単体テストを書く
+- [ ] U2: `Depends On` の参照切れ・循環の検査と、`Milestone` がロードマップに実在するかの検査を足す
+- [ ] U3: `status`（`--milestone` 付き）・`ready`（`--json`・`--ref` 付き）・`graph` を作り、ロードマップの手書きの依存関係図を `graph` への案内に置き換える
+- [ ] U4: 既存 ExecPlan 001・002 の状態行を揃え、リポジトリ全体で `lint` が通る状態にする
+- [ ] U5: `.github/workflows/harness.yml` を作り、`.agents/PLANS.md`・スキル・`CLAUDE.md` のコマンド記述を実在するコマンドに合わせる
+
+## Surprises & Discoveries
+
+（まだ無し）
+
+## Decision Log
+
+- Decision: ツールは python3 の標準ライブラリだけで書き、`.agents/scripts/plans.py` に置く。
+  Rationale: python3 はフック（`block-destructive`）の必須依存としてすでに前提になっている。Laravel 導入後はホストで PHP を回さない方針（`CLAUDE.md`）のため、ホストで動くハーネスに PHP は使わない。標準ライブラリに限れば CI でも追加の依存なしに動く。
+  Date/Author: 2026-12-16 / Claude（計画作成時の仮決め）
+- Decision: 依存の充足は「依存先の ExecPlan が指定の Git 参照（既定 `origin/main`）で `Status: done`」で判定する。
+  Rationale: 依存先のコードが `main` に入っていることが着手の条件。マージ済みかどうかを別に記録しなくても、`main` 上のファイルを読めば判定でき、二重管理にならない。
+  Date/Author: 2026-12-16 / Claude（計画作成時の仮決め）
+- Decision: 001・002 のように書式導入前に完了した ExecPlan は、状態行の不明な値を `-` で埋めることを許し、その許可は `Status: done` の ExecPlan に限る。必須節の検査は連番 003 以降に適用する。この例外は `.agents/PLANS.md` に明記する。
+  Rationale: 過去の記録の本文を後から作り直すのは事実の捏造になりうる。例外を書式の仕様として明記すれば、黙って飛ばす検査にはならない。
+  Date/Author: 2026-12-16 / Claude（計画作成時の仮決め）
+
+## Outcomes & Retrospective
+
+（完了時に書く）
+
+## Context and Orientation
+
+ExecPlan は `.agents/plans/plan-{連番3桁}-{名前}.md` に置く Markdown で（連番は `plan-` の直後の3桁から読む）、仕様は `.agents/PLANS.md`、雛形は `.agents/skills/execplan-create/references/execplan-template.md` にある。タイトル（`# ` で始まる1行目）の直下に、次の10行の状態行が並ぶ。
+
+    Status: todo | in_progress | paused | done
+    Autonomy Level: A（…）| B（…）| C（…）
+    Scope: …
+    Excluded: …
+    レビュー強度: 標準 | 厳格 — 理由
+    Milestone: M0 | M1 | … | -
+    Depends On: 003, 004 | なし
+    Approved: 未 | YYYY-MM-DD 了承者
+    Next Actor: AI | human — 待っている判断 | なし（done のときだけ）
+    GitHub: 未同期 | Issue #12
+
+本文には雛形の `## ` 見出し（`Purpose / Big Picture`、`Source Documents`、`Scope Boundary`、`Open Questions Check`、`Terminology Check`、`Design Priority`、`Autonomy and Stop Conditions`、`Quality Gates and Review`、`Progress`、`Surprises & Discoveries`、`Decision Log`、`Outcomes & Retrospective`、`Context and Orientation`、`Plan of Work`、`Concrete Steps`、`Validation and Acceptance`、`Idempotence and Recovery`、`Artifacts and Notes`、`Interfaces and Dependencies`）が並ぶ。`## PR Split` は任意。
+
+`Progress` の各行は `- [ ] U<n>: …` か `- [x] U<n>: （YYYY-MM-DD HH:MM JST）…` の形で、1単位1行。`Validation and Acceptance` の各条件行は `[U<n>]` で始まり、全単位に1つ以上の条件が要る。`Progress` の行頭の `U<n>:` は 2026-12-16 に `.agents/PLANS.md` へ追加した書式で、001・002 には無い（001・002 は単位番号の検査の対象外にする）。
+
+Tulpa は WBS を持たない。マイルストーンは `docs/architecture/mvp-implementation-roadmap.md` に `## 4.0 M0. 開発ハーネスの整備` のような見出しで定義され、各マイルストーンの節に「ExecPlan の分割案」がある。ロードマップは状態を持たず、ExecPlan と対応づけるのは ExecPlan の `Milestone` 行だけ。ロードマップ「4.1.1」には計画作成時の依存関係の図が手書きで残っており、この ExecPlan で `graph` への案内に置き換える（正本は各 ExecPlan の `Depends On`）。
+
+既存のハーネスのテストは `.claude/scripts/tests/` の bash スクリプトで、`.github/workflows/claude_hooks.yml` がフック関連のパスを触った PR でだけ回している。Actions はコミット SHA で固定し、`persist-credentials: false`・`permissions: contents: read` にしている。新しいワークフローもこれに倣う。
+
+## Plan of Work
+
+U1 では `.agents/scripts/plans.py` に、ExecPlan ファイルを読んで「タイトル・状態行の辞書・見出しの一覧・Progress の単位一覧・受け入れ条件の `[U<n>]` 一覧」を返すパーサを書く。`lint` はこの結果に規則を当て（ファイル名が `plan-{連番3桁}-{英小文字・数字・ハイフン}.md` の形で、連番が重複しないことも検査する）、`ファイル:行: メッセージ` の形でエラーを出す。規則は `.agents/PLANS.md` の各節に対応させ、どの規則がどの節に基づくかをコード上の識別子で辿れるようにする。
+
+U2 では `Depends On` の連番が実在するか、自分自身を含む循環が無いかを検査し、ロードマップの見出しからマイルストーン ID を読んで、`Milestone` 行がそのどれか（または `-`）であるかを検査する。
+
+U3 では `status`（人向けの表。`--milestone` で絞れる）、`graph`（`Depends On` からの依存関係図をテキストで出す）、`ready`（`.agents/PLANS.md`「着手できる ExecPlan と再開」の条件のうち git だけで判定できるもの: `Approved` が日付、依存がすべて `done`、`Status` が `todo` か `paused`、`Next Actor: AI`。`main` 上の `in_progress` はエラー）を作る。依存先の状態は `--ref`（既定 `origin/main`）の `git show <ref>:<path>` で読む。参照が無い（fetch していない等）ときは黙って作業ツリーで代用せず、エラーで止める。
+
+U4 では 001・002 に状態行を入れ、`.agents/PLANS.md` に「書式導入前の完了済み ExecPlan の例外」を書く。
+
+U5 では `harness` ワークフローを作る。すべての PR で走らせ（パスで絞らない）、`unittest` と `lint` を実行する。既存の `claude_hooks` ワークフローはそのまま残す（ExecPlan 004 で検証の入口へまとめる）。最後に `CLAUDE.md` の「ExecPlan 003・004 で入る予定のコマンド」のうち `plans.py` の行を、実在するコマンドとして上の欄へ移す。
+
+## Concrete Steps
+
+作業ディレクトリはこの ExecPlan のワークツリーのルート。
+
+    python3 .agents/scripts/plans.py lint
+    # → 全 ExecPlan が通れば何も出さず終了コード 0
+
+    python3 .agents/scripts/plans.py status
+    # → 連番・タイトル・Milestone・Status・Next Actor・依存の充足の表
+
+    python3 .agents/scripts/plans.py graph
+    # → Depends On からの依存関係図
+
+    python3 .agents/scripts/plans.py ready --json
+    # → 着手可能な ExecPlan の配列（JSON）
+
+    python3 -m unittest discover -s .agents/scripts/tests -v
+    # → 全テスト OK、終了コード 0
+
+## Validation and Acceptance
+
+- [U1] 状態行の欠落・順序違い・未知の `Status` 値・`Approved` の不正な形・`Next Actor` の不正な形、必須節の欠落、Progress の書式違反、受け入れ条件の無い単位、`plan-` で始まらないファイル名・連番の重複を含むテスト用 ExecPlan それぞれで、`lint` が該当行を示すエラーと終了コード 1 を返す（単体テストで確かめる）
+- [U2] 存在しない連番への依存、自己依存、3つの ExecPlan の循環、ロードマップに無い `Milestone` のそれぞれで `lint` が失敗する（単体テスト）
+- [U3] リポジトリで `plans.py graph` を実行すると、003〜011 の依存関係がロードマップ「4.1.1」に計画時点で書いた図と同じ関係で出る。その後ロードマップの図はコマンドへの案内に置き換わっている
+- [U3] テスト用の一時 Git リポジトリで、依存先が `main` 上で `done` のときだけ `ready` に現れる。`Approved: 未` のとき、`Next Actor` が `AI` でない（`todo` や `paused` で `human — …`）ときは現れない。`Next Actor: AI` の `todo` と `paused` だけが現れる。`main` 上に `in_progress` があるとエラーで止まる。`--ref` に存在しない参照を渡すとエラーで止まる（単体テスト）
+- [U4] リポジトリのルートで `python3 .agents/scripts/plans.py lint` が終了コード 0 を返す。001・002 の本文の差分が状態行だけである（`git diff` で確かめる）
+- [U5] PR で `harness` ワークフローが走り、成功する。わざと `lint` を失敗させるコミットを一時ブランチで push すると、`harness` が失敗する（確かめた後、その一時ブランチは消す。削除は人の確認を取る）
+- [U5] テストを0件にした状態で `python3 -m unittest discover` を実行すると終了コード 5 になり、ワークフローが失敗扱いにする
+
+## Idempotence and Recovery
+
+`plans.py` は読み取りだけで、何度実行しても状態を変えない。U4 の状態行の追加は手作業の編集で、やり直しは `git checkout -- <file>` で戻せる（自分の未コミット変更に限る）。
+
+中断後の再開: ブランチ `plan/003-execplan-lint-and-status` とそのワークツリーで、`Progress` の未完了の最初の単位から再開する。再開前に `git status --short` で未コミットの変更を確かめ、自分の途中の変更なら単位の受け入れ条件を再実行してから続ける。
+
+## Artifacts and Notes
+
+（実装中に重要な出力を書く）
+
+## Interfaces and Dependencies
+
+python3（3.12 以上を CI で使う。ローカルは 3.10 以上で動くようにする）。標準ライブラリのみ。`git` コマンド。
+
+`plans.py status --json` と `ready --json` は、少なくとも次の項目を持つオブジェクトの配列を返す。ExecPlan 004・005 はこの項目に依存するため、項目名を変えるときは両方の利用側も直す。
+
+    {
+      "id": "003",
+      "path": ".agents/plans/plan-003-m0-execplan-lint-and-status.md",
+      "title": "…",
+      "status": "todo",
+      "milestone": "M0",
+      "depends_on": [],
+      "deps_satisfied": true,
+      "approved": null | "2026-12-16 yamamoto",
+      "next_actor": "AI" | "human" | null,
+      "next_actor_reason": "…" | null,
+      "review_strength": "標準" | "厳格",
+      "github_issue": null | 12,
+      "units": [{"id": "U1", "done": false, "text": "…"}],
+      "pr_split": [{"name": "PR1", "units": ["U1", "U2"]}]
+    }

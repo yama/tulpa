@@ -86,6 +86,22 @@
 5. [architecture/open-questions.md](./architecture/open-questions.md)
 6. 補助的に `architecture/artifacts/` を参照してよいが、先に SSOT を読む
 
+### 3.6 開発基盤・品質ゲート（Laravel 導入、CI、テスト基盤）
+
+1. [requirements.md](./requirements.md) の「6. 技術スタック」
+2. [architecture/hosting-and-operations-constraints.md](./architecture/hosting-and-operations-constraints.md)
+3. [setup/development.md](./setup/development.md)
+4. [architecture/open-questions.md](./architecture/open-questions.md)
+
+### 3.7 開発ハーネス（ExecPlan の運用、自律実行、GitHub 同期）
+
+1. `AGENTS.md`
+2. `.agents/PLANS.md`
+3. `.agents/knowledge/agent-authority.md`
+4. `.agents/skills/` の `execplan-create`・`execplan-update`・`execplan-run`（`execplan-run` は ExecPlan 004 で用意する。それまでは ExecPlan 004 と `.agents/PLANS.md`「導入期の規則」を読む）
+5. [architecture/mvp-implementation-roadmap.md](./architecture/mvp-implementation-roadmap.md)
+6. フックを触るなら `.claude/rules/hooks.md`
+
 ---
 
 ## 4. 実装前チェック

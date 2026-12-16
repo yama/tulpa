@@ -1,6 +1,6 @@
 # Tulpa
 
-![PHP](https://img.shields.io/badge/PHP-8.2%2B-777BB4?logo=php&logoColor=white)
+![PHP](https://img.shields.io/badge/PHP-8.3%2B-777BB4?logo=php&logoColor=white)
 ![Laravel](https://img.shields.io/badge/Laravel-13-FF2D20?logo=laravel&logoColor=white)
 ![Status](https://img.shields.io/badge/Status-In%20Development-2563eb)
 ![Development](https://img.shields.io/badge/Development-AI%20Driven-0f766e)
@@ -19,7 +19,7 @@ AI はオプション機能として扱います。Tulpa のコアは、AI が�
 - プロダクト全体像: [docs/requirements.md](docs/requirements.md)
 - ドキュメント入口: [docs/README.md](docs/README.md)
 - 実装ロードマップ: [docs/architecture/mvp-implementation-roadmap.md](docs/architecture/mvp-implementation-roadmap.md)
-- 進捗管理: [docs/architecture/mvp-wbs.md](docs/architecture/mvp-wbs.md)
+- 進捗: 各 ExecPlan（[.agents/plans/](.agents/plans/)）の状態行が正本
 - レンタルサーバ前提の実装制約: [docs/architecture/hosting-and-operations-constraints.md](docs/architecture/hosting-and-operations-constraints.md)
 - AI 実装時の読書順: [docs/context-loading-guide.md](docs/context-loading-guide.md)
 
@@ -80,7 +80,6 @@ Tulpa は、要件と設計を先に固定し、その上で AI を使って実�
 Requirements
   -> Architecture Docs
   -> MVP Roadmap
-  -> MVP WBS
   -> ExecPlan
   -> Implementation
 ```
@@ -93,8 +92,6 @@ Requirements
   プロダクト全体の SSOT
 - [docs/architecture/mvp-implementation-roadmap.md](docs/architecture/mvp-implementation-roadmap.md)
   マイルストーン単位の実装順
-- [docs/architecture/mvp-wbs.md](docs/architecture/mvp-wbs.md)
-  簡易進捗管理
 - [docs/architecture/hosting-and-operations-constraints.md](docs/architecture/hosting-and-operations-constraints.md)
   レンタルサーバ前提での実装制約と運用前提
 - [.agents/PLANS.md](.agents/PLANS.md)
@@ -104,15 +101,9 @@ Requirements
 
 ## 技術スタック
 
-軽量構成を維持し、レンタルサーバーでも動かしやすい構成を目指します。
+PHP 8.3+ / Laravel 13、Livewire 4（Alpine.js 同梱）、Tailwind CSS + daisyUI、MySQL 8.0+ / MariaDB 10.6+ で構成し、レンタルサーバーでも動かしやすい軽量構成を保ちます。本番環境では Node.js・常駐ワーカー・Redis を必須にしません。
 
-| カテゴリ | 技術 |
-|------|------|
-| バックエンド | PHP 8.2+ / Laravel 13 |
-| フロントエンド | Alpine.js + htmx / Tailwind CSS |
-| データベース | MySQL 8.0+ / MariaDB 10.6+ |
-| オプション | Claude API / Slack API |
-| モバイル | PWA |
+一覧と開発・品質ツールは [docs/requirements.md](docs/requirements.md) の「6. 技術スタック」を参照してください。
 
 ---
 
@@ -127,20 +118,9 @@ Tulpa はまだ開発中です。現時点では、エージェント会社や�
 
 ---
 
-## 開発環境の暫定セットアップ
+## 開発環境のセットアップ
 
-```bash
-git clone https://github.com/yama/tulpa.git
-cd tulpa
-composer install
-cp .env.example .env
-php artisan key:generate
-php artisan migrate
-```
-
-`--no-dev` は本番配布や検証用ビルドを想定したオプションであり、現段階の開発セットアップ手順としては使いません。
-
-詳細は [docs/setup/development.md](docs/setup/development.md) を参照してください。
+開発環境は Laravel Sail（Docker）で動かします。手順は [docs/setup/development.md](docs/setup/development.md) を参照してください。
 
 本番導入向けの正式なインストールガイドは未整備です。共有ホスティングを含む配布・運用手順は、MVP の実装と運用要件が固まった段階で [docs/setup/installation.md](docs/setup/installation.md) に整理します。
 

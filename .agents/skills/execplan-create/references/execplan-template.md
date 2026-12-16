@@ -1,6 +1,6 @@
 # ExecPlan の雛形
 
-`execplan-create` スキルがこのファイルをコピーして `.agents/plans/{連番}-{機能名}.md` を作る。
+`execplan-create` スキルがこのファイルをコピーして `.agents/plans/plan-{連番3桁}-{機能名}.md` を作る。
 コピーするのは `<!-- ここから下をコピーする -->` より下だけ。書き方のルールは [.agents/PLANS.md](../../../PLANS.md)。
 
 <!-- ここから下をコピーする -->
@@ -12,6 +12,11 @@ Autonomy Level: B（実行＋報告）
 Scope: {触ってよい範囲}
 Excluded: {触らない範囲}
 レビュー強度: {標準 / 厳格} — {理由}
+Milestone: {M0 / M1 / … / -}
+Depends On: {先に main へ入っている必要がある ExecPlan の連番 / なし}
+Approved: 未
+Next Actor: human — 着手の了承
+GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
 
@@ -41,12 +46,20 @@ Excluded: {触らない範囲}
 
 文書間で迷いが出た場合の優先順位を書きます。基本は `AGENTS.md -> docs/requirements.md -> architecture docs -> notes -> ExecPlan 内の補足判断` とします。今回のタスクで例外がある場合だけ明記します。
 
+## Autonomy and Stop Conditions
+
+AI が人に確認せず進めてよい範囲（実装方法の選択、仮決めしてよい事項）と、止めて人に判断を渡す条件を書きます。止める条件は `.agents/knowledge/agent-authority.md` のエスカレーション基準を、このタスク固有の形で具体化します。止めるときは `Status: paused` と `Next Actor: human — <待っている判断>` を書き、独立して進められる単位や ExecPlan があればそちらを続けます。
+
+## Quality Gates and Review
+
+単位ごとと完了時に通す検証コマンドと、合否の判断基準を書きます。合否はコマンドの終了コードと記録で判断し、自己申告で判断しません。レビュー役に見てほしい観点（誤りやすい箇所、権限・データ境界など）もここに書きます。
+
 ## Progress
 
 書式は `.agents/PLANS.md`「Progress の書式」。1単位1チェックボックス。
 
-- [ ] 最初の単位
-- [ ] 次の単位
+- [ ] U1: 最初の単位
+- [ ] U2: 次の単位
 
 ## Surprises & Discoveries
 
@@ -83,7 +96,7 @@ Excluded: {触らない範囲}
 
     # 例
     cd /path/to/tulpa
-    php artisan make:model WorkRecord -m
+    ./vendor/bin/sail artisan make:model WorkRecord -m
     # → app/Models/WorkRecord.php と database/migrations/xxx_create_work_records_table.php が生成される
 
 ## Validation and Acceptance
@@ -91,13 +104,13 @@ Excluded: {触らない範囲}
 システムをどう起動・操作して何を確認するかを説明します。受け入れ条件は動作として書きます。各行の先頭に `[U<n>]` を付け、`Progress` の単位と結びます。
 
     # 例
-    php artisan serve でサーバーを起動し、
-    http://localhost:8000/work-records にアクセスすると
+    ./vendor/bin/sail up -d でサーバーを起動し、
+    http://localhost/work-records にアクセスすると
     稼働記録一覧ページが表示される（ステータスコード200）
 
 ## Idempotence and Recovery
 
-手順を複数回実行しても安全かどうか説明します。失敗した場合のリトライ・ロールバック方法を記載します。
+手順を複数回実行しても安全かどうか説明します。失敗した場合のリトライ・ロールバック方法を記載します。中断後の再開方法（この ExecPlan の作業ブランチ・ワークツリーで何を確かめてから続けるか）もここに書きます。ブランチ名は `.agents/PLANS.md`「ExecPlanの保存場所」の規則で決まるので書き写しません。
 
 ## Artifacts and Notes
 

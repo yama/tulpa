@@ -11,17 +11,21 @@ description: 進行中の ExecPlan を作業に合わせて更新する（単位
 
 | 起きたこと | 書く場所 | 書き方 |
 |---|---|---|
-| 着手した | 冒頭の `Status` | `in_progress` にする |
+| 着手した・中断した・再開した・完了した | 冒頭の `Status`・`Next Actor` | `.agents/PLANS.md`「状態の表」の遷移どおりに変える（ここに書き写さない） |
 | 単位を1つ終えた | `Progress` | チェックを付け、同じ行へ `（YYYY-MM-DD HH:MM JST）` と、何を終えて何を確かめたかを句点で区切って書く |
 | 単位を足す・分ける・やめる | `Progress` | 足すときは末尾へ。既存の行は消さず並べ替えず、理由を書き添える |
 | 想定外を見つけた | `Surprises & Discoveries` | `Observation:` と `Evidence:`（確かめた事実） |
 | 判断した | `Decision Log` | `Decision:` / `Rationale:`（技術的な理由だけ） / `Date/Author:` |
-| 中断する | `Status` と `Progress` | 先に `Progress` を最新にし、`Status: paused` にしてから離れる |
-| 完了した | `Status` と `Outcomes & Retrospective` | 全単位の受け入れ条件を満たしたことを確かめてから `done` にし、達成・残課題・学びをまとめる |
+| 中断する・判断待ちになった | `Progress` と判断材料 | 先に `Progress` を最新にし、判断に要る材料（選択肢・推奨・影響）を残してから状態を変えて離れる |
+| 完了した | `Outcomes & Retrospective` | 全単位の受け入れ条件を満たしたことを確かめてから、達成・残課題・学びをまとめる |
 
 ## 守ること
 
 - **その場で書く**。まとめて後から書かない。次のセッションが続きを拾える状態を保つ
 - **完了は動作で判断する**。「書いた」ではなく、受け入れ条件のコマンドを実際に実行して確かめる
-- **中断時の push はブランチまで**。PR 作成・マージはしない（依頼されたら行う）
+- **リモート操作は権限規定の範囲まで**。了承済みの ExecPlan ならトピックブランチの push・PR の作成と Ready 化・GitHub 同期まで（[agent-authority.md](../../knowledge/agent-authority.md)）。マージは人の指示があるときだけ
+- 書き終えたら `python3 .agents/scripts/plans.py lint` を実行する（ExecPlan 003 で用意する。それまでは `.agents/PLANS.md` と目視で照合する）
+- 状態を変えるときは `.agents/PLANS.md`「状態の表」の遷移に従う。表に無い遷移が要るなら止めて人に渡す
+- 設計書の決定を変えたら、その語で ExecPlan と設計書を検索し、写しや「仮決め」の残りを直す
+- 自律実行のループ（実装・検証・レビュー・修正）は `execplan-run` が持つ。このスキルは記録の書き方だけを持つ
 - 学びが他の作業にも効くなら、`.agents/learnings/` への記録も検討する（[agent-improvement.md](../../agent-improvement.md)）

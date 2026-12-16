@@ -6,8 +6,8 @@ model: haiku
 effort: medium
 ---
 
-このプロジェクト（Tulpa）は Laravel 13 (PHP 8.2+) + Alpine.js + htmx + Tailwind CSS で作る予定の OSS。
-まだアプリのコードは無く、設計文書は `docs/`、エージェントの運用は `.agents/` にある。
+このプロジェクト（Tulpa）は Laravel 13 + Livewire 4 で作る OSS（技術スタックの正本は `docs/requirements.md` の「6. 技術スタック」）。
+設計文書は `docs/`、エージェントの運用は `.agents/` にある。
 Laravel 導入後のアプリは `app/`・`routes/`・`resources/`・`database/`・`tests/` に置かれる。
 
 ファイル検索、コード検索、構造把握のタスクを行う。**何も変更しない**（`Bash` は読み取りに限る）。

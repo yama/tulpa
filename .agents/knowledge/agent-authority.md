@@ -23,22 +23,38 @@ AIエンジニアリングの進化では、エージェントの実行能力が
 **ローカル実行**
 - テスト・lint・ビルドコマンドの実行
 - `git add` / `git commit`（意味のある区切りで）
-- `.agents/scripts/` の全スクリプト（record, summarize, propose, refresh, audit）
+- `.agents/scripts/` のローカルで完結するスクリプト（record, summarize, propose, refresh, audit、`plans.py`）。GitHub へ書き込む同期スクリプトは下の「了承済み ExecPlan の範囲でのリモート操作」の条件でだけ `--apply` で実行する
 - ローカルブランチの作成
 
 **知識管理**
 - `.agents/knowledge/` へのノート追加・更新
 - `MEMORY.md` の再生成
 
+**了承済み ExecPlan の範囲でのリモート操作**
+
+人が `Approved` を書いた ExecPlan（了承は `main` 上の記録だけ。作業中の再了承だけは作業ブランチの PR の中で人が書く。`.agents/PLANS.md`「状態の表」）を `execplan-run`（ExecPlan 004 で用意する。それまでは `.agents/PLANS.md`「導入期の規則」） で進めるときに限り、次を確認なしで行ってよい。了承が、その ExecPlan に必要なリモート操作をまとめて許可したものとして扱う。
+
+- その ExecPlan のトピックブランチへの `git push`（`main` / `master` は不可。フックも止める）
+- その ExecPlan の PR の作成・本文の更新と、Ready for review 化（作業中は draft、全単位の完了か PR 分割の区切りで Ready。`.agents/PLANS.md`「状態の表」）
+- その ExecPlan に対応する GitHub Issue・子 Issue の作成・更新と、Projects の項目・フィールドの更新（同期スクリプト経由のみ）
+- 上記 Issue・PR への進捗コメント
+
+AI が作った Issue・PR・コメントには、AI が作成したことを本文に明記する。Issue と PR には `ai-generated` ラベルも付ける（コメントにはラベルを付けられない）。
+
 ### 2. 確認後に実行（Confirm First）
 
 着手前に人間の確認を得ること。迷ったらこの層に分類する。
 
 **リモート操作**
-- `git push` / `git push -u origin <branch>`
-- PR の作成・更新・コメント投稿
+- 了承済み ExecPlan の範囲外の `git push` / `git push -u origin <branch>`
+- 了承済み ExecPlan の範囲外の PR の作成・更新・コメント投稿
+- PR のレビュー依頼・クローズ、Issue のクローズ（PR マージによる自動クローズを除く）
+- PR のマージ。人が PR ごとに「マージして」と指示したときだけ行う（了承済み ExecPlan の PR も同じ。自律ではマージしない）。マージの前に、必須チェックが成功していること、未解決のレビュースレッドが0件であることを確かめ、どちらかを満たさなければマージせずに報告する。方式は merge commit（`gh pr merge <番号> --merge`。人が別の方式を指示したらそれに従う）。マージ後は手元の `main` を最新化する
+- 了承済み ExecPlan の外での PR の作成と Ready for review 化。頼まれて作る PR は、完成していれば Ready for review で作る。壁打ちなど未完成のまま出すときだけ draft にする
+- GitHub の設定変更（ブランチ保護・必須チェック・ラベル体系・Projects の作成とフィールド定義・Secrets・Actions の権限）
+- 依存パッケージの追加・メジャー更新（ExecPlan に書かれていないもの）
 
-**ドキュメント変更**
+**ドキュメント変更**（了承済み ExecPlan の `Scope` に明記された文書の編集は、了承に含まれる。ただし `docs/requirements.md` は含めない）
 - `AGENTS.md` の直接編集（変更提案は `propose_agent_updates.php` で行う）
 - `docs/requirements.md` の変更（SSOT のため）
 - エージェント別エントリーポイント（`CLAUDE.md` / `CODEX.md`）の変更
@@ -53,7 +69,7 @@ AIエンジニアリングの進化では、エージェントの実行能力が
 
 ### 3. 原則禁止（Prohibited）
 
-明示的な指示がない限り、いかなる文脈でも行わない。
+明示的な指示がない限り、いかなる文脈でも行わない。ただし、テストの削除・スキップ化・閾値の引き下げで品質ゲートを通すことは、指示があっても AI は行わない。
 
 **Git の破壊的操作**
 - `git push --force` / `git push -f`
@@ -70,6 +86,13 @@ AIエンジニアリングの進化では、エージェントの実行能力が
 - 本番DBへの直接操作
 - 本番サーバーへの直接デプロイ
 
+**マージ**
+- 指示の無い PR のマージ（指示があるときは「確認後に実行」の条件で行う）
+- `main` / `master` への直接 push
+
+**品質ゲート**
+- テストの削除・スキップ化・閾値の引き下げで品質ゲートを通すこと
+
 ## エスカレーション基準
 
 次の状況では作業を止めて人間に判断を仰ぐ。
@@ -82,6 +105,14 @@ AIエンジニアリングの進化では、エージェントの実行能力が
 | セキュリティ・個人情報・法令に関わる判断 | 専門知識と責任が必要 |
 | ExecPlan なしに複数ファイル横断の大変更 | 設計なしの大規模変更はリスクが高い |
 | 「壊れた状態」でコミットせざるを得ない状況 | 例外対応の記録が必要 |
+| 要件・設計書の仕様を変える必要が出た | `requirements.md` と設計書が SSOT のため |
+| 権限・認可の境界、個人情報・契約金額の扱いを設計書と違う形にする必要が出た | セキュリティと法務の判断が要る |
+| 検証とレビューの修正ループが ExecPlan の上限回数（既定3回）で収束しない | 同じ失敗を繰り返すより、人が前提を見直す方が早い |
+| ExecPlan に無い外部サービス・依存パッケージ・インフラを足したくなった | ホスティング制約と運用コストに波及する |
+
+止めるときは ExecPlan を `Status: paused`・`Next Actor: human — <待っている判断>` にし、判断に要る材料（選択肢・推奨・影響）を ExecPlan と Issue に残す。依存関係が許す別の単位・別の ExecPlan があれば、そちらを続ける。
+
+実装方法の選択（クラス分割、ライブラリ内の API の選び方、テストの書き方など）は、要件・設計書・ExecPlan の制約の内側である限り AI が仮決めして進め、`Decision Log` に理由を残す。
 
 ## Safe Authority Loop — ゴール設計の注意点
 
@@ -122,7 +153,7 @@ Tulpa でのゴール設計原則:
 エージェントセッション開始時に「この作業の自律度レベル」を明示することで、
 過剰な確認や過剰な自走を防ぐ。
 
-ExecPlan の冒頭に記載する例:
+ExecPlan の冒頭に記載する例（状態行の全体は `.agents/PLANS.md`「冒頭の状態行」）:
 ```text
 Autonomy Level: B（実行＋報告）
 Scope: app/Services/ 以下のサービスクラス追加のみ
