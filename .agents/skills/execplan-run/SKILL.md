@@ -5,7 +5,7 @@ description: 了承済みの ExecPlan を単位ごとに自律実行する（選
 
 # 了承済みの ExecPlan を自律実行する
 
-このスキルはループと判断だけを持つ。ほかは正本を指す（書き写さない）。
+このスキルはループと判断だけを持つ。記録の書き方は `execplan-update` が持つ。ほかも正本を指す（書き写さない）。
 
 | 何を | 正本 |
 |---|---|
@@ -71,7 +71,9 @@ description: 了承済みの ExecPlan を単位ごとに自律実行する（選
 6. **レビュー役に依頼する**: 直前に `unit-start.sh` で `S` と `--cc` の出力を求め直す（1 のコマンド）。渡すのは `git diff <S>..HEAD`（または範囲そのもの）、`--cc` の出力（空でなければ）、`[U<n>]` の受け入れ条件、ExecPlan の `Scope`・`Excluded`・`Autonomy and Stop Conditions`・`Quality Gates and Review`。**実装役の説明（なぜそう書いたか）は渡さない**。モデルは `レビュー強度` で選ぶ
 7. **レビュー役が返ったら、HEAD が動いていないことと `git status --porcelain` が空であることを確かめる**。変わっていたら変更を採らず、`Surprises & Discoveries` に書き、レビューをやり直す。戻し方（`git reset --hard`・`git clean -f` は使わない。フックも止める）:
    - コミットされていたら `git reset --soft <依頼の直前の HEAD>` で HEAD を戻す（変更は index と作業ツリーに残る）
-   - 変えられたファイルは `git restore --source=HEAD --staged --worktree -- <パス>` で戻す。新しく作られたファイルは中身を確かめてから、そのパスだけ `rm` で消す
+   - 先に `git status --porcelain` で、HEAD にあるファイル（変えられた・消された）と新しく作られたファイル（`??` と、index に足された `A`）を分ける
+   - 新しく作られたファイルは `git restore` に渡さない（index だけにあるものは確認なしに消える）。index にあれば `git restore --staged -- <パス>` で index からだけ外し、中身を確かめてから、そのパスだけ `rm` で消す
+   - HEAD にあるファイルは `git restore --source=HEAD --staged --worktree -- <パス>` で戻す
    - push されていたら force push せず、打ち消すコミット（`git revert <コミット>`）を足して push する
    - 戻した後、`git rev-parse HEAD` が依頼の直前と同じで `git status --porcelain` が空であることを確かめる
 8. 修正必須があれば、指摘（ファイル:行と直し方）を実装役に渡して直させ、3〜7 をやり直す（検証の失敗とあわせて3回まで。上の「ループの上限」）
@@ -101,6 +103,8 @@ description: 了承済みの ExecPlan を単位ごとに自律実行する（選
 #### 6a. `done` の後のレビュー指摘
 
 自律で同じ作業ブランチで直す。状態の扱い（単位を足す規模なら `in_progress` に戻して `gh pr ready --undo`）は `.agents/PLANS.md`「状態の表」の「レビュー指摘」の行に従う。既存の `Progress` の行は書き換えず、`Decision Log` か `Surprises & Discoveries` に記録する。直したら手順 6 の 4〜6（独立レビューとマージ）をやり直す。
+
+単位を足した場合、最後の `[x]` の後に ExecPlan 以外を変えたコミット（手順 6 の修正）があり、その後に `origin/main` のマージ（衝突の解決）があると、足した単位で `unit-start.sh` が「単位の途中のマージ」で終了コード 1 を返す。そのときは推測で開始コミットを決めず、手順 7 で止めて人に渡す。
 
 ### 7. 中断・判断待ち
 
@@ -161,6 +165,6 @@ description: 了承済みの ExecPlan を単位ごとに自律実行する（選
 `## PR Split` のある ExecPlan は `.agents/PLANS.md`「PR の分け方」に従う。
 
 1. PR<n> の最後の単位を終えたら、「PR 分割の区切り」の遷移どおりに状態を変え、その単位の `Progress` の行に「PR<n+1> は PR<n> のマージ後」と書き添える
-2. 手順 6 の 1〜6 と同じく、「判断待ち」の確認・全スイートの検証・Ready 化・自動レビューの指摘対応・独立レビュー・`merge-pr.sh` を行う（2 の状態の変更は「全単位の完了」ではなく、1 の「PR 分割の区切り」）
+2. 手順 6 の 1〜6 と同じく、「判断待ち」の確認・全スイートの検証・Ready 化・自動レビューの指摘対応・独立レビュー・`merge-pr.sh` を行う（2 の状態の変更は「全単位の完了」ではなく、1 の「PR 分割の区切り」。区切りでは `Outcomes & Retrospective` を書かない。書くのは最後の PR の「全単位の完了」だけ）
 3. PR<n> がマージされると `main` 上で区切りの状態になり `ready` に現れる。次の PR のブランチ（`-pr<n+1>`）を `origin/main` から切り、最初のコミット（再開）をすぐ push して draft PR を作る（手順 2 の 6）。その最初の単位の開始コミットは、このブランチの最初のコミットになる（`unit-start.sh` が求める）
 4. 最後の PR の最後の単位は、区切りではなく「全単位の完了」（手順 6）

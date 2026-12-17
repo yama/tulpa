@@ -30,6 +30,6 @@ description: 複数ファイル・複数セッションにまたがる作業の�
    - 他ファイルを行番号で指していないか。秘密情報の中身を書いていないか
 9. **PR を出す**: `execplan/{連番3桁}-{機能名}` のブランチで、ExecPlan の追加と、ロードマップの分割案からその概要を消す変更を1つの PR にする（`plan/` のブランチは作業中の印なので使わない）
 10. **了承を得る**（[PLANS.md](../../PLANS.md)「状態の表」の了承の遷移）:
-    - **標準**: 先に同じ PR で `Approved: <日付> AI（独立レビュー合格）`・`Next Actor: AI` をコミットして push し、その head を別のエージェント（実装と独立したレビュー役。ExecPlan 004 の後は `reviewer` サブエージェント）に、ExecPlan と `.agents/PLANS.md` を渡してレビューさせる。不合格なら `Approved: 未`・`Next Actor: human — 着手の了承` に戻して指摘を直し、また先に了承を書いてからレビューさせる（3回で合格しなければ戻したまま人に渡す）。自動レビュー（CodeRabbit・Codex）の指摘対応を先に済ませ、レビュー役には ExecPlan と `.agents/PLANS.md` に加えて PR 全体の差分と閉じたスレッドの対応も渡す（このレビューが「自律マージの条件」6 を兼ねる）。合格したら結果を PR のコメントに残し（書式は同じ条件 6。合格の後にコミットを足さない）、[agent-authority.md](../../knowledge/agent-authority.md)「自律マージの条件」でマージする
+    - **標準**: 先に同じ PR で `Approved: <日付> AI（独立レビュー合格）`・`Next Actor: AI` をコミットして push し、その head を別のエージェント（実装と独立したレビュー役。`reviewer` サブエージェント（`.claude/agents/reviewer.md`）。呼べなければ汎用のエージェントにその定義を読ませる。`execplan-run`「役割」）に、ExecPlan と `.agents/PLANS.md` を渡してレビューさせる。不合格なら `Approved: 未`・`Next Actor: human — 着手の了承` に戻して指摘を直し、また先に了承を書いてからレビューさせる（3回で合格しなければ戻したまま人に渡す）。自動レビュー（CodeRabbit・Codex）の指摘対応を先に済ませ、レビュー役には ExecPlan と `.agents/PLANS.md` に加えて PR 全体の差分と閉じたスレッドの対応も渡す（このレビューが「自律マージの条件」6 を兼ねる）。合格したら結果を PR のコメントに残し（書式は同じ条件 6。合格の後にコミットを足さない）、[agent-authority.md](../../knowledge/agent-authority.md)「自律マージの条件」でマージする
     - **厳格**: 人に見せて止まる。了承は人が `Approved` に書き、同時に `Next Actor: AI` にする
     - どちらも、了承が `main` に入るまで作成の PR より先の操作（作業ブランチ・同期）をしない

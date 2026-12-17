@@ -169,7 +169,7 @@ app/
 - ExecPlanは生きたドキュメント。実装中に発見したことや設計変更は必ず記録する
 - ExecPlanだけを読めば、前提知識なしに実装を完遂できる状態を維持する
 
-ExecPlanの書き方の仕様は [.agents/PLANS.md](.agents/PLANS.md) を参照。作るときは `execplan-create`、記録を更新するときは `execplan-update`、了承済みの ExecPlan を自律実行するときは `execplan-run` スキルを使う（`.agents/skills/`。`execplan-run` はExecPlan 004 で用意する。それまでは `.agents/PLANS.md`「導入期の規則」）
+ExecPlanの書き方の仕様は [.agents/PLANS.md](.agents/PLANS.md) を参照。作るときは `execplan-create`、記録を更新するときは `execplan-update`、了承済みの ExecPlan を自律実行するときは `execplan-run` スキルを使う（`.agents/skills/`）。記録の書き方は `execplan-update`、ループ（実装・検証・レビュー・修正）と判断は `execplan-run` が持つ。検証の入口は `bash scripts/verify.sh`
 
 - 完了は自己申告で判断しない。検証コマンドの終了コード（ローカルの検証と CI）と独立レビューの結果で判断する
 - テストを消す・スキップにする・閾値を下げることで検証を通さない
@@ -196,7 +196,7 @@ ExecPlanの書き方の仕様は [.agents/PLANS.md](.agents/PLANS.md) を参照�
 
 ## GitHub 操作
 
-- **人の判断が要るのは [agent-authority.md](.agents/knowledge/agent-authority.md)「人が決めること」の一覧だけ**。それ以外は AI が決めて実行し、事後に報告する。リモート操作の範囲とマージの条件も同じ文書（「自律実行可」「自律マージの条件」）
+- **人の判断が要るのは [agent-authority.md](.agents/knowledge/agent-authority.md)「人が決めること」の一覧だけ**。それ以外は AI が決めて実行し、事後に報告する。リモート操作の範囲とマージの条件も同じ文書（「自律実行可」「自律マージの条件」）。マージは `bash scripts/merge-pr.sh <番号>` で行い、`gh pr merge` を直接使わない
 - **進捗の正本は作業の大きさで決まる**（`.agents/PLANS.md`「作業の大きさと正本」）。すぐ終わる作業は PR、今はやらない作業は Issue、複数セッション・設計判断を含む作業は ExecPlan が正本。ExecPlan がある作業では GitHub Issue・Projects はそこからの一方向の写しで、直接編集して状態を変えない
 - **AI が作った Issue・PR・コメントには、AI が作成したことを本文に明記する**（Issue と PR には `ai-generated` ラベルも付ける。コメントにはラベルを付けられない）
 - **`main` へ直接 push しない**。作業はトピックブランチで行う（Claude Code ではフックが止める）

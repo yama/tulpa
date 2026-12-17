@@ -37,11 +37,9 @@ AI は次をすべて満たす PR を、人の指示なしにマージしてよ�
 
 順序: 自動レビューの指摘対応（4・5）を先に済ませ、最後の head で独立レビュー（6）を行う。合格の後にコミットを足さない（足したら 6 をやり直す。3回で収まらなければ人に渡す）。
 
-方式: `scripts/merge-pr.sh <番号>` が上の条件を確かめ、確かめた head の SHA を `gh pr merge <番号> --merge --match-head-commit <SHA>` に渡してマージし、`ai-merged` ラベルを付ける。スクリプトと守りのパスの一覧は `origin/main` のものを使う（作業ブランチで書き換えた判定で自分をマージしないため）。「人が決めること」の 1・2 に当たる PR は、メンテナが「マージして」と指示したときに `--human-instructed` を付けて条件 2〜6 で行う。`merge-pr.sh` 自体や守りのパスを変える PR は、作業ツリーのスクリプトが `origin/main` と違って止まるので、`main` のワークツリーから実行する。マージ後は手元の `main` を最新化し、マージ済みの自分のトピックブランチとワークツリーを消してよい。
+方式: `scripts/merge-pr.sh <番号>` が上の条件を確かめ、確かめた head の SHA を `gh pr merge <番号> --merge --match-head-commit <SHA>` に渡してマージし、`ai-merged` ラベルを付ける。スクリプトと守りのパスの一覧は `origin/main` のものを使う（作業ブランチで書き換えた判定で自分をマージしないため）。「人が決めること」の 1・2 に当たる PR は、メンテナが「マージして」と指示したときに `--human-instructed` を付けて条件 2〜6 で行う。`merge-pr.sh` 自体や守りのパスを変える PR は、作業ツリーのスクリプトが `origin/main` と違って止まるので、`main` のワークツリーから実行する。マージ後は手元の `main` を最新化し、マージ済みの自分のトピックブランチとワークツリーを消してよい。ExecPlan の作業でのマージまでの流れ（自動レビューの指摘対応 → 独立レビュー → `merge-pr.sh`）は [execplan-run](../skills/execplan-run/SKILL.md) の手順 6。
 
-**`merge-pr.sh` が `main` に入るまで（ExecPlan 004 のマージまで）は自律マージをしない。** 条件を機械で確かめられないため。この間は、メンテナの「マージして」の指示で、条件 2〜6 を AI が `gh` で確かめてから `gh pr merge <番号> --merge --match-head-commit <SHA>` で行う。条件 3 は「head に付いたチェックがすべて完了して成功（0件でもよい）」と読み替える（`harness` が `main` に入るまでは付かない PR があるため）。`harness` の存在と0件の不成立は、`harness` が `main` に入ってから求める。
-
-限界: 独立レビューの合格コメントは統括役がメンテナと同じアカウントで投稿するので、偽造は機械では防げない。防げるのは取りこぼしと、古い head の合格の使い回しだけ。フックは Claude Code にだけ効き、`gh pr merge` を包む別のスクリプトは止められない。本当に独立させるには、CI 上のレビューを必須チェックにする（後の ExecPlan）。
+限界: 独立レビューの合格コメントは統括役がメンテナと同じアカウントで投稿するので、偽造は機械では防げない。防げるのは取りこぼしと、古い head の合格の使い回しだけ。フック（`block-destructive`）は Claude Code にだけ効き、`gh pr merge` を包む別のスクリプトは止められない。フックが見るのはコマンドの綴りだけで、次は止めない（`.claude/hooks/block-destructive.py` のコメント）: GraphQL の `updateRef`・`updateRefs`・`deleteRef`・`createCommitOnBranch`（対象の ref が不透明な ID か入力の値で決まり、綴りから `main` かどうかを判定できない）、REST の `git/refs` への POST（新しい ref の作成）、実行時に組み立てる URL やコマンド（`gh api -X PUT "$URL"` のように URL 全体を展開で渡すもの、ファイルや別のプログラムの中身。`pulls/$N/merge` のような番号の部分だけの展開と、GraphQL のクエリを中身の見えない形で渡すものは止める）。これらで `main` を動かさないのは規則で守る（`merge-pr.sh` 以外の経路でマージしない）。本当に独立させるには、CI 上のレビューを必須チェックにする（後の ExecPlan）。
 
 事後の監査: 自律マージした PR は `ai-merged` ラベルで、AI が了承した ExecPlan は `Approved` の `AI` で探せる。
 
@@ -62,7 +60,7 @@ AI は次をすべて満たす PR を、人の指示なしにマージしてよ�
 - トピックブランチへの `git push`（`main` / `master` は不可。フックも止める）
 - PR の作成（完成していれば Ready for review、壁打ちなど未完成のときだけ draft。ExecPlan の作業中は draft で、全単位の完了か PR 分割の区切りで Ready。`.agents/PLANS.md`「状態の表」）、本文の更新、コメント、レビュー指摘への返信と resolved
 - 了承済み ExecPlan に対応する GitHub Issue・子 Issue の作成・更新と、Projects の項目・フィールドの更新（同期スクリプト経由のみ）
-- 「自律マージの条件」を満たす PR のマージ、マージ済みの自分のトピックブランチとワークツリーの削除、自分の PR を閉じること
+- 「自律マージの条件」を満たす PR のマージ（`bash scripts/merge-pr.sh <番号>`。ExecPlan の作業では `execplan-run` の手順 6）、マージ済みの自分のトピックブランチとワークツリーの削除、自分の PR を閉じること
 - `.agents/PLANS.md`「ExecPlan のファイルを作る時期」を満たす ExecPlan の作成（ロードマップの分割案にあり、依存が `main` に入ったもの）と、標準の ExecPlan の了承（`.agents/PLANS.md`「状態の表」）
 - `AGENTS.md`・`CLAUDE.md` などの守りのパスの編集と PR の作成（マージは「人が決めること」2）。`AGENTS.md` への提案の素案は `propose_agent_updates.php` で作れる
 

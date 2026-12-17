@@ -8,7 +8,7 @@ Tulpa でエージェントが作業するときの最小運用フローを整�
 ## Default Loop
 
 1. 作業前に `AGENTS.md` と必要なスキルを読む
-2. 複雑な変更なら ExecPlan を作る
+2. 複雑な変更なら ExecPlan を作る（`execplan-create`）。了承済みなら `execplan-run` で単位ごとに進め、記録は `execplan-update` の書式で書く。完了の根拠は `bash scripts/verify.sh` の結果と独立レビューで、マージは `bash scripts/merge-pr.sh <番号>`
 3. 実装・レビュー中に再利用価値のある発見が出たら、まず ExecPlan に記録する
 4. その発見が横断的に効くなら `.agents/learnings/` に 1 論点 1 ファイルで切り出す
 5. 区切りで `summarize_learnings.php` と `propose_agent_updates.php` を回す
