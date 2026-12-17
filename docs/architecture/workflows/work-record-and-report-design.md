@@ -106,7 +106,7 @@ MVP では、`WorkRecord` は「1 契約・1 日・1 件」の日次集約レコ
 基本の流れは `draft -> submitted -> confirmed` です。差戻しがある場合だけ `returned` を挟みます。
 
 - エンジニアは `draft` を提出して `submitted` にする
-- クライアント担当者は `submitted` を確認して `confirmed` にする
+- クライアント担当者は `submitted` を確認して `confirmed` にする。確定はその月を固定するので、確定の前に、稼働記録がそれぞれ参照する契約の期間内にあることを確かめ、外れていれば確定を拒否して理由（どの記録がどの契約の期間外か）を示す。直すには差し戻す（原則と、確定後に契約の側を変えない規則は[案件・契約のライフサイクル](./project-contract-lifecycle.md)「4.3」）
 - クライアント担当者はコメント付きで `returned` に差し戻せる
 - エンジニアは `returned` を修正後に再提出して `submitted` に戻す
 
