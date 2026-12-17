@@ -145,7 +145,7 @@ GitHub: 未同期
 | 了承済みの内容を変える（作業中） | 厳格は `execplan-run` が止め、人が再了承する。標準は `execplan-run` が独立レビューで再了承する | 作業ブランチの PR | 厳格: → `paused`・`human — 再了承: <何を変えたいか>`。変える内容を同じコミットで入れておき、人が PR の中で `Approved` を新しい日付に書き換えれば（AI は人の指示で転記し、指示のコメントを `Decision Log` に結ぶ）再了承で、`paused`・`AI` になる。標準: 変える内容と理由を `Decision Log` に書き、独立レビューが合格すれば `Approved` を新しい日付（`AI（独立レビュー合格）`）にして続ける。状態は `in_progress` のまま |
 | 着手 | `execplan-run` | 作業ブランチの最初のコミット（push して draft PR） | `todo` → `in_progress`・`AI` |
 | 単位の完了 | `execplan-run` | 作業ブランチ | `Progress` だけ変わる |
-| 人の判断が要る（推奨案が決まらない・ループが収束しないときはすぐ。「人が決めること」に当たる判断は、依存しない単位が尽きたとき（`execplan-run` の判断のまとめ）。それまでは `in_progress` のまま進める） | `execplan-run` | 作業ブランチ | → `paused`・`human — <理由>` |
+| 人の判断が要る（`execplan-run`「ループの上限と止める条件」に当たるとき（推奨案が決まらない・ループが収束しないなど）はすぐ。それ以外の「人が決めること」に当たる判断は、依存しない単位が尽きたとき（`execplan-run` の判断のまとめ）。それまでは `in_progress` のまま進める） | `execplan-run` | 作業ブランチ | → `paused`・`human — <理由>` |
 | 人が判断した | 人（メンテナが PR のコメントで指示し、AI が転記してよい） | 作業ブランチ | `paused`・`human` → `paused`・`AI` |
 | 再開 | `execplan-run` | 作業ブランチ | `paused`・`AI` → `in_progress`・`AI` |
 | PR 分割の区切り（次の PR があるときだけ。最後の PR は「全単位の完了」） | `execplan-run` | PR<n> のブランチ | → `paused`・`AI`（PR<n> がマージされると `main` に現れ、次の PR を始めてよい合図になる） |

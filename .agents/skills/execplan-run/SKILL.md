@@ -71,7 +71,7 @@ description: 了承済みの ExecPlan を単位ごとに自律実行する（選
 6. **レビュー役に依頼する**: 直前に `unit-start.sh` で `S` と `--cc` の出力を求め直す（1 のコマンド）。渡すのは `git diff <S>..HEAD`（または範囲そのもの）、`--cc` の出力（空でなければ）、`[U<n>]` の受け入れ条件、ExecPlan の `Scope`・`Excluded`・`Autonomy and Stop Conditions`・`Quality Gates and Review`。**実装役の説明（なぜそう書いたか）は渡さない**。モデルは `レビュー強度` で選ぶ
 7. **レビュー役が返ったら、HEAD が動いていないことと `git status --porcelain` が空であることを確かめる**。変わっていたら変更を採らず、`Surprises & Discoveries` に書き、レビューをやり直す。戻し方（`git reset --hard`・`git clean -f` は使わない。フックも止める）:
    - コミットされていたら `git reset --soft <依頼の直前の HEAD>` で HEAD を戻す（変更は index と作業ツリーに残る）
-   - 先に `git status --porcelain` で、HEAD にあるファイル（変えられた・消された）と新しく作られたファイル（`??` と、index に足された `A`）を分ける
+   - 先に `git status --porcelain` で、HEAD にあるファイル（変えられた・消された）と新しく作られたファイル（`??` と、index に足された `A`）を分ける。リネーム・コピー（`R`・`C` の `元 -> 新`）は、矢印の右の新しいパスを新しく作られたファイルとして、左の元のパスを HEAD にあるファイルとして扱う
    - 新しく作られたファイルは `git restore` に渡さない（index だけにあるものは確認なしに消える）。index にあれば `git restore --staged -- <パス>` で index からだけ外し、中身を確かめてから、そのパスだけ `rm` で消す
    - HEAD にあるファイルは `git restore --source=HEAD --staged --worktree -- <パス>` で戻す
    - push されていたら force push せず、打ち消すコミット（`git revert <コミット>`）を足して push する

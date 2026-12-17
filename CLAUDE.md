@@ -60,7 +60,7 @@ python3 .agents/scripts/plans.py lint     # ExecPlan の書式・依存関係・
 python3 .agents/scripts/plans.py status   # ExecPlan ごとの状態（--json・--milestone M1）
 python3 .agents/scripts/plans.py graph    # 依存関係
 python3 .agents/scripts/plans.py ready    # 着手できる ExecPlan（origin/main 上で判定。先に git fetch。--exclude-in-flight で open PR のあるものも除く）
-bash scripts/verify.sh                    # ローカルと CI で共通の検証入口（全スイート。単位の完了の根拠はこれだけ）
+bash scripts/verify.sh                    # ローカルと CI で共通の検証入口（全スイート。単位の完了の根拠にできるのは全スイートの記録だけ）
 bash scripts/verify.sh --suite plans-lint # 一部のスイートだけ（複数指定可。--list で名前の一覧）
 bash scripts/merge-pr.sh <番号>           # 自律マージ（条件は .agents/knowledge/agent-authority.md。gh pr merge を直接使わない）
 bash .agents/skills/execplan-run/unit-start.sh <ExecPlan のパス> <単位番号>  # 単位の開始コミット
@@ -79,7 +79,7 @@ bash .claude/scripts/tests/test-hook-entry.sh
 | フック | いつ | 何をする |
 |---|---|---|
 | `session-start.sh` | セッション開始 | 直近のコミット5件を表示する |
-| `block-destructive.sh` | Bash の前 | `main` / `master` への push と削除、失うもののある `reset --hard`、`git clean -f`、重要なディレクトリの `rm -r`、DB を消すコマンド、別のセッションが使っているワークツリーの削除などを止める |
+| `block-destructive.sh` | Bash の前 | `main` / `master` への push と削除、失うもののある `reset --hard`、`git clean -f`、重要なディレクトリの `rm -r`、DB を消すコマンド、別のセッションが使っているワークツリーの削除などを止める。`gh pr merge` などのマージは止めて `scripts/merge-pr.sh` へ誘導し、`merge-pr.sh --human-instructed` は人へ確認する |
 | `conversation-history-guard.sh` | Bash・Read の前 | 会話履歴（`.claude/projects/**/*.jsonl`）の読み取りを止める。コンテキストへ二重に載るため |
 | `after-commit.sh` | Bash の後 | `git commit` の後に学びの記録を促す（本体は `scripts/after-commit-reminder.sh`） |
 
