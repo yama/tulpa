@@ -100,7 +100,7 @@ rm -f "$repo/fx/new.txt"
 
 echo "== --suite で一部だけ"
 run "$(list base "$L_FAIL")"
-run "$(list sel "$L_PASS" "$L_FAIL")" --suite ok;          expect_rc "通るものだけ選ぶ" 0 "PASS  ok"
+run "$(list sel "$L_PASS" "$L_FAIL")" --suite ok;          expect_rc "通るものだけ選ぶ" 0 "PASS  ok" "一部の実行"
 if [ "$(json latest.json 'd["ok"]')" = False ] && [ "$(json "$HEAD_SHA.json" 'd["ok"]')" = False ]; then ok "一部の実行は全体の記録を上書きしない"; else ng "一部の実行が全体の記録を上書きした"; fi
 if [ "$(json latest-partial.json '(d["complete"], d["selected"], d["ok"])')" = "(False, ['ok'], True)" ]; then ok "一部の実行は latest-partial.json に complete: false で書く"; else ng "一部の実行の記録" "$(cat "$repo/.agents/state/verify/latest-partial.json" 2>&1)"; fi
 case "$out" in *broken*) ng "選ばないスイートを実行した" "$out" ;; *) ok "選ばないスイートは実行しない" ;; esac
@@ -134,7 +134,7 @@ done
 echo "== 登録したスイートがすべて CI で回る"
 wf=$(cat "$(dirname "$SRC")"/../.github/workflows/*.yml)
 for n in $names; do
-  if printf '%s\n' "$wf" | grep -Eq -- "--suite $n\$"; then ok "CI で回る: $n"; else ng "どのワークフローも --suite $n を指定していない"; fi
+  if printf '%s\n' "$wf" | grep -Eq -- "^[[:space:]]+--suite $n\$"; then ok "CI で回る: $n"; else ng "どのワークフローも --suite $n を指定していない"; fi
 done
 
 echo "---------------------------------------------"

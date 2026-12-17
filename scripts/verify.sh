@@ -175,8 +175,10 @@ for name in names:
     os.replace(tmp, os.path.join(state_dir, name))
 PY
 
-if [ "$overall" -eq 0 ]; then
+if [ "$overall" -eq 0 ] && [ "$complete" = true ]; then
   echo "全スイート通過（$sha, dirty: $dirty）"
+elif [ "$overall" -eq 0 ]; then
+  echo "選んだスイートが通過（一部の実行。単位の完了の根拠にしない。$sha, dirty: $dirty）"
 else
   echo "失敗したスイートがある（$sha, dirty: $dirty）" >&2
 fi
