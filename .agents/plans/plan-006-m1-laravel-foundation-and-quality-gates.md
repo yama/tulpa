@@ -7,8 +7,8 @@ Excluded: 認証・ロール・業務モデル・業務画面（ExecPlan 007 以
 レビュー強度: 厳格 — CI・検証の入口・自律マージの期待するチェックという守りの仕組みそのものを変え、依存パッケージを大量に持ち込むため
 Milestone: M1
 Depends On: 004
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-18 yamamoto
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -174,6 +174,9 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
 - Decision: Node のメジャー版を `.nvmrc` の1か所に持ち、CI は `actions/setup-node` の `node-version-file` でそれを読み、Sail の Node の版がそれと一致することをテストで確かめる。
   Rationale: ロードマップの条件「Node の版を固定し、ローカルと CI で生成物が一致する」。版を2か所に書くと片方だけ上がる。
   Date/Author: 2026-12-18 / Claude（計画作成時の仮決め）
+- Decision: メンテナがこの ExecPlan の着手を了承した。あわせて、`verify.sh` のグループと `required-groups.sh`（ExecPlan 004 の検証の契約を変えるもの）はこのまま入れる、を選んだ。了承は `Interfaces and Dependencies` の依存の一覧を含む。`Approved` を `2026-12-18 yamamoto`、`Next Actor` を `AI` にした（AI がメンテナの指示を転記）。
+  Rationale: メンテナの指示（2026-12-18、統括役のセッションでの選択で「了承する」と「verify.sh のグループと required-groups.sh はこのまま入れる」を選んだ）。レビュー強度が厳格なので了承は人が行い、AI は指示に基づいて転記だけをする（`.agents/PLANS.md`「状態の表」の了承の遷移）。
+  Date/Author: 2026-12-18 / メンテナ決定
 
 ## Outcomes & Retrospective
 
