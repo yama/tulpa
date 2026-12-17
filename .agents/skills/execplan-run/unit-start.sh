@@ -15,11 +15,18 @@
 #   - 後から単位の行に書き足しても、ExecPlan の状態行だけを変えても（中断・再了承・再開）、境目にならない
 #
 # 飛ばした単位へ戻る場合（対象の単位より `Progress` で後ろの単位が HEAD で `[x]`）: 飛ばす前にコミットした途中の
-# 実装は基点より前にあり、基点からの差分に入らない。git の履歴だけでは、そのあいだのコミットが飛ばした単位の
-# 途中の実装か、先に進めた単位の実装かを見分けられないので、推測で決めずに止める（終了コード 1）。止めない
-# のは、後ろの単位が初めて `[x]` になる前の最後の境目（無ければブランチの最初のコミットの前）から基点までに、
-# ExecPlan 以外を変えたコミット（origin/main のマージを除く）が無いときだけ。後ろの単位がこのブランチより前
-# （origin/main 側）で既に `[x]` なら、飛ばした範囲がこのブランチの外にありうるので止める。
+# 実装は直前の境目より前にありうる。git の履歴だけでは、そのあいだのコミットが飛ばした単位の途中の実装か、
+# 先に進めた単位の実装かを見分けられないので、広い方を返す:
+#   - 開始コミット = 飛ばす前の境目（後ろの単位が初めて `[x]` になる前の最後の境目。無ければこのブランチの最初の
+#     コミット）。先に進めた単位の差分もレビューの差分に入るが、途中の実装は抜けない
+#   - その範囲（開始コミット..HEAD）の first-parent に `origin/main` のマージがあれば、main の変更が差分に混ざる
+#     ので止める（終了コード 1。メッセージに `<飛ばす前の境目>..HEAD` とそのあいだのマージを出す）
+#   - 後ろの単位がこのブランチより前（origin/main 側）で既に `[x]` なら、飛ばした範囲がこのブランチの外に
+#     ありうるので止める
+# 検出できない限界: 前の単位を飛ばした後に後ろの単位も飛ばす形（U1 を飛ばす → U2 の途中をコミット → U2 も飛ばす →
+# U1 を終える → U2 に戻る）は、U2 より後ろの単位が [x] にならないので、通常の順の進み方と git の履歴で見分けられない
+# （U2 の開始コミットは U1 の境目になり、途中の実装が抜ける）。これは規則で守る: 判断待ちで飛ばす単位の途中の
+# 変更はコミットせずに捨てる（execplan-run の手順 7a の 2）。
 #
 # `origin/main` のマージは単位の境目（Progress を記録した直後）にだけ行う。基点とマージのあいだに、ExecPlan 以外の
 # ファイルを変えたコミットがあれば、単位の途中でマージしたことになり、開始コミットをマージにすると実装がレビューの差分から
@@ -34,7 +41,8 @@
 # 開始コミットはセッションやファイルに控えない。毎回このスクリプトで求め直す（中断して再開しても同じコミットになる）。
 #
 # 終了コード: 0 求めた / 1 求められない（このブランチにコミットが無い・単位が無い・単位が [x]・単位の途中のマージ・
-#             飛ばした単位の途中の実装が基点より前にありうる）/ 2 使い方の誤り
+#             飛ばした単位へ戻る範囲に origin/main のマージがある・飛ばした範囲がこのブランチの外にありうる）/
+#             2 使い方の誤り
 #
 # 検証は .agents/skills/execplan-run/tests/test-unit-start.sh（一時 Git リポジトリのフィクスチャ）。
 #
@@ -48,7 +56,7 @@ die() { echo "unit-start.sh: $*" >&2; exit 1; }
 
 mode=sha
 if [ "${1:-}" = "--cc" ]; then mode=cc; shift; fi
-case "${1:-}" in -h|--help) sed -n '2,41p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+case "${1:-}" in -h|--help) sed -n '2,46p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 [ $# -eq 2 ] || usage
 plan=$1 unit=${2#U}
 case "$unit" in ''|*[!0-9]*|0*) echo "unit-start.sh: 単位番号は 1 以上の整数か U<n>: $2" >&2; exit 2 ;; esac
@@ -118,25 +126,23 @@ is_main_merge() { # is_main_merge <コミット>: 2番目の親が origin/main �
   git merge-base --is-ancestor "$p2" "$main_ref"
 }
 
-# 飛ばした単位へ戻る場合: 対象の単位の途中の実装が基点より前にありうるなら止める
+# 飛ばした単位へ戻る場合: 飛ばす前の境目からの広い範囲を返す（途中の実装を抜かさない）
 if has_later_done "$(done_units HEAD)"; then
   skip_msg="$plan の U$unit は飛ばした単位（Progress で後ろの単位が既に [x]）"
   [ "$later_seen" = before_branch ] && \
     die "$skip_msg。後ろの単位がこのブランチより前に [x] になっていて、飛ばす前の途中の実装がこのブランチの外にありうる。開始コミットを決められない"
-  # 範囲: pre_skip の次（無ければブランチの最初のコミット）から基点まで
-  widest=${pre_skip:-"$(git rev-parse --short "$first")^"}
-  skip_msg+="（飛ばす前からの差分は $widest..HEAD。どこからレビューするかは人が決める）"
-  in_range=0
-  [ -z "$pre_skip" ] && in_range=1
+  wide=${pre_skip:-$first}
+  in_range=0 wide_merges=""
   for c in $commits; do
-    if [ "$in_range" = 0 ]; then [ "$c" = "$pre_skip" ] && in_range=1; continue; fi
-    if ! is_main_merge "$c"; then
-      names=$(git diff --name-only "$c^1" "$c") || die "git diff が失敗した: $c"
-      others=$(grep -vxF -- "$plan" <<<"$names" || true)
-      [ -n "$others" ] && die "$skip_msg。飛ばす前の途中の実装が基点より前にありうる（$(git rev-parse --short "$c") が ExecPlan 以外を変えている）。開始コミットを決められない。飛ばす単位の途中の実装はコミットに残さない"
-    fi
-    [ "$c" = "$base" ] && break
+    if [ "$in_range" = 0 ]; then [ "$c" = "$wide" ] && in_range=1; continue; fi
+    is_main_merge "$c" && wide_merges+=" $(git rev-parse --short "$c")"
   done
+  if [ -n "$wide_merges" ]; then
+    die "$skip_msg。飛ばす前の境目からの範囲 $(git rev-parse --short "$wide")..HEAD に origin/main のマージ（$wide_merges ）があり、main の変更がレビューの差分に混ざる。開始コミットを決められない。どこからレビューするかは人が決める（既定は $wide..HEAD）"
+  fi
+  # 範囲に origin/main のマージが無いので、--cc に出すものは無い
+  [ "$mode" = sha ] && echo "$wide"
+  exit 0
 fi
 
 # 基点より後の origin/main のマージ。あいだに ExecPlan 以外を変えたコミットがあれば止める

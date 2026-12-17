@@ -76,9 +76,14 @@ expect_sha() { # expect_sha <説明> <期待する SHA> <単位番号>
   run "$PLAN" "$3"
   if [ "$rc" -eq 0 ] && [ "$out" = "$2" ]; then ok "$1"; else ng "$1" "rc=$rc 期待=$2 実際=$out $err"; fi
 }
-expect_skip_stop() { # expect_skip_stop <説明> <単位番号>: 飛ばした単位へ戻ったので止まる（終了コード 1・出力なし）
-  run "$PLAN" "$2"
-  if [ "$rc" -eq 1 ] && [ -z "$out" ] && printf '%s\n' "$err" | grep -q '飛ばした単位'; then ok "$1"; else ng "$1" "rc=$rc out=$out $err"; fi
+expect_skip_stop() { # expect_skip_stop <説明> <単位番号> [メッセージに含まれるべき文字列…]: 飛ばした単位へ戻る範囲で止まる
+  local name=$1 u=$2 want; shift 2
+  run "$PLAN" "$u"
+  if ! { [ "$rc" -eq 1 ] && [ -z "$out" ] && printf '%s\n' "$err" | grep -q '飛ばした単位'; }; then ng "$name" "rc=$rc out=$out $err"; return; fi
+  for want in "$@"; do
+    case "$err" in *"$want"*) ;; *) ng "$name（メッセージに「$want」が無い）" "$err"; return ;; esac
+  done
+  ok "$name"
 }
 
 echo "== U1: このブランチの最初のコミット（着手のコミット）"
@@ -263,10 +268,11 @@ case "$files" in *src/u3.txt*) ok "U3 の実装がレビューの差分に入る
 mark 3; C3=$(commit_all "U3 の Progress")
 # 判断が出て U2 へ戻る
 echo impl >"$repo/src/u2.txt"; commit_all "U2 の実装" >/dev/null
-# 飛ばす前から基点までに U3 の実装がある。git だけでは U2 の途中の実装と見分けられないので止める
-expect_skip_stop "飛ばした後に戻った U2 は止まる（基点より前に ExecPlan 以外の変更がある）" 2
-files=$(gc diff --name-only "$C3..HEAD")
-case "$files" in *src/u3.txt*) ng "U3 の実装が U2 のレビューの差分に入った" "$files" ;; *src/u2.txt*) ok "戻った U2 の差分は U2 の実装だけ" ;; *) ng "U2 の実装が差分に無い" "$files" ;; esac
+# 飛ばす前の境目（U1 の Progress）からの広い範囲を返す。git だけでは U2 の途中の実装と U3 の実装を見分けられないため
+expect_sha "飛ばした後に戻った U2 は飛ばす前の境目（U1 の Progress のコミット）" "$C1" 2
+files=$(gc diff --name-only "$C1..HEAD")
+case "$files" in *src/u2.txt*) ok "戻った U2 の実装がレビューの差分に入る" ;; *) ng "U2 の実装が差分に無い" "$files" ;; esac
+case "$files" in *src/u3.txt*) ok "先に進めた U3 の差分も入る（広い範囲）" ;; *) ng "広い範囲に U3 の差分が無い" "$files" ;; esac
 mark 2; C2=$(commit_all "U2 の Progress")
 echo impl >"$repo/src/u4.txt"; commit_all "U4 の実装" >/dev/null
 expect_sha "戻った U2 の後の U4 は U2 の Progress のコミット" "$C2" 4
@@ -276,7 +282,7 @@ new_repo skipmerge
 gc checkout -q -b plan/009-test
 set_status in_progress; commit_all "着手" >/dev/null
 echo impl >"$repo/src/u1.txt"; commit_all "U1 の実装" >/dev/null
-mark 1; commit_all "U1 の Progress" >/dev/null
+mark 1; C1=$(commit_all "U1 の Progress")
 main_commit src/main-only.txt "main の変更 1"
 gc merge -q --no-edit origin/main
 M1=$(gc rev-parse HEAD)
@@ -288,40 +294,55 @@ main_commit src/main-only2.txt "main の変更 2"
 gc merge -q --no-edit origin/main
 M2=$(gc rev-parse HEAD)
 echo impl >"$repo/src/u2.txt"; commit_all "U2 の実装" >/dev/null
-expect_skip_stop "戻った U2 は止まる（U3 の後の境目のマージがあっても）" 2
-files=$(gc diff --name-only "$M2..HEAD")
-case "$files" in *src/main-only2.txt*|*src/u3.txt*) ng "main か U3 の変更が U2 の差分に入った" "$files" ;; *) ok "戻った U2 の差分に main と U3 の変更が入らない" ;; esac
+# 飛ばす前の境目は C1（U1 の Progress）。C1..HEAD に origin/main のマージ M1・M2 があり、main の変更が混ざるので止める
+expect_skip_stop "戻った U2 は、飛ばす前の境目からの範囲に origin/main のマージがあれば止まる" 2 \
+  "$(gc rev-parse --short "$C1")..HEAD" "$(gc rev-parse --short "$M1")" "$(gc rev-parse --short "$M2")"
+run --cc "$PLAN" 2
+if [ "$rc" -eq 1 ] && [ -z "$out" ]; then ok "--cc も止まる"; else ng "--cc が止まらない" "rc=$rc $out $err"; fi
 
-echo "== 飛ばす前に途中の実装をコミットした単位へ戻ると止まる"
+echo "== 飛ばす前に途中の実装をコミットした単位へ戻ると、途中の実装を含む広い範囲を返す"
 new_repo skippartial
 gc checkout -q -b plan/009-test
 set_status in_progress; commit_all "着手" >/dev/null
 echo impl >"$repo/src/u1.txt"; commit_all "U1 の実装" >/dev/null
-mark 1; commit_all "U1 の Progress" >/dev/null
+mark 1; C1=$(commit_all "U1 の Progress")
 echo partial >"$repo/src/u2.txt"; commit_all "U2 の途中の実装（この後に判断待ちで飛ばす）" >/dev/null
 echo impl >"$repo/src/u3.txt"; commit_all "U3 の実装" >/dev/null
 mark 3; C3=$(commit_all "U3 の Progress")
 echo more >>"$repo/src/u2.txt"; commit_all "U2 の実装（戻った後）" >/dev/null
-expect_skip_stop "途中の実装のある飛ばした U2 へ戻ると終了コード 1" 2
-if gc diff "$C3..HEAD" -- src/u2.txt | grep -q '^+partial'; then ng "（前提）基点からの差分に途中の実装が入っている"
-else ok "（前提）基点（U3 の Progress）からの差分には途中の実装 partial が入らない（止める理由）"; fi
+if gc diff "$C3..HEAD" -- src/u2.txt | grep -q '^+partial'; then ng "（前提）直前の境目からの差分に途中の実装が入っている"
+else ok "（前提）直前の境目（U3 の Progress）からの差分には途中の実装 partial が入らない"; fi
+expect_sha "途中の実装のある飛ばした U2 へ戻ると飛ばす前の境目（U1 の Progress のコミット）" "$C1" 2
+if gc diff "$C1..HEAD" -- src/u2.txt | grep -q '^+partial'; then ok "返した範囲に途中の実装 partial が入る"
+else ng "返した範囲に途中の実装が無い" "$(gc diff "$C1..HEAD" -- src/u2.txt)"; fi
 run --cc "$PLAN" 2
-if [ "$rc" -eq 1 ] && [ -z "$out" ]; then ok "--cc も止まる"; else ng "--cc が止まらない" "rc=$rc $out $err"; fi
+if [ "$rc" -eq 0 ] && [ -z "$out" ]; then ok "範囲にマージが無ければ --cc は何も出さない"; else ng "--cc が何か出したか失敗した" "rc=$rc $out $err"; fi
 # 戻った単位の後ろの単位は、ふつうに直前の境目から求まる
 mark 2; C2=$(commit_all "U2 の Progress")
 echo impl >"$repo/src/u4.txt"; commit_all "U4 の実装" >/dev/null
 expect_sha "戻った U2 を終えた後の U4 は U2 の Progress のコミット" "$C2" 4
 
-echo "== 飛ばす前から基点まで ExecPlan だけのコミットなら、戻った単位は直前の境目"
+echo "== 飛ばす前の境目が無ければ（U1 を飛ばした）、戻った単位はブランチの最初のコミット"
 new_repo skipclean
+gc checkout -q -b plan/009-test
+set_status in_progress; START=$(commit_all "着手")
+echo partial >"$repo/src/u1.txt"; commit_all "U1 の途中の実装（この後に飛ばす）" >/dev/null
+echo impl >"$repo/src/u2.txt"; commit_all "U2 の実装" >/dev/null
+mark 2; commit_all "U2 の Progress" >/dev/null
+echo more >>"$repo/src/u1.txt"; commit_all "U1 の実装（戻った後）" >/dev/null
+expect_sha "U1 を飛ばして戻ると、ブランチの最初のコミット" "$START" 1
+if gc diff "$START..HEAD" -- src/u1.txt | grep -q '^+partial'; then ok "U1 の途中の実装が範囲に入る"; else ng "U1 の途中の実装が範囲に無い"; fi
+
+echo "== ExecPlan だけで済む単位を先に進めても、戻った単位は飛ばす前の境目"
+new_repo skipplanonly
 gc checkout -q -b plan/009-test
 set_status in_progress; commit_all "着手" >/dev/null
 echo impl >"$repo/src/u1.txt"; commit_all "U1 の実装" >/dev/null
-mark 1; commit_all "U1 の Progress" >/dev/null
+mark 1; C1=$(commit_all "U1 の Progress")
 # U2 を飛ばし、ExecPlan の中だけで済む U3 を終える
 mark 3; C3=$(commit_all "U3 の Progress（ExecPlan だけ）")
 echo impl >"$repo/src/u2.txt"; commit_all "U2 の実装" >/dev/null
-expect_sha "ExecPlan 以外の変更が無ければ戻った U2 は U3 の Progress のコミット" "$C3" 2
+expect_sha "戻った U2 は飛ばす前の境目（U1 の Progress のコミット）" "$C1" 2
 
 echo "== 単位の途中に ExecPlan の状態行だけを変えるコミット（中断・再了承・再開）が入っても開始コミットは変わらない"
 new_repo stateonly
