@@ -3,7 +3,9 @@
 
 標準入力に PreToolUse の JSON を受け取り、**止めるべきなら理由を1行だけ標準出力へ**
 書いて終了する。通すときは何も書かない。異常終了（非ゼロ）は呼び出し側が
-「判定不能」として deny に倒す。
+「判定不能」として deny に倒す。人へ確認を求める（ask）ときは、理由の先頭に
+`ASK_PREFIX`（`ASK` とタブ）を付ける。今は `merge-pr.sh --human-instructed` だけで、
+deny が1つでもあれば deny を返す。
 
 **判定はシェルと同じ規則でトークン化してから行う。**
 正規表現でコマンド文字列を走査する方式は、クォートの内側と実行を区別できない ——
@@ -78,8 +80,9 @@ SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "ash", "su"}
 # 規則を持つコマンド。語としてこれが現れたら、そこからも解決して規則を当てる
 # （`resolve_candidates()` の保険。ラッパーのオプション表の穴を致命傷にしない）
 RULED_COMMANDS = SHELLS | {
-    "rm", "git", "docker", "podman", "find", "dropdb", "artisan",
+    "rm", "git", "docker", "podman", "find", "dropdb", "artisan", "sail",
     "psql", "mysql", "mariadb", "mysqlsh", "sqlite3", "pgcli", "mycli",
+    "gh", "merge-pr.sh",
 }
 
 # 標準入力を素通しするだけのラッパー。剥がして中のコマンドを見る
@@ -193,6 +196,35 @@ RM_PROTECTED_ABS = re.compile(
 
 MAX_DEPTH = 8
 
+# --- マージの経路 ----------------------------------------------------------
+# **マージは `scripts/merge-pr.sh` だけに通す**（`agent-authority.md`「自律マージの条件」）。
+# スクリプトが条件を確かめてから `gh pr merge --match-head-commit` を呼ぶ。
+# `gh pr merge` と、`gh api` で同じ操作をするもの（`pulls/<番号>/merge` への書き込み、
+# GraphQL の `mergePullRequest`）は直接は止める。フックは Claude Code にだけ効く
+# 安全網で、`gh pr merge` を包む別のスクリプトの中までは見えない
+MERGE_SCRIPT = "merge-pr.sh"
+HUMAN_INSTRUCTED = "--human-instructed"
+MERGE_ADVICE = ("マージは bash scripts/merge-pr.sh <番号> を使ってください"
+                "（自律マージの条件を確かめてからマージします）。"
+                "メンテナの指示があるときだけ --human-instructed を付けます")
+
+# `gh pr` の永続オプションで値を取るもの（`gh pr -R o/r merge 5`）
+GH_PR_VALUE_OPTIONS = {"-R", "--repo"}
+# `gh api` の値を取るオプション（`-X PUT` の値を endpoint と読まないため）
+GH_API_VALUE_OPTIONS = {"-X", "--method", "-f", "--raw-field", "-F", "--field",
+                        "-H", "--header", "--input", "-q", "--jq", "-t", "--template",
+                        "--hostname", "--cache", "-p", "--preview"}
+GH_API_BODY_OPTIONS = {"-f", "--raw-field", "-F", "--field", "--input"}
+# REST のマージ API（`PUT /repos/{owner}/{repo}/pulls/{number}/merge`）。
+# 番号は `{number}` やシェル変数でもよいので、数字に限らない
+GH_PULL_MERGE = re.compile(r"(?:^|/)pulls/[^/?#\s]+/merge/?(?:[?#].*)?$")
+# GraphQL でマージする mutation。自動マージの予約もマージの経路なので含める
+GH_GRAPHQL_MERGE = re.compile(r"\b(mergePullRequest|enablePullRequestAutoMerge)\b")
+
+# 判定本体は ask の理由をこの接頭辞付きで返す（入口の `.sh` が ask の JSON にする）。
+# deny の理由はこの形で始まらない
+ASK_PREFIX = "ASK\t"
+
 # --- `git reset --hard` だけが見る実行環境 ---------------------------------
 # **他の判定は綴りだけを見る（実行環境に依存させない）。ここだけが例外。**
 # `git reset --hard` は ref を動かすだけで、元のコミットは reflog に残る ——
@@ -216,6 +248,8 @@ DIRTY_PATHS_SHOWN = 5           # 理由に並べるパスの数
 # フック入力から受け取る実行環境。main() が入れる
 HOOK_CWD = None                 # PreToolUse の cwd（取れなければ None）
 HOOK_SCRIPT = ""                # 判定対象のコマンド全文
+# 人へ確認を求める理由（最初の1件）。**deny が1つでもあれば deny を優先する**
+ASK_REASON = None
 
 
 # --- 解析（トークン化） ---------------------------------------------------
@@ -1904,8 +1938,23 @@ def _git_cwd(options):
 
 
 def artisan_command(resolved):
-    """`php artisan <コマンド>` のコマンド名を返す。artisan でなければ None"""
+    """`php artisan <コマンド>` のコマンド名を返す。artisan でなければ None
+
+    **Sail 経由（`sail artisan` / `sail art` / `sail php artisan`）も同じに見る。**
+    M1 から artisan はコンテナの中で Sail 経由で呼ぶため
+    """
     args = resolved.args
+    if basename(resolved.name) == "sail":
+        if not args:
+            return None
+        head = args[0].value
+        if head in ("artisan", "art"):
+            args = args[1:]
+            index = skip_options(args, 0, VALUE_OPTIONS["artisan"])
+            return args[index] if index < len(args) else None
+        if PHP_BINARY.match(head):
+            return artisan_command(Resolved(head, args[1:]))
+        return None
     if PHP_BINARY.match(resolved.name):
         # php 自身のオプションを飛ばす（`php -d memory_limit=-1 artisan ...`）
         index = skip_options(args, 0, VALUE_OPTIONS["php"])
@@ -2045,9 +2094,113 @@ def is_shell_reading_stdin(resolved, depth=0):
     return False
 
 
+def check_gh(resolved):
+    """`gh pr merge` と、`gh api` で同じ操作をするものを止める"""
+    args = resolved.args
+    index = skip_options(args, 0, set())
+    if index >= len(args):
+        return None
+    sub = args[index].value
+    if sub == "pr":
+        j = skip_options(args, index + 1, GH_PR_VALUE_OPTIONS)
+        if j < len(args) and args[j].value == "merge":
+            return "gh pr merge をブロックしました。" + MERGE_ADVICE
+        return None
+    if sub == "api":
+        return check_gh_api(args[index + 1:])
+    return None
+
+
+def check_gh_api(args):
+    """`gh api` のマージ（REST の `pulls/<番号>/merge` への書き込みと GraphQL の mutation）"""
+    method = None
+    body = False
+    endpoints = []
+    index = 0
+    while index < len(args):
+        word = args[index]
+        value = word.value
+        if value == "--":
+            endpoints.extend(args[index + 1:])
+            break
+        if not word.is_option():
+            endpoints.append(word)
+            index += 1
+            continue
+        name, has_inline, inline = value.partition("=")
+        if not value.startswith("--") and len(value) > 2:
+            # 短オプションに値を直付けする形（`-XPUT`）
+            name, has_inline, inline = value[:2], "=", value[2:]
+        option_value = inline if has_inline else None
+        index += 1
+        if not has_inline and name in GH_API_VALUE_OPTIONS and index < len(args):
+            option_value = args[index].value
+            index += 1
+        if name in ("-X", "--method"):
+            method = (option_value or "").upper()
+        if name in GH_API_BODY_OPTIONS:
+            body = True
+    # **mutation は語のどこに書いてあっても止める**（`-f query=...` の値・`--input` の
+    # ヒアドキュメントは見えないが、語に現れたものは拾う）
+    if any(GH_GRAPHQL_MERGE.search(text) for word in args for text in word_texts(word)):
+        return "gh api の GraphQL によるマージをブロックしました。" + MERGE_ADVICE
+    # 値を付けた `gh api` は既定で POST になる。GET / HEAD だけが読み取り
+    writes = method not in (None, "GET", "HEAD") or (method is None and body)
+    if writes and any(GH_PULL_MERGE.search(word.value) for word in endpoints):
+        return "gh api による PR のマージをブロックしました。" + MERGE_ADVICE
+    return None
+
+
+def shell_script_file(resolved):
+    """`bash <スクリプト> ...` のスクリプトの位置を返す（`-c` / `-s` / `-` なら None）"""
+    args = resolved.args
+    index = 0
+    while index < len(args):
+        value = args[index].value
+        if value == "--":
+            return index + 1 if index + 1 < len(args) else None
+        if value == "-":
+            return None
+        if value.startswith(("-", "+")):
+            if not value.startswith("--") and ("c" in value[1:] or "s" in value[1:]):
+                return None
+            name = value.split("=", 1)[0]
+            index += 1
+            if name in SHELL_VALUE_OPTIONS and "=" not in value and index < len(args):
+                index += 1
+            continue
+        return index
+    return None
+
+
+def note_merge_ask(resolved):
+    """`merge-pr.sh` を `--human-instructed` 付きで呼ぶ形なら、人へ確認を求める。
+
+    直接実行（`./scripts/merge-pr.sh`）とシェル経由（`bash` / `sh`）の両方を見る。
+    `bash -c '...'` の中は入れ子の解析でここへ来る。**引数の順序は問わない**
+    """
+    global ASK_REASON
+    name = basename(resolved.name)
+    args = resolved.args
+    if name in SHELLS and name != "su":
+        index = shell_script_file(resolved)
+        if index is None or basename(args[index].value) != MERGE_SCRIPT:
+            return
+        args = args[index + 1:]
+    elif name != MERGE_SCRIPT:
+        return
+    if any(word.value == HUMAN_INSTRUCTED for word in args) and ASK_REASON is None:
+        ASK_REASON = ("merge-pr.sh の --human-instructed は、メンテナが「マージして」と"
+                      "指示したときだけ使えます（人が決めること 1・2 の PR のマージ）。"
+                      "指示があったか確かめてください")
+
+
 def check_resolved(resolved):
     """解決した1コマンドに規則を当てる"""
     name = basename(resolved.name)
+    note_merge_ask(resolved)
+    if name == "gh":
+        return check_gh(resolved)
     if name == "rm":
         return check_rm(resolved)
     if name == "find":
@@ -2192,6 +2345,8 @@ def main():
     reason = find_violation(command)
     if reason:
         print(reason, end="")
+    elif ASK_REASON:
+        print(ASK_PREFIX + ASK_REASON, end="")
     return 0
 
 

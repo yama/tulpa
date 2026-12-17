@@ -9,8 +9,9 @@
 #
 #   bash .claude/scripts/tests/test-block-destructive.sh
 #
-# 期待値の3種:
+# 期待値の4種:
 #   deny  … 止まるべき
+#   ask   … 人へ確認を求めるべき（PreToolUse の permissionDecision: "ask"）
 #   pass  … 通るべき
 #   known … 止まってしまうが既知（保留するときだけ使う。理由をラベルに書く）
 #
@@ -44,18 +45,19 @@ LAST_RC=0
 # **出力が非空なら deny、とは見なさない。** 拒否の JSON が壊れても deny ケースが緑のまま
 # になるので、PreToolUse の拒否として読めるかまで確かめる。読めなければ invalid
 # （どの期待値にも一致しないので必ず失敗する）
+# 第1引数は期待する permissionDecision（既定 deny）
 is_deny_json() {
   python3 -c '
 import json, sys
 try:
     text = sys.stdin.buffer.read().decode("ascii")   # 非 ASCII・UTF-16 は通さない
     d = json.loads(text)["hookSpecificOutput"]
-    ok = d["hookEventName"] == "PreToolUse" and d["permissionDecision"] == "deny" \
+    ok = d["hookEventName"] == "PreToolUse" and d["permissionDecision"] == sys.argv[1] \
         and isinstance(d["permissionDecisionReason"], str) and d["permissionDecisionReason"]
 except Exception:
     ok = False
 sys.exit(0 if ok else 1)
-'
+' "${1:-deny}"
 }
 
 # **フックの標準出力はファイルで受け、バイト列のまま検査する。** `$()` は NUL を
@@ -67,6 +69,7 @@ classify() {
   if [ "$rc" -ne 0 ]; then printf 'error'
   elif [ ! -s "$OUTF" ]; then printf 'pass'
   elif is_deny_json <"$OUTF"; then printf 'deny'
+  elif is_deny_json ask <"$OUTF"; then printf 'ask'
   else printf 'invalid'; fi
 }
 
@@ -274,6 +277,48 @@ check deny 'B-5 対照 config:ca 略記'   'php artisan config:ca'
 check deny 'B-5 対照 optimize'         'php artisan optimize'
 check deny 'B-5 対照 --env=local 付き' 'php artisan --env=local config:cache'
 check deny 'B-5 対照 リダイレクト'     'php artisan config:cache>/dev/null'
+
+section 'M-1 マージは merge-pr.sh だけに通す（gh pr merge と gh api のマージを止める）'
+check deny 'M-1 gh pr merge'                 'gh pr merge 5 --merge'
+check deny 'M-1 gh pr merge --auto'          'gh pr merge --auto --squash 5'
+check deny 'M-1 gh pr -R merge'              'gh pr -R o/r merge 5'
+check deny 'M-1 sudo 経由の gh pr merge'     'sudo gh pr merge 5'
+check deny 'M-1 bash -c の中の gh pr merge'  "bash -c 'gh pr merge 5'"
+check deny 'M-1 gh api -X PUT merge'         'gh api -X PUT repos/o/r/pulls/5/merge'
+check deny 'M-1 gh api --method=put merge'   'gh api --method=put /repos/o/r/pulls/5/merge'
+check deny 'M-1 gh api -XPUT merge'          'gh api -XPUT repos/{owner}/{repo}/pulls/5/merge'
+check deny 'M-1 gh api 値付きは POST'        'gh api repos/o/r/pulls/5/merge -f merge_method=merge'
+check deny 'M-1 gh api graphql mergePullRequest' "gh api graphql -f query='mutation{mergePullRequest(input:{pullRequestId:\"X\"}){clientMutationId}}'"
+check deny 'M-1 gh api graphql 自動マージの予約' "gh api graphql -f query='mutation{enablePullRequestAutoMerge(input:{pullRequestId:\"X\"}){clientMutationId}}'"
+check deny 'M-1 human-instructed でも gh pr merge は止める' 'bash scripts/merge-pr.sh 5 --human-instructed && gh pr merge 5'
+check ask  'M-1 bash merge-pr.sh --human-instructed'   'bash scripts/merge-pr.sh 5 --human-instructed'
+check ask  'M-1 ./merge-pr.sh 引数の順序違い'          './scripts/merge-pr.sh --human-instructed 5'
+check ask  'M-1 sh merge-pr.sh --human-instructed'     'sh scripts/merge-pr.sh 5 --human-instructed'
+check ask  "M-1 bash -c 'merge-pr.sh --human-instructed'" "bash -c 'scripts/merge-pr.sh 5 --human-instructed'"
+check ask  'M-1 絶対パスの merge-pr.sh'                 '/repo/scripts/merge-pr.sh 5 --human-instructed'
+check pass 'M-1 bash merge-pr.sh（指示なし）'           'bash scripts/merge-pr.sh 5'
+check pass 'M-1 ./merge-pr.sh（指示なし）'              './scripts/merge-pr.sh 5'
+check pass 'M-1 gh pr view'                  'gh pr view 5'
+check pass 'M-1 gh pr ready'                 'gh pr ready 5'
+check pass 'M-1 gh pr list --search merge'   'gh pr list --search merge'
+check pass 'M-1 gh api GET merge（マージ済みか）' 'gh api repos/o/r/pulls/5/merge'
+check pass 'M-1 gh api -X GET merge'         'gh api -X GET repos/o/r/pulls/5/merge'
+check pass 'M-1 gh api pulls/5'              'gh api repos/o/r/pulls/5'
+check pass 'M-1 gh api graphql の読み取り'   "gh api graphql -f query='query{repository(owner:\"o\",name:\"r\"){pullRequest(number:5){mergeable}}}'"
+check pass 'M-1 merge-pr.sh を読むだけ'      'cat scripts/merge-pr.sh'
+check pass 'M-1 git merge'                   'git merge --no-ff origin/main'
+check pass 'M-1 文字列の中の gh pr merge'    'echo "gh pr merge は使わない"'
+
+section 'M-2 Sail 経由の artisan も php artisan と同じに見る'
+check deny 'M-2 ./vendor/bin/sail artisan config:cache' './vendor/bin/sail artisan config:cache'
+check deny 'M-2 sail artisan optimize'       'sail artisan optimize'
+check deny 'M-2 sail art config:ca'          'sail art config:ca'
+check deny 'M-2 sail php artisan optimize'   'sail php artisan optimize'
+check deny 'M-2 sail artisan tinker の DROP' 'sail artisan tinker --execute="DB::statement(\"DROP TABLE users\")"'
+check pass 'M-2 sail artisan migrate'        './vendor/bin/sail artisan migrate'
+check pass 'M-2 sail artisan config:clear'   'sail artisan config:clear'
+check pass 'M-2 sail artisan optimize:clear' 'sail artisan optimize:clear'
+check pass 'M-2 sail up'                     './vendor/bin/sail up -d'
 
 section '既存の判定が壊れていないこと'
 check deny '旧 rm -rf /'        'rm -rf /'

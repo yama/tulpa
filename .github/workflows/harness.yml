@@ -2,7 +2,8 @@ name: harness
 
 ###############################################################################################
 # ハーネスのスイートを、検証の共通入口 scripts/verify.sh 経由で回す（ローカルと CI で入口を1つにする）
-#   - ExecPlan の書式検査（plans-lint）・plans.py の単体テスト（plans-tests）・フックのテスト3本・verify.sh 自身のテスト
+#   - ExecPlan の書式検査（plans-lint）・plans.py の単体テスト（plans-tests）・フックのテスト3本・verify.sh 自身のテスト・
+#     merge-pr.sh のテスト（merge-pr）
 #   - ExecPlan は進捗の正本。どのファイルを触った PR でも回す（paths で絞らない。必須チェックにできる形にする）
 #   - 0件のスイート・スキップのあるテスト・登録したのに実行ファイルが無いスイートは verify.sh が失敗にする
 #   - テストのコマンドをここへ直接書かない。スイートを足すときは scripts/verify.sh の一覧に足す
@@ -50,3 +51,4 @@ jobs:
           --suite hooks-conversation-history-guard
           --suite hooks-entry
           --suite verify-self
+          --suite merge-pr

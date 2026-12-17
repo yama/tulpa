@@ -47,6 +47,24 @@ sys.stdout.buffer.write(json.dumps({"hookSpecificOutput": {
   exit 0
 }
 
+# 人へ確認を求める（PreToolUse の permissionDecision: "ask"）。Claude Code が実行の直前に
+# 人へ確認する。**JSON を作れなければ deny に倒す**（fail-closed。ask を素通りにしない）
+ask() {
+  if command -v python3 &>/dev/null \
+     && printf '%s' "$1" | python3 -c '
+import json, sys
+reason = sys.stdin.buffer.read().decode("utf-8", "replace")
+sys.stdout.buffer.write(json.dumps({"hookSpecificOutput": {
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "ask",
+    "permissionDecisionReason": reason,
+}}).encode("ascii") + b"\n")
+' 2>/dev/null; then
+    exit 0
+  fi
+  deny "$1"
+}
+
 HOOK_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 JUDGE="$HOOK_DIR/block-destructive.py"
 
@@ -93,6 +111,11 @@ if [ "$STATUS" -ne 0 ]; then
   deny "破壊的コマンドの判定が異常終了しました（block-destructive.py）。python3 .claude/hooks/block-destructive.py で再現できます"
 fi
 
+# 判定本体は ask の理由を「ASK<タブ>」で始めて返す（block-destructive.py の ASK_PREFIX）
+ASK_PREFIX=$'ASK\t'
+case "$REASON" in
+  "$ASK_PREFIX"*) ask "${REASON#"$ASK_PREFIX"}" ;;
+esac
 [ -n "$REASON" ] && deny "$REASON"
 
 exit 0

@@ -143,6 +143,15 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 - Decision: `claude_hooks` ワークフローは消さずに残し、`verify.sh --suite hooks-…` 経由にする。同じ3本は `harness` でもすべての PR で回る。
   Rationale: 消すと `.claude/rules/hooks.md` と `docs/setup/development.md` の記述を直す必要があり、どちらも `Scope` の外（厳格の `Scope` を広げるのは人の再了承）。残しても重複して回るだけで害は無く、`Plan of Work` U1 は残す理由を書けば残してよいとしている。消すかどうかは人への依頼のまとめで出す。
   Date/Author: 2026-12-17 / AI
+- Decision: `merge-pr.sh` は、自動レビューの「対象コミット」に、レビューの `commit_id` に加えて Codex の要約コメントの `codex-review-state` の `code_review.commit_sha`（status が completed）を数える。「最後の push」の時刻は API から直接取れないので、head のコミット日時・強制 push のイベント・head のチェックスイートの作成時刻のうち最も遅いものを使う（遅めに見積もり、待つ側へ倒す）。
+  Rationale: Codex は指摘が無いとレビューを付けず、要約コメントにだけ対象コミットを書く（PR 6〜12 で確かめた）。待つ側へ倒せば、追い付く前にマージする失敗は起きない。
+  Date/Author: 2026-12-17 / AI
+- Decision: `merge-pr.sh` に、仕様に無い止める条件を足す（PR が open でない・マージ先が `main` でない・`mergeable` が UNKNOWN・取得した変更ファイルの数が `changedFiles` と違う・変更ファイルが3000件以上・チェックが100件以上・確かめている間に head が変わった）。終了コードは 0 マージした・1 欠けた条件がある・2 使い方の誤り・3 マージしたがラベルを付けられなかった。フックは `mergePullRequest` に加えて自動マージの予約（`enablePullRequestAutoMerge`）も deny にする。
+  Rationale: どれも判定できないときに止める側への追加で、自律の範囲を広げない（`agent-authority.md` の条件を緩めない）。自動マージの予約は、条件を確かめないマージと同じ結果になる。
+  Date/Author: 2026-12-17 / AI
+- Decision: ask を返すために、フックの入口 `.claude/hooks/block-destructive.sh` にも `ask()` を足す（`permissionDecision: "ask"`。JSON を作れなければ deny に倒す）。
+  Rationale: 判定本体（`.py`）だけでは ask を返せない。`Excluded` は「`.claude/hooks/` の判定ロジックのうち U4 以外の変更」で、U4 のための入口の変更は範囲内と読む。
+  Date/Author: 2026-12-17 / AI
 
 ## Outcomes & Retrospective
 
