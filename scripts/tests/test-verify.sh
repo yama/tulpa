@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# scripts/verify.sh 自身のテスト（ExecPlan 004 U1）
+#
+# 一時 Git リポジトリに verify.sh を写し、VERIFY_SUITES_FILE でフィクスチャのスイート一覧を渡して呼ぶ。
+# 全スイートの実行から自分自身を再帰で呼ばないため、本物の一覧は使わない。
+#
+#   bash scripts/tests/test-verify.sh
+
+set -uo pipefail
+
+SRC=$(cd "$(dirname "$0")/.." && pwd)/verify.sh
+[ -f "$SRC" ] || { echo "verify.sh が無い: $SRC" >&2; exit 1; }
+
+pass=0 fail=0
+ok() { pass=$((pass + 1)); echo "  ok   $1"; }
+ng() { fail=$((fail + 1)); echo "  NG   $1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/       | /'; }
+
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+# フィクスチャのリポジトリ。コミットの署名とフックを切る（手元の設定に左右されないため）
+repo="$WORK/repo"
+mkdir -p "$repo/scripts" "$repo/fx"
+cp "$SRC" "$repo/scripts/verify.sh"
+printf '.agents/state/\n' >"$repo/.gitignore"
+cat >"$repo/fx/pass.sh" <<'EOF'
+echo "成功: 3 / 失敗: 0"
+EOF
+cat >"$repo/fx/fail.sh" <<'EOF'
+echo "成功: 2 / 失敗: 1"
+exit 1
+EOF
+cat >"$repo/fx/zero.sh" <<'EOF'
+echo "成功: 0 / 失敗: 0"
+EOF
+cat >"$repo/fx/nocount.sh" <<'EOF'
+echo "何も数えない"
+EOF
+cat >"$repo/fx/skipped.sh" <<'EOF'
+echo "Ran 4 tests in 0.1s"
+echo "OK (skipped=1)"
+EOF
+git -C "$repo" init -q -b main
+git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath= add -A
+git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath= commit -qm fixture
+HEAD_SHA=$(git -C "$repo" rev-parse HEAD)
+
+list() { # 一覧のファイルを作ってパスを返す
+  local f="$WORK/suites-$1"; shift
+  printf '%s\n' "$@" >"$f"; echo "$f"
+}
+L_PASS='ok::fx/pass.sh::^成功: ([0-9]+) /::::bash fx/pass.sh'
+L_PASS2='ok2::fx/pass.sh::^成功: ([0-9]+) /::::bash fx/pass.sh'
+L_FAIL='broken::fx/fail.sh::^成功: ([0-9]+) /::::bash fx/fail.sh'
+L_ZERO='empty::fx/zero.sh::^成功: ([0-9]+) /::::bash fx/zero.sh'
+L_NOCOUNT='nocount::fx/nocount.sh::^成功: ([0-9]+) /::::bash fx/nocount.sh'
+L_MISSING='gone::fx/absent.sh::^成功: ([0-9]+) /::::bash fx/absent.sh'
+L_SKIP='skips::fx/skipped.sh::^Ran ([0-9]+) tests? in::^(OK|FAILED) \(.*skipped=::bash fx/skipped.sh'
+
+run() { # run <一覧> [引数…] → $out と $rc
+  local suites=$1; shift
+  out=$(cd "$repo" && VERIFY_SUITES_FILE="$suites" bash scripts/verify.sh "$@" 2>&1)
+  rc=$?
+}
+expect_rc() { # expect_rc <名前> <期待> [出力に含まれるべき文字列…]
+  local name=$1 want=$2; shift 2
+  if [ "$rc" -ne "$want" ]; then ng "$name（終了コード $rc、期待 $want）" "$out"; return; fi
+  local s; for s in "$@"; do
+    case "$out" in *"$s"*) ;; *) ng "$name（出力に「$s」が無い）" "$out"; return ;; esac
+  done
+  ok "$name"
+}
+json() { python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2]))" "$repo/.agents/state/verify/$1" "$2"; }
+
+echo "== 失敗・0件・欠落は非ゼロで、原因のスイートを示す"
+run "$(list f "$L_PASS" "$L_FAIL")";        expect_rc "失敗するスイート" 1 "FAIL  broken" "終了コード 1" "PASS  ok"
+run "$(list z "$L_PASS" "$L_ZERO")";        expect_rc "0件のスイート" 1 "FAIL  empty" "検査件数が0"
+run "$(list n "$L_NOCOUNT")";               expect_rc "件数を取り出せないスイート" 1 "FAIL  nocount" "検査件数が0"
+run "$(list m "$L_PASS" "$L_MISSING")";     expect_rc "実行ファイルが無いスイート" 1 "FAIL  gone" "missing" "fx/absent.sh が無い"
+run "$(list s "$L_SKIP")";                  expect_rc "スキップがあるスイート" 1 "FAIL  skips" "失敗にする出力"
+
+echo "== すべて通れば 0 で、記録を書く"
+run "$(list p "$L_PASS" "$L_PASS2")";       expect_rc "すべて通る" 0 "PASS  ok " "PASS  ok2" "全スイート通過"
+if [ "$(json latest.json 'd["sha"]')" = "$HEAD_SHA" ] && [ "$(json "$HEAD_SHA.json" 'd["sha"]')" = "$HEAD_SHA" ]; then ok "latest.json と <SHA>.json に HEAD の SHA"; else ng "SHA の記録"; fi
+if [ "$(json latest.json 'd["dirty"]')" = False ] && [ "$(json latest.json 'd["ok"]')" = True ]; then ok "dirty: false・ok: true"; else ng "dirty・ok の記録" "$(cat "$repo/.agents/state/verify/latest.json")"; fi
+if [ "$(json latest.json '[(s["name"],s["status"],s["count"]) for s in d["suites"]]')" = "[('ok', 'pass', 3), ('ok2', 'pass', 3)]" ]; then ok "スイートごとの結果と件数"; else ng "スイートごとの記録" "$(cat "$repo/.agents/state/verify/latest.json")"; fi
+if [ -z "$(git -C "$repo" status --porcelain)" ]; then ok "記録が git status に出ない"; else ng "git status に出る" "$(git -C "$repo" status --porcelain)"; fi
+
+echo "== 失敗した結果も記録する"
+run "$(list f2 "$L_FAIL")"
+if [ "$(json latest.json 'd["ok"]')" = False ] && [ "$(json latest.json 'd["suites"][0]["status"]')" = fail ]; then ok "ok: false と fail を記録"; else ng "失敗の記録"; fi
+
+echo "== 未コミットの変更があれば dirty: true"
+echo x >"$repo/fx/new.txt"
+run "$(list d "$L_PASS")";                  expect_rc "dirty でも実行はする" 0 "dirty: true"
+if [ "$(json latest.json 'd["dirty"]')" = True ]; then ok "dirty: true を記録"; else ng "dirty の記録"; fi
+rm -f "$repo/fx/new.txt"
+
+echo "== --suite で一部だけ"
+run "$(list sel "$L_PASS" "$L_FAIL")" --suite ok;          expect_rc "通るものだけ選ぶ" 0 "PASS  ok"
+case "$out" in *broken*) ng "選ばないスイートを実行した" "$out" ;; *) ok "選ばないスイートは実行しない" ;; esac
+run "$(list sel2 "$L_PASS" "$L_PASS2" "$L_FAIL")" --suite ok --suite broken; expect_rc "複数指定" 1 "PASS  ok " "FAIL  broken"
+case "$out" in *ok2*) ng "選ばないスイートを実行した" "$out" ;; *) ok "複数指定でも選んだものだけ" ;; esac
+run "$(list u "$L_PASS")" --suite nothing;                 expect_rc "登録されていない名前" 2 "登録されていないスイート"
+run "$(list u2 "$L_PASS")" --suite;                        expect_rc "名前の無い --suite" 2 "名前が要る"
+
+echo "== 一覧の誤り"
+run "$(list dup "$L_PASS" "$L_PASS")";                     expect_rc "名前の重複" 2 "重複"
+run "$(list bad 'onlyname::fx/pass.sh')";                  expect_rc "形の違う行" 2 "形が違う"
+run "$(list empty '# コメントだけ' '')";                   expect_rc "スイートが0件" 2 "1つも登録されていない"
+run "$WORK/no-such-file";                                  expect_rc "一覧のファイルが無い" 2 "VERIFY_SUITES_FILE が無い"
+
+echo "== 本物の一覧"
+names=$(bash "$SRC" --list)
+for want in hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self; do
+  case "$names" in *"$want"*) ok "登録済み: $want" ;; *) ng "未登録: $want" "$names" ;; esac
+done
+
+echo "---------------------------------------------"
+echo "成功: $pass / 失敗: $fail"
+if [ "$fail" -eq 0 ]; then echo "すべて期待どおり"; exit 0; fi
+exit 1

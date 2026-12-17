@@ -772,6 +772,8 @@ def main(argv: list[str] | None = None) -> int:
             if problems:
                 print(f"\n{len(problems)} 件の問題（{len(files)} 件の ExecPlan を検査）", file=sys.stderr)
                 return 1
+            # 件数は scripts/verify.sh が検査件数として取り出す（0件の検査を通さないため）
+            print(f"問題なし（{len(files)} 件の ExecPlan を検査）")
             return 0
 
         ref = getattr(args, "ref", None)

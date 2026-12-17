@@ -1,12 +1,12 @@
 name: harness
 
 ###############################################################################################
-# ExecPlan の書式検査（plans.py lint）と、ハーネスのスクリプトの単体テストを回す
-#   - ExecPlan は進捗の正本。書式が崩れると状態の集計（status / ready）と GitHub 同期が壊れるため、
-#     どのファイルを触った PR でも回す（paths で絞らない。必須チェックにできる形にする）
-#   - unittest はテストが1件も実行されないと終了コード 5 を返す（Python 3.12 以降）。0 件は失敗になる
-#   - スキップされたテストがあれば失敗にする（Unit tests の手順）
-#   - ExecPlan 004 で、検証の共通入口 scripts/verify.sh 経由に差し替える
+# ハーネスのスイートを、検証の共通入口 scripts/verify.sh 経由で回す（ローカルと CI で入口を1つにする）
+#   - ExecPlan の書式検査（plans-lint）・plans.py の単体テスト（plans-tests）・フックのテスト3本・verify.sh 自身のテスト
+#   - ExecPlan は進捗の正本。どのファイルを触った PR でも回す（paths で絞らない。必須チェックにできる形にする）
+#   - 0件のスイート・スキップのあるテスト・登録したのに実行ファイルが無いスイートは verify.sh が失敗にする
+#   - テストのコマンドをここへ直接書かない。スイートを足すときは scripts/verify.sh の一覧に足す
+#   - Laravel のスイートは ExecPlan 006 の ci.yml が指定する
 ###############################################################################################
 
 on:
@@ -35,22 +35,18 @@ jobs:
         with:
           python-version: "3.12"
 
-      # ready のテストは一時リポジトリでコミットを作る。ランナーには名前が無い
+      # plans.py とフックのテストは一時リポジトリでコミットを作る。ランナーには名前が無い
       - name: Configure git identity
         run: |
           git config --global user.name "ci"
           git config --global user.email "ci@example.invalid"
 
-      # スキップされたテストがあれば失敗にする（setUpModule の SkipTest などで、実行されないまま終了コード 0 になるのを防ぐ。
-      # テストをスキップにして検証を通さない: AGENTS.md「ExecPlans」）
-      - name: Unit tests
-        run: |
-          set -o pipefail
-          python3 -m unittest discover -s .agents/scripts/tests -v 2>&1 | tee "$RUNNER_TEMP/unittest.log"
-          if tail -n 1 "$RUNNER_TEMP/unittest.log" | grep -Eq '^(OK|FAILED) \(.*skipped='; then
-            echo "::error::スキップされたテストがある（unittest の結果の最後の行を見る）"
-            exit 1
-          fi
-
-      - name: Lint ExecPlans
-        run: python3 .agents/scripts/plans.py lint
+      - name: Verify
+        run: >-
+          bash scripts/verify.sh
+          --suite plans-lint
+          --suite plans-tests
+          --suite hooks-block-destructive
+          --suite hooks-conversation-history-guard
+          --suite hooks-entry
+          --suite verify-self

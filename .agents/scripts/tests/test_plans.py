@@ -144,7 +144,15 @@ class LintValidTest(RepoTestCase):
         self.write("plan-003-valid.md", make_plan())
         code, out, _ = self.run_cli("lint")
         self.assertEqual(code, 0, out)
-        self.assertEqual(out, "")
+        # 検査した ExecPlan の数を出す（scripts/verify.sh が検査件数として取り出す。ExecPlan 004 U1）
+        self.assertEqual(out, "問題なし（1 件の ExecPlan を検査）\n")
+
+    def test_count_matches_number_of_plans(self) -> None:
+        self.write("plan-003-valid.md", make_plan())
+        self.write("plan-004-valid.md", make_plan())
+        code, out, _ = self.run_cli("lint")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out, "問題なし（2 件の ExecPlan を検査）\n")
 
     def test_done_unit_with_timestamp_passes(self) -> None:
         self.write(

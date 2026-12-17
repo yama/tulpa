@@ -6,6 +6,9 @@ name: claude_hooks
 #     ローカル側の守り。判定を壊しても、手で回さない限り気づけないため CI で回す
 #   - どのフックにどのテストかの対応は `.claude/rules/hooks.md` の表が正本。ここでは3本を全部回す
 #     （`shell_scan.py` を共有しているので、どれを触っても全部回す方が漏れない）
+#   - 同じ3本は harness でもすべての PR で回る。このワークフローは、フックを触った PR でフックのテストだけの
+#     結果を別に見せるために残す（消すときの扱いは ExecPlan 004 の Decision Log）
+#   - テストは検証の共通入口 scripts/verify.sh 経由で回す
 ###############################################################################################
 
 on:
@@ -17,6 +20,7 @@ on:
       - ".claude/scripts/tests/test-conversation-history-guard.sh"
       - ".claude/scripts/tests/test-hook-entry.sh"
       - ".github/workflows/claude_hooks.yml"
+      - "scripts/verify.sh"
 
 concurrency:
   group: ${{ github.event.pull_request.number }}-${{ github.workflow }}
@@ -47,15 +51,8 @@ jobs:
           git config --global user.email "ci@example.invalid"
 
       - name: Test hooks
-        run: |
-          set -u
-          failed=0
-          for t in block-destructive conversation-history-guard hook-entry; do
-            echo "::group::test-$t.sh"
-            if ! bash ".claude/scripts/tests/test-$t.sh"; then
-              echo "::error::test-$t.sh が落ちた"
-              failed=1
-            fi
-            echo "::endgroup::"
-          done
-          exit "$failed"
+        run: >-
+          bash scripts/verify.sh
+          --suite hooks-block-destructive
+          --suite hooks-conversation-history-guard
+          --suite hooks-entry
