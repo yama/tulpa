@@ -1,6 +1,6 @@
 # ExecPlan の書式検査・状態集計とハーネスの CI を用意する
 
-Status: todo
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `.agents/scripts/plans.py`・`.agents/scripts/tests/`（新設）・`.agents/PLANS.md`・`.agents/skills/execplan-create/`・`.agents/skills/execplan-update/`・`.agents/plans/plan-001-*.md` と `plan-002-*.md` の冒頭の状態行・`.github/workflows/harness.yml`（新設）・`docs/architecture/mvp-implementation-roadmap.md` の依存関係の図・`CLAUDE.md` のコマンド欄
 Excluded: `.claude/hooks/` の判定ロジック、既存 ExecPlan 001・002 の本文の書き換え、GitHub の設定変更（ブランチ保護・必須チェック）、Laravel
@@ -8,7 +8,7 @@ Excluded: `.claude/hooks/` の判定ロジック、既存 ExecPlan 001・002 の
 Milestone: M0
 Depends On: なし
 Approved: 2026-12-16 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -92,15 +92,18 @@ AI が仮決めしてよいこと: パーサの実装方法、エラーメッセ
 
 ## Progress
 
-- [ ] U1: ExecPlan のパーサと `lint` の状態行・必須節・Progress 書式・`[U<n>]` 対応の検査を作り、単体テストを書く
-- [ ] U2: `Depends On` の参照切れ・循環の検査と、`Milestone` がロードマップに実在するかの検査を足す
-- [ ] U3: `status`（`--milestone` 付き）・`ready`（`--json`・`--ref` 付き）・`graph` を作り、ロードマップの手書きの依存関係図を `graph` への案内に置き換える
-- [ ] U4: 既存 ExecPlan 001・002 の状態行を揃え、リポジトリ全体で `lint` が通る状態にする
-- [ ] U5: `.github/workflows/harness.yml` を作り、`.agents/PLANS.md`・スキル・`CLAUDE.md` のコマンド記述を実在するコマンドに合わせる
+- [x] U1: （2026-12-16 20:10 JST）ExecPlan のパーサと `lint` の状態行・必須節・Progress 書式・`[U<n>]` 対応・ファイル名の検査を作り、単体テストを書いた。検証: unittest 91 件・`lint` 通過（3b30133）。レビュー: Fable 2 回（初回は修正必須 2 件で修正、再レビューで修正必須 0 件）。
+- [x] U2: （2026-12-16 20:10 JST）`Depends On` の参照切れ・自己依存・循環・重複と、`Milestone` のロードマップ照合を足した。検証: U1 と同じ（3b30133）。レビュー: 同上。
+- [x] U3: （2026-12-16 20:10 JST）`status`・`ready`（既定 `origin/main`）・`graph` を作り、集計の前に `lint` と同じ検査を通すようにした。`graph` の出力が旧図と同じ関係であることを確かめ、ロードマップ 4.1.1 を案内に置き換えた。検証: 同上（3b30133）。レビュー: 同上。
+- [x] U4: （2026-12-16 20:10 JST）001・002 に状態行を入れ（差分は状態行の 11 行だけ）、`PLANS.md` に例外を書いた。リポジトリで `lint` 終了コード 0。検証: 同上（3b30133）。レビュー: 同上。
+- [x] U5: （2026-12-16 20:10 JST）`harness.yml` を作り、`CLAUDE.md`・スキル・`PLANS.md` を実在のコマンドに合わせた。PR #5 で成功（run 49780621248・49782710505）、`lint` を壊した一時コミットで失敗（run 49782568865）を確かめて取り消した。テスト 0 件の `unittest discover` は終了コード 5。レビュー: 同上。
 
 ## Surprises & Discoveries
 
-（まだ無し）
+- 独立レビュー（Fable）が、規則を1つずつ壊した 56 種の変異でテストを回し、16 種が生き残った（規則はあるのにテストが無い・アサーションが弱い）。崩れた入力を約 60 種作って検査し、Progress の単位らしい行（`* [ ]`・`1. [ ]`・空行後の字下げ・コードフェンス内の見出し）を黙って読み飛ばす穴も見つかった。どれも塞いでテストを足した（47 件 → 84 件）。
+  Evidence: `.agents/scripts/tests/test_plans.py` の `LintReviewFindingsTest`・`LintMoreRulesTest`・`CollectionCommandsTest`
+- PR #4 を Ready for review にすると Codex の自動レビューが走り、004 の単位ループの順序（検証・レビューの前にコミットする）の矛盾を指摘した。PR #4 のブランチで直した。
+  Evidence: PR #4 のコミット `be20e5b`
 
 ## Decision Log
 
@@ -113,10 +116,50 @@ AI が仮決めしてよいこと: パーサの実装方法、エラーメッセ
 - Decision: 001・002 のように書式導入前に完了した ExecPlan は、状態行の不明な値を `-` で埋めることを許し、その許可は `Status: done` の ExecPlan に限る。必須節の検査は連番 003 以降に適用する。この例外は `.agents/PLANS.md` に明記する。
   Rationale: 過去の記録の本文を後から作り直すのは事実の捏造になりうる。例外を書式の仕様として明記すれば、黙って飛ばす検査にはならない。
   Date/Author: 2026-12-16 / Claude（計画作成時の仮決め）
+- Decision: この ExecPlan は、ExecPlan 自体を追加する PR #4 がマージされる前に、そのブランチ（`worktree-m0-m1-execplans`）から `plan/003-execplan-lint-and-status` を切って進める。ワークツリーも PR #4 と同じものを使う。PR は `main` 向けに作り、PR #4 のマージ後は差分が 003 の分だけになる。
+  Rationale: メンテナが「スムーズな開発のために進めて」と指示した（2026-12-16）。003 の仕様（`PLANS.md` の書式）は PR #4 にしか無く、`main` から切ると検査対象が存在しない。PR を積み重ねない規則（`.agents/PLANS.md`「PR の分け方」）の一度限りの例外で、PR #4 は文書だけの変更のため衝突の危険は小さい。
+  Date/Author: 2026-12-16 / Claude（メンテナの指示による例外）
+- Decision: `ready` が読む参照に旧形式（`plan-` の無いファイル名・状態行なし）の ExecPlan があると、黙って飛ばさず終了コード 2 で止める。
+  Rationale: Fail Fast。現在の `origin/main` は旧形式なので、PR #4 とこの ExecPlan が `main` に入るまで `ready` はエラーになる。入れば解消する。
+  Date/Author: 2026-12-16 / Claude
+- Decision: `status`・`ready`・`graph` は、読んだ ExecPlan の集まりに `lint` と同じ検査を通し、問題が1件でもあれば集計せず終了コード 2 で止める。
+  Rationale: 独立レビューで、`Depends On: 004,005`（空白なし）や連番の重複がある入力から `ready` が「着手可」を返すと分かった。004 は `ready` の先頭を着手対象に選ぶため、崩れた入力から状態を推測しない。
+  Date/Author: 2026-12-16 / Claude（レビューの指摘による）
+- Decision: ツールが課していて `PLANS.md` に無かった規則（PR Split の箇条書きの形、単位番号は U1 から連番、Progress の説明段落は最初の単位の前だけ、タイトルの次は空行、やめた単位は `[x]` にして理由を書く・`done` は全単位 `[x]`）を `PLANS.md` に書き足した。
+  Rationale: Design Priority（`PLANS.md` が正本）。状態の種類と状態行の項目は変えていないため、止める条件には当たらない。
+  Date/Author: 2026-12-16 / Claude（レビューの指摘による）
 
+- Decision: PR #4 の再構成（`.agents/PLANS.md`「状態の表」）を取り込み、`lint` に状態の組の許可リストを足した。`ready` は `Next Actor: AI` を必須にし、`main` 上に `in_progress` があればエラーで止める（`paused`・`human` は判断待ちとして残し、対象から外すだけ。CodeRabbit の指摘で、判断待ちを誤マージの扱いで解かないようにした）。
+  Rationale: 状態の定義を表に一本化し、表に無い組をツールが黙って通さないため（独立レビューで、表に無い13通りの組が lint を通ると分かった）。`done` の後のレビュー指摘として、状態は `done` のまま記録する（`.agents/PLANS.md`「状態の表」の遷移）。
+  Date/Author: 2026-12-16 / Claude（メンテナの決定: PR #5 のマージ前に直す）
+
+- Decision: コードフェンスの判定を `code_block_lines` の1か所にまとめ、CommonMark の規則で閉じる（開始と同じ記号で開始以上の長さ、後ろは空白だけ。バッククォートの開始は情報文字列にバッククォートを含めない）。見出しの読み取りと `section_lines` の両方がこれを使う。
+  Rationale: 2か所でフェンスらしい行ごとに真偽値を反転していたため、4個のバッククォートの中の3個のフェンスで外側を閉じたと誤認し、コード例の中の `## Progress` を見出しとして読んで正しい文書を落としていた（Codex の指摘）。判定を重複させていたことが根本の原因。`done` の後のレビュー指摘として、状態は `done` のまま記録する。
+  Date/Author: 2026-12-17 / Claude（レビューの指摘による）
+
+- Decision: CodeRabbit の指摘を原因で3つに分けて直した。(1) フェンスの判定の適用漏れと改行: 受け入れ条件とロードマップのマイルストーン見出しもフェンスの外だけを読み、CRLF を LF と同じ行として読む。(2) 入力を黙って別の物で代用・展開しない（Fail Fast）: 空の `--ref` はエラー、参照は1度だけコミットに解決して一覧と本文を同じコミットから読む、ロードマップは「無い」と「読めない」を分ける、PR Split の範囲は展開する前に Progress の単位の数と比べる、循環の検査と `graph` の深さは再帰しない。(3) 状態の表とツールの食い違い: 最後の分割 PR は `done`・`なし`（全単位が完了した `paused`・`AI` を `lint` が拒否する）、了承済みの人待ちの理由を `着手の了承` で始めない規則を PLANS.md に書いた（ツールはもともと拒否していた）、`--exclude-in-flight` が 004 までは無いことを PLANS.md と CLAUDE.md に書いた。テストのフィクスチャのコミットは開発者の署名・フック設定を継承しない。
+  Rationale: 指摘ごとではなく、同じ原因の未指摘箇所（例: 循環検査の再帰）もまとめて直すため。状態の組の許可リストは変えていない。受け入れ条件 U3（計画時点の図との比較）と U5（一時コミットで失敗を確かめる）は実施済みで、書き換えると削除に当たるため変えず、人に判断を渡した。
+  Date/Author: 2026-12-17 / Claude（レビューの指摘による）
+
+- Decision: 再レビューの指摘で3点を直した。`graph` の深さは依存先を1つずつたどる後順で求める（前の修正で兄弟の依存先をまとめて積んだため、兄弟どうしの依存を循環と同じに読み飛ばし、深さを誤っていた。Codex の指摘）。`harness` はスキップされたテストがあれば失敗にする（テストをスキップにして検証を通さない、の機械的な担保。U5 に条件を足した）。PLANS.md に、`gh pr list` は `--limit` で全件を取ること、後続の PR の単位をすべてやめるときは再了承を受けて `done`・`なし` にすることを書いた。
+  Rationale: 再帰をやめる変更で後順の性質を落としたのが原因で、元の再帰と同じ順序（全依存先が決まってから親）を反復で再現した。今後の自分の修正は、push の前に独立レビューに通す。
+  Date/Author: 2026-12-17 / Claude（レビューの指摘による）
+
+- Decision: push 前の独立レビュー（厳格。修正必須 0 件・要修正 1 件）の指摘で、`paused`・`AI` は未完了の単位が残るときだけ使えると PLANS.md「状態の表」の「許される組」の下に書き、全単位が `[x]` なら「人が判断した」「再了承」「途中の PR を誤ってマージした」でも `done`・`なし` にすると定めた（`lint` の検査の根拠を表の側に置いた）。あわせて、状態行の重複の走査もフェンスを見る、広すぎる PR 範囲を二重に報告しない、PR Split の先頭 0 の単位番号を拒否する、ロードマップがディレクトリのときは「無い」と取り違えずに止める、`harness` のスキップ判定を結果の最後の行だけで行う、を直した。`--root` がリポジトリのサブディレクトリのときの `read_ref` は、大きな音で失敗するだけなので直していない。
+  Rationale: 規則がツールにだけあり状態の表に無いと、表どおりの遷移でツールが落ちる。状態の組の許可リストは変えていない。
+  Date/Author: 2026-12-17 / Claude（独立レビューの指摘による）
 ## Outcomes & Retrospective
 
-（完了時に書く）
+達成: ExecPlan の書式・依存・Milestone を `plans.py lint` と PR ごとの `harness` ワークフローで機械的に検査できるようになった。状態・依存関係・着手できる ExecPlan は `plans.py status / graph / ready` で ExecPlan から集計できる（WBS の代わり）。`status --json`・`ready --json` は 004・005 の入力になる。
+
+人に渡すこと:
+
+- 必須チェックの設定（ブランチ保護）: `main` への PR で `harness` ジョブ（ワークフロー `harness`）を必須にする。設定は人が行う
+- `ready` は `origin/main` を読むため、PR #4 とこの ExecPlan が `main` に入るまでは終了コード 2 で止まる（旧形式のファイルが残っているため）。入れば解消する
+
+残課題: 字下げや `* ` の箇条書きの受け入れ条件は検査対象外（参考扱い）。ExecPlan 編集時に検査を走らせるフックは作っていない（CI とスキルの手順で足りるかを運用で見る）。
+
+学び: 実装者が書いたテストだけでは「落とすべきものを通す」穴が残った。独立レビューが規則を1つずつ壊す変異と崩れた入力で確かめたことで 16 種の見逃しが見つかった。守りの仕組みには変異で確かめるレビューが効く。Progress は単位ごとではなく最後にまとめて記録した（同じセッションで全単位を続けて終えたため。各行の日時はまとめて記録した時刻）。
 
 ## Context and Orientation
 
@@ -180,13 +223,14 @@ U5 では `harness` ワークフローを作る。すべての PR で走らせ�
 - [U3] テスト用の一時 Git リポジトリで、依存先が `main` 上で `done` のときだけ `ready` に現れる。`Approved: 未` のとき、`Next Actor` が `AI` でない（`todo` や `paused` で `human — …`）ときは現れない。`Next Actor: AI` の `todo` と `paused` だけが現れる。`main` 上に `in_progress` があるとエラーで止まる。`--ref` に存在しない参照を渡すとエラーで止まる（単体テスト）
 - [U4] リポジトリのルートで `python3 .agents/scripts/plans.py lint` が終了コード 0 を返す。001・002 の本文の差分が状態行だけである（`git diff` で確かめる）
 - [U5] PR で `harness` ワークフローが走り、成功する。わざと `lint` を失敗させるコミットを一時ブランチで push すると、`harness` が失敗する（確かめた後、その一時ブランチは消す。削除は人の確認を取る）
-- [U5] テストを0件にした状態で `python3 -m unittest discover` を実行すると終了コード 5 になり、ワークフローが失敗扱いにする
+- [U5] テストを0件にした状態で `python3 -m unittest discover` を実行すると終了コード 5 になり、ワークフローが失敗扱いにする。対照として空の一時ディレクトリを `-s` に渡すと終了コード 5、CI と同じ `python3 -m unittest discover -s .agents/scripts/tests` は終了コード 0（リポジトリのルートで `-s` を付けないと `.agents/scripts/tests` を探索しないため、0件の検出は CI と同じ探索条件で確かめる）
+- [U5] スキップされたテストがあると `harness` の Unit tests の手順が失敗する（`setUpModule` で `unittest.SkipTest` を送出するテストだけのディレクトリで、同じ手順のスクリプトが終了コード 1 を返し、今のテストでは 0 を返す）
 
 ## Idempotence and Recovery
 
 `plans.py` は読み取りだけで、何度実行しても状態を変えない。U4 の状態行の追加は手作業の編集で、やり直しは `git checkout -- <file>` で戻せる（自分の未コミット変更に限る）。
 
-中断後の再開: ブランチ `plan/003-execplan-lint-and-status` とそのワークツリーで、`Progress` の未完了の最初の単位から再開する。再開前に `git status --short` で未コミットの変更を確かめ、自分の途中の変更なら単位の受け入れ条件を再実行してから続ける。
+中断後の再開: この ExecPlan の作業ブランチ（名前の例外は `.agents/PLANS.md`「導入期の規則」）とそのワークツリーで、`Progress` の未完了の最初の単位から再開する。再開前に `git status --short` で未コミットの変更を確かめ、自分の途中の変更なら単位の受け入れ条件を再実行してから続ける。
 
 ## Artifacts and Notes
 
@@ -207,9 +251,9 @@ python3（3.12 以上を CI で使う。ローカルは 3.10 以上で動くよ�
       "depends_on": [],
       "deps_satisfied": true,
       "approved": null | "2026-12-16 yamamoto",
-      "next_actor": "AI" | "human" | null,
+      "next_actor": "AI" | "human" | null,   // null は Next Actor: なし（done）
       "next_actor_reason": "…" | null,
-      "review_strength": "標準" | "厳格",
+      "review_strength": "標準" | "厳格" | null,   // null は書式導入前の 001・002（レビュー強度: -）
       "github_issue": null | 12,
       "units": [{"id": "U1", "done": false, "text": "…"}],
       "pr_split": [{"name": "PR1", "units": ["U1", "U2"]}]

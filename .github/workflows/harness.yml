@@ -1,0 +1,56 @@
+name: harness
+
+###############################################################################################
+# ExecPlan の書式検査（plans.py lint）と、ハーネスのスクリプトの単体テストを回す
+#   - ExecPlan は進捗の正本。書式が崩れると状態の集計（status / ready）と GitHub 同期が壊れるため、
+#     どのファイルを触った PR でも回す（paths で絞らない。必須チェックにできる形にする）
+#   - unittest はテストが1件も実行されないと終了コード 5 を返す（Python 3.12 以降）。0 件は失敗になる
+#   - スキップされたテストがあれば失敗にする（Unit tests の手順）
+#   - ExecPlan 004 で、検証の共通入口 scripts/verify.sh 経由に差し替える
+###############################################################################################
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.event.pull_request.number || github.ref }}-${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  harness:
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # ready のテストは一時リポジトリでコミットを作る。ランナーには名前が無い
+      - name: Configure git identity
+        run: |
+          git config --global user.name "ci"
+          git config --global user.email "ci@example.invalid"
+
+      # スキップされたテストがあれば失敗にする（setUpModule の SkipTest などで、実行されないまま終了コード 0 になるのを防ぐ。
+      # テストをスキップにして検証を通さない: AGENTS.md「ExecPlans」）
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          python3 -m unittest discover -s .agents/scripts/tests -v 2>&1 | tee "$RUNNER_TEMP/unittest.log"
+          if tail -n 1 "$RUNNER_TEMP/unittest.log" | grep -Eq '^(OK|FAILED) \(.*skipped='; then
+            echo "::error::スキップされたテストがある（unittest の結果の最後の行を見る）"
+            exit 1
+          fi
+
+      - name: Lint ExecPlans
+        run: python3 .agents/scripts/plans.py lint
