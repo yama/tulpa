@@ -529,7 +529,7 @@ class ReadyTest(RepoTestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual([r["id"] for r in json.loads(out)], ["003"])
         cmd, kw = calls[0]
-        self.assertEqual(cmd[cmd.index("--repo") + 1], "o/r")
+        self.assertEqual(cmd[cmd.index("--repo") + 1], "github.com/o/r")
         self.assertNotIn("GH_REPO", kw["env"])
         self.assertNotIn("GH_HOST", kw["env"])
 

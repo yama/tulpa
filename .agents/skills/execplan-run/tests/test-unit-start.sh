@@ -344,6 +344,21 @@ mark 3; C3=$(commit_all "U3 の Progress（ExecPlan だけ）")
 echo impl >"$repo/src/u2.txt"; commit_all "U2 の実装" >/dev/null
 expect_sha "戻った U2 は飛ばす前の境目（U1 の Progress のコミット）" "$C1" 2
 
+echo "== 一度 [x] にした単位を [ ] に戻し、revert で再び [x] にしたコミットは境目にしない"
+new_repo redone
+gc checkout -q -b plan/009-test
+set_status in_progress; commit_all "着手" >/dev/null
+echo impl >"$repo/src/u1.txt"; commit_all "U1 の実装" >/dev/null
+mark 1; C1=$(commit_all "U1 の Progress")
+echo impl >"$repo/src/u2.txt"; commit_all "U2 の実装" >/dev/null
+# レビュー役が誤って U1 を [ ] に戻してコミットし、統括役が revert で [x] に戻した
+sed -i 's/^- \[x\] U1: /- [ ] U1: /' "$repo/$PLAN"; UNDO=$(commit_all "誤って U1 を [ ] に戻した")
+gc revert --no-edit "$UNDO" >/dev/null
+grep -q '^- \[x\] U1: ' "$repo/$PLAN" && ok "（前提）revert で U1 が [x] に戻った" || ng "（前提）revert で U1 が [x] に戻らない"
+expect_sha "revert の後も U2 は U1 を最初に [x] にしたコミット" "$C1" 2
+files=$(gc diff --name-only "$(cd "$repo" && bash "$SRC" "$PLAN" 2 2>/dev/null)..HEAD")
+case "$files" in *src/u2.txt*) ok "U2 の実装がレビューの差分に残る" ;; *) ng "U2 の実装が差分から外れた" "$files" ;; esac
+
 echo "== 単位の途中に ExecPlan の状態行だけを変えるコミット（中断・再了承・再開）が入っても開始コミットは変わらない"
 new_repo stateonly
 gc checkout -q -b plan/009-test

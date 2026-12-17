@@ -722,7 +722,8 @@ def open_pr_heads(root: Path) -> list[dict]:
             raise PlansError(f"{GH_FIXTURE_ENV} のファイルを読めない: {exc}") from exc
     else:
         repo = origin_repo(root)
-        cmd = ["gh", "pr", "list", "--repo", repo, "--state", "open", "--limit", str(GH_PR_LIMIT),
+        # ホストまで固定する（owner/name だけだと gh の既定のホストへ行く。origin が github.com であることは origin_repo が確かめた）
+        cmd = ["gh", "pr", "list", "--repo", f"github.com/{repo}", "--state", "open", "--limit", str(GH_PR_LIMIT),
                "--json", "headRefName,isCrossRepository"]
         # 取得先は --repo で固定する。GH_REPO・GH_HOST で別のリポジトリ・ホストへ向けさせない
         env = {k: v for k, v in os.environ.items() if k not in ("GH_REPO", "GH_HOST")}

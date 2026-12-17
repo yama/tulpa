@@ -154,8 +154,24 @@ def git(*cmd, binary=False):
     return out
 
 
+GH_HOSTNAME = "github.com"   # gh の向き先のホスト。既定のホスト（gh の設定）に左右させない
+
+
+def gh_cmd(*cmd):
+    """gh のコマンド列。`gh api` は --hostname で、`gh pr` は -R <ホスト>/<owner>/<name> でホストを固定する"""
+    cmd = list(cmd)
+    if cmd[:1] == ["api"]:
+        cmd = ["api", "--hostname", GH_HOSTNAME] + cmd[1:]
+    return ["gh"] + cmd
+
+
+def repo_arg():
+    """`gh pr … -R` に渡す値（ホストまで固定する）"""
+    return "%s/%s" % (GH_HOSTNAME, REPO)
+
+
 def gh(*cmd):
-    rc, out, err = run(["gh"] + list(cmd))
+    rc, out, err = run(gh_cmd(*cmd))
     if rc != 0:
         raise Stop("gh %s が失敗した: %s" % (" ".join(cmd), err or out.strip()))
     return out
@@ -292,7 +308,7 @@ if reason:
 def load_pr(repo):
     fields = ("number,state,isDraft,isCrossRepository,mergeable,headRefName,headRefOid,"
               "baseRefName,changedFiles,statusCheckRollup")
-    pr = json_values(gh("pr", "view", NUMBER, "-R", repo, "--json", fields), "gh pr view")[0]
+    pr = json_values(gh("pr", "view", NUMBER, "-R", "%s/%s" % (GH_HOSTNAME, repo), "--json", fields), "gh pr view")[0]
     if not isinstance(pr, dict) or not FULL_SHA.match(str(pr.get("headRefOid", ""))):
         raise Stop("gh pr view の応答に head の SHA が無い")
     return pr
@@ -618,7 +634,7 @@ def check_human_needed():
 # --- ラベル ----------------------------------------------------------------------
 
 def check_label():
-    rc, _, _ = run(["gh", "api", "repos/%s/labels/%s" % (REPO, MERGED_LABEL)])
+    rc, _, _ = run(gh_cmd("api", "repos/%s/labels/%s" % (REPO, MERGED_LABEL)))
     if rc != 0:
         missing.append("ラベル: リポジトリに %s ラベルが無い（作るのはメンテナ。マージの後に付けられないので止める）"
                        % MERGED_LABEL)
@@ -655,15 +671,15 @@ if missing:
         print("- " + item)
     sys.exit(1)
 
-rc, out, err = run(["gh", "pr", "merge", NUMBER, "--merge", "--match-head-commit", HEAD, "-R", REPO])
+rc, out, err = run(gh_cmd("pr", "merge", NUMBER, "--merge", "--match-head-commit", HEAD, "-R", repo_arg()))
 if rc != 0:
     print("マージに失敗した（%s）" % (err or out.strip()))
     sys.exit(1)
 print("マージした: #%s（head %s）" % (NUMBER, HEAD))
-rc, out, err = run(["gh", "pr", "edit", NUMBER, "--add-label", MERGED_LABEL, "-R", REPO])
+rc, out, err = run(gh_cmd("pr", "edit", NUMBER, "--add-label", MERGED_LABEL, "-R", repo_arg()))
 if rc != 0:
     print("マージしたが %s ラベルを付けられなかった。手で付ける: gh pr edit %s --add-label %s -R %s（%s）"
-          % (MERGED_LABEL, NUMBER, MERGED_LABEL, REPO, err or out.strip()))
+          % (MERGED_LABEL, NUMBER, MERGED_LABEL, repo_arg(), err or out.strip()))
     sys.exit(3)
 print("%s ラベルを付けた" % MERGED_LABEL)
 PY

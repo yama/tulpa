@@ -8,7 +8,10 @@
 #
 # 定義（ExecPlan 004「Plan of Work」U5 の手順 3。単位を飛ばす進め方（execplan-run の手順 7a の 2）にも対応する）:
 #   - 履歴は、このブランチの first-parent の履歴のうち `refs/remotes/origin/main..HEAD`（短い名前の取り違えを避ける）
-#   - 境目 = いずれかの単位の行を `- [ ]` から `- [x]` にしたコミット（first-parent の親で `[x]` でなく、そのコミットで `[x]`）
+#   - 境目 = いずれかの単位の行を `- [ ]` から `- [x]` にしたコミット（first-parent の親で `[x]` でなく、そのコミットで `[x]`）。
+#     ただし、このブランチ（ブランチの最初のコミットの親を含む first-parent の範囲）で既に一度 `[x]` になった単位を
+#     再び `[x]` にするコミットは境目にしない（レビュー役が誤って `[ ]` に戻したコミットを revert すると `[ ]`→`[x]` が
+#     生じ、それを境目にすると単位の実装がレビューの差分から外れるため）
 #   - 基点 = 最も新しい境目。無ければ（U1、PR 分割の2本目以降の最初の単位、ほかの単位がまだ終わっていない）このブランチの最初のコミット
 #   - 開始コミット = 基点と、基点より後の `origin/main` のマージ（2番目の親が origin/main に含まれるマージ）のうち新しい方
 #   - 単位番号は、その単位が HEAD でまだ `[x]` でないことの確認に使う（`[x]` なら終わった単位なので止める）
@@ -108,6 +111,7 @@ has_later_done() { # has_later_done <done_units の出力>: 後ろの単位の�
 # 最後の境目（pre_skip。飛ばした単位へ戻る場合の確かめに使う）を控える
 base=$first boundary="" pre_skip="" later_seen=0
 prev_done=$(done_units "$first^1")
+ever_done=$prev_done   # このブランチで一度でも [x] になった単位（前後に空白）
 has_later_done "$prev_done" && later_seen=before_branch
 for c in $commits; do
   cur_done=$(done_units "$c")
@@ -115,7 +119,13 @@ for c in $commits; do
     later_seen=1 pre_skip=$boundary
   fi
   for u in $cur_done; do
-    case "$prev_done" in *" $u "*) ;; *) base=$c boundary=$c; break ;; esac
+    case "$prev_done" in *" $u "*) continue ;; esac
+    case "$ever_done" in *" $u "*) continue ;; esac   # 再び [x] にしただけ（revert など）は境目にしない
+    base=$c boundary=$c
+    break
+  done
+  for u in $cur_done; do
+    case "$ever_done" in *" $u "*) ;; *) ever_done+="$u " ;; esac
   done
   prev_done=$cur_done
 done

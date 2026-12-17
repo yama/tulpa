@@ -89,6 +89,14 @@ def pages(items, paginate):
         chunks = chunks[:1]
     sys.stdout.write("".join(json.dumps(c) for c in chunks))
 
+# ホストの固定: gh api は --hostname github.com、gh pr は -R github.com/o/r でなければ失敗する
+if args[:1] == ["api"]:
+    if args[1:3] != ["--hostname", "github.com"]:
+        fail("偽の gh: gh api のホストが github.com に固定されていない: %s" % " ".join(args))
+    args = ["api"] + args[3:]
+elif args[:1] == ["pr"] and args[1:2] != ["list"]:
+    if "-R" not in args or args[args.index("-R") + 1] != "github.com/o/r":
+        fail("偽の gh: gh pr の -R が github.com/o/r ではない: %s" % " ".join(args))
 if args[:2] == ["repo", "view"]:
     print("o/r"); sys.exit(0)
 if args[:2] == ["pr", "view"]:
@@ -310,10 +318,10 @@ expect_stop() { # expect_stop <名前> <表示に含まれるべき文字列>
 expect_merge() { # expect_merge <名前> <head>
   local name=$1 head=$2
   if [ "$rc" -ne 0 ]; then ng "$name: 終了コード $rc（0 のはず）" "$out"; return; fi
-  if ! called "[\"pr\", \"merge\", \"5\", \"--merge\", \"--match-head-commit\", \"$head\", \"-R\", \"o/r\"]"; then
-    ng "$name: gh pr merge 5 --merge --match-head-commit <head> -R o/r を呼んでいない" "$(cat "$fx/calls.log")"; return
+  if ! called "[\"pr\", \"merge\", \"5\", \"--merge\", \"--match-head-commit\", \"$head\", \"-R\", \"github.com/o/r\"]"; then
+    ng "$name: gh pr merge 5 --merge --match-head-commit <head> -R github.com/o/r を呼んでいない" "$(cat "$fx/calls.log")"; return
   fi
-  if ! called '["pr", "edit", "5", "--add-label", "ai-merged", "-R", "o/r"]'; then
+  if ! called '["pr", "edit", "5", "--add-label", "ai-merged", "-R", "github.com/o/r"]'; then
     ng "$name: ai-merged ラベルを付けていない" "$(cat "$fx/calls.log")"; return
   fi
   ok "$name: マージして ai-merged を付けた"
@@ -324,8 +332,11 @@ run ok "$SHA_X" feature/x 5;                      expect_merge "すべて満た�
 run review-stale-old "$SHA_X" feature/x 5;        expect_merge "自動レビューが古い head でも30分以上たてば進む" "$SHA_X"
 case "$out" in *"30分"*|*"分たったので進む"*) ok "古い head で進んだことを表示" ;; *) ng "古い head で進んだことの表示が無い" "$out" ;; esac
 run ok "$SHA_X" feature/x --human-instructed 5;   expect_merge "--human-instructed が先でも番号を読む" "$SHA_X"
-if called '["pr", "view", "5", "-R", "o/r"'; then ok "gh pr view に origin の owner/name を -R で渡す"
-else ng "gh pr view に -R o/r を渡していない" "$(cat "$fx/calls.log")"; fi
+if called '["pr", "view", "5", "-R", "github.com/o/r"'; then ok "gh pr view に origin の owner/name をホストまで固定して -R で渡す"
+else ng "gh pr view に -R github.com/o/r を渡していない" "$(cat "$fx/calls.log")"; fi
+if grep -F '["api"' "$fx/calls.log" | grep -vqF '["api", "--hostname", "github.com"'; then
+  ng "gh api に --hostname github.com を渡していない呼び出しがある" "$(cat "$fx/calls.log")"
+else ok "gh api はすべて --hostname github.com で呼ぶ"; fi
 if called '["repo", "view"'; then ng "gh repo view の既定の向き先を使った" "$(cat "$fx/calls.log")"; else ok "gh の既定の向き先に頼らない"; fi
 
 echo "== 条件を1つずつ欠かすと、マージせず非ゼロで、欠けた条件を表示する"
@@ -420,7 +431,7 @@ if ! called '["pr", "view"'; then ok "比較先が違えば PR の情報を読�
 run ref-fail "$SHA_X" feature/x 5;                expect_stop "gh の main の照会が失敗すると止まる" "比較先: 確かめられない"
 run ref-other "$SHA_X" feature/x 5;               expect_stop "gh の main が fetch した origin/main と違うと止まる" "比較先: fetch した origin/main"
 run ok "$SHA_X" feature/x 5;                      expect_merge "insteadOf を戻せばマージする" "$SHA_X"
-if called '["api", "repos/o/r/git/ref/heads/main", "--jq", ".object.sha"]'; then ok "gh の向き先の main の SHA を照会する"
+if called '["api", "--hostname", "github.com", "repos/o/r/git/ref/heads/main", "--jq", ".object.sha"]'; then ok "gh の向き先の main の SHA を照会する"
 else ng "gh api repos/o/r/git/ref/heads/main を呼んでいない" "$(cat "$fx/calls.log")"; fi
 
 echo "== 人の指示が要る PR は --human-instructed が無ければ止まり、あれば進む"
