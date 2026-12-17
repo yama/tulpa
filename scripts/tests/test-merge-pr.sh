@@ -65,7 +65,8 @@ mkdir -p "$WORK/bin"
 cat >"$WORK/bin/gh" <<'EOF'
 #!/usr/bin/env python3
 # 偽の gh。フィクスチャ（bin/fixture-dir に書いたディレクトリ）から応答を返し、引数を calls.log に記録する
-import json, os, re, sys
+# o/r の main の ref は、本物の o/r にあたる bare の origin（bin/origin-dir）の main を返す
+import json, os, re, subprocess, sys
 here = os.path.dirname(os.path.abspath(__file__))
 fx = open(os.path.join(here, "fixture-dir")).read().strip()
 args = sys.argv[1:]
@@ -108,6 +109,19 @@ if args[:1] == ["api"]:
             print(json.dumps(load("times.json"))); sys.exit(0)
         fail("偽の gh: 知らない GraphQL")
     path = rest[0].split("?", 1)[0]
+    if path == "repos/o/r/git/ref/heads/main":
+        if os.path.exists(os.path.join(fx, "ref-fail")):
+            fail("gh: Server Error (HTTP 502)")
+        origin = open(os.path.join(here, "origin-dir")).read().strip()
+        sha = subprocess.run(["git", "--git-dir", origin, "rev-parse", "refs/heads/main"],
+                             stdout=subprocess.PIPE, check=True).stdout.decode().strip()
+        if os.path.exists(os.path.join(fx, "ref-other")):
+            sha = "1" * 40
+        if rest[1:] == ["--jq", ".object.sha"]:
+            print(sha)
+        else:
+            print(json.dumps({"ref": "refs/heads/main", "object": {"sha": sha, "type": "commit"}}))
+        sys.exit(0)
     if path == "repos/o/r/labels/ai-merged":
         if os.path.exists(os.path.join(fx, "label")):
             print('{"name": "ai-merged"}'); sys.exit(0)
@@ -128,6 +142,7 @@ if args[:1] == ["api"]:
 fail("偽の gh: 知らない呼び出し: %s" % " ".join(args))
 EOF
 chmod +x "$WORK/bin/gh"
+printf '%s\n' "$origin" >"$WORK/bin/origin-dir"
 
 # --- フィクスチャ ----------------------------------------------------------------------
 # mkfx.py <出力先> <head の SHA> <ブランチ> <場合の名前>: すべての条件を満たす既定を作り、場合ごとに1つ欠かす
@@ -217,6 +232,7 @@ elif case == "times-repo-null":
 elif case == "threads-nodes-null": threads["first"]["nodes"] = None
 elif case == "strength-strict": comments[1]["body"] = judge("合格", head, "強度: 厳格")
 elif case == "strength-missing": comments[1]["body"] = judge("合格", head, "範囲の説明だけ")
+elif case in ("ref-fail", "ref-other"): open(os.path.join(out, case), "w").close()
 elif case not in ("ok", "strict-branch"):
     sys.exit("知らない場合: " + case)
 
@@ -352,6 +368,26 @@ echo "== gh の向き先は origin の URL から求める"
 "${G[@]}" -C "$repo" remote set-url origin "$origin"
 run ok "$SHA_X" feature/x 5;                      expect_stop "origin が GitHub の URL でなければ止まる" "owner/name を求められない"
 "${G[@]}" -C "$repo" remote set-url origin https://github.com/o/r.git
+
+echo "== 比較先は gh の向き先（o/r）の main と同じコミット（insteadOf で取得先だけを差し替えさせない）"
+# 別の bare リポジトリ: o/r と同じ merge-pr.sh を持ち、main だけ厳格の ExecPlan を標準へ下げてある
+other="$WORK/other.git"
+"${G[@]}" clone -q --bare "$origin" "$other"
+"${G[@]}" clone -q "$other" "$WORK/other-work"
+printf '# 002\n\nStatus: in_progress\nレビュー強度: 標準 — 別のリポジトリ\n' >"$WORK/other-work/.agents/plans/plan-002-strict.md"
+"${G[@]}" -C "$WORK/other-work" commit -qam other-relaxed
+"${G[@]}" -C "$WORK/other-work" push -q origin main
+"${G[@]}" -C "$repo" config --unset url."$origin".insteadOf
+"${G[@]}" -C "$repo" config url."$other".insteadOf https://github.com/o/r.git
+run strict-relax "$SHA_RELAX" feature/relax 5;    expect_stop "insteadOf で fetch の取得先を別のリポジトリへ向けると止まる" "比較先: fetch した origin/main"
+if ! called '["pr", "view"'; then ok "比較先が違えば PR の情報を読む前に止まる"; else ng "比較先が違うのに PR の情報を読んだ" "$(cat "$fx/calls.log")"; fi
+"${G[@]}" -C "$repo" config --unset url."$other".insteadOf
+"${G[@]}" -C "$repo" config url."$origin".insteadOf https://github.com/o/r.git
+run ref-fail "$SHA_X" feature/x 5;                expect_stop "gh の main の照会が失敗すると止まる" "比較先: 確かめられない"
+run ref-other "$SHA_X" feature/x 5;               expect_stop "gh の main が fetch した origin/main と違うと止まる" "比較先: fetch した origin/main"
+run ok "$SHA_X" feature/x 5;                      expect_merge "insteadOf を戻せばマージする" "$SHA_X"
+if called '["api", "repos/o/r/git/ref/heads/main", "--jq", ".object.sha"]'; then ok "gh の向き先の main の SHA を照会する"
+else ng "gh api repos/o/r/git/ref/heads/main を呼んでいない" "$(cat "$fx/calls.log")"; fi
 
 echo "== 人の指示が要る PR は --human-instructed が無ければ止まり、あれば進む"
 human_case() { # human_case <名前> <場合> <head> <ブランチ>

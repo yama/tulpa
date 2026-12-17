@@ -12,6 +12,8 @@
 # - 自分自身: fetch した後、作業ツリーのこのスクリプトが `origin/main` のものと違えば止まる
 #   （作業ブランチで書き換えた判定で自分をマージしないため）。このスクリプトや守りのパスを変える PR を
 #   `--human-instructed` でマージするときは、`main` のワークツリーから実行する
+# - 比較先: fetch した `origin/main` が、gh の向き先（origin の URL から求めた owner/name）の main と
+#   同じコミットでなければ止まる（insteadOf で fetch の取得先だけを別のリポジトリへ向けさせないため）
 # - `--human-instructed` は「人が決めること」1・2 の判定だけを外す。条件 2〜6 は確かめる
 # - 守りのパスの一覧・期待するチェック名・自動レビューの一覧はこのファイルに持つ。
 #   **環境変数で変える口は作らない**（比較先や一覧を差し替えて自分を通せないため）。
@@ -248,7 +250,7 @@ if reason:
     sys.exit(1)
 
 
-# --- PR の情報 ----------------------------------------------------------------
+# --- 比較先 ----------------------------------------------------------------------
 
 def origin_repo():
     """origin の URL から owner/name を求める。gh の呼び出しはすべてこのリポジトリへ向ける
@@ -260,18 +262,47 @@ def origin_repo():
     return "%s/%s" % (match.group(1), match.group(2))
 
 
-def load_pr():
-    repo = origin_repo()
+def check_compare_ref(repo):
+    """fetch した比較先が gh の向き先（repo）の main と同じコミットかを確かめる。
+    origin_repo() は insteadOf を当てる前の URL から求めるが、`git fetch origin` は当てた後の URL へ行く。
+    ローカルの `url.<別>.insteadOf` で比較先だけ別のリポジトリの main にさせないため"""
+    local = git("rev-parse", "--verify", "--quiet", COMPARE_REF + "^{commit}").strip()
+    remote = gh("api", "repos/%s/git/ref/heads/%s" % (repo, BASE_BRANCH), "--jq", ".object.sha").strip()
+    if not FULL_SHA.match(remote):
+        raise Stop("%s の %s の SHA を読めない: %r" % (repo, BASE_BRANCH, remote))
+    if local != remote:
+        return ("fetch した %s（%s）が %s の %s（%s）と違う（origin の取得先が gh の向き先と違う。"
+                "insteadOf などの設定を確かめる。確認中に main が進んだなら再実行）"
+                % (COMPARE_NAME, local, repo, BASE_BRANCH, remote))
+    return None
+
+
+try:
+    REPO = origin_repo()
+    reason = check_compare_ref(REPO)
+except Stop as error:
+    reason = "確かめられない（%s）" % error
+except Exception as error:   # 想定外でも traceback で終わらせない
+    reason = "確かめられない（%s）" % unexpected(error)
+if reason:
+    print("マージしない。欠けた条件:")
+    print("- 比較先: " + reason)
+    sys.exit(1)
+
+
+# --- PR の情報 ----------------------------------------------------------------
+
+def load_pr(repo):
     fields = ("number,state,isDraft,isCrossRepository,mergeable,headRefName,headRefOid,"
               "baseRefName,changedFiles,statusCheckRollup")
     pr = json_values(gh("pr", "view", NUMBER, "-R", repo, "--json", fields), "gh pr view")[0]
     if not isinstance(pr, dict) or not FULL_SHA.match(str(pr.get("headRefOid", ""))):
         raise Stop("gh pr view の応答に head の SHA が無い")
-    return repo, pr
+    return pr
 
 
 try:
-    REPO, PR = load_pr()
+    PR = load_pr(REPO)
 except Exception as error:
     print("マージしない。欠けた条件:")
     print("- PR の情報: 確かめられない（%s）" % (error if isinstance(error, Stop) else unexpected(error)))
