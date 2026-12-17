@@ -365,14 +365,15 @@ ExecPlan の分割案（M2 完了後に作る）:
 マイルストーン完了は、単にコードが存在することではなく、次を満たしたときとする。
 
 1. `Milestone` がそのマイルストーンの ExecPlan が、すべて `main` 上で `Status: done` になっている
-2. 各 ExecPlan の `Validation and Acceptance` が確認済みである
-3. 関連する `open-questions.md` の項目が、未解決のまま実装を阻害していない
-4. MVP 対象外の機能が紛れ込んでいない
+2. 4章のそのマイルストーンの「完了条件」を満たしている（まだファイルを作っていない ExecPlan の分は、1 では数えられない）
+3. 各 ExecPlan の `Validation and Acceptance` が確認済みである
+4. 関連する `open-questions.md` の項目が、未解決のまま実装を阻害していない
+5. MVP 対象外の機能が紛れ込んでいない
 
 ---
 
 ## 7. 次の着手候補
 
-着手できる ExecPlan は `plans.py ready` で確かめる。次の ExecPlan のファイルは、依存先が `main` に入ったら 4.1.1 の概要と条件から `execplan-create` で作る。
+着手できる ExecPlan は `plans.py ready` で確かめる。`ready` は ExecPlan 004 で `--exclude-in-flight` ができるまで open PR のある ExecPlan も返すので、それまでは `.agents/PLANS.md`「着手できる ExecPlan と再開」の手順で作業中のブランチを別に確かめる。次の ExecPlan のファイルは、依存先が `main` に入ったら 4.1.1 の概要と条件から `execplan-create` で作る。
 
 M2 以降の ExecPlan は、M1 の完了後に M1 の成果（モデル・権限・UI 部品）を前提として作る。M2 の稼働記録は `Contract`（010）と、エンジニアのナビゲーション（008）に依存する。
