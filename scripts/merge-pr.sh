@@ -11,7 +11,7 @@
 #
 # - 自分自身: fetch した後、作業ツリーのこのスクリプトが `origin/main` のものと違えば止まる
 #   （作業ブランチで書き換えた判定で自分をマージしないため）。このスクリプトや守りのパスを変える PR を
-#   `--human-instructed` でマージするときは、`main` のワークツリーから実行する
+#   `--human-instructed` でマージするときは、`origin/main` まで最新にした `main` のワークツリーから実行する
 # - 比較先: fetch した `origin/main` が、gh の向き先（origin の URL から求めた owner/name）の main と
 #   同じコミットでなければ止まる（insteadOf で fetch の取得先だけを別のリポジトリへ向けさせないため）
 # - `--human-instructed` は「人が決めること」1・2 の判定だけを外す。条件 2〜6 は確かめる

@@ -324,6 +324,10 @@ check ask  'M-1 bash merge-pr.sh --human-instructed'   'bash scripts/merge-pr.sh
 check ask  'M-1 ./merge-pr.sh 引数の順序違い'          './scripts/merge-pr.sh --human-instructed 5'
 check ask  'M-1 sh merge-pr.sh --human-instructed'     'sh scripts/merge-pr.sh 5 --human-instructed'
 check ask  "M-1 bash -c 'merge-pr.sh --human-instructed'" "bash -c 'scripts/merge-pr.sh 5 --human-instructed'"
+check ask  'M-1 変数で渡した --human-instructed'        'H=--human-instructed; bash scripts/merge-pr.sh 5 $H'
+check ask  'M-1 引用した変数で渡した引数'              'bash scripts/merge-pr.sh 5 "$FLAG"'
+check ask  'M-1 コマンド置換で渡した引数'              'bash scripts/merge-pr.sh 5 $(echo --human-instructed)'
+check ask  'M-1 直接実行で変数の引数'                  './scripts/merge-pr.sh "$N" $H'
 check ask  'M-1 絶対パスの merge-pr.sh'                 '/repo/scripts/merge-pr.sh 5 --human-instructed'
 check pass 'M-1 bash merge-pr.sh（指示なし）'           'bash scripts/merge-pr.sh 5'
 check pass 'M-1 ./merge-pr.sh（指示なし）'              './scripts/merge-pr.sh 5'

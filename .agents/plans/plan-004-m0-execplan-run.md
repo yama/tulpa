@@ -111,6 +111,10 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
   Evidence: 2026-12-17、`Agent type 'reviewer' not found`。U5 の `SKILL.md` に、呼べないときは汎用のエージェントに定義を読ませる代替を書く。
 - Observation: `merge-pr.sh` が `main` に入るまで（この ExecPlan のマージまで）、AI が PR をマージする経路が無い。この作業ブランチのフック（U4）は `gh pr merge` を止め、`merge-pr.sh` は作業ツリーの自分が `origin/main` のものと違えば止まる。メンテナが「マージして」と指示した PR #13（学びの記録）もマージできず、メンテナに頼んだ。
   Evidence: 2026-12-18。`merge-pr.sh` 冒頭の「自分自身」の項。フックは `$CLAUDE_PROJECT_DIR` のもの（このワークツリー）が動く。設計どおり止まる側に倒れているので直さない。この ExecPlan のマージで解消する。
+- Observation: U1〜U4 の `Progress` に書いた時刻が、記録したコミットの時刻と合わない（どれも後ろにずれ、U4 は U5 より後になる）。正しい時刻は各単位の記録コミット（U1 f1321be・U2 5c180cb・U3 37fe148・U4 cacafb1）の日時。U5 以降は記録時に `date` で求めた。
+  Evidence: 2026-12-18 の最終の独立レビュー。`Progress` の既存の行は書き換えない（`execplan-run` 手順 6a）ので、ここに注記する。
+- Observation: 最終の独立レビュー（`done` の後）で、フックが展開で渡した引数（`merge-pr.sh 5 $H`・`"$FLAG"`）に確認を出さず、`--human-instructed` が人の確認なしに通りうると分かった。引数に展開があれば確認を求めるよう直した（`note_merge_ask`、テスト4件）。あわせて `agent-authority.md` のエスカレーション基準を判断のまとめ（手順 7a）と状態の表に合わせた。
+  Evidence: `execplan-run` 手順 6a（単位を足さない規模なので `done` のまま）。フックのテスト 605 → 609 件。
 
 ## Decision Log
 
