@@ -196,11 +196,10 @@ ExecPlanの書き方の仕様は [.agents/PLANS.md](.agents/PLANS.md) を参照�
 
 ## GitHub 操作
 
-- **依頼されるまで push・Issue 作成・PR 作成・マージをしない**（マージは PR ごとの指示があるときだけ。条件は agent-authority.md「確認後に実行」）。例外は人が着手を了承した ExecPlan を `execplan-run` で進める場合（ExecPlan 004 で用意する。それまでは `.agents/PLANS.md`「導入期の規則」）で、トピックブランチの push・PR の作成と Ready for review 化・Issue と Projects の同期まで行える（[agent-authority.md](.agents/knowledge/agent-authority.md)）
+- **人の判断が要るのは [agent-authority.md](.agents/knowledge/agent-authority.md)「人が決めること」の一覧だけ**。それ以外は AI が決めて実行し、事後に報告する。リモート操作の範囲とマージの条件も同じ文書（「自律実行可」「自律マージの条件」）
 - **進捗の正本は作業の大きさで決まる**（`.agents/PLANS.md`「作業の大きさと正本」）。すぐ終わる作業は PR、今はやらない作業は Issue、複数セッション・設計判断を含む作業は ExecPlan が正本。ExecPlan がある作業では GitHub Issue・Projects はそこからの一方向の写しで、直接編集して状態を変えない
 - **AI が作った Issue・PR・コメントには、AI が作成したことを本文に明記する**（Issue と PR には `ai-generated` ラベルも付ける。コメントにはラベルを付けられない）
 - **`main` へ直接 push しない**。作業はトピックブランチで行う（Claude Code ではフックが止める）
-- マージはメンテナが判断する
 - **PR をマージしたら、手元の `main` を最新化する**（`main` で `git pull --ff-only`）。古い `main` から次のブランチを切らないため。手元の `main` に未コミットの変更があるときは、捨てずに知らせる
 
 ---
