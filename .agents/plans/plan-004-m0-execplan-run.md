@@ -152,6 +152,9 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 - Decision: ask を返すために、フックの入口 `.claude/hooks/block-destructive.sh` にも `ask()` を足す（`permissionDecision: "ask"`。JSON を作れなければ deny に倒す）。
   Rationale: 判定本体（`.py`）だけでは ask を返せない。`Excluded` は「`.claude/hooks/` の判定ロジックのうち U4 以外の変更」で、U4 のための入口の変更は範囲内と読む。
   Date/Author: 2026-12-17 / AI
+- Decision: 単位の開始コミット（`.agents/skills/execplan-run/unit-start.sh`）は、直前の単位の `[x]` が無い場合（U1・PR 分割の2本目）も、ブランチの最初のコミットより後の `origin/main` のマージがあればそれを開始にする。単位の途中で `origin/main` をマージしていた（基点とマージのあいだに ExecPlan 以外を変えたコミットがある）ときは、開始コミットを返さず止める（終了コード 1）。
+  Rationale: 前者は「main の変更をレビューの差分に入れない」という手順 3 の意図に合わせた読み方。後者は、定義どおりマージを開始にすると、マージより前の実装がレビューの差分から黙って落ちるため（Fail Fast）。止める側への追加で、自律の範囲は広げない。
+  Date/Author: 2026-12-18 / AI
 
 ## Outcomes & Retrospective
 

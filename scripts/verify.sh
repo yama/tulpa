@@ -35,6 +35,7 @@ plans-tests::.agents/scripts/tests::^Ran ([0-9]+) tests? in::^(OK|FAILED) \(.*sk
 plans-lint::.agents/scripts/plans.py::^問題なし（([0-9]+) 件の ExecPlan を検査）::::python3 .agents/scripts/plans.py lint
 verify-self::scripts/tests/test-verify.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-verify.sh
 merge-pr::scripts/tests/test-merge-pr.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-merge-pr.sh
+execplan-run-unit-start::.agents/skills/execplan-run/tests/test-unit-start.sh::^成功: ([0-9]+) /::::bash .agents/skills/execplan-run/tests/test-unit-start.sh
 EOF
 
 if [ -n "${VERIFY_SUITES_FILE:-}" ]; then
