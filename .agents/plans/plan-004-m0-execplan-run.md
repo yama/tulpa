@@ -7,8 +7,8 @@ Excluded: `.claude/hooks/` の判定ロジックのうち U4 以外の変更、G
 レビュー強度: 厳格 — 自律実行の権限と品質ゲートという守りの仕組みそのものを作るため
 Milestone: M0
 Depends On: 003
-Approved: 2026-12-17 yamamoto
-Next Actor: human — 再了承: Scope に `.claude/hooks/block-destructive.sh` を足す
+Approved: 2026-12-18 yamamoto
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -155,6 +155,9 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 - Decision: 単位の開始コミット（`.agents/skills/execplan-run/unit-start.sh`）は、直前の単位の `[x]` が無い場合（U1・PR 分割の2本目）も、ブランチの最初のコミットより後の `origin/main` のマージがあればそれを開始にする。単位の途中で `origin/main` をマージしていた（基点とマージのあいだに ExecPlan 以外を変えたコミットがある）ときは、開始コミットを返さず止める（終了コード 1）。
   Rationale: 前者は「main の変更をレビューの差分に入れない」という手順 3 の意図に合わせた読み方。後者は、定義どおりマージを開始にすると、マージより前の実装がレビューの差分から黙って落ちるため（Fail Fast）。止める側への追加で、自律の範囲は広げない。
   Date/Author: 2026-12-18 / AI
+- Decision: `Scope` に `.claude/hooks/block-destructive.sh` を足す（再了承）。`Approved` を 2026-12-18 に書き換えた（AI がメンテナの指示を転記）。
+  Rationale: メンテナの指示（2026-12-18、セッション内の選択「Scope の再了承を今決める」で「足す」を選んだ）。PR #12 の「判断待ち」の1件目。
+  Date/Author: 2026-12-18 / メンテナ決定
 
 ## Outcomes & Retrospective
 
