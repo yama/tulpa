@@ -1,0 +1,21 @@
+{
+    "id": "20261218T090100+0900-independent-review-before-push-finds-gaps",
+    "recorded_at": "2026-12-18T09:01:00+09:00",
+    "source": "review",
+    "scope": "testing",
+    "title": "push の前の独立レビューは毎回穴を見つける。レビュー役に変異テストをさせる",
+    "observation": "ExecPlan 004 の U1〜U5 では、push の前に実装と別のエージェントで独立レビューを通すと、毎単位で修正必須か推奨の穴が見つかった。例: 一部のスイートだけの検証が全体の記録を上書きする、`gh -R <repo>` を挟んだ後のマージがフックの判定を素通りする、テストが gh の呼び出しを飛ばしていて `--limit` の指定を確かめていない、`set -o pipefail` の下の `| grep -q`。実装者のテストはすべて通っていた。",
+    "impact": "どれも push 後の CI や外部レビューでは見つけにくい種類（守りの素通り・テストの空振り）で、push 前に塞げた。",
+    "candidate_rule": "単位ごとに push の前に実装と別のエージェントで独立レビューを通す。レビュー役には読むだけでなく、実装を1か所ずつ壊した変異を作って『壊した実装でテストが落ちるか』を確かめさせ、生き残った変異をテストの穴として返させる。",
+    "confidence": "high",
+    "promotion_target": "skill",
+    "status": "captured",
+    "evidence": [
+        "ExecPlan 004 の U1〜U5 の独立レビュー結果",
+        "20261216T201500+0900-mutation-review-for-guards（同じ論点の2回目）"
+    ],
+    "related_files": [
+        ".agents/plans/plan-004-m0-execplan-run.md",
+        ".agents/learnings/20261216T201500+0900-mutation-review-for-guards.json"
+    ]
+}
