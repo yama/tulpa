@@ -96,7 +96,7 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 ## Progress
 
 - [x] U1: （2026-12-17 20:10 JST）`scripts/verify.sh` を作り、既存のフックテスト・`plans.py` のテスト・`plans.py lint` をスイートとして登録し、入口自体のテストを書く。`harness`・`claude_hooks` ワークフローを入口経由にまとめる。一部の実行は `latest-partial.json` にだけ書き、実行中に HEAD か作業ツリーが変われば失敗にする。`claude_hooks` は残した（`Decision Log`）。検証: `scripts/verify.sh` 全スイート通過（b41fcb4、dirty: false。フック 532・75・8 件、`plans.py` のテスト 126 件、lint 4 件、`test-verify.sh` 41 件）。CI の `harness` でも同じ6スイートの件数をジョブのログで確かめた（50fc59c）。レビュー: 1回目 修正必須0・推奨4（直した）、2回目 修正必須0・推奨0
-- [ ] U2: `implementer` と `reviewer` のサブエージェント定義を作る
+- [x] U2: （2026-12-17 21:00 JST）`implementer` と `reviewer` のサブエージェント定義を作る。`reviewer` の `tools` は `Read, Grep, Glob, Bash`（編集系なし）。実装役は ExecPlan のファイルを書き換えず、レビュー役は全スイートの `verify.sh` を走らせない。検証: `scripts/verify.sh` 全スイート通過（8238101、dirty: false）。レビュー: 1回目 修正必須1・推奨4（直した。1件は U5 用に Surprises へ）、2回目 修正必須0・推奨0
 - [ ] U3: `plans.py ready` に `--exclude-in-flight` を足し、作業中（open PR のある）ExecPlan を除けるようにする。テストは `gh` の出力をフィクスチャで差し替えて書く
 - [ ] U4: 自律マージの条件を確かめてからマージする `scripts/merge-pr.sh` を作り、フック `block-destructive` で `gh pr merge`（`gh api` 経由のマージを含む）を止めてこのスクリプトへ誘導する。`sail artisan …` を `php artisan …` と同じに判定する対応も足し、それぞれテストを書く
 - [ ] U5: `execplan-run` スキルを書く（選択・準備・単位ループ・記録・完了と自律マージ・中断・再開・並行・PR の分割・人への依頼と判断のまとめ）
