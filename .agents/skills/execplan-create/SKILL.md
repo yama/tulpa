@@ -26,7 +26,7 @@ description: 複数ファイル・複数セッションにまたがる作業の�
    - `Scope Boundary` に「やらないこと」が書かれているか
    - `Open Questions Check` が埋まっているか
    - `Autonomy and Stop Conditions` と `Quality Gates and Review` が、このタスク固有の内容で埋まっているか
-   - `Depends On` に循環が無いか（`python3 .agents/scripts/plans.py lint` があれば実行する）
+   - `Depends On` に循環が無いか（`python3 .agents/scripts/plans.py lint` を実行する）
    - 他ファイルを行番号で指していないか。秘密情報の中身を書いていないか
 9. **PR を出す**: `execplan/{連番3桁}-{機能名}` のブランチで、ExecPlan の追加と、ロードマップの分割案からその概要を消す変更を1つの PR にする（`plan/` のブランチは作業中の印なので使わない）
 10. **了承を得る**（[PLANS.md](../../PLANS.md)「状態の表」の了承の遷移）:

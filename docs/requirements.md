@@ -836,7 +836,7 @@ MVP実装時の判断をしやすくするため、主要エンティティを�
 
 このセクションはMVPに限定せず、Phase 2・Phase 3を含む全体構想のデータ要素をまとめた一覧である。
 
-- **Engineer** に ai_skills（AIスキル）を追加
+- **SkillSheet** に ai_skills（AIスキル）を持つ（エンジニアのスキルは SkillSheet に持つ。7.2 の Engineer と SkillSheet の行）
 - **Client** に status・next_action_at（次のアクション期日）を追加
 - **ClientContact** を新設（クライアント企業と担当者を分離）
 - **EngineerLead** を新設（Phase 1: 登録フォーム経由の見込みエンジニア管理）

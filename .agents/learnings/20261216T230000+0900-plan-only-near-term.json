@@ -1,0 +1,22 @@
+{
+    "id": "20261216T230000+0900-plan-only-near-term",
+    "recorded_at": "2026-12-16T23:00:00+09:00",
+    "source": "review",
+    "scope": "planning",
+    "title": "ExecPlan は依存先が main に入ったものだけ詳細に書く",
+    "observation": "9本の ExecPlan を一度も実行しないまま4層先まで詳細に書いた PR で、存在しないコードの上に書いた手順や前提が、書式や前提が変わるたびに古くなり、レビューでも実行前の誤りを見つけにくかった。",
+    "impact": "005〜011 をロードマップの概要（目的・範囲・依存・未決事項・詳細化の条件）に戻し、PR は約2,300行から約1,100行に縮んだ。",
+    "candidate_rule": "ExecPlan のファイルは依存先が main に入った（または次に入る）ものだけ作る。それより先はロードマップの分割案に概要だけを置く。",
+    "confidence": "high",
+    "promotion_target": "skill",
+    "status": "captured",
+    "evidence": [
+        "PR #4 のコミット 6708d69 と本文の「再構成」",
+        ".agents/PLANS.md「ExecPlan のファイルを作る時期」"
+    ],
+    "related_files": [
+        ".agents/PLANS.md",
+        "docs/architecture/mvp-implementation-roadmap.md",
+        ".agents/skills/execplan-create/SKILL.md"
+    ]
+}
