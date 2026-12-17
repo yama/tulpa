@@ -4,7 +4,7 @@
 
 個別の作業に着手するときは、このロードマップの「ExecPlan の分割案」から1つ選び、`execplan-create` で ExecPlan（`.agents/plans/`）を作ります。ExecPlan のファイルを作るのは、依存する ExecPlan が `main` に入った（または次に入る）ものだけです（`.agents/PLANS.md`「ExecPlan のファイルを作る時期」）。ExecPlan の冒頭の `Milestone` がマイルストーンとの対応です。
 
-この文書が持つのは「マイルストーンの目的・範囲・完了条件・順序と、ExecPlan の分割案」だけです。**進捗の状態は持ちません。** 状態・依存関係・次に誰が動くかの正本は各 ExecPlan の冒頭の状態行で、一覧は ExecPlan から集計して見ます（`python3 .agents/scripts/plans.py status`。ExecPlan 003 で用意する）。GitHub Issue・Projects は ExecPlan からの一方向の写しです。
+この文書が持つのは「マイルストーンの目的・範囲・完了条件・順序と、ExecPlan の分割案」だけです。**進捗の状態は持ちません。** 状態・依存関係・次に誰が動くかの正本は各 ExecPlan の冒頭の状態行で、一覧は ExecPlan から集計して見ます（`python3 .agents/scripts/plans.py status`）。GitHub Issue・Projects は ExecPlan からの一方向の写しです。
 
 工数を見積もってタスクに割る WBS は持ちません。計画の単位は「1つの動く成果と、それを確かめる受け入れ条件」を持つ ExecPlan です。
 

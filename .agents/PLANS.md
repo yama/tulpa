@@ -76,7 +76,7 @@ ExecPlan のファイルは、**依存する ExecPlan が `main` に入った（
 
 ## 冒頭の状態行
 
-タイトル直下に次の10行を置く。**`Status` がこの ExecPlan の状態の正本**（どの ref のものが正本かは下の「状態の表」）。GitHub Issue・Projects は写しで、状態を独自に持たない。工数見積もり型の WBS は持たない。ロードマップ（`docs/architecture/mvp-implementation-roadmap.md`）は ExecPlan の分割案だけを持ち、状態を持たない。
+タイトル（1行目の `# …`）の次に空行を1行置き、3〜12行目に次の10行を置く。**`Status` がこの ExecPlan の状態の正本**（どの ref のものが正本かは下の「状態の表」）。GitHub Issue・Projects は写しで、状態を独自に持たない。工数見積もり型の WBS は持たない。ロードマップ（`docs/architecture/mvp-implementation-roadmap.md`）は ExecPlan の分割案だけを持ち、状態を持たない。
 
 ```
 Status: todo
@@ -103,7 +103,7 @@ GitHub: 未同期
 
 ## 状態の表
 
-状態は `Status`・`Approved`・`Next Actor` の組で表す。**この節の3つの表が状態の唯一の定義**で、ツール（`plans.py`・`execplan-run`・同期スクリプト）と他の文書はここを指し、書き写さない。表に無い組・遷移はエラーにする（許可リスト）。
+状態は `Status`・`Approved`・`Next Actor` の組で表す。**この節の3つの表が状態の唯一の定義**で、ツール（`plans.py`・`execplan-run`・同期スクリプト）と他の文書はここを指し、書き写さない。表に無い組・遷移は使わない（許可リスト）。`plans.py lint` は組を、`plans.py ready` は `main` 上の作業途中の組を検査する。遷移は ref どうしの比較が要るので、ツールでは検査せず、`execplan-run` と人がこの表に従う。
 
 ### どの ref が何の正本か
 
@@ -130,7 +130,9 @@ GitHub: 未同期
 | `done` | 日付 | `なし` | 全単位の受け入れ条件を確かめた |
 | `done` | `-` | `なし` | 書式導入前に完了した ExecPlan 001・002 だけ（下の「書式導入前に完了した ExecPlan」） |
 
-`Next Actor` の `human — <理由>` の理由は自由に書けるが、了承待ちは補足を付けずに `human — 着手の了承` と書く（ツールが了承待ちを見分けるため）。補足は `Decision Log` に書く。`human — 着手の了承` は `Approved: 未` とだけ組める。
+`Next Actor` の `human — <理由>` の理由は自由に書けるが、了承待ちは補足を付けずに `human — 着手の了承` と書く（ツールが了承待ちを見分けるため）。補足は `Decision Log` に書く。`human — 着手の了承` は `Approved: 未` とだけ組める。了承済みの人待ちの理由は `着手の了承` で始めない（了承待ちと見分けられなくなる）。
+
+`paused`・`AI` は、`Progress` に未完了の単位が残っているときだけ使える。下の遷移（「人が判断した」「了承済みの内容を変える（作業中）」の再了承、「途中の PR を誤ってマージした」など）で `paused`・`AI` になるはずの時点で全単位が `[x]` なら、代わりに `done`・`なし` にする（全単位の完了と同じ）。
 
 ### 遷移
 
@@ -146,7 +148,7 @@ GitHub: 未同期
 | 人の判断が要る | `execplan-run` | 作業ブランチ | → `paused`・`human — <理由>` |
 | 人が判断した | 人（PR のコメントで指示し、AI が転記してよい） | 作業ブランチ | `paused`・`human` → `paused`・`AI` |
 | 再開 | `execplan-run` | 作業ブランチ | `paused`・`AI` → `in_progress`・`AI` |
-| PR 分割の区切り | `execplan-run` | PR<n> のブランチ | → `paused`・`AI`（PR<n> がマージされると `main` に現れ、次の PR を始めてよい合図になる） |
+| PR 分割の区切り（次の PR があるときだけ。最後の PR は「全単位の完了」） | `execplan-run` | PR<n> のブランチ | → `paused`・`AI`（PR<n> がマージされると `main` に現れ、次の PR を始めてよい合図になる） |
 | 全単位の完了 | `execplan-run` | 作業ブランチ | → `done`・`なし`。`execplan-run` が PR を Ready for review にする。マージは人が行うか、人の指示で AI が行う（`agent-authority.md`「確認後に実行」の条件） |
 | レビュー指摘（`done` の後、または PR 分割の区切りの `paused`・`AI` の後） | AI（人の依頼で） | 同じ作業ブランチ | 状態は変えない。修正をコミットし、`Decision Log` か `Surprises & Discoveries` に記録する。既存の `Progress` の行は書き換えない。単位を足す規模なら末尾に単位を足して `in_progress` に戻し、PR を draft に戻す（`gh pr ready --undo`）。全単位を終えたら再び Ready にする |
 | マージ | 人、または人の指示で AI | `main` | 作業ブランチの状態がそのまま `main` の状態になる。`in_progress` や `paused`・`human` の PR はマージしない |
@@ -158,7 +160,7 @@ GitHub: 未同期
 
 ### 着手できる ExecPlan と再開
 
-- 着手できる ExecPlan は、`main` 上で `Approved` が日付・`Depends On` がすべて `done`・`Status` が `todo` か `paused`・`Next Actor: AI` で、**作業中でない**（open PR が無い）もの。`plans.py ready` は git だけで判定できる条件を返し、`--exclude-in-flight` を付けると open PR のあるものも除く（`execplan-run` は付けて呼ぶ）。`main` 上に `in_progress` があれば、途中の PR がマージされた誤りなので `ready` はエラーで止まる（`paused`・`human` は着手の対象から外れるだけ）
+- 着手できる ExecPlan は、`main` 上で `Approved` が日付・`Depends On` がすべて `done`・`Status` が `todo` か `paused`・`Next Actor: AI` で、**作業中でない**（open PR が無い）もの。`plans.py ready` は git だけで判定できる条件を返し、`--exclude-in-flight` を付けると open PR のあるものも除く（`execplan-run` は付けて呼ぶ。このオプションは ExecPlan 004 で用意する。それまでは `ready` の結果に open PR のあるものも残るので、`gh pr list --state open --limit 1000 --json headRefName` で作業中のブランチを取って別に確かめる。`--limit` を付けないと30件で切れるので、open PR の数より大きな値にする）。`main` 上に `in_progress` があれば、途中の PR がマージされた誤りなので `ready` はエラーで止まる（`paused`・`human` は着手の対象から外れるだけ）
 - 作業中の ExecPlan を再開するのは、人が連番を指定して `execplan-run` を呼んだときだけ（その open PR のブランチで続ける）。`paused`・`human` のまま呼ばれたら、人の判断を確かめて「人が判断した」と「再開」の2つの遷移を記録してから続ける。連番を指定しない呼び出しは作業中の ExecPlan を選ばない。どのセッションの作業かは記録しない（人が指定する）
 
 ### 了承の効力
@@ -188,12 +190,12 @@ ExecPlan 003 は `plans.py` を、004 は `execplan-run` を作る ExecPlan で�
 
 ## PR の分け方
 
-原則は **1 ExecPlan = 1 Issue = 1 PR**。1つの PR でレビューしきれない規模なら、`## PR Split` 節を置き、どの単位をどの PR に入れるかを `PR1: U1-U3` の形で書く。同期スクリプトは PR ごとに子 Issue を作り、ExecPlan の Issue を親にする。分けた PR も同じ ExecPlan を更新する。分けない ExecPlan には `## PR Split` 節を置かない。
+原則は **1 ExecPlan = 1 Issue = 1 PR**。1つの PR でレビューしきれない規模なら、`## PR Split` 節を置き、どの単位をどの PR に入れるかを `- PR1: U1-U3（説明）` の箇条書きで書く（PR は PR1 から順に、全単位をちょうど1つの PR に入れる。説明の括弧は任意）。同期スクリプトは PR ごとに子 Issue を作り、ExecPlan の Issue を親にする。分けた PR も同じ ExecPlan を更新する。分けない ExecPlan には `## PR Split` 節を置かない。
 
 PR を分けたときの進め方（`execplan-run` が従う）:
 
 - ブランチは `plan/<連番>-<名前>-pr<番号>`。PR<n+1> のブランチは、PR<n> が `main` に入ってから `origin/main` から切る（積み重ねた PR は作らない）
-- PR<n> の最後の単位を終えたら `Status: paused`・`Next Actor: AI` にし、PR<n> の最後の単位の `Progress` の行に「PR<n+1> は PR<n> のマージ後」と書き添え、PR<n> を Ready for review にして止める。PR<n+1> の最初のコミットも着手と同じく、すぐ push して draft PR を作る。PR<n> がマージされると `main` 上でこの状態になり、`ready` に現れる（マージ待ちは open PR で分かるので `human` にしない）
+- 次の PR がある PR<n> の最後の単位を終えたら `Status: paused`・`Next Actor: AI` にし、PR<n> の最後の単位の `Progress` の行に「PR<n+1> は PR<n> のマージ後」と書き添え、PR<n> を Ready for review にして止める。PR<n+1> の最初のコミットも着手と同じく、すぐ push して draft PR を作る。PR<n> がマージされると `main` 上でこの状態になり、`ready` に現れる（マージ待ちは open PR で分かるので `human` にしない）。最後の PR の最後の単位を終えたら、区切りではなく「全単位の完了」で `done`・`なし` にする（`lint` は全単位が完了した `paused`・`AI` を拒否する）。後続の PR の単位をすべてやめるときは、受け入れ条件の削除に当たるので「了承済みの内容を変える（作業中）」で再了承を受け、人が `Approved` を書き換えたら `done`・`なし` にする（上の「許される組」の `paused`・`AI` の条件）
 - 子 Issue は各 PR の本文の `Closes #<子 Issue>` で閉じ、親 Issue は最後の PR の本文に `Closes #<親 Issue>` を足して閉じる
 
 ## レビュー強度
@@ -215,10 +217,11 @@ PR を分けたときの進め方（`execplan-run` が従う）:
 
 **`Progress` がタスクの状態の正本**（時系列ログを兼ねる）。
 
-- 1単位を1つのチェックボックスにし、行頭に単位番号 `U<n>:` を付ける。値は `- [ ]` と `- [x]` の2つだけ（「着手中」は無い）
+- 1単位を1つのチェックボックスにし、行頭に単位番号 `U<n>:` を付ける。値は `- [ ]` と `- [x]` の2つだけ（「着手中」は無い）。単位番号は U1 から順に振る
+- 書式の説明などの段落は、最初の単位の行より前にだけ置く。単位の行より後ろに単位以外の行を置かない
 - 完了したらチェックを付け、**同じ行へ** `（YYYY-MM-DD HH:MM JST）` と、何を終えて何を確かめたかを句点で区切って書く。`execplan-run` で進めた単位は、検証を通したコミットと独立レビューの結果も書く。折り返して2行目を作らない
 - 着手後は並べ替え・削除をしない。単位を足すときは末尾へ
-- 単位を分けた・やめたときは、元の行を残し、その行に理由を書き添える
+- 単位を分けた・やめたときは、元の行を残し、その行に理由を書き添える。やめた単位は `- [x]` にし、日時の後に「やめた。理由: …」と書く（`Status: done` は全単位が `[x]` のときだけ）
 - 工数の見積・実績は持たない
 
 ```
@@ -256,7 +259,7 @@ PR を分けたときの進め方（`execplan-run` が従う）:
 - 判断したら、その場で `Decision Log` に書く
 - 設計書の決定を変えたら、その語で ExecPlan と設計書を検索し、写しや「仮決め」の残りを直す
 - **中断するとき**は、先に `Progress`・`Status: paused`・`Next Actor` を更新してから離れる。リモート操作は [agent-authority.md](knowledge/agent-authority.md) の範囲にとどめ、指示の無いマージはしない
-- 書式は `python3 .agents/scripts/plans.py lint` で機械的に検査する（ExecPlan 003 で用意する。それまでは `.agents/PLANS.md`「導入期の規則」に従い目視）
+- 書式は `python3 .agents/scripts/plans.py lint` で機械的に検査する。PR では `harness` ワークフローも同じ検査を回す
 
 ---
 

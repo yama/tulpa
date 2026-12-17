@@ -1,5 +1,16 @@
 # 学びを圧縮しながらエージェント運用へ昇格できる仕組みを整える
 
+Status: done
+Autonomy Level: -
+Scope: -
+Excluded: -
+レビュー強度: -
+Milestone: -
+Depends On: なし
+Approved: -
+Next Actor: なし
+GitHub: 未同期
+
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
 
 このドキュメントは [.agents/PLANS.md](../PLANS.md) の仕様に従っています。
