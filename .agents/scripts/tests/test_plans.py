@@ -416,6 +416,8 @@ class ReadyTest(RepoTestCase):
         self.no_hooks = self._hooks_tmp.name
         self.addCleanup(self._hooks_tmp.cleanup)
         self.git("init", "-q", "-b", "main")
+        # --exclude-in-flight は origin の URL から gh pr list の取得先（owner/name）を求める
+        self.git("remote", "add", "origin", "https://github.com/o/r.git")
 
     def test_fixture_commit_ignores_signing_and_hooks(self) -> None:
         # 署名が必須で署名プログラムが無い、pre-commit フックが失敗する、の両方でもフィクスチャはコミットできる
@@ -484,9 +486,10 @@ class ReadyTest(RepoTestCase):
         self.assertEqual([r["id"] for r in json.loads(out)], ["003"])
         self.assertEqual(self.ready_ids(), ["003", "005"])  # 付けなければ残る
 
-    def run_with_fake_gh(self, stdout: str) -> tuple[int, str, str, list]:
+    def run_with_fake_gh(self, stdout: str, keep_env: tuple = ()) -> tuple[int, str, str, list]:
         # gh だけを差し替え、渡った引数を控える（git は本物）。フィクスチャの環境変数は外す
-        env = {k: v for k, v in os.environ.items() if k != plans.GH_FIXTURE_ENV}
+        env = {k: v for k, v in os.environ.items()
+               if k != plans.GH_FIXTURE_ENV and (k not in ("GH_REPO", "GH_HOST") or k in keep_env)}
         calls: list = []
         real_run = subprocess.run
 
@@ -516,6 +519,59 @@ class ReadyTest(RepoTestCase):
         self.assertEqual(cmd[cmd.index("--json") + 1], "headRefName,isCrossRepository")
         self.assertGreater(plans.GH_PR_LIMIT, 30)
         self.assertIn("timeout", kw)
+
+    def test_exclude_in_flight_pins_the_repo_to_origin(self) -> None:
+        # GH_REPO が別のリポジトリを指しても、取得先は origin の owner/name（--repo）に固定する
+        self.two_ready_plans()
+        prs = [{"headRefName": "plan/005-b", "isCrossRepository": False}]
+        with mock.patch.dict(os.environ, {"GH_REPO": "other/elsewhere", "GH_HOST": "example.invalid"}):
+            code, out, err, calls = self.run_with_fake_gh(json.dumps(prs), keep_env=("GH_REPO", "GH_HOST"))
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["id"] for r in json.loads(out)], ["003"])
+        cmd, kw = calls[0]
+        self.assertEqual(cmd[cmd.index("--repo") + 1], "o/r")
+        self.assertNotIn("GH_REPO", kw["env"])
+        self.assertNotIn("GH_HOST", kw["env"])
+
+    def test_exclude_in_flight_stops_when_origin_is_not_github(self) -> None:
+        self.two_ready_plans()
+        for name, setup in (("origin が無い", ("remote", "remove", "origin")),
+                            ("GitHub でない", ("remote", "set-url", "origin", "https://example.invalid/o/r.git"))):
+            with self.subTest(name=name):
+                self.git(*setup)
+                code, out, err, calls = self.run_with_fake_gh("[]")
+                self.assertEqual(code, 2)
+                self.assertEqual(out, "")
+                self.assertIn("owner/name を求められない", err)
+                self.assertEqual(calls, [])
+                if name == "origin が無い":
+                    self.git("remote", "add", "origin", "https://github.com/o/r.git")
+
+    def test_exclude_in_flight_stops_on_undecodable_fixture(self) -> None:
+        self.two_ready_plans()
+        fixture = self.root / "gh-prs.json"
+        fixture.write_bytes(b"\xff")
+        with mock.patch.dict(os.environ, {plans.GH_FIXTURE_ENV: str(fixture)}):
+            code, out, err = self.run_cli("ready", "--json", "--ref", "main", "--exclude-in-flight")
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("読めない", err)
+
+    def test_exclude_in_flight_stops_when_gh_cannot_start(self) -> None:
+        self.two_ready_plans()
+        env = {k: v for k, v in os.environ.items() if k != plans.GH_FIXTURE_ENV}
+        real_run = subprocess.run
+
+        def denied(cmd, *a, **kw):
+            if cmd and cmd[0] == "gh":
+                raise PermissionError(13, "Permission denied", "gh")
+            return real_run(cmd, *a, **kw)
+
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(plans.subprocess, "run", side_effect=denied):
+            code, out, err = self.run_cli("ready", "--json", "--ref", "main", "--exclude-in-flight")
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("gh を起動できない", err)
 
     def test_exclude_in_flight_passes_just_below_the_limit(self) -> None:
         self.two_ready_plans()

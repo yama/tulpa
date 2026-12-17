@@ -102,9 +102,6 @@ FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 FILES_LIMIT = 3000          # pulls/<番号>/files が返す上限
 CHECKS_LIMIT = 100          # gh pr view の statusCheckRollup が返す上限
 
-OK_CONCLUSIONS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
-
-
 class Stop(Exception):
     """確かめる手段そのものが壊れた（gh / git の失敗）。欠けた条件として扱う"""
 
@@ -366,10 +363,10 @@ def check_checks():
         name = item.get("name")
         if item.get("status") != "COMPLETED":
             pending.append(name)
-        elif item.get("conclusion") in OK_CONCLUSIONS:
-            if item.get("conclusion") == "SUCCESS":
-                succeeded.add(name)
+        elif item.get("conclusion") == "SUCCESS":
+            succeeded.add(name)
         else:
+            # 「すべて完了して成功」（agent-authority.md「自律マージの条件」3）。SKIPPED・NEUTRAL も成功に数えない
             failed.append("%s（%s）" % (name, item.get("conclusion")))
     if pending:
         missing.append("チェック: 実行中のチェックがある: " + "、".join(map(str, pending)))
@@ -490,13 +487,9 @@ def check_threads():
 
 # --- 6. 独立レビュー ------------------------------------------------------------------
 
-_comments = []
-
-
 def issue_comments():
-    if not _comments:
-        _comments.append(paged_list("repos/%s/issues/%s/comments?per_page=100" % (REPO, NUMBER), "コメント"))
-    return _comments[0]
+    """PR のコメント。**キャッシュしない**（確認のあいだに付いた判定を読み落とさないため。毎回取得し直す）"""
+    return paged_list("repos/%s/issues/%s/comments?per_page=100" % (REPO, NUMBER), "コメント")
 
 
 def permission(login):
@@ -644,6 +637,15 @@ for label, func in (
     ("ラベル", check_label),
 ):
     attempt(label, func)
+
+# 合否判定（マージ要求の直前）で独立レビューの判定コメントを取得し直す。ほかの確認のあいだに
+# 同じ head へ不合格が付いたら止める（前に読んだ合格を使わない）
+if not missing:
+    before = dict(STRENGTH)
+    STRENGTH.update(passed=False, value=None)
+    attempt("独立レビュー（マージ直前の取得し直し）", check_independent_review)
+    if not missing and STRENGTH != before:
+        missing.append("独立レビュー（マージ直前の取得し直し）: 判定が確認中に変わった（再実行する）")
 
 for note in notes:
     print("注: " + note)

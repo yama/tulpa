@@ -2251,7 +2251,8 @@ def note_merge_ask(resolved):
     直接実行（`./scripts/merge-pr.sh`）とシェル経由（`bash` / `sh`）の両方を見る。
     `bash -c '...'` の中は入れ子の解析でここへ来る。**引数の順序は問わない**。
     引数に展開（`$H`・`"$FLAG"`・`$(...)`）があれば、実行時に `--human-instructed` になりうるので
-    確認を求める（見えない形は確認する側に倒す）
+    確認を求める（見えない形は確認する側に倒す）。`xargs` が標準入力から引数を足す形（`from_pipe`）も
+    実行時の引数が見えないので確認を求める
     """
     global ASK_REASON
     name = basename(resolved.name)
@@ -2264,7 +2265,7 @@ def note_merge_ask(resolved):
     elif name != MERGE_SCRIPT:
         return
     hidden = any(word.has_expansion or word.subs for word in args)
-    if (hidden or any(word.value == HUMAN_INSTRUCTED for word in args)) and ASK_REASON is None:
+    if (hidden or resolved.from_pipe or any(word.value == HUMAN_INSTRUCTED for word in args)) and ASK_REASON is None:
         ASK_REASON = ("merge-pr.sh の --human-instructed は、メンテナが「マージして」と"
                       "指示したときだけ使えます（人が決めること 1・2 の PR のマージ）。"
                       "指示があったか確かめてください")

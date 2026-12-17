@@ -83,16 +83,19 @@ is_selected() {
   return 1
 }
 
-sha=$(git rev-parse HEAD 2>/dev/null || echo "")
-[ -n "$sha" ] || { echo "verify.sh: HEAD のコミットが無い" >&2; exit 2; }
-tree_state() { # HEAD と作業ツリーの状態。git が失敗したら止める（失敗を dirty: false と取り違えないため）
+git rev-parse -q --verify HEAD >/dev/null 2>&1 || { echo "verify.sh: HEAD のコミットが無い" >&2; exit 2; }
+tree_state() { # HEAD と作業ツリーの状態（1行目が HEAD の SHA）。git が失敗したら止める（失敗を dirty: false と取り違えないため）
   local head st
   head=$(git rev-parse HEAD) || return 1
   st=$(git status --porcelain=v1 -z | od -An -c) || return 1
   printf '%s\n%s' "$head" "$st"
 }
+# 記録する SHA と dirty は、開始時の1回の観測（before）から取る。別々に読むと、そのあいだに HEAD が動いたとき
+# 検証したのと違うコミットの記録になる。観測の後に HEAD が動けば、終わりの比較（after）で dirty: true の失敗になる
 before=$(tree_state) || { echo "verify.sh: git status が失敗した" >&2; exit 2; }
-st=$(git status --porcelain) || { echo "verify.sh: git status が失敗した" >&2; exit 2; }
+sha=${before%%$'\n'*}
+case "$before" in *$'\n'*) st=${before#*$'\n'} ;; *) st="" ;; esac
+[ -n "$sha" ] || { echo "verify.sh: HEAD のコミットが無い" >&2; exit 2; }
 if [ -n "$st" ]; then dirty=true; else dirty=false; fi
 
 state_dir=.agents/state/verify

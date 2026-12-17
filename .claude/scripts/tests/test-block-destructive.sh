@@ -329,6 +329,8 @@ check ask  'M-1 引用した変数で渡した引数'              'bash scripts
 check ask  'M-1 コマンド置換で渡した引数'              'bash scripts/merge-pr.sh 5 $(echo --human-instructed)'
 check ask  'M-1 直接実行で変数の引数'                  './scripts/merge-pr.sh "$N" $H'
 check ask  'M-1 絶対パスの merge-pr.sh'                 '/repo/scripts/merge-pr.sh 5 --human-instructed'
+check ask  'M-1 xargs で --human-instructed を足す'    'echo --human-instructed | xargs bash scripts/merge-pr.sh 123'
+check ask  'M-1 xargs で直接実行に引数を足す'          'echo --human-instructed | xargs ./scripts/merge-pr.sh 123'
 check pass 'M-1 bash merge-pr.sh（指示なし）'           'bash scripts/merge-pr.sh 5'
 check pass 'M-1 ./merge-pr.sh（指示なし）'              './scripts/merge-pr.sh 5'
 check pass 'M-1 gh pr view'                  'gh pr view 5'

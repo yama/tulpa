@@ -27,7 +27,7 @@ Codex エージェントへのエントリーポイントです。
 ## Codex 利用時の運用メモ
 
 - 権限境界の判断基準は [`.agents/knowledge/agent-authority.md`](.agents/knowledge/agent-authority.md) を参照する
-- 了承済みの ExecPlan を `execplan-run` で進めるとき、サブエージェントが無いので実装は自分で行い、各単位のレビューは別のセッションに `.claude/agents/reviewer.md` を読ませて行う（渡すものは `execplan-run` の単位ループと同じ。検証は `bash scripts/verify.sh`、マージは `bash scripts/merge-pr.sh <番号>`）
+- 了承済みの ExecPlan を `execplan-run` で進めるとき、サブエージェントを使えない環境では、実装は自分で行い、各単位のレビューは別のセッションに `.claude/agents/reviewer.md` を読ませて行う。使える環境では、汎用のサブエージェントに `.claude/agents/reviewer.md` を読ませてレビューさせる（実装を任せるなら `.claude/agents/implementer.md`）。どちらもレビューは実装と別の文脈で行い、渡すものは `execplan-run` の単位ループと同じ（検証は `bash scripts/verify.sh`、マージは `bash scripts/merge-pr.sh <番号>`）
 - `git commit` 後の学び記録リマインダーを有効化するには、初回だけ `bash scripts/setup-git-hooks.sh` を実行する
 - フック有効化後はエージェント種別に関係なく `post-commit` で同じリマインダーが表示される
 - 学びの記録・昇格・棚卸しの流れは [`.agents/agent-improvement.md`](.agents/agent-improvement.md) を共通で使う

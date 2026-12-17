@@ -61,8 +61,9 @@ SHA_NEWSTRICT=$(branch feature/new-strict .agents/plans/plan-003-new.md $'# 003\
 SHA_RAISE=$(branch feature/raise .agents/plans/plan-001-standard.md $'# 001\n\nStatus: in_progress\nレビュー強度: 厳格 — 上げた')
 
 # --- 偽の gh --------------------------------------------------------------------------
-mkdir -p "$WORK/bin"
-cat >"$WORK/bin/gh" <<'EOF'
+# 準備に失敗したら直ちに中止する（偽の gh が置けないと、PATH の後ろの本物の gh が呼ばれる）
+mkdir -p "$WORK/bin" || { echo "偽の gh のディレクトリを作れない" >&2; exit 1; }
+cat >"$WORK/bin/gh" <<'EOF' || { echo "偽の gh を作れない" >&2; exit 1; }
 #!/usr/bin/env python3
 # 偽の gh。フィクスチャ（bin/fixture-dir に書いたディレクトリ）から応答を返し、引数を calls.log に記録する
 # o/r の main の ref は、本物の o/r にあたる bare の origin（bin/origin-dir）の main を返す
@@ -123,6 +124,7 @@ if args[:1] == ["api"]:
             print(json.dumps({"ref": "refs/heads/main", "object": {"sha": sha, "type": "commit"}}))
         sys.exit(0)
     if path == "repos/o/r/labels/ai-merged":
+        open(os.path.join(fx, "label-called"), "w").close()
         if os.path.exists(os.path.join(fx, "label")):
             print('{"name": "ai-merged"}'); sys.exit(0)
         fail("gh: Not Found (HTTP 404)")
@@ -136,13 +138,28 @@ if args[:1] == ["api"]:
             print('{"message": "error"}')
             fail("gh: error (HTTP %s)" % body)
         print(json.dumps({"permission": body, "role_name": "custom-" + body})); sys.exit(0)
-    for suffix, name in (("/files", "files.json"), ("/reviews", "reviews.json"), ("/comments", "comments.json")):
+    if path.endswith("/comments"):
+        # comments-late.json があれば、後から判定が付いた形を返す:
+        # late-from（N 回目の取得から）か、late-after-label（ラベルの確認＝最後の確認の後から）
+        count_file = os.path.join(fx, "comments-count")
+        count = int(open(count_file).read()) + 1 if os.path.exists(count_file) else 1
+        with open(count_file, "w") as handle:
+            handle.write(str(count))
+        name = "comments.json"
+        late_from = os.path.join(fx, "late-from")
+        if os.path.exists(late_from) and count >= int(open(late_from).read()):
+            name = "comments-late.json"
+        if os.path.exists(os.path.join(fx, "late-after-label")) and os.path.exists(os.path.join(fx, "label-called")):
+            name = "comments-late.json"
+        pages(load(name), paginate); sys.exit(0)
+    for suffix, name in (("/files", "files.json"), ("/reviews", "reviews.json")):
         if path.endswith(suffix):
             pages(load(name), paginate); sys.exit(0)
 fail("偽の gh: 知らない呼び出し: %s" % " ".join(args))
 EOF
-chmod +x "$WORK/bin/gh"
-printf '%s\n' "$origin" >"$WORK/bin/origin-dir"
+chmod +x "$WORK/bin/gh" || { echo "偽の gh に実行権限を付けられない" >&2; exit 1; }
+[ -x "$WORK/bin/gh" ] || { echo "偽の gh が実行できない" >&2; exit 1; }
+printf '%s\n' "$origin" >"$WORK/bin/origin-dir" || { echo "origin-dir を書けない" >&2; exit 1; }
 
 # --- フィクスチャ ----------------------------------------------------------------------
 # mkfx.py <出力先> <head の SHA> <ブランチ> <場合の名前>: すべての条件を満たす既定を作り、場合ごとに1つ欠かす
@@ -160,7 +177,7 @@ pr = {"number": 5, "state": "OPEN", "isDraft": False, "isCrossRepository": False
       "mergeable": "MERGEABLE", "headRefName": branch, "headRefOid": head, "baseRefName": "main",
       "statusCheckRollup": [
           {"__typename": "CheckRun", "name": "harness", "status": "COMPLETED", "conclusion": "SUCCESS"},
-          {"__typename": "CheckRun", "name": "CodeRabbit", "status": "COMPLETED", "conclusion": "SKIPPED"},
+          {"__typename": "CheckRun", "name": "CodeRabbit", "status": "COMPLETED", "conclusion": "SUCCESS"},
           {"__typename": "StatusContext", "context": "ci/other", "state": "SUCCESS"}]}
 files = [{"filename": "docs/a.md"}]
 reviews = [{"user": {"login": "coderabbitai[bot]"}, "commit_id": head, "state": "COMMENTED"},
@@ -184,6 +201,9 @@ elif case == "checks-failed":
     pr["statusCheckRollup"].append({"__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "FAILURE"})
 elif case == "checks-cancelled":
     pr["statusCheckRollup"].append({"__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "CANCELLED"})
+elif case in ("checks-skipped", "checks-neutral"):
+    # 完了していても SUCCESS 以外は成功に数えない（「すべて完了して成功」）
+    pr["statusCheckRollup"][1]["conclusion"] = "SKIPPED" if case == "checks-skipped" else "NEUTRAL"
 elif case == "no-harness": pr["statusCheckRollup"][0]["name"] = "lint"
 elif case == "thread": threads["first"]["nodes"].append({"isResolved": False})
 elif case == "thread-page2":
@@ -202,6 +222,16 @@ elif case == "perm-404": perms["yama"] = "404"
 elif case == "perm-error": perms["yama"] = "500"
 elif case == "later-fail":
     comments.append({"id": 3, "user": {"login": "yama"}, "created_at": ago(5), "body": judge("不合格", head)})
+elif case in ("late-fail-second", "late-fail-before-merge"):
+    # 最初の取得の後（2回目の取得から）か、ほかの確認がすべて済んだ後に、同じ head へ不合格が付く
+    late = comments + [{"id": 3, "user": {"login": "yama"}, "created_at": ago(1), "body": judge("不合格", head)}]
+    with open(os.path.join(out, "comments-late.json"), "w") as handle:
+        json.dump(late, handle, ensure_ascii=False)
+    if case == "late-fail-second":
+        with open(os.path.join(out, "late-from"), "w") as handle:
+            handle.write("2")
+    else:
+        open(os.path.join(out, "late-after-label"), "w").close()
 elif case == "outsider-pass":
     # 書き込み権限の無い人の合格は数えない（メンテナの合格が無い）
     comments[1]["user"]["login"] = "outsider"; perms = {"outsider": "read"}
@@ -306,6 +336,8 @@ run checks-zero "$SHA_X" feature/x 5;             expect_stop "チェック0件"
 run checks-running "$SHA_X" feature/x 5;          expect_stop "チェック実行中" "実行中のチェック"
 run checks-failed "$SHA_X" feature/x 5;           expect_stop "チェック失敗" "成功していないチェック"
 run checks-cancelled "$SHA_X" feature/x 5;        expect_stop "チェックのキャンセル" "成功していないチェック"
+run checks-skipped "$SHA_X" feature/x 5;          expect_stop "チェックの SKIPPED" "成功していないチェックがある: CodeRabbit（SKIPPED）"
+run checks-neutral "$SHA_X" feature/x 5;          expect_stop "チェックの NEUTRAL" "成功していないチェックがある: CodeRabbit（NEUTRAL）"
 run no-harness "$SHA_X" feature/x 5;              expect_stop "harness が無い" "期待するチェック harness"
 run thread "$SHA_X" feature/x 5;                  expect_stop "未解決スレッド" "未解決のレビュースレッド"
 run thread-page2 "$SHA_X" feature/x 5;            expect_stop "未解決スレッド（2ページ目）" "未解決のレビュースレッドが 1 件"
@@ -319,6 +351,8 @@ run outsider-pass "$SHA_X" feature/x 5;           expect_stop "書き込み権�
 run perm-404 "$SHA_X" feature/x 5;                expect_stop "権限の照会が 404" "確かめられない"
 run perm-error "$SHA_X" feature/x 5;              expect_stop "権限の照会がそれ以外のエラー" "確かめられない"
 run later-fail "$SHA_X" feature/x 5;              expect_stop "同じ head に後から不合格" "最新の判定が合格ではない"
+run late-fail-second "$SHA_X" feature/x 5;        expect_stop "最初の取得の後に不合格が付く（キャッシュを読まない）" "最新の判定が合格ではない"
+run late-fail-before-merge "$SHA_X" feature/x 5;  expect_stop "ほかの確認の後・マージ要求の前に不合格が付く" "最新の判定が合格ではない"
 run pass-trailing "$SHA_X" feature/x 5;           expect_stop "合格コメントの1行目に余計な語が続く" "最新の判定が合格ではない"
 run pass-trailing-later "$SHA_X" feature/x 5;     expect_stop "後から1行目が形式違いの判定" "最新の判定が合格ではない"
 run codex-pending "$SHA_X" feature/x 5;           expect_stop "Codex の要約が head で status が in_progress" "Codex が head に追い付いていない"

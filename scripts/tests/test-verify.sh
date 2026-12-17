@@ -119,6 +119,32 @@ if [ "$(json latest.json 'd["dirty"]')" = True ] && [ "$(json latest.json 'd["ok
 git -C "$repo" checkout -q -- fx/pass.sh
 run "$(list mv 'mv::fx/move.sh::^成功: ([0-9]+) /::::bash fx/move.sh')"; expect_rc "HEAD を動かすスイート" 1 "HEAD か作業ツリーが変わった"
 
+echo "== 記録する SHA は開始時の観測と同じ（開始時に HEAD を読んだ直後に HEAD が動いても、別のコミットの成功を残さない）"
+# 偽の git: 最初の `git rev-parse HEAD` が返った直後に、clean のまま HEAD を1つ進める（別のプロセスが動かした形）
+mkdir -p "$WORK/racebin" || { echo "偽の git のディレクトリを作れない" >&2; exit 1; }
+REAL_GIT=$(command -v git)
+cat >"$WORK/racebin/git" <<EOF || { echo "偽の git を作れない" >&2; exit 1; }
+#!/usr/bin/env bash
+"$REAL_GIT" "\$@"; rc=\$?
+if [ "\$*" = "rev-parse HEAD" ] && [ ! -e "$WORK/race-done" ]; then
+  : >"$WORK/race-done"
+  "$REAL_GIT" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath= commit -q --allow-empty -m raced
+fi
+exit \$rc
+EOF
+chmod +x "$WORK/racebin/git" || { echo "偽の git に実行権限を付けられない" >&2; exit 1; }
+rm -f "$WORK/race-done" "$repo"/.agents/state/verify/*.json
+RACE_FROM=$(git -C "$repo" rev-parse HEAD)
+out=$(cd "$repo" && PATH="$WORK/racebin:$PATH" VERIFY_SUITES_FILE="$(list race "$L_PASS")" bash scripts/verify.sh 2>&1); rc=$?
+RACE_TO=$(git -C "$repo" rev-parse HEAD)
+if [ "$RACE_FROM" != "$RACE_TO" ]; then ok "フィクスチャが検証中に HEAD を進めた"; else ng "フィクスチャが HEAD を進めていない" "$out"; fi
+if [ -f "$repo/.agents/state/verify/$RACE_FROM.json" ] && [ "$(json "$RACE_FROM.json" '(d["ok"], d["dirty"])')" = "(True, False)" ]; then
+  ng "検証していない $RACE_FROM の成功（dirty: false）を残した" "$out"
+else
+  ok "HEAD が動いたコミットの成功を残さない"
+fi
+if [ "$rc" -ne 0 ] && [ "$(json latest.json '(d["ok"], d["dirty"])')" = "(False, True)" ]; then ok "HEAD が動いたら dirty: true の失敗"; else ng "HEAD が動いたのに失敗にならない（rc=$rc）" "$out"; fi
+
 echo "== 一覧の誤り"
 run "$(list dup "$L_PASS" "$L_PASS")";                     expect_rc "名前の重複" 2 "重複"
 run "$(list bad 'onlyname::fx/pass.sh')";                  expect_rc "形の違う行" 2 "形が違う"

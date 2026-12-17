@@ -47,6 +47,9 @@ GH_PR_LIMIT = 1000
 GH_FIXTURE_ENV = "PLANS_GH_PR_LIST_FIXTURE"
 GH_TIMEOUT_SECONDS = 120
 IN_FLIGHT_BRANCH_RE = re.compile(r"^plan/(\d{3})-")
+# origin の URL から GitHub の owner/name を求める（scripts/merge-pr.sh の ORIGIN_URL と同じ形）
+ORIGIN_URL_RE = re.compile(r"(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)"
+                           r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?")
 RULE_STATE = "PLANS.md「許される組」"
 APPROVAL_WAIT = "human — 着手の了承"
 # PLANS.md「状態の表」の「許される組」。(Status, Approved の種類, Next Actor の種類)
@@ -690,6 +693,21 @@ def unfinished_on_ref(records: list[dict]) -> list[dict]:
     return [r for r in records if r["status"] == "in_progress"]
 
 
+def origin_repo(root: Path) -> str:
+    """origin の URL から owner/name を求める。gh pr list の取得先を origin に固定し、GH_REPO などに左右させない。
+    求められなければ止める（別のリポジトリの open PR で作業中を判定しないため）。"""
+    try:
+        proc = subprocess.run(["git", "-C", str(root), "config", "--get", "remote.origin.url"],
+                              capture_output=True, text=True, timeout=GH_TIMEOUT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise PlansError(f"origin の URL を読めない（作業中の ExecPlan を判定できない）: {exc}") from exc
+    url = proc.stdout.strip()
+    m = ORIGIN_URL_RE.fullmatch(url) if proc.returncode == 0 else None
+    if not m:
+        raise PlansError(f"origin の URL から GitHub の owner/name を求められない（作業中の ExecPlan を判定できない）: {url!r}")
+    return f"{m.group(1)}/{m.group(2)}"
+
+
 def open_pr_heads(root: Path) -> list[dict]:
     """open PR の head を gh から全件取る。取れなければ止める（作業中を見落として重複着手しないため）。"""
     import os
@@ -700,15 +718,20 @@ def open_pr_heads(root: Path) -> list[dict]:
         print(f"plans.py: open PR を gh ではなく {GH_FIXTURE_ENV}（{fixture}）から読む", file=sys.stderr)
         try:
             raw = Path(fixture).read_text(encoding="utf-8")
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             raise PlansError(f"{GH_FIXTURE_ENV} のファイルを読めない: {exc}") from exc
     else:
-        cmd = ["gh", "pr", "list", "--state", "open", "--limit", str(GH_PR_LIMIT),
+        repo = origin_repo(root)
+        cmd = ["gh", "pr", "list", "--repo", repo, "--state", "open", "--limit", str(GH_PR_LIMIT),
                "--json", "headRefName,isCrossRepository"]
+        # 取得先は --repo で固定する。GH_REPO・GH_HOST で別のリポジトリ・ホストへ向けさせない
+        env = {k: v for k, v in os.environ.items() if k not in ("GH_REPO", "GH_HOST")}
         try:
-            proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=GH_TIMEOUT_SECONDS)
+            proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=GH_TIMEOUT_SECONDS, env=env)
         except FileNotFoundError as exc:
             raise PlansError("--exclude-in-flight には gh が要る（作業中の ExecPlan を判定できない）") from exc
+        except OSError as exc:
+            raise PlansError(f"gh を起動できない（作業中の ExecPlan を判定できない）: {exc}") from exc
         except subprocess.TimeoutExpired as exc:
             raise PlansError(f"gh pr list が {GH_TIMEOUT_SECONDS} 秒で終わらない（作業中の ExecPlan を判定できない）") from exc
         if proc.returncode != 0:
