@@ -107,7 +107,8 @@ mark 2; C2=$(commit_all "U2 の Progress")
 sed -i 's/^\(- \[x\] U2: .*\)$/\1。理由を後から書き足した/' "$repo/$PLAN"; commit_all "U2 の行に書き足す" >/dev/null
 echo impl >"$repo/src/u3.txt"; commit_all "U3 の実装" >/dev/null
 expect_sha "U3 は U2 を最初に [x] にしたコミット" "$C2" 3
-expect_sha "U2 は変わらず U1 の Progress のコミット" "$C1" 2
+run "$PLAN" 2
+if [ "$rc" -eq 1 ] && [ -z "$out" ] && printf '%s\n' "$err" | grep -q '既に \[x\]'; then ok "HEAD で [x] の単位（U2）を指定すると終了コード 1"; else ng "[x] の単位で止まらない" "rc=$rc out=$out $err"; fi
 
 echo "== 境目で origin/main をマージした後の単位（衝突なし）: そのマージコミット"
 new_repo merge
@@ -194,6 +195,126 @@ main_commit src/main-only.txt "main の変更"
 gc merge -q --no-edit origin/main
 M=$(gc rev-parse HEAD)
 expect_sha "ExecPlan だけを変えたコミットの後のマージは境目" "$M" 2
+
+echo "== U1 でも着手の後の origin/main のマージを開始にする"
+new_repo u1merge
+gc checkout -q -b plan/009-test
+set_status in_progress; commit_all "着手" >/dev/null
+main_commit src/main-only.txt "main の変更"
+gc merge -q --no-edit origin/main
+M=$(gc rev-parse HEAD)
+echo impl >"$repo/src/u1.txt"; commit_all "U1 の実装" >/dev/null
+expect_sha "U1 は着手の後の origin/main のマージ" "$M" 1
+files=$(gc diff --name-only "$M..HEAD")
+case "$files" in *src/main-only.txt*) ng "main の変更が U1 のレビューの差分に入った" "$files" ;; *) ok "main の変更が U1 のレビューの差分に入らない" ;; esac
+
+echo "== origin/main 以外のブランチのマージは境目にしない"
+new_repo othermerge
+gc checkout -q -b plan/009-test
+set_status in_progress; commit_all "着手" >/dev/null
+mark 1; C1=$(commit_all "U1 の Progress")
+gc checkout -q -b side
+echo side >"$repo/src/side.txt"; commit_all "side ブランチ" >/dev/null
+gc checkout -q plan/009-test
+gc merge -q --no-ff --no-edit side
+echo impl >"$repo/src/u2.txt"; commit_all "U2 の実装" >/dev/null
+expect_sha "side のマージの後でも U2 は U1 の Progress のコミット" "$C1" 2
+files=$(gc diff --name-only "$C1..HEAD")
+case "$files" in *src/side.txt*) ok "side のマージの変更はレビューの差分に入る" ;; *) ng "side のマージの変更が差分に無い" "$files" ;; esac
+
+echo "== 単位を飛ばす進め方（判断待ちの単位を飛ばして先へ、後で戻る）"
+new_repo skip
+gc checkout -q -b plan/009-test
+set_status in_progress; commit_all "着手" >/dev/null
+echo impl >"$repo/src/u1.txt"; commit_all "U1 の実装" >/dev/null
+mark 1; C1=$(commit_all "U1 の Progress")
+# U2 は判断待ちで飛ばし、U3 へ進む
+echo impl >"$repo/src/u3.txt"; commit_all "U3 の実装" >/dev/null
+expect_sha "U2 を飛ばした U3 は U1 の Progress のコミット" "$C1" 3
+files=$(gc diff --name-only "$C1..HEAD")
+case "$files" in *src/u3.txt*) ok "U3 の実装がレビューの差分に入る" ;; *) ng "U3 の実装が差分に無い" "$files" ;; esac
+mark 3; C3=$(commit_all "U3 の Progress")
+# 判断が出て U2 へ戻る
+echo impl >"$repo/src/u2.txt"; commit_all "U2 の実装" >/dev/null
+expect_sha "飛ばした後に戻った U2 は U3 の Progress のコミット" "$C3" 2
+files=$(gc diff --name-only "$C3..HEAD")
+case "$files" in *src/u3.txt*) ng "U3 の実装が U2 のレビューの差分に入った" "$files" ;; *src/u2.txt*) ok "戻った U2 の差分は U2 の実装だけ" ;; *) ng "U2 の実装が差分に無い" "$files" ;; esac
+mark 2; C2=$(commit_all "U2 の Progress")
+echo impl >"$repo/src/u4.txt"; commit_all "U4 の実装" >/dev/null
+expect_sha "戻った U2 の後の U4 は U2 の Progress のコミット" "$C2" 4
+
+echo "== 単位を飛ばした後の境目で origin/main をマージした場合"
+new_repo skipmerge
+gc checkout -q -b plan/009-test
+set_status in_progress; commit_all "着手" >/dev/null
+echo impl >"$repo/src/u1.txt"; commit_all "U1 の実装" >/dev/null
+mark 1; commit_all "U1 の Progress" >/dev/null
+main_commit src/main-only.txt "main の変更 1"
+gc merge -q --no-edit origin/main
+M1=$(gc rev-parse HEAD)
+# U2 を飛ばして U3 へ（旧実装は基点がブランチの最初のコミットになり、このマージを「単位の途中」と誤判定した）
+echo impl >"$repo/src/u3.txt"; commit_all "U3 の実装" >/dev/null
+expect_sha "U2 を飛ばした U3 は境目のマージ" "$M1" 3
+mark 3; commit_all "U3 の Progress" >/dev/null
+main_commit src/main-only2.txt "main の変更 2"
+gc merge -q --no-edit origin/main
+M2=$(gc rev-parse HEAD)
+echo impl >"$repo/src/u2.txt"; commit_all "U2 の実装" >/dev/null
+expect_sha "戻った U2 は U3 の後の境目のマージ" "$M2" 2
+files=$(gc diff --name-only "$M2..HEAD")
+case "$files" in *src/main-only2.txt*|*src/u3.txt*) ng "main か U3 の変更が U2 の差分に入った" "$files" ;; *) ok "戻った U2 の差分に main と U3 の変更が入らない" ;; esac
+
+echo "== 単位の途中に ExecPlan の状態行だけを変えるコミット（中断・再了承・再開）が入っても開始コミットは変わらない"
+new_repo stateonly
+gc checkout -q -b plan/009-test
+set_status in_progress; commit_all "着手" >/dev/null
+echo impl >"$repo/src/u1.txt"; commit_all "U1 の実装" >/dev/null
+mark 1; C1=$(commit_all "U1 の Progress")
+echo impl >"$repo/src/u2.txt"; commit_all "U2 の実装" >/dev/null
+set_status paused; commit_all "中断（再了承を求める）" >/dev/null
+sed -i 's/^- \[U2\] 二$/- [U2] 二（再了承で変えた）/' "$repo/$PLAN"; commit_all "再了承" >/dev/null
+set_status in_progress; commit_all "再開" >/dev/null
+expect_sha "状態行だけのコミットの後も U2 は U1 の Progress のコミット" "$C1" 2
+
+echo "== 大きな ExecPlan（Progress が前、後ろが数百 KB）でも毎回同じ開始コミット"
+new_repo large
+gc checkout -q -b plan/009-test
+set_status in_progress; commit_all "着手" >/dev/null
+echo impl >"$repo/src/u1.txt"; commit_all "U1 の実装" >/dev/null
+mark 1; C1=$(commit_all "U1 の Progress")
+# Progress の後ろに数百 KB の本文を足す（ExecPlan だけのコミットなので境目にはならない）
+awk 'BEGIN { for (i = 0; i < 8000; i++) printf "- 本文の行 %05d: 境目の判定に関係しない長い本文。git show の出力がパイプの容量を超えるようにする。\n", i }' >>"$repo/$PLAN"
+commit_all "本文を足す" >/dev/null
+echo impl >"$repo/src/u2.txt"; commit_all "U2 の実装" >/dev/null
+size=$(wc -c <"$repo/$PLAN")
+[ "$size" -gt 300000 ] && ok "フィクスチャの ExecPlan が 300 KB を超える（$size バイト）" || ng "フィクスチャの ExecPlan が小さい（$size バイト）"
+bad=0
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  run "$PLAN" 2
+  { [ "$rc" -eq 0 ] && [ "$out" = "$C1" ]; } || { bad=$((bad + 1)); last="rc=$rc 実際=$out $err"; }
+done
+[ "$bad" -eq 0 ] && ok "10回とも U1 の Progress のコミット" || ng "10回のうち $bad 回が違った" "期待=$C1 ${last:-}"
+
+echo "== --cc の出力が大きくても毎回出す"
+new_repo largecc
+gc checkout -q -b plan/009-test
+set_status in_progress; commit_all "着手" >/dev/null
+printf 'a1\nbranch\na3\n' >"$repo/src/a.txt"; commit_all "U1 の実装" >/dev/null
+mark 1; commit_all "U1 の Progress" >/dev/null
+main_commit src/a.txt $'a1\nmain\na3'
+gc merge -q --no-edit origin/main >/dev/null 2>&1 && ng "フィクスチャが衝突しなかった"
+{ printf 'a1\n'; awk 'BEGIN { for (i = 0; i < 8000; i++) printf "resolved-%05d 衝突を解いた行。git show --cc の出力をパイプの容量より大きくする\n", i }'; printf 'a3\n'; } >"$repo/src/a.txt"
+gc add -A; gc commit -qm "origin/main をマージ（衝突を大きく解いた）" --no-edit
+MC=$(gc rev-parse HEAD)
+bad=0
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  run --cc "$PLAN" 2
+  case $'\n'"$out" in
+    *$'\n'"commit $MC"*$'\n'"diff --cc src/a.txt"*resolved-07999*) [ "$rc" -eq 0 ] || bad=$((bad + 1)) ;;
+    *) bad=$((bad + 1)) ;;
+  esac
+done
+[ "$bad" -eq 0 ] && ok "10回とも --cc が大きな衝突の解決を出す" || ng "10回のうち $bad 回 --cc が出さなかった"
 
 echo "== 使い方の誤りと求められない場合"
 run; [ "$rc" -eq 2 ] && ok "引数なしは終了コード 2" || ng "引数なしで rc=$rc"
