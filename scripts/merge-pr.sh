@@ -78,12 +78,20 @@ EXPECTED_REVIEWERS = [
 ]
 REVIEW_WAIT = datetime.timedelta(minutes=30)
 
-COMPARE_REF = "origin/main"
+# 比較先は完全な ref 名で持つ。`origin/main` と短く書くと、ローカルの `refs/heads/origin/main` や
+# タグ `origin/main` が優先される（git の ref の解決順）
+COMPARE_REF = "refs/remotes/origin/main"
+COMPARE_NAME = "origin/main"     # 表示用
 SELF_PATH = "scripts/merge-pr.sh"
 BASE_BRANCH = "main"
 MERGED_LABEL = "ai-merged"
 HUMAN_FLAG = "--human-instructed"
 JUDGE_PREFIX = "（AI〔独立レビュー〕が作成したコメントです）判定: "
+# 判定コメントの1行目は全体が完全一致するものだけを判定として読む（後ろに語が続くものは形式違い）
+JUDGE_LINE = re.compile(re.escape(JUDGE_PREFIX) + r"(合格|不合格) ([0-9a-f]{40})")
+# origin の URL から GitHub の owner/name を求める（gh の向き先を比較先と揃える）
+ORIGIN_URL = re.compile(r"(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)"
+                        r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?")
 WRITE_PERMISSIONS = ("admin", "write")
 PLAN_FILE = re.compile(r"^\.agents/plans/plan-[^/]*\.md$")
 PLAN_BRANCH = re.compile(r"^(?:plan|execplan)/([0-9]{3})-")
@@ -97,6 +105,11 @@ OK_CONCLUSIONS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 
 class Stop(Exception):
     """確かめる手段そのものが壊れた（gh / git の失敗）。欠けた条件として扱う"""
+
+
+def unexpected(error):
+    """想定外の例外（応答の形が違うなど）を「確かめられない」の理由にする。traceback で終わらせない"""
+    return "想定外の応答（%s: %s）" % (type(error).__name__, error)
 
 
 def usage(message=None):
@@ -131,8 +144,12 @@ def run(cmd, binary=False):
     return proc.returncode, out, proc.stderr.decode("utf-8", "replace").strip()
 
 
+# replace refs（`git replace`）で比較先の中身を差し替えさせない
+GIT = ["git", "--no-replace-objects"]
+
+
 def git(*cmd, binary=False):
-    rc, out, err = run(["git"] + list(cmd), binary)
+    rc, out, err = run(GIT + list(cmd), binary)
     if rc != 0:
         raise Stop("git %s が失敗した: %s" % (" ".join(cmd), err))
     return out
@@ -194,11 +211,19 @@ notes = []        # 満たしたが知らせること
 
 # --- 自分自身 ---------------------------------------------------------------
 
+def file_at(rev, path, binary=False):
+    """その版のファイルの中身。**その版にファイルが無ければ None**。それ以外の git の失敗は Stop"""
+    git("rev-parse", "--verify", "--quiet", rev + "^{commit}")
+    if not git("ls-tree", "--name-only", rev, "--", path).strip():
+        return None
+    return git("show", "%s:%s" % (rev, path), binary=binary)
+
+
 def check_self():
-    git("fetch", "--quiet", "origin", "+refs/heads/%s:refs/remotes/origin/%s" % (BASE_BRANCH, BASE_BRANCH))
-    rc, upstream, _ = run(["git", "show", "%s:%s" % (COMPARE_REF, SELF_PATH)], binary=True)
-    if rc != 0:
-        return "%s に %s が無い（自律マージは main に入ったスクリプトでだけ行う）" % (COMPARE_REF, SELF_PATH)
+    git("fetch", "--quiet", "origin", "+refs/heads/%s:%s" % (BASE_BRANCH, COMPARE_REF))
+    upstream = file_at(COMPARE_REF, SELF_PATH, binary=True)
+    if upstream is None:
+        return "%s に %s が無い（自律マージは main に入ったスクリプトでだけ行う）" % (COMPARE_NAME, SELF_PATH)
     for path in (SELF, ROOT + "/" + SELF_PATH):
         try:
             with open(path, "rb") as handle:
@@ -207,7 +232,7 @@ def check_self():
             return "%s を読めない" % path
         if local != upstream:
             return ("作業ツリーの %s が %s のものと違う（書き換えた判定で自分をマージしないため。"
-                    "main のワークツリーから実行する）" % (SELF_PATH, COMPARE_REF))
+                    "main のワークツリーから実行する）" % (SELF_PATH, COMPARE_NAME))
     return None
 
 
@@ -215,6 +240,8 @@ try:
     reason = check_self()
 except Stop as error:
     reason = str(error)
+except Exception as error:   # 想定外でも traceback で終わらせない
+    reason = unexpected(error)
 if reason:
     print("マージしない。欠けた条件:")
     print("- 自分自身: " + reason)
@@ -223,13 +250,21 @@ if reason:
 
 # --- PR の情報 ----------------------------------------------------------------
 
+def origin_repo():
+    """origin の URL から owner/name を求める。gh の呼び出しはすべてこのリポジトリへ向ける
+    （`-R` か `repos/<owner>/<name>`）。gh の既定の向き先と比較先（origin/main）をずらさないため"""
+    url = git("config", "--get", "remote.origin.url").strip()
+    match = ORIGIN_URL.fullmatch(url)
+    if not match:
+        raise Stop("origin の URL から GitHub の owner/name を求められない: %r" % url)
+    return "%s/%s" % (match.group(1), match.group(2))
+
+
 def load_pr():
-    repo = gh("repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner").strip()
-    if not re.fullmatch(r"[^/\s]+/[^/\s]+", repo):
-        raise Stop("リポジトリ名を取れない: %r" % repo)
+    repo = origin_repo()
     fields = ("number,state,isDraft,isCrossRepository,mergeable,headRefName,headRefOid,"
               "baseRefName,changedFiles,statusCheckRollup")
-    pr = json_values(gh("pr", "view", NUMBER, "--json", fields), "gh pr view")[0]
+    pr = json_values(gh("pr", "view", NUMBER, "-R", repo, "--json", fields), "gh pr view")[0]
     if not isinstance(pr, dict) or not FULL_SHA.match(str(pr.get("headRefOid", ""))):
         raise Stop("gh pr view の応答に head の SHA が無い")
     return repo, pr
@@ -237,9 +272,9 @@ def load_pr():
 
 try:
     REPO, PR = load_pr()
-except Stop as error:
+except Exception as error:
     print("マージしない。欠けた条件:")
-    print("- PR の情報: " + str(error))
+    print("- PR の情報: 確かめられない（%s）" % (error if isinstance(error, Stop) else unexpected(error)))
     sys.exit(1)
 OWNER, NAME = REPO.split("/", 1)
 HEAD = PR["headRefOid"]
@@ -251,6 +286,8 @@ def attempt(label, func):
         func()
     except Stop as error:
         missing.append("%s: 確かめられない（%s）" % (label, error))
+    except Exception as error:   # 応答の形が想定外（null の要素など）。traceback で終わらせない
+        missing.append("%s: 確かめられない（%s）" % (label, unexpected(error)))
 
 
 # --- 2. PR の形 ------------------------------------------------------------------
@@ -452,16 +489,20 @@ def check_independent_review():
         if not first.startswith(JUDGE_PREFIX):
             continue
         parts = first[len(JUDGE_PREFIX):].split()
-        verdict = parts[0] if parts else ""
         sha = parts[1] if len(parts) > 1 else ""
+        full = JUDGE_LINE.fullmatch(first)
+        # 1行目全体が形式どおりのものだけを判定として読む。形式違い（後ろに語が続くなど）は
+        # 合格と数えない（同じ head にあれば、最新なら止まる）
+        verdict = full.group(1) if full else "形式違い（%s）" % first[len(JUDGE_PREFIX):]
         second = lines[1].strip() if len(lines) > 1 else ""
         strength = second[len("強度:"):].strip() if second.startswith("強度:") else None
         judged.append({"verdict": verdict, "sha": sha, "strength": strength,
+                       "claimed": parts[0] if parts else "",
                        "login": (c.get("user") or {}).get("login"),
                        "at": c.get("created_at") or "", "id": c.get("id") or 0})
     on_head = [j for j in judged if j["sha"] == HEAD]
     if not on_head:
-        others = sorted({j["sha"] for j in judged if j["verdict"] == "合格"})
+        others = sorted({j["sha"] for j in judged if j["claimed"] == "合格"})
         if others:
             missing.append("独立レビュー: 合格コメントの SHA が head（%s）と一致しない（%s。40桁で完全一致が要る）"
                            % (HEAD, "、".join(others)))
@@ -497,9 +538,9 @@ def protected(path):
 
 
 def strict_at(rev, path):
-    rc, out, _ = run(["git", "show", "%s:%s" % (rev, path)])
-    if rc != 0:
-        return False           # その版には無い
+    out = file_at(rev, path)   # その版に無ければ None。それ以外の git の失敗は Stop
+    if out is None:
+        return False
     match = STRENGTH_LINE.search(out)
     return bool(match and match.group(1).strip().startswith("厳格"))
 
@@ -581,15 +622,15 @@ if missing:
         print("- " + item)
     sys.exit(1)
 
-rc, out, err = run(["gh", "pr", "merge", NUMBER, "--merge", "--match-head-commit", HEAD])
+rc, out, err = run(["gh", "pr", "merge", NUMBER, "--merge", "--match-head-commit", HEAD, "-R", REPO])
 if rc != 0:
     print("マージに失敗した（%s）" % (err or out.strip()))
     sys.exit(1)
 print("マージした: #%s（head %s）" % (NUMBER, HEAD))
-rc, out, err = run(["gh", "pr", "edit", NUMBER, "--add-label", MERGED_LABEL])
+rc, out, err = run(["gh", "pr", "edit", NUMBER, "--add-label", MERGED_LABEL, "-R", REPO])
 if rc != 0:
-    print("マージしたが %s ラベルを付けられなかった。手で付ける: gh pr edit %s --add-label %s（%s）"
-          % (MERGED_LABEL, NUMBER, MERGED_LABEL, err or out.strip()))
+    print("マージしたが %s ラベルを付けられなかった。手で付ける: gh pr edit %s --add-label %s -R %s（%s）"
+          % (MERGED_LABEL, NUMBER, MERGED_LABEL, REPO, err or out.strip()))
     sys.exit(3)
 print("%s ラベルを付けた" % MERGED_LABEL)
 PY

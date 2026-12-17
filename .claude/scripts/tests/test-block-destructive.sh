@@ -291,6 +291,35 @@ check deny 'M-1 gh api 値付きは POST'        'gh api repos/o/r/pulls/5/merge
 check deny 'M-1 gh api graphql mergePullRequest' "gh api graphql -f query='mutation{mergePullRequest(input:{pullRequestId:\"X\"}){clientMutationId}}'"
 check deny 'M-1 gh api graphql 自動マージの予約' "gh api graphql -f query='mutation{enablePullRequestAutoMerge(input:{pullRequestId:\"X\"}){clientMutationId}}'"
 check deny 'M-1 human-instructed でも gh pr merge は止める' 'bash scripts/merge-pr.sh 5 --human-instructed && gh pr merge 5'
+check deny 'M-1 gh -R の後の pr merge'       'gh -R o/r pr merge 5'
+check deny 'M-1 gh --repo の後の pr merge'   'gh --repo o/r pr merge 5'
+check deny 'M-1 gh --repo= の後の pr merge'  'gh --repo=o/r pr merge 5'
+check deny 'M-1 gh -R の後の api merge'      'gh -R o/r api -X PUT repos/o/r/pulls/5/merge'
+check deny 'M-1 gh api merge 番号が $N'      'gh api -X PUT repos/o/r/pulls/$N/merge'
+check deny 'M-1 gh api merge 番号が ${N}'    'gh api -X PUT repos/o/r/pulls/${N}/merge'
+check deny 'M-1 gh api merge 番号がクォートした $N' 'gh api -X PUT "repos/o/r/pulls/$N/merge"'
+check deny 'M-1 gh api merge 番号が置換'     'gh api -X PUT repos/o/r/pulls/$(echo 5)/merge'
+check deny 'M-1 gh api merge 番号が空'       'gh api -X PUT repos/o/r/pulls//merge'
+check deny 'M-1 gh api -X に展開'            'gh api -X "$M" repos/o/r/pulls/5/merge'
+check deny 'M-1 gh api POST merges'          'gh api -X POST repos/o/r/merges -f base=main -f head=x'
+check deny 'M-1 gh api merges 値付き'        'gh api repos/o/r/merges -f base=main -f head=x'
+check deny 'M-1 gh api PATCH refs/heads/main' 'gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=0000'
+check deny 'M-1 gh api DELETE refs/heads/main' 'gh api -X DELETE repos/o/r/git/refs/heads/main'
+check deny 'M-1 gh api PATCH refs/heads/$B'  'gh api -X PATCH repos/o/r/git/refs/heads/$B -f sha=0000'
+check deny 'M-1 gh api graphql enqueuePullRequest' "gh api graphql -f query='mutation{enqueuePullRequest(input:{pullRequestId:\"X\"}){clientMutationId}}'"
+check deny 'M-1 gh api graphql mergeBranch'  "gh api graphql -f query='mutation{mergeBranch(input:{repositoryId:\"X\",base:\"main\",head:\"x\"}){clientMutationId}}'"
+check deny 'M-1 gh api graphql -F query=@file' 'gh api graphql -F query=@q.graphql'
+check deny 'M-1 gh api graphql --field query=@-' 'gh api graphql --field query=@- <q.graphql'
+check deny 'M-1 gh api graphql --input'      'gh api graphql --input q.json'
+check deny 'M-1 gh api graphql --input -'    'gh api graphql --input - <q.json'
+check deny 'M-1 gh api graphql -f query=$(cat)' 'gh api graphql -f query="$(cat q.graphql)"'
+check deny 'M-1 gh api graphql -f query=$Q'  'gh api graphql -f query="$Q"'
+check deny 'M-1 gh api graphql -f "$Q"'      'gh api graphql -f "$Q"'
+check deny 'M-1 gh api graphql -fquery=$Q'   'gh api graphql -fquery="$Q"'
+check deny 'M-1 source merge-pr.sh --human-instructed' 'source scripts/merge-pr.sh 5 --human-instructed'
+check deny 'M-1 . merge-pr.sh --human-instructed'      '. scripts/merge-pr.sh 5 --human-instructed'
+check deny 'M-1 source merge-pr.sh（指示なし）'         'source scripts/merge-pr.sh 5'
+check deny "M-1 bash -c '. merge-pr.sh'"               "bash -c '. ./scripts/merge-pr.sh 5 --human-instructed'"
 check ask  'M-1 bash merge-pr.sh --human-instructed'   'bash scripts/merge-pr.sh 5 --human-instructed'
 check ask  'M-1 ./merge-pr.sh 引数の順序違い'          './scripts/merge-pr.sh --human-instructed 5'
 check ask  'M-1 sh merge-pr.sh --human-instructed'     'sh scripts/merge-pr.sh 5 --human-instructed'
@@ -305,6 +334,12 @@ check pass 'M-1 gh api GET merge（マージ済みか）' 'gh api repos/o/r/pull
 check pass 'M-1 gh api -X GET merge'         'gh api -X GET repos/o/r/pulls/5/merge'
 check pass 'M-1 gh api pulls/5'              'gh api repos/o/r/pulls/5'
 check pass 'M-1 gh api graphql の読み取り'   "gh api graphql -f query='query{repository(owner:\"o\",name:\"r\"){pullRequest(number:5){mergeable}}}'"
+check pass 'M-1 gh api graphql の読み取り（変数あり）' "gh api graphql -f query='query(\$owner:String!){repository(owner:\$owner,name:\"r\"){id}}' -f owner=o -F number=\"\$N\""
+check pass 'M-1 gh api GET pulls/$N/merge'    'gh api repos/o/r/pulls/$N/merge'
+check pass 'M-1 gh api GET refs/heads/main'   'gh api repos/o/r/git/refs/heads/main'
+check pass 'M-1 gh api PATCH refs/heads/feature' 'gh api -X PATCH repos/o/r/git/refs/heads/feature/x -f sha=0000'
+check pass 'M-1 gh -R pr view'                'gh -R o/r pr view 5'
+check pass 'M-1 source 別のスクリプト'        'source scripts/env.sh'
 check pass 'M-1 merge-pr.sh を読むだけ'      'cat scripts/merge-pr.sh'
 check pass 'M-1 git merge'                   'git merge --no-ff origin/main'
 check pass 'M-1 文字列の中の gh pr merge'    'echo "gh pr merge は使わない"'

@@ -37,7 +37,10 @@ printf '# 002\n\nStatus: in_progress\nレビュー強度: 厳格 — テスト\n
 echo base >"$repo/docs/a.md"
 "${G[@]}" -C "$repo" add -A
 "${G[@]}" -C "$repo" commit -qm base
-"${G[@]}" -C "$repo" remote add origin "$origin"
+# origin の URL は GitHub の形にし、insteadOf で一時の bare リポジトリへ向ける
+# （merge-pr.sh は origin の URL から owner/name を求めて gh に渡す）
+"${G[@]}" -C "$repo" remote add origin https://github.com/o/r.git
+"${G[@]}" -C "$repo" config url."$origin".insteadOf https://github.com/o/r.git
 "${G[@]}" -C "$repo" push -q origin main
 
 branch() { # branch <名前> <ファイル> <内容> → SHA
@@ -53,6 +56,9 @@ SHA_X=$(branch feature/x docs/a.md changed)
 SHA_PLAN=$(branch plan/002-strict docs/a.md plan-work)
 SHA_TOUCH=$(branch feature/touch .agents/plans/plan-002-strict.md $'# 002\n\nStatus: in_progress\nレビュー強度: 厳格 — 変えた')
 SHA_RELAX=$(branch feature/relax .agents/plans/plan-002-strict.md $'# 002\n\nStatus: in_progress\nレビュー強度: 標準 — 下げた')
+# head 側だけが厳格: 新しい厳格の ExecPlan を足す PR と、標準から厳格へ上げる PR
+SHA_NEWSTRICT=$(branch feature/new-strict .agents/plans/plan-003-new.md $'# 003\n\nStatus: draft\nレビュー強度: 厳格 — 新しい')
+SHA_RAISE=$(branch feature/raise .agents/plans/plan-001-standard.md $'# 001\n\nStatus: in_progress\nレビュー強度: 厳格 — 上げた')
 
 # --- 偽の gh --------------------------------------------------------------------------
 mkdir -p "$WORK/bin"
@@ -191,6 +197,24 @@ elif case == "renamed-from-protected":
     files = [{"filename": "docs/moved.sh", "previous_filename": ".claude/hooks/old.sh", "status": "renamed"}]
 elif case in ("strict-touch", "strict-relax"):
     files = [{"filename": ".agents/plans/plan-002-strict.md"}]
+elif case == "strict-new": files = [{"filename": ".agents/plans/plan-003-new.md", "status": "added"}]
+elif case == "strict-raise": files = [{"filename": ".agents/plans/plan-001-standard.md"}]
+elif case in ("codex-pending", "codex-failed"):
+    # CodeRabbit は head を見たが、Codex の要約コメントは head でも completed ではない
+    status = "in_progress" if case == "codex-pending" else "failed"
+    comments[0]["body"] = (codex % head).replace('"status":"completed"', '"status":"%s"' % status)
+    age = 5
+elif case == "pass-trailing":
+    # 1行目に余計な語が続く（「合格 <head> ではない」）。判定として読まない
+    comments[1]["body"] = PREFIX + "合格 %s ではない\n強度: 標準" % head
+elif case == "pass-trailing-later":
+    comments.append({"id": 3, "user": {"login": "yama"}, "created_at": ago(5),
+                     "body": PREFIX + "合格 %s ではない\n強度: 標準" % head})
+elif case == "rollup-null-item": pr["statusCheckRollup"].append(None)
+elif case == "times-repo-null":
+    reviews[0]["commit_id"] = OLD
+    comments[0]["body"] = codex % OLD
+elif case == "threads-nodes-null": threads["first"]["nodes"] = None
 elif case == "strength-strict": comments[1]["body"] = judge("合格", head, "強度: 厳格")
 elif case == "strength-missing": comments[1]["body"] = judge("合格", head, "範囲の説明だけ")
 elif case not in ("ok", "strict-branch"):
@@ -202,6 +226,7 @@ times = {"data": {"repository": {"pullRequest": {
     "timelineItems": {"nodes": [{"__typename": "ReadyForReviewEvent", "createdAt": ago(age)}]},
     "commits": {"nodes": [{"commit": {"oid": head, "committedDate": ago(age + 1),
                                       "checkSuites": {"nodes": [{"createdAt": ago(age)}]}}}]}}}}}
+if case == "times-repo-null": times = {"data": {"repository": None}}
 def dump(name, value):
     with open(os.path.join(out, name), "w") as handle:
         json.dump(value, handle, ensure_ascii=False)
@@ -233,15 +258,16 @@ expect_stop() { # expect_stop <名前> <表示に含まれるべき文字列>
   local name=$1 want=$2
   if [ "$rc" -eq 0 ]; then ng "$name: 終了コード 0（非ゼロのはず）" "$out"; return; fi
   if merged || labeled; then ng "$name: マージかラベル付けを呼んだ" "$(cat "$fx/calls.log")"; return; fi
+  case "$out" in *Traceback*) ng "$name: traceback で終わった" "$out"; return ;; esac
   case "$out" in *"$want"*) ok "$name: 止まり「$want」を表示" ;; *) ng "$name: 表示に「$want」が無い" "$out" ;; esac
 }
 expect_merge() { # expect_merge <名前> <head>
   local name=$1 head=$2
   if [ "$rc" -ne 0 ]; then ng "$name: 終了コード $rc（0 のはず）" "$out"; return; fi
-  if ! called "[\"pr\", \"merge\", \"5\", \"--merge\", \"--match-head-commit\", \"$head\"]"; then
-    ng "$name: gh pr merge 5 --merge --match-head-commit <head> を呼んでいない" "$(cat "$fx/calls.log")"; return
+  if ! called "[\"pr\", \"merge\", \"5\", \"--merge\", \"--match-head-commit\", \"$head\", \"-R\", \"o/r\"]"; then
+    ng "$name: gh pr merge 5 --merge --match-head-commit <head> -R o/r を呼んでいない" "$(cat "$fx/calls.log")"; return
   fi
-  if ! called '["pr", "edit", "5", "--add-label", "ai-merged"]'; then
+  if ! called '["pr", "edit", "5", "--add-label", "ai-merged", "-R", "o/r"]'; then
     ng "$name: ai-merged ラベルを付けていない" "$(cat "$fx/calls.log")"; return
   fi
   ok "$name: マージして ai-merged を付けた"
@@ -252,6 +278,9 @@ run ok "$SHA_X" feature/x 5;                      expect_merge "すべて満た�
 run review-stale-old "$SHA_X" feature/x 5;        expect_merge "自動レビューが古い head でも30分以上たてば進む" "$SHA_X"
 case "$out" in *"30分"*|*"分たったので進む"*) ok "古い head で進んだことを表示" ;; *) ng "古い head で進んだことの表示が無い" "$out" ;; esac
 run ok "$SHA_X" feature/x --human-instructed 5;   expect_merge "--human-instructed が先でも番号を読む" "$SHA_X"
+if called '["pr", "view", "5", "-R", "o/r"'; then ok "gh pr view に origin の owner/name を -R で渡す"
+else ng "gh pr view に -R o/r を渡していない" "$(cat "$fx/calls.log")"; fi
+if called '["repo", "view"'; then ng "gh repo view の既定の向き先を使った" "$(cat "$fx/calls.log")"; else ok "gh の既定の向き先に頼らない"; fi
 
 echo "== 条件を1つずつ欠かすと、マージせず非ゼロで、欠けた条件を表示する"
 run draft "$SHA_X" feature/x 5;                   expect_stop "draft" "draft"
@@ -274,11 +303,55 @@ run outsider-pass "$SHA_X" feature/x 5;           expect_stop "書き込み権�
 run perm-404 "$SHA_X" feature/x 5;                expect_stop "権限の照会が 404" "確かめられない"
 run perm-error "$SHA_X" feature/x 5;              expect_stop "権限の照会がそれ以外のエラー" "確かめられない"
 run later-fail "$SHA_X" feature/x 5;              expect_stop "同じ head に後から不合格" "最新の判定が合格ではない"
+run pass-trailing "$SHA_X" feature/x 5;           expect_stop "合格コメントの1行目に余計な語が続く" "最新の判定が合格ではない"
+run pass-trailing-later "$SHA_X" feature/x 5;     expect_stop "後から1行目が形式違いの判定" "最新の判定が合格ではない"
+run codex-pending "$SHA_X" feature/x 5;           expect_stop "Codex の要約が head で status が in_progress" "Codex が head に追い付いていない"
+run codex-failed "$SHA_X" feature/x 5;            expect_stop "Codex の要約が head で status が failed" "Codex が head に追い付いていない"
+run rollup-null-item "$SHA_X" feature/x 5;        expect_stop "statusCheckRollup に null の要素" "チェック: 確かめられない"
+run times-repo-null "$SHA_X" feature/x 5;         expect_stop "時刻の GraphQL の repository が null" "自動レビュー: 確かめられない"
+run threads-nodes-null "$SHA_X" feature/x 5;      expect_stop "レビュースレッドの nodes が null" "スレッド: 確かめられない"
 run no-label "$SHA_X" feature/x 5;                expect_stop "ai-merged ラベルが無い" "ai-merged ラベルが無い"
 echo '# 作業ブランチで書き換えた' >>"$repo/scripts/merge-pr.sh"
 run ok "$SHA_X" feature/x 5;                      expect_stop "作業ツリーの merge-pr.sh が origin/main と違う" "origin/main のものと違う"
 if [ ! -s "$fx/calls.log" ]; then ok "自分自身が違えば gh を呼ぶ前に止まる"; else ng "自分自身が違うのに gh を呼んだ" "$(cat "$fx/calls.log")"; fi
 "${G[@]}" -C "$repo" checkout -q -- scripts/merge-pr.sh
+
+echo "== 比較先は refs/remotes/origin/main（短い名前の取り違え・replace refs に左右されない）"
+# 書き換えた merge-pr.sh を持つコミットを作業ブランチに作る
+"${G[@]}" -C "$repo" checkout -q -b tmp/self main
+echo '# 作業ブランチで書き換えた' >>"$repo/scripts/merge-pr.sh"
+"${G[@]}" -C "$repo" commit -qam self-modified
+SHA_SELF=$("${G[@]}" -C "$repo" rev-parse HEAD)
+# ローカルのブランチ refs/heads/origin/main が書き換えたコミットを指しても、作業ツリーとの比較に使わない
+"${G[@]}" -C "$repo" update-ref refs/heads/origin/main "$SHA_SELF"
+run ok "$SHA_X" feature/x 5;                      expect_stop "ローカルの refs/heads/origin/main と取り違えない（自分自身）" "origin/main のものと違う"
+"${G[@]}" -C "$repo" update-ref -d refs/heads/origin/main
+# タグ origin/main も同じ
+"${G[@]}" -C "$repo" tag origin/main "$SHA_SELF"
+run ok "$SHA_X" feature/x 5;                      expect_stop "タグ origin/main と取り違えない（自分自身）" "origin/main のものと違う"
+"${G[@]}" -C "$repo" tag -d origin/main >/dev/null
+# replace refs で origin/main のコミットを書き換えたコミットに差し替えても、差し替えを無視する
+SHA_MAIN=$("${G[@]}" -C "$repo" rev-parse refs/remotes/origin/main)
+"${G[@]}" -C "$repo" replace "$SHA_MAIN" "$SHA_SELF"
+run ok "$SHA_X" feature/x 5;                      expect_stop "replace refs で比較先を差し替えさせない" "origin/main のものと違う"
+"${G[@]}" -C "$repo" replace -d "$SHA_MAIN" >/dev/null
+"${G[@]}" -C "$repo" checkout -q -f main
+"${G[@]}" -C "$repo" branch -q -D tmp/self
+# 厳格の判定も同じ比較先を使う: ローカルの refs/heads/origin/main で plan-002 が標準でも、
+# 厳格→標準の PR は止まる
+"${G[@]}" -C "$repo" checkout -q -b tmp/relaxed main
+printf '# 002\n\nStatus: in_progress\nレビュー強度: 標準 — 偽\n' >"$repo/.agents/plans/plan-002-strict.md"
+"${G[@]}" -C "$repo" commit -qam relaxed
+"${G[@]}" -C "$repo" update-ref refs/heads/origin/main HEAD
+"${G[@]}" -C "$repo" checkout -q main
+run strict-relax "$SHA_RELAX" feature/relax 5;    expect_stop "ローカルの refs/heads/origin/main と取り違えない（厳格の判定）" "人の指示が要る PR"
+"${G[@]}" -C "$repo" update-ref -d refs/heads/origin/main
+"${G[@]}" -C "$repo" branch -q -D tmp/relaxed
+
+echo "== gh の向き先は origin の URL から求める"
+"${G[@]}" -C "$repo" remote set-url origin "$origin"
+run ok "$SHA_X" feature/x 5;                      expect_stop "origin が GitHub の URL でなければ止まる" "owner/name を求められない"
+"${G[@]}" -C "$repo" remote set-url origin https://github.com/o/r.git
 
 echo "== 人の指示が要る PR は --human-instructed が無ければ止まり、あれば進む"
 human_case() { # human_case <名前> <場合> <head> <ブランチ>
@@ -290,6 +363,8 @@ human_case "リネーム元だけが守りのパス" renamed-from-protected "$SH
 human_case "厳格の ExecPlan の作業ブランチ" strict-branch "$SHA_PLAN" plan/002-strict
 human_case "別のブランチから厳格の ExecPlan を変える" strict-touch "$SHA_TOUCH" feature/touch
 human_case "レビュー強度を厳格から標準へ変える" strict-relax "$SHA_RELAX" feature/relax
+human_case "新しい厳格の ExecPlan を足す（head 側だけが厳格）" strict-new "$SHA_NEWSTRICT" feature/new-strict
+human_case "標準から厳格へ上げる（head 側だけが厳格）" strict-raise "$SHA_RAISE" feature/raise
 human_case "ExecPlan に結び付かず合格コメントが強度: 厳格" strength-strict "$SHA_X" feature/x
 human_case "合格コメントに強度: の行が無い" strength-missing "$SHA_X" feature/x
 run protected-101 "$SHA_X" feature/x 5
