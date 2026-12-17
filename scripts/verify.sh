@@ -6,8 +6,10 @@
 #   bash scripts/verify.sh --list                # 登録されたスイートの名前
 #
 # スイートごとに成否・検査件数・所要時間を表示し、1つでも失敗・欠落・0件があれば非ゼロで終わる。
-# 結果は .agents/state/verify/<SHA>.json と latest.json に、HEAD の SHA と未コミット変更の有無（dirty）とともに書く。
-# dirty: true の結果は単位の完了の根拠にしない。
+# 結果は HEAD の SHA と未コミット変更の有無（dirty）とともに書く。全スイートの実行は .agents/state/verify/<SHA>.json と
+# latest.json に、--suite での一部の実行は latest-partial.json にだけ書く（一部の結果で全体の記録を上書きしないため）。
+# dirty: true の結果と、一部の実行の結果は、単位の完了の根拠にしない。スイートの実行中に HEAD か作業ツリーが
+# 変わったら dirty: true にして失敗にする。
 #
 # 終了コード: 0 全部通過 / 1 失敗・欠落・0件がある / 2 使い方の誤り
 #
@@ -51,7 +53,7 @@ while IFS= read -r line; do
   if [ -z "$n" ] || [ -z "$p" ] || [ -z "$c" ] || [ -z "$rest" ]; then
     echo "verify.sh: スイートの行の形が違う: $line" >&2; exit 2
   fi
-  for existing in "${names[@]}"; do
+  for existing in ${names[@]+"${names[@]}"}; do
     [ "$existing" = "$n" ] && { echo "verify.sh: スイートの名前が重複している: $n" >&2; exit 2; }
   done
   names+=("$n") paths+=("$p") counts+=("$c") fails+=("$f") cmds+=("$rest")
@@ -64,7 +66,7 @@ while [ $# -gt 0 ]; do
     --suite)
       [ $# -ge 2 ] || { echo "verify.sh: --suite に名前が要る" >&2; exit 2; }
       found=0
-      for n in "${names[@]}"; do [ "$n" = "$2" ] && found=1; done
+      for n in ${names[@]+"${names[@]}"}; do [ "$n" = "$2" ] && found=1; done
       [ "$found" = 1 ] || { echo "verify.sh: 登録されていないスイート: $2（--list で一覧）" >&2; exit 2; }
       selected+=("$2"); shift 2 ;;
     --list) printf '%s\n' "${names[@]}"; exit 0 ;;
@@ -81,7 +83,15 @@ is_selected() {
 
 sha=$(git rev-parse HEAD 2>/dev/null || echo "")
 [ -n "$sha" ] || { echo "verify.sh: HEAD のコミットが無い" >&2; exit 2; }
-if [ -n "$(git status --porcelain)" ]; then dirty=true; else dirty=false; fi
+tree_state() { # HEAD と作業ツリーの状態。git が失敗したら止める（失敗を dirty: false と取り違えないため）
+  local head st
+  head=$(git rev-parse HEAD) || return 1
+  st=$(git status --porcelain=v1 -z | od -An -c) || return 1
+  printf '%s\n%s' "$head" "$st"
+}
+before=$(tree_state) || { echo "verify.sh: git status が失敗した" >&2; exit 2; }
+st=$(git status --porcelain) || { echo "verify.sh: git status が失敗した" >&2; exit 2; }
+if [ -n "$st" ]; then dirty=true; else dirty=false; fi
 
 state_dir=.agents/state/verify
 mkdir -p "$state_dir"
@@ -100,9 +110,9 @@ for i in "${!names[@]}"; do
   if [ ! -e "${paths[$i]}" ]; then
     status=missing reason="${paths[$i]} が無い"
   else
-    bash -c "${cmds[$i]}" >"$log" 2>&1
+    bash -c "${cmds[$i]}" >"$log" 2>&1 </dev/null
     rc=$?
-    m=$(grep -E -- "${counts[$i]}" "$log" | tail -n 1)
+    m=$(grep -aE -- "${counts[$i]}" "$log" | tail -n 1)
     re=${counts[$i]}
     if [ -n "$m" ] && [[ $m =~ $re ]] && [ -n "${BASH_REMATCH[1]:-}" ]; then
       count=${BASH_REMATCH[1]}
@@ -110,7 +120,7 @@ for i in "${!names[@]}"; do
     case "$count" in ''|*[!0-9]*) count=0 ;; esac
     if [ "$rc" -ne 0 ]; then
       status=fail reason="終了コード $rc"
-    elif [ -n "${fails[$i]}" ] && grep -Eq -- "${fails[$i]}" "$log"; then
+    elif [ -n "${fails[$i]}" ] && grep -aEq -- "${fails[$i]}" "$log"; then
       status=fail reason="失敗にする出力（${fails[$i]}）がある"
     elif [ "$count" -eq 0 ]; then
       status=fail reason="検査件数が0か取り出せない"
@@ -131,9 +141,17 @@ for i in "${!names[@]}"; do
   printf '%s\t%s\t%s\t%s\t%s\n' "$n" "$status" "$count" "$secs" "$reason" >>"$results"
 done
 
-python3 - "$results" "$state_dir" "$sha" "$dirty" "$overall" <<'PY' || { echo "verify.sh: 結果の記録に失敗した" >&2; exit 1; }
+after=$(tree_state) || { echo "verify.sh: git status が失敗した" >&2; exit 2; }
+if [ "$after" != "$before" ]; then
+  overall=1 dirty=true
+  echo "FAIL  スイートの実行中に HEAD か作業ツリーが変わった（この結果は根拠にならない）"
+fi
+if [ "${#selected[@]}" -eq 0 ]; then complete=true; else complete=false; fi
+
+python3 - "$results" "$state_dir" "$sha" "$dirty" "$overall" "$complete" ${selected[@]+"${selected[@]}"} <<'PY' || { echo "verify.sh: 結果の記録に失敗した" >&2; exit 1; }
 import json, os, sys, datetime
-results, state_dir, sha, dirty, overall = sys.argv[1:]
+results, state_dir, sha, dirty, overall, complete = sys.argv[1:7]
+selected = sys.argv[7:]
 suites = []
 with open(results, encoding="utf-8") as f:
     for line in f:
@@ -143,12 +161,15 @@ record = {
     "sha": sha,
     "dirty": dirty == "true",
     "ok": overall == "0",
+    "complete": complete == "true",
+    "selected": selected,
     "finished_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
     "suites": suites,
 }
 text = json.dumps(record, ensure_ascii=False, indent=2) + "\n"
-for name in (f"{sha}.json", "latest.json"):
-    tmp = os.path.join(state_dir, name + ".tmp")
+names = (f"{sha}.json", "latest.json") if complete == "true" else ("latest-partial.json",)
+for name in names:
+    tmp = os.path.join(state_dir, f"{name}.{os.getpid()}.tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
     os.replace(tmp, os.path.join(state_dir, name))
