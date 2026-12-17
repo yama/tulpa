@@ -9,11 +9,13 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -137,6 +139,26 @@ class RepoTestCase(unittest.TestCase):
         self.assertEqual(code, 1, f"lint が失敗しなかった:\n{out}")
         self.assertIn(needle, out)
         return out
+
+
+class LintStrictApprovalTest(RepoTestCase):
+    """厳格の ExecPlan を AI が了承したらエラー（PLANS.md「レビュー強度」）。"""
+
+    def plan(self, strength: str, approved: str) -> str:
+        return make_plan(approved=approved).replace("レビュー強度: 標準 — テスト用", f"レビュー強度: {strength}")
+
+    def test_strict_approved_by_ai_fails(self) -> None:
+        for approver in ("AI", "AI（独立レビュー合格）"):
+            with self.subTest(approver=approver):
+                self.write("plan-003-a.md", self.plan("厳格 — テスト用", f"2026-12-16 {approver}"))
+                self.assert_lint_fails("厳格の ExecPlan を AI が了承している")
+
+    def test_standard_approved_by_ai_and_strict_by_human_pass(self) -> None:
+        for strength, approver in (("標準 — テスト用", "AI（独立レビュー合格）"), ("厳格 — テスト用", "someone")):
+            with self.subTest(strength=strength):
+                self.write("plan-003-a.md", self.plan(strength, f"2026-12-16 {approver}"))
+                code, out, _ = self.run_cli("lint")
+                self.assertEqual(code, 0, out)
 
 
 class LintValidTest(RepoTestCase):
@@ -441,6 +463,88 @@ class ReadyTest(RepoTestCase):
         code, out, err = self.run_cli("ready", "--json", "--ref", ref)
         self.assertEqual(code, 0, err)
         return [r["id"] for r in json.loads(out)]
+
+    def ready_in_flight(self, prs) -> tuple[int, str, str]:
+        fixture = self.root / "gh-prs.json"
+        fixture.write_text(prs if isinstance(prs, str) else json.dumps(prs), encoding="utf-8")
+        with mock.patch.dict(os.environ, {plans.GH_FIXTURE_ENV: str(fixture)}):
+            return self.run_cli("ready", "--json", "--ref", "main", "--exclude-in-flight")
+
+    def two_ready_plans(self) -> None:
+        self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone"))
+        self.write("plan-005-b.md", make_plan(approved="2026-12-16 someone"))
+        self.commit_all()
+
+    def test_exclude_in_flight_drops_plans_with_open_pr(self) -> None:
+        self.two_ready_plans()
+        prs = [{"headRefName": "plan/005-b", "isCrossRepository": False},
+               {"headRefName": "docs/x", "isCrossRepository": False}]
+        code, out, err = self.ready_in_flight(prs)
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["id"] for r in json.loads(out)], ["003"])
+        self.assertEqual(self.ready_ids(), ["003", "005"])  # 付けなければ残る
+
+    def test_exclude_in_flight_reads_past_the_default_30(self) -> None:
+        # gh の既定の上限（30件）で切ると、31件目以降の作業中を見落とす
+        self.two_ready_plans()
+        prs = [{"headRefName": f"docs/x{i}", "isCrossRepository": False} for i in range(40)]
+        prs.append({"headRefName": "plan/005-b-pr2", "isCrossRepository": False})
+        code, out, err = self.ready_in_flight(prs)
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["id"] for r in json.loads(out)], ["003"])
+
+    def test_exclude_in_flight_ignores_fork_and_other_prefixes(self) -> None:
+        self.two_ready_plans()
+        prs = [{"headRefName": "plan/005-b", "isCrossRepository": True},
+               {"headRefName": "execplan/003-a", "isCrossRepository": False},
+               {"headRefName": "plan/03-a", "isCrossRepository": False}]
+        code, out, err = self.ready_in_flight(prs)
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["id"] for r in json.loads(out)], ["003", "005"])
+
+    def test_exclude_in_flight_stops_when_it_cannot_tell(self) -> None:
+        self.two_ready_plans()
+        cases = {
+            "JSON でない": "not json",
+            "形が違う": json.dumps([{"headRefName": "plan/005-b"}]),
+            "配列でない": json.dumps({"headRefName": "plan/005-b", "isCrossRepository": False}),
+            "上限に達した": json.dumps([{"headRefName": f"docs/{i}", "isCrossRepository": False}
+                                        for i in range(plans.GH_PR_LIMIT)]),
+        }
+        for name, raw in cases.items():
+            with self.subTest(name=name):
+                code, out, _ = self.ready_in_flight(raw)
+                self.assertEqual(code, 2)
+                self.assertEqual(out, "")
+        with mock.patch.dict(os.environ, {plans.GH_FIXTURE_ENV: str(self.root / "missing.json")}):
+            code, _, err = self.run_cli("ready", "--json", "--ref", "main", "--exclude-in-flight")
+        self.assertEqual(code, 2)
+        self.assertIn("読めない", err)
+
+    def test_exclude_in_flight_stops_when_gh_fails_or_is_missing(self) -> None:
+        self.two_ready_plans()
+        env = {k: v for k, v in os.environ.items() if k != plans.GH_FIXTURE_ENV}
+        real_run = subprocess.run
+
+        def gh_fails(cmd, *a, **kw):
+            if cmd and cmd[0] == "gh":
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="gh: not logged in")
+            return real_run(cmd, *a, **kw)
+
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(plans.subprocess, "run", side_effect=gh_fails):
+            code, _, err = self.run_cli("ready", "--json", "--ref", "main", "--exclude-in-flight")
+        self.assertEqual(code, 2)
+        self.assertIn("gh pr list が失敗した", err)
+
+        def no_gh(cmd, *a, **kw):
+            if cmd and cmd[0] == "gh":
+                raise FileNotFoundError("gh")
+            return real_run(cmd, *a, **kw)
+
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(plans.subprocess, "run", side_effect=no_gh):
+            code, _, err = self.run_cli("ready", "--json", "--ref", "main", "--exclude-in-flight")
+        self.assertEqual(code, 2)
+        self.assertIn("gh が要る", err)
 
     def test_ready_requires_dependency_done_on_ref(self) -> None:
         self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone", next_actor="human — 初期設定"))
