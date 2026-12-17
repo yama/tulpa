@@ -1,14 +1,14 @@
 # 了承済みの ExecPlan を自律実行する execplan-run と検証の入口を用意する
 
-Status: in_progress
+Status: paused
 Autonomy Level: B（実行＋報告）
-Scope: `.agents/skills/execplan-run/`（新設）・`.agents/scripts/plans.py` とそのテスト（U1 の検査件数の出力と U3 の範囲）・`.claude/agents/implementer.md` と `.claude/agents/reviewer.md`（新設）・`scripts/verify.sh` とそのテスト（新設）・`.github/workflows/harness.yml`・`.github/workflows/claude_hooks.yml`・`.gitignore`・`.agents/PLANS.md`・`.agents/skills/execplan-update/SKILL.md`・`.agents/skills/execplan-create/SKILL.md`・`.agents/knowledge/agent-authority.md`・`.agents/knowledge/agent-workflow.md`・`AGENTS.md` の ExecPlans 節と GitHub 操作の節・`docs/context-loading-guide.md`・`CLAUDE.md`・`CODEX.md`・`.claude/hooks/block-destructive.py` とそのテスト（U4 の範囲）・`scripts/merge-pr.sh` とそのテスト（新設。U4）
+Scope: `.agents/skills/execplan-run/`（新設）・`.agents/scripts/plans.py` とそのテスト（U1 の検査件数の出力と U3 の範囲）・`.claude/agents/implementer.md` と `.claude/agents/reviewer.md`（新設）・`scripts/verify.sh` とそのテスト（新設）・`.github/workflows/harness.yml`・`.github/workflows/claude_hooks.yml`・`.gitignore`・`.agents/PLANS.md`・`.agents/skills/execplan-update/SKILL.md`・`.agents/skills/execplan-create/SKILL.md`・`.agents/knowledge/agent-authority.md`・`.agents/knowledge/agent-workflow.md`・`AGENTS.md` の ExecPlans 節と GitHub 操作の節・`docs/context-loading-guide.md`・`CLAUDE.md`・`CODEX.md`・`.claude/hooks/block-destructive.py`・`.claude/hooks/block-destructive.sh` とそのテスト（U4 の範囲）・`scripts/merge-pr.sh` とそのテスト（新設。U4）
 Excluded: `.claude/hooks/` の判定ロジックのうち U4 以外の変更、GitHub 同期スクリプト（ExecPlan 005）、Laravel の検証（ExecPlan 006 で入口へ足す）、GitHub の設定変更
 レビュー強度: 厳格 — 自律実行の権限と品質ゲートという守りの仕組みそのものを作るため
 Milestone: M0
 Depends On: 003
 Approved: 2026-12-17 yamamoto
-Next Actor: AI
+Next Actor: human — 再了承: Scope に `.claude/hooks/block-destructive.sh` を足す
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
