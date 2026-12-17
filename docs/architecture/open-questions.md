@@ -24,27 +24,7 @@
 
 ## 2. 未解決
 
-### 2.1 運用目標
-
-状態: `未解決`
-
-1. バックアップからの復元目標時間
-2. バックアップ保持世代数
-3. ログ保持期間
-4. 障害通知先と通知手段
-
-関連文書:
-
-- [requirements.md](../requirements.md)
-- [hosting-and-operations-constraints.md](./hosting-and-operations-constraints.md)
-
-影響:
-
-- 運用設計
-- 監視・障害対応
-- README やインストールガイドへの記載内容
-
-
+現在、未解決の項目は無い。
 
 ---
 
@@ -237,3 +217,16 @@
 反映先:
 
 - [access-control-and-roles.md](./access-control-and-roles.md) の 6.5
+
+### 7.8 運用目標
+
+状態: `解消済み`（2026-12-17 メンテナ決定）
+
+- Tulpa が既定値を持ち、導入者が `.env` と運用手順で変える。既定値は、復元目標は1営業日以内（日次バックアップから手で戻す）、バックアップは日次7世代、ログは14日、障害通知はオーナー宛てのメール
+- 監視 SaaS は前提にしない。障害通知はメール送信の仕組み（M3）に載せる
+
+反映先:
+
+- [hosting-and-operations-constraints.md](./hosting-and-operations-constraints.md) の 4.2
+- [requirements.md](../requirements.md) の 6.5.2
+- [mvp-implementation-roadmap.md](./mvp-implementation-roadmap.md) の 4.3 M3
