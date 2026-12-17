@@ -104,7 +104,8 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 
 ## Surprises & Discoveries
 
-（まだ無し）
+- Observation: 実装役とレビュー役の「コミットしない」「何も変更しない」はプロンプトでの禁止だけで、機械では止まらない（どちらも `Bash` を持つ）。
+  Evidence: U2 の独立レビューの推奨。U5 の単位ループで、実装役・レビュー役が返った後に統括役が HEAD と `git status --porcelain` を確かめる手順を入れる。
 
 ## Decision Log
 
