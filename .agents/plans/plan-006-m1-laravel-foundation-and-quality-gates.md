@@ -2,7 +2,7 @@
 
 Status: todo
 Autonomy Level: B（実行＋報告）
-Scope: リポジトリのルートへの Laravel 13 アプリの配置（`app/`・`bootstrap/`・`config/`・`database/`・`public/`（`public/build` を含む）・`resources/`・`routes/`・`storage/`・`tests/`・`artisan`・`composer.json`・`composer.lock`・`package.json`・`package-lock.json`・`vite.config.js`・`phpunit.xml`・`pint.json`・`phpstan.neon`・`compose.yaml`）・`.env.example`・`.gitignore`・`.gitattributes`（新設）・`.editorconfig`・`.nvmrc`（新設）・`.github/workflows/ci.yml`（新設）・`.github/workflows/harness.yml`（U4 のグループ指定だけ）・`scripts/verify.sh` と `scripts/tests/test-verify.sh`・`scripts/laravel-run.sh`・`scripts/compare-build.sh`・`scripts/sail-worktree-init.sh` とそれぞれのテスト（いずれも新設）・`scripts/merge-pr.sh` と `scripts/tests/test-merge-pr.sh`（期待するチェック名だけ）・`.agents/knowledge/agent-authority.md`（「自律マージの条件」3 の期待するチェック名だけ）・`.agents/skills/execplan-run/SKILL.md`（検証のグループとワークツリーの初期化だけ）・`docs/setup/development.md`・`CLAUDE.md`（「よく使うコマンド」だけ）
+Scope: リポジトリのルートへの Laravel 13 アプリの配置（`app/`・`bootstrap/`・`config/`・`database/`・`public/`（`public/build` を含む）・`resources/`・`routes/`・`storage/`・`tests/`・`artisan`・`composer.json`・`composer.lock`・`package.json`・`package-lock.json`・`vite.config.js`・`phpunit.xml`・`pint.json`・`phpstan.neon`・`compose.yaml`）・`.env.example`・`.gitignore`・`.gitattributes`（新設）・`.editorconfig`・`.nvmrc`（新設）・`.github/workflows/ci.yml`（新設）・`.github/workflows/harness.yml`（U4 のグループ指定だけ）・`scripts/verify.sh` と `scripts/tests/test-verify.sh`・`scripts/laravel-run.sh`・`scripts/compare-build.sh`・`scripts/sail-worktree-init.sh` とそれぞれのテスト（いずれも新設）・`scripts/merge-pr.sh` と `scripts/tests/test-merge-pr.sh`（期待するチェック名だけ）・`.agents/knowledge/agent-authority.md`（「自律マージの条件」3 の期待するチェック名だけ）・`.agents/skills/execplan-run/SKILL.md`（検証のグループとワークツリーの初期化だけ）・`.agents/skills/execplan-run/required-groups.sh` とそのテスト（新設）・`docs/setup/development.md`・`CLAUDE.md`（「よく使うコマンド」だけ）
 Excluded: 認証・ロール・業務モデル・業務画面（ExecPlan 007 以降）、本番品質のレイアウトと UI 部品（ExecPlan 008）、`.claude/hooks/` と `.claude/settings.json`、`.claude/rules/`、`README.md`・`LICENSE`、`docs/` の設計書（`docs/setup/development.md` を除く）、`.agents/PLANS.md`、GitHub の設定（ブランチ保護・必須チェック）、本番デプロイと配布物の作成
 レビュー強度: 厳格 — CI・検証の入口・自律マージの期待するチェックという守りの仕組みそのものを変え、依存パッケージを大量に持ち込むため
 Milestone: M1
@@ -114,7 +114,7 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
 - 生成物の比較が、内容の違い・消えたファイル・増えたファイルのすべてを落とすか
 - 既存のファイル（`README.md`・`LICENSE`・`.gitignore`・`.editorconfig`・`.agents/`・`.claude/`・`scripts/`）を雛形で上書きして壊していないか
 - GitHub Actions のアクションがコミット SHA で固定され、`permissions` が最小か。`ci.yml` が `paths` で絞られず、すべての PR で回るか
-- ハーネスのグループだけの実行が、Laravel を変える ExecPlan の単位の完了に使われない手順になっているか（`execplan-run` の手順と `verify.sh` の記録）
+- ハーネスのグループだけの実行が、Laravel を変える単位の完了に使われない仕組みになっているか（`required-groups.sh` の許可リストが狭い側に倒れているか、`execplan-run` の手順がその出力と `verify.sh` の記録の `groups` を照合するか）
 - `merge-pr.sh` の期待するチェック名と `agent-authority.md` の一覧が一致し、`ci` のジョブが無い・失敗した PR を止めるか
 
 ## PR Split
@@ -155,7 +155,7 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
 - Decision: Laravel のスイートは `scripts/laravel-run.sh <コマンド>…` を通して実行する。ローカルでは `./vendor/bin/sail` 経由だけで実行し、Sail が起動していなければ起動方法を示して失敗する（ホストの PHP・Node へ落ちない）。`CI=true` のときだけランナーの上で直接実行し、どちらで実行したかを最初の行に出す。CI では Sail のコンテナを組み立てず、`shivammathur/setup-php` と `actions/setup-node` で入れた PHP 8.3・Node で実行する。
   Rationale: `AGENTS.md` の「ホストで回さない」はローカルの開発機の規則で、CI のランナーは使い捨て。CI で Sail を組み立てると毎回イメージのビルドが要る。ローカルとの差は、生成物の比較（U6）と同じテストの実行で表に出る。
   Date/Author: 2026-12-18 / Claude（計画作成時の仮決め）
-- Decision: `verify.sh` にグループを足し、Laravel に触れない ExecPlan は `execplan-run` の単位の完了を `--group harness` の完全な実行で判断してよいことにする。どのグループで判断するかは、その ExecPlan の `Quality Gates and Review` に書いた `verify.sh` のコマンドで決め、書いていなければ全スイートにする。`ci.yml` は `paths` で絞らず、すべての PR で回る。
+- Decision: `verify.sh` にグループを足し、Laravel に触れない ExecPlan は `execplan-run` の単位の完了を `--group harness` の完全な実行で判断してよいことにする。どのグループで判断するかは、単位の差分（`<単位の開始コミット>..HEAD`。完了の判断では PR 全体の `base..head`）が変えたパスから `.agents/skills/execplan-run/required-groups.sh` が機械的に決める。ハーネスだけのパスの許可リストに入らないパスが1つでもあれば全グループにする（統括役の判断に頼らず、迷う場合は重い側に倒す）。`ci.yml` は `paths` で絞らず、すべての PR で回る。
   Rationale: ロードマップの条件「Sail を起動しないハーネスだけの作業が、ハーネスのスイートだけで `verify.sh` を回せる」。ExecPlan 004 の契約では全スイートの実行だけが完了の根拠で、Laravel のスイートが入ると Sail なしでは完了できない。CI がすべての PR で全部を回すので、最終の合否は緩まない。
   Date/Author: 2026-12-18 / Claude（計画作成時の仮決め）
 - Decision: Larastan は、雛形のコードがベースライン（既存の違反を許す一覧）なしで通る最も高いレベルにし、実際のレベルをこの `Decision Log` に書く。ベースラインは作らない。
@@ -188,7 +188,7 @@ Tulpa はフリーランスエンジニアとエージェント会社の業務�
 
 `AGENTS.md` の規約のうち、Architecture Testing で機械的に確かめるもの: Eloquent のイベント・オブザーバーを使わない、Enum は `app/Enums/` に置く、`app/` で `Illuminate\Support\Facades\Redis` を使わない（Redis を必須にしない）。用語の検査は `AGENTS.md`「用語定義」の「使わない言葉」を読む。
 
-ExecPlan 004（この ExecPlan の依存先。作成の時点ではまだ `main` に入っていない）が作るもの。着手の時点で `origin/main` 上の実物を読み、次と食い違えば `Autonomy and Stop Conditions` に従う。
+ExecPlan 004（この ExecPlan の依存先）が作るもの。着手の時点で `origin/main` 上の実物を読み、次と食い違えば `Autonomy and Stop Conditions` に従う。
 
 - `scripts/verify.sh`: 検証の共通入口。スクリプトの中の一覧 `SUITES` に1行1スイートで `名前::存在を確かめるパス::件数を取り出す正規表現::失敗にする正規表現::コマンド` を持つ。件数の正規表現（ERE、最初の括弧が件数、出力の最後に一致した行）で件数を取り、取れないか0なら失敗。失敗にする正規表現が出力に一致したら失敗。`--suite <名前>`（複数可）で一部だけを実行し、その記録は `latest-partial.json` にだけ書く。全スイートの記録は `.agents/state/verify/<SHA>.json` と `latest.json`（`sha`・`dirty`・`ok`・`complete`・`suites`）。実行中に HEAD か作業ツリーが変わったら失敗。環境変数 `VERIFY_SUITES_FILE` で一覧を差し替えられる（`verify.sh` 自身のテスト用）。今のスイートはフック3本・`plans-tests`・`plans-lint`・`verify-self`・`merge-pr`・`execplan-run-unit-start` の8本
 - `.github/workflows/harness.yml`: すべての PR で `verify.sh --suite …` を8本指定して回す。ファイルの頭の注記に「Laravel のスイートは ExecPlan 006 の `ci.yml` が指定する」とある
@@ -216,11 +216,15 @@ U3: `larastan/larastan` の設定（`phpstan.neon`）と Pint の設定（`pint.
 
 U4: `verify.sh` の一覧の各スイートを、グループ `harness` か `laravel` のちょうど1つに属させる（属し方の書き方は U4 で決める。どのグループにも属さないスイートや未知のグループ名は使い方の誤り（終了コード 2）にする）。`--group <名前>`（複数可）でそのグループの全スイートを実行し、記録に `groups` を書く。グループの完全な実行は `complete: true` で、`<SHA>.json`・`latest.json` に書いてよい。引数なしの実行は全グループで `groups` に全部を書く。`--suite` との併用は使い方の誤りにする。`--list` は `--group` で絞れる。`scripts/tests/test-verify.sh` にフィクスチャの一覧で、グループの実行・記録・誤りの場合のテストを足す。ハーネスのスイート（フック・`plans-*`・`verify-self`・`merge-pr`・`execplan-run-unit-start`・`laravel-run-self`）を `harness` に、`laravel-*` のうち Sail を要るものを `laravel` に入れる。
 
-`.agents/skills/execplan-run/SKILL.md` の手順 3 の 5 と完了の手順の検証を、「ExecPlan の `Quality Gates and Review` に `verify.sh --group <名前>` の指定があればそのグループの完全な実行（`latest.json` の `groups` がその指定を含み、`complete: true`）、指定が無ければ全スイート」に直す。Laravel のファイル（`app/`・`resources/`・`routes/`・`database/`・`config/`・`tests/`・`composer.*`・`package*.json`・`public/build` など）を変える単位は全スイートでなければ通過にしない、とも書く。`harness.yml` を `verify.sh --group harness` にする。
+`--suite` の挙動（一部の実行で、記録は `latest-partial.json` だけ・`complete: false`）は変えない（`claude_hooks.yml` は今の `--suite` 指定のまま動く）。
+
+`.agents/skills/execplan-run/required-groups.sh <リビジョンの範囲>` は、その範囲で変わったパス（リネーム元を含む）を `git diff --name-status` で読み、単位の完了に要るグループを出す。ハーネスだけで足りるパスの許可リスト（`.agents/`・`.claude/`・`.githooks/`・`docs/`・ルートの `*.md`・ハーネスのスクリプトとそのテスト。`scripts/verify.sh`・`scripts/laravel-run.sh`・`.github/workflows/ci.yml`・Laravel のファイルは入れない。正確な一覧は U4 で決めてスクリプトに1か所で持つ）にすべてのパスが入るときだけ `harness` を出し、1つでも外れれば全グループ（`all`）を出す。範囲が読めないときは非ゼロで止める。`.agents/skills/execplan-run/tests/test-required-groups.sh` は一時 Git リポジトリのフィクスチャで、ハーネスだけの変更・Laravel のファイルを1つ含む変更・`scripts/verify.sh` の変更・リネームで許可リストの外から中へ移した変更・許可リストに無い新しいトップレベルのパス・読めない範囲を確かめ、`harness` のグループに `execplan-run-required-groups` として登録する。
+
+`.agents/skills/execplan-run/SKILL.md` の手順 3 の 5 と完了の手順の検証を、「`required-groups.sh <単位の開始コミット>..HEAD`（完了では `origin/main...HEAD`）が `harness` を出したら `verify.sh --group harness` の完全な実行、`all` なら全スイートの実行。`latest.json` の `sha` が HEAD と一致し、`dirty: false`・`ok: true`・`complete: true` で、`groups` が要るグループをすべて含むときだけ通過」に直す。`harness.yml` を `verify.sh --group harness` にし（`--suite` を列挙しない。後で足すハーネスのスイートも自動で回る）、頭の注記を直す。
 
 U5: `.github/workflows/ci.yml` を作る。`pull_request`（`paths` で絞らない）と `workflow_dispatch` で動き、`permissions: contents: read`、アクションはコミット SHA で固定する。ジョブは少なくとも、Pint と Larastan（`verify.sh --suite laravel-pint --suite laravel-larastan`）、Pest の行列（`services` に `mysql:8.0` と `mariadb:10.6` を置き、`DB_CONNECTION`・`DB_HOST` などを行列で与えて `verify.sh --suite laravel-pest`）。PHP は `shivammathur/setup-php` で 8.3 を入れ、`composer install` はワークフローの手順でよい（テストではないため）。MariaDB の行で本当に MariaDB に接続していることを、Feature のテスト「接続のドライバ名とサーバの版が一致する（`mariadb` なら版に MariaDB と 10.6、`mysql` なら 8.0）」で確かめる（どちらの接続でも何かを確かめ、条件付きで素通りしない）。
 
-`scripts/merge-pr.sh` の `EXPECTED_CHECKS` に `ci` のジョブ名を足し、`.agents/knowledge/agent-authority.md`「自律マージの条件」3 の期待するチェックを同じ一覧にする。`scripts/tests/test-merge-pr.sh` に、`ci` のジョブが無い・失敗した head でマージしない場合を足す。ハーネスだけの PR でも `ci` は回るので、期待するチェックにしてよい。
+`scripts/merge-pr.sh` の `EXPECTED_CHECKS` に `ci` のジョブ名を足し、`.agents/knowledge/agent-authority.md`「自律マージの条件」3 の「期待するチェック `harness`」を、期待するチェックの一覧（`harness` と `ci` のジョブ名）を並べる形に直し、`merge-pr.sh` の一覧と同じにする。`scripts/tests/test-merge-pr.sh` に、`ci` のジョブが無い・失敗した head でマージしない場合を足す。ハーネスだけの PR でも `ci` は回るので、期待するチェックにしてよい。
 
 U6: `livewire/livewire` を入れ、`resources/views/components/layouts/app.blade.php` に最小の共通レイアウトを置き、トップページをそのレイアウトで描く（本番品質の作り込みは ExecPlan 008）。Tailwind CSS を Vite の公式プラグイン `@tailwindcss/vite` で入れ、daisyUI を `resources/css/app.css` の `@plugin` で読み込み（ダークモードは端末の設定に追従するテーマの指定）、レイアウトで daisyUI の意味の色クラス（`bg-base-100` など）を使う。Sail の中で `npm ci` と `npm run build` を実行し、`public/build` をコミットする。
 
@@ -263,18 +267,21 @@ U2〜U8 の後（コマンドの細部は実装に合わせてこのセクショ
 - [U3] `bash scripts/verify.sh --suite laravel-pint --suite laravel-larastan` が終了コード 0 で、どちらの件数も1以上。`git ls-files | grep -i baseline` が何も返さない
 - [U4] `bash scripts/tests/test-verify.sh` が通り、フィクスチャの一覧で次を確かめる: `--group` で指定したグループのスイートだけが実行され、記録の `groups` にそのグループが入り `complete: true`。どのグループにも属さないスイート・2つのグループに属するスイート・未知のグループ名・`--group` と `--suite` の併用で終了コード 2
 - [U4] `bash scripts/verify.sh --list --group harness` の出力に `laravel-` で始まり Sail を要るスイート（`laravel-pest`・`laravel-pint`・`laravel-larastan`）が無い。`bash scripts/verify.sh --group harness` が、`./vendor/bin/sail ps` で Laravel のコンテナが動いていない状態で終了コード 0
-- [U4] `grep -n -- "--group" .agents/skills/execplan-run/SKILL.md .github/workflows/harness.yml` が、`execplan-run` の検証の手順と `harness` のジョブの両方で一致する行を返す
+- [U4] `bash scripts/verify.sh --suite execplan-run-required-groups` が終了コード 0。`test-required-groups.sh` が、ハーネスだけの変更で `harness`、Laravel のファイルを1つ含む変更・`scripts/verify.sh` の変更・許可リストの外から中へのリネーム・許可リストに無い新しいトップレベルのパスでそれぞれ `all`、読めない範囲で非ゼロを確かめる
+- [U4] `.agents/skills/execplan-run/SKILL.md` の検証の手順に `required-groups.sh` と `groups` の照合がある（`grep -n "required-groups.sh" .agents/skills/execplan-run/SKILL.md` と `grep -n "groups" .agents/skills/execplan-run/SKILL.md` がどちらも行を返す）
+- [U4] `grep -c -- "--suite" .github/workflows/harness.yml` が 0 で、`grep -n -- "--group harness" .github/workflows/harness.yml` が行を返す。`bash scripts/verify.sh --suite hooks-block-destructive --suite hooks-conversation-history-guard --suite hooks-entry` が終了コード 0（`claude_hooks` のジョブの指定のまま通る）
 - [U5] PR1 の head で、`ci` ワークフローの Pint と Larastan のジョブ、Pest の MySQL 8.0 と MariaDB 10.6 の行のジョブがすべて成功し、各ジョブのログに `verify.sh` の `PASS` の行と1以上の件数がある。MariaDB の行のログで、ドライバ名とサーバの版が一致するテストが実行されている
 - [U5] `grep -nE '^\s*-?\s*uses:' .github/workflows/ci.yml` のすべての行が `@<40桁の16進>` で終わり、`ci.yml` に `paths:` が無く、`permissions:` が `contents: read` だけ
 - [U5] `bash scripts/verify.sh --suite merge-pr` が終了コード 0 で、`ci` の期待するジョブが head に無い場合と失敗した場合にマージしないテストを含む。期待するチェックの一覧が `agent-authority.md` と一致するテストが通る
 - [U6] `bash scripts/verify.sh --suite laravel-build --suite compare-build-self` が終了コード 0 で、`laravel-build` の件数（比べたファイルの数）が1以上。`scripts/tests/test-compare-build.sh` が一致で 0、内容の違い・コミット済みにだけあるファイル・再ビルドにだけあるファイル・空か無いディレクトリでそれぞれ非ゼロと該当のファイル名の表示を確かめる
-- [U6] Feature のテストで、トップページの HTML に Livewire のスクリプトの読み込みがあり、その URL が `/build/` で始まらないこと、`.nvmrc` と Sail の Node の版が一致することを確かめ、`laravel-pest` が通る。`grep -rl "livewire" public/build` が何も返さない。生成物の CSS にレイアウトで使った daisyUI の意味の色クラスがある
+- [U6] `bash scripts/verify.sh --list --group harness` に `compare-build-self` があり、`--list --group laravel` に `laravel-build` がある
+- [U6] Feature のテストで、トップページの HTML に Livewire のスクリプトの読み込みがあり、その URL が `/build/` で始まらないこと、`public/build/manifest.json` のどの入口も `livewire` や `alpinejs` のパッケージのファイルを含まないこと、`.nvmrc` と Sail の Node の版が一致することを確かめ、`laravel-pest` が通る。生成物の CSS にレイアウトで使った daisyUI の意味の色クラスがある
 - [U6] PR2 の head で、`ci` の生成物のジョブが成功する（Sail の中でビルドしてコミットした生成物と、ランナーでの再ビルドが一致する）
 - [U7] `bash scripts/verify.sh --suite laravel-arch --suite laravel-pest` が終了コード 0 で、`laravel-arch` の件数が1以上。違反のフィクスチャ（`app` 相当の名前空間での Redis のファサードの使用・モデルのイベントの登録・オブザーバー・`App\Enums` の外の Enum）に規則を適用するテストが、規則ごとに失敗を確かめて通る
 - [U7] 用語の検査のテストが、`AGENTS.md` の表から1件以上の語を読み、本物のディレクトリで違反0件、`tests/Fixtures/terms/` の各ファイルでその語を検出することを確かめて通る
 - [U8] Sail を起動した状態で `bash scripts/verify.sh --suite laravel-browser` が終了コード 0 で、件数が1以上。ホストに Playwright のブラウザを入れていない（`~/.cache/ms-playwright` をホストに作らない手順で通る）
 - [U8] PR2 の head で、`ci` のブラウザテストのジョブが成功し、`merge-pr.sh` と `agent-authority.md` の期待するチェックにそのジョブ名がある（`verify.sh --suite merge-pr` が通る）
-- [U9] `bash scripts/verify.sh --suite sail-worktree-init-self` が終了コード 0。テストが、2つのフィクスチャのワークツリーで公開するポートがすべて違うこと、既存の `.env` を書き換えないことを確かめる
+- [U9] `bash scripts/verify.sh --suite sail-worktree-init-self` が終了コード 0 で、`bash scripts/verify.sh --list --group harness` に `sail-worktree-init-self` がある。テストが、2つのフィクスチャのワークツリーで公開するポートがすべて違うこと、既存の `.env` を書き換えないことを確かめる
 - [U9] 2つのワークツリーで `scripts/sail-worktree-init.sh` と `./vendor/bin/sail up -d` を実行し、両方で同時にコンテナが動いている状態で、それぞれの `bash scripts/verify.sh` が終了コード 0（結果を `Artifacts and Notes` に残す）
 - [U9] 新しいディレクトリへの `git clone` で、`docs/setup/development.md` の手順だけをなぞって `bash scripts/verify.sh` が全スイート通過で終了コード 0（なぞったコマンドを `Artifacts and Notes` に残す）。`grep -n "まだ Laravel は入っていない\|Laravel はまだ導入していません\|ExecPlan 006 で導入します\|ExecPlan 006 で書かれる\|ExecPlan 006 で導入時に" CLAUDE.md docs/setup/development.md .agents/skills/execplan-run/SKILL.md` が何も返さず、`wc -l < CLAUDE.md` が200以下
 
@@ -282,13 +289,15 @@ U2〜U8 の後（コマンドの細部は実装に合わせてこのセクショ
 
 `sail up`・`composer install`・`npm ci`・`npm run build`・テスト・`verify.sh`・`sail-worktree-init.sh` は何度実行しても安全。テストは `testing` DB だけを使う。開発用 DB を作り直したいときは `./vendor/bin/sail artisan migrate:fresh` を、設定のキャッシュが無いことを確かめてから開発用 DB に対してだけ使う。Docker のボリュームを消す操作（`docker compose down -v` など）はフックが止めるので使わない。
 
+受け入れ条件の新規クローン（U1・U9）と2つ目のワークツリー（U9）は `mktemp -d` の中に作る。確かめたら、そのディレクトリで `./vendor/bin/sail down`（`-v` を付けない）でコンテナを止める。Docker のボリュームとクローンのディレクトリは AI が消さない（ボリュームの削除はフックが止め、データの削除は `agent-authority.md`「人が決めること」5）。残したボリューム名（`docker volume ls` で確かめる）とディレクトリを `Artifacts and Notes` に書き、人への依頼のまとめに「消してよいもの」として入れる。
+
 U1 で雛形の配置を誤ったら、自分の未コミットの変更を確かめたうえで、配置前のコミットからやり直す。`git reset --hard` は失うものがあればフックが止めるので、新しいワークツリーを作り直す（古いワークツリーの削除は、別のセッションが使っていないことを確かめてから）。
 
 中断後の再開: PR を分けるので、ブランチは `.agents/PLANS.md`「PR の分け方」の規則（末尾 `-pr<番号>`）で決まる。PR1 の最後の単位（U5）を終えたら同じ節の手順で区切り、PR1 のマージ（厳格なので人）を待つあいだは依存しない別の作業へ移る。PR1 が `main` に入ったら PR2 のブランチを `origin/main` から切る。再開は、この ExecPlan の open PR のブランチとワークツリーで、`git status --short` と `Progress` と最新のコミットを照合し、`./vendor/bin/sail ps` でそのワークツリーのコンテナの状態を確かめてから、未完了の最初の単位から続ける。
 
 ## Artifacts and Notes
 
-（必須にすべき CI のチェック名、各スイートの件数、U9 の2つのワークツリーでの同時実行と新規クローンでなぞったコマンドをここに残す）
+（必須にすべき CI のチェック名、各スイートの件数、U9 の2つのワークツリーでの同時実行と新規クローンでなぞったコマンド、受け入れ条件の確認で残した Docker のボリュームとディレクトリをここに残す）
 
 ## Interfaces and Dependencies
 
@@ -318,4 +327,7 @@ GitHub Actions: `actions/checkout`、`actions/setup-python`（既存）、`shiva
       .env が無ければ .env.example から作り、公開するポートをほかのワークツリーと重ならない値にする。あれば何もしない
 
     bash scripts/verify.sh [--group <名前>]... | [--suite <名前>]... | --list [--group <名前>]
-      グループ: harness（Sail 不要）・laravel（Sail か CI のランナー）。記録に groups を書く
+      グループ: harness（Sail 不要）・laravel（Sail か CI のランナー）。記録に groups を書く。--suite の挙動は 004 のまま
+
+    bash .agents/skills/execplan-run/required-groups.sh <リビジョンの範囲>
+      出力: harness（変わったパスがすべてハーネスの許可リストの中）か all。範囲が読めなければ非ゼロ
