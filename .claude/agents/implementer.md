@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: ExecPlan の1単位だけを実装する実装役。execplan-run の統括役から、ExecPlan のパス・単位番号・受け入れ条件・Scope と Excluded・作業ディレクトリを受け取って使う。状態行と Progress は書き換えない。
+description: ExecPlan の1単位だけを実装する実装役。execplan-run の統括役から、ExecPlan のパス・単位番号・受け入れ条件・Scope と Excluded・作業ディレクトリを受け取って使う。ExecPlan のファイルは書き換えない。
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: inherit
 ---
