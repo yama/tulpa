@@ -177,7 +177,7 @@ GitHub: 未同期
 ExecPlan 003 は `plans.py` を、004 は `execplan-run` を作る ExecPlan で、着手の時点ではその道具が無い。この節は 003・004 だけに当てはまり、005 以降には使わない。
 
 - **ExecPlan 003（完了）**: メンテナの指示で次の5点を例外として行い、メンテナが追認した。計画の PR（PR #4）のマージ前にそのブランチから切って着手した（積み重ねた PR）。作業ブランチの名前がファイル名からの規則と違う（`plan/003-execplan-lint-and-status`）。了承は PR #4 のブランチ上の記録で進めた。`execplan-run` 無しで push と draft PR の作成をした。`Progress` を単位ごとでなく最後にまとめて記録した
-- **ExecPlan 004**: PR #4 と 003 が `main` に入ってから、`main` 上の了承で着手する。選択は連番の指定で行い（`ready` の `--exclude-in-flight` はこの ExecPlan で作る）、`execplan-run` が無いので、エージェントのセッションがこの文書の手順を手で行う（着手のコミットを push して draft PR、単位ごとにコミット → 検証 → 独立レビュー（サブエージェント）→ `Progress` の記録）。検証は `verify.sh` ができる単位までは `python3 .agents/scripts/plans.py lint` と `python3 -m unittest discover -s .agents/scripts/tests` で行う。例外は「`execplan-run` を使わない」ことだけ
+- **ExecPlan 004（完了）**: PR #4 と 003 が `main` に入ってから、`main` 上の了承で着手する。選択は連番の指定で行い（`ready` の `--exclude-in-flight` はこの ExecPlan で作る）、`execplan-run` が無いので、エージェントのセッションがこの文書の手順を手で行う（着手のコミットを push して draft PR、単位ごとにコミット → 検証 → 独立レビュー（サブエージェント）→ `Progress` の記録）。検証は `verify.sh` ができる単位までは `python3 .agents/scripts/plans.py lint` と `python3 -m unittest discover -s .agents/scripts/tests` で行う。例外は「`execplan-run` を使わない」ことだけ
 - 他の文書で、まだ無い道具に触れるときは「（ExecPlan 00N で用意する。それまでは `.agents/PLANS.md`「導入期の規則」）」と書く
 
 ## 本文に必ず置く節

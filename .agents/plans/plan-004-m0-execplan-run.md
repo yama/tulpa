@@ -1,6 +1,6 @@
 # 了承済みの ExecPlan を自律実行する execplan-run と検証の入口を用意する
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `.agents/skills/execplan-run/`（新設）・`.agents/scripts/plans.py` とそのテスト（U1 の検査件数の出力と U3 の範囲）・`.claude/agents/implementer.md` と `.claude/agents/reviewer.md`（新設）・`scripts/verify.sh` とそのテスト（新設）・`.github/workflows/harness.yml`・`.github/workflows/claude_hooks.yml`・`.gitignore`・`.agents/PLANS.md`・`.agents/skills/execplan-update/SKILL.md`・`.agents/skills/execplan-create/SKILL.md`・`.agents/knowledge/agent-authority.md`・`.agents/knowledge/agent-workflow.md`・`AGENTS.md` の ExecPlans 節と GitHub 操作の節・`docs/context-loading-guide.md`・`CLAUDE.md`・`CODEX.md`・`.claude/hooks/block-destructive.py`・`.claude/hooks/block-destructive.sh` とそのテスト（U4 の範囲）・`scripts/merge-pr.sh` とそのテスト（新設。U4）
 Excluded: `.claude/hooks/` の判定ロジックのうち U4 以外の変更、GitHub 同期スクリプト（ExecPlan 005）、Laravel の検証（ExecPlan 006 で入口へ足す）、GitHub の設定変更
@@ -8,7 +8,7 @@ Excluded: `.claude/hooks/` の判定ロジックのうち U4 以外の変更、G
 Milestone: M0
 Depends On: 003
 Approved: 2026-12-18 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -166,7 +166,27 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+**できたこと**（U1〜U6 すべて完了。各単位は統括役が自分で全スイートを通し、独立レビューに合格してから記録した）
+
+- `scripts/verify.sh`: ローカルと CI で共通の検証入口。スイートの一覧・`--suite`・`--list`、HEAD ごとの記録（`.agents/state/verify/`）、実行中の作業ツリーの変化を `dirty` として失敗にする。`harness.yml` もこれを呼ぶ（8 スイート）
+- `.claude/agents/implementer.md`・`reviewer.md`: 実装役と、読み取り専用のレビュー役
+- `plans.py ready --exclude-in-flight`（open PR のある ExecPlan を除く。判定できなければ終了コード 2）と、厳格の AI 了承を拒否する lint
+- `scripts/merge-pr.sh`: 自律マージの条件を `gh` で確かめてからマージする唯一の入口。フック `block-destructive` が `gh pr merge` などの直接のマージを止めて誘導し、`--human-instructed` は人へ確認する
+- `execplan-run` スキルと `unit-start.sh`（単位の開始コミットを git の履歴から求める）。判断のまとめ（「決めてほしいこと」「AI が決めたこと」）で、人への確認を区切りに寄せる
+- 関連文書を実物に合わせた
+
+**振り返り**
+
+- 独立レビューは6単位すべてで、push 前に修正必須か推奨を見つけた（例: `gh -R` の後のマージがフックを素通りする、`pipefail` と `grep -q` で開始コミットが揺れる、判断待ちの単位を飛ばす進め方と開始コミットの定義の食い違い）。レビュー役に変異テストと障害注入をさせると、テストの穴が見つかった。学びは PR #13 に記録した
+- 実装役・レビュー役の禁止事項はプロンプトだけで守られる。統括役が返った後に HEAD と作業ツリーを確かめる手順を `execplan-run` に入れた（`Surprises & Discoveries`）
+- この ExecPlan が `main` に入るまで、AI が PR をマージする経路が無い（`Surprises & Discoveries` の最後）。マージで解消する
+- 再了承は1回（`Scope` に `block-destructive.sh` を足す）。判断のまとめの考え方に沿って、区切りでまとめて聞いた
+
+**残したこと**
+
+- `claude_hooks.yml` は `harness.yml` と同じフックのテストを二重に回す。メンテナの判断で 004 では残した（2026-12-18）。消すなら `.claude/rules/hooks.md` と `docs/setup/development.md` も直す小さな PR
+- `docs/architecture/mvp-implementation-roadmap.md` 377 行目に `--exclude-in-flight` を未来形で書いた注記が残る（Scope 外）
+- `execplan-run` 6a: 完了の後に衝突を解いてから単位を足すと、`unit-start.sh` が「単位の途中のマージ」で止まる（止まる側）。扱いは後続の ExecPlan の候補
 
 ## Context and Orientation
 
