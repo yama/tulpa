@@ -141,7 +141,7 @@ GitHub: 未同期
 | 作成 | AI（`execplan-create`。「ExecPlan のファイルを作る時期」を満たせば依頼なしでよい）か人 | `execplan/…` ブランチの PR | ファイルを足す。`todo`・`未`・`human — 着手の了承` |
 | 了承 | 厳格は人（AI は人の指示があるときだけ転記）。標準は AI（独立レビューが ExecPlan を読んで合格としたとき。指摘は直してから） | `main` へ入る PR（作成の PR の中でもよい） | `todo`・`未`・`human — 着手の了承` → `todo`・日付・`AI`。着手前に人の作業が要るなら `todo`・日付・`human — <理由>` |
 | 着手前の人の作業が済んだ | 人（AI は人の指示で転記） | `main` へ入る PR | `todo`・日付・`human — <理由>` → `todo`・日付・`AI` |
-| 了承済みの内容を変える（着手前。`todo` のときだけ。PR 分割の区切りで `main` に入った `paused` は着手後なので、次の PR の作業ブランチで「作業中」の行に従う） | 変える PR を出す人か AI | `main` へ入る PR | 同じ PR で `Approved: 未`・`Next Actor: human — 着手の了承` に戻す。了承の遷移と同じ主体（厳格は人、標準は独立レビューに合格した AI）がマージ前に新しい日付を書けば、そのまま了承になる（`Next Actor: AI` も同時に） |
+| 了承済みの内容を変える（着手前。`todo` のときだけ。`main` 上の `paused`（PR 分割の区切り・途中の PR の誤マージ）は着手後なので、次の作業ブランチの最初のコミット（再開）で `in_progress` にしてから「作業中」の行に従う） | 変える PR を出す人か AI | `main` へ入る PR | 同じ PR で `Approved: 未`・`Next Actor: human — 着手の了承` に戻す。了承の遷移と同じ主体（厳格は人、標準は独立レビューに合格した AI）がマージ前に新しい日付を書けば、そのまま了承になる（`Next Actor: AI` も同時に） |
 | 了承済みの内容を変える（作業中） | 厳格は `execplan-run` が止め、人が再了承する。標準は `execplan-run` が独立レビューで再了承する | 作業ブランチの PR | 厳格: → `paused`・`human — 再了承: <何を変えたいか>`。変える内容を同じコミットで入れておき、人が PR の中で `Approved` を新しい日付に書き換えれば（AI は人の指示で転記し、指示のコメントを `Decision Log` に結ぶ）再了承で、`paused`・`AI` になる。標準: 変える内容と理由を `Decision Log` に書き、独立レビューが合格すれば `Approved` を新しい日付（`AI（独立レビュー合格）`）にして続ける。状態は `in_progress` のまま |
 | 着手 | `execplan-run` | 作業ブランチの最初のコミット（push して draft PR） | `todo` → `in_progress`・`AI` |
 | 単位の完了 | `execplan-run` | 作業ブランチ | `Progress` だけ変わる |
@@ -195,7 +195,7 @@ ExecPlan 003 は `plans.py` を、004 は `execplan-run` を作る ExecPlan で�
 PR を分けたときの進め方（`execplan-run` が従う）:
 
 - ブランチは `plan/<連番>-<名前>-pr<番号>`。PR<n+1> のブランチは、PR<n> が `main` に入ってから `origin/main` から切る（積み重ねた PR は作らない）
-- 次の PR がある PR<n> の最後の単位を終えたら `Status: paused`・`Next Actor: AI` にし、PR<n> の最後の単位の `Progress` の行に「PR<n+1> は PR<n> のマージ後」と書き添え、PR<n> を Ready for review にし、`agent-authority.md`「自律マージの条件」を満たせばマージして PR<n+1> へ進む（厳格なら人の指示を待つ）。PR<n+1> の最初のコミットも着手と同じく、すぐ push して draft PR を作る。PR<n> がマージされると `main` 上でこの状態になり、`ready` に現れる（マージ待ちは open PR で分かるので `human` にしない）。最後の PR の最後の単位を終えたら、区切りではなく「全単位の完了」で `done`・`なし` にする（`lint` は全単位が完了した `paused`・`AI` を拒否する）。後続の PR の単位をすべてやめるときは、受け入れ条件の削除に当たるので「了承済みの内容を変える（作業中）」で再了承を受け、`Approved` が新しい日付になったら `done`・`なし` にする（上の「許される組」の `paused`・`AI` の条件）
+- 次の PR がある PR<n> の最後の単位を終えたら `Status: paused`・`Next Actor: AI` にし、PR<n> の最後の単位の `Progress` の行に「PR<n+1> は PR<n> のマージ後」と書き添え、PR<n> を Ready for review にし、`agent-authority.md`「自律マージの条件」を満たせばマージして PR<n+1> へ進む（厳格なら人の指示を待つ）。PR<n+1> の最初のコミットも着手と同じく、すぐ push して draft PR を作る。PR<n> がマージされると `main` 上でこの状態になり、`ready` に現れる（マージ待ちは open PR で分かるので `human` にしない）。最後の PR の最後の単位を終えたら、区切りではなく「全単位の完了」で `done`・`なし` にする（`lint` は全単位が完了した `paused`・`AI` を拒否する）。後続の PR の単位をすべてやめるのは ExecPlan の残りをやめることなので、レビュー強度によらず人が決める（`agent-authority.md`「人が決めること」6）。人が決めたら「了承済みの内容を変える（作業中）」の厳格の手順で再了承を記録し、`done`・`なし` にする（上の「許される組」の `paused`・`AI` の条件）
 - 子 Issue は各 PR の本文の `Closes #<子 Issue>` で閉じ、親 Issue は最後の PR の本文に `Closes #<親 Issue>` を足して閉じる
 
 ## レビュー強度
@@ -209,7 +209,7 @@ PR を分けたときの進め方（`execplan-run` が従う）:
   5. 削除が主題の変更
   6. フック・CI など、守りの仕組みそのもの
 
-迷ったら厳格にする。強度は AI が決めて書き、理由を添える。人は覆せる（覆したら了承をやり直す）。厳格の ExecPlan を AI が了承することはない（`plans.py lint` が、厳格で了承者が `AI` で始まるものをエラーにする。ExecPlan 004 で用意する）。
+迷ったら厳格にする。強度は AI が決めて書き、理由を添える。人は覆せる（覆したら了承をやり直す）。厳格の ExecPlan を AI が了承することはない（`plans.py lint` が、厳格で了承者が `AI` で始まるものをエラーにする。ExecPlan 004 で用意する。それまでは目視で確かめる）。
 
 ---
 
