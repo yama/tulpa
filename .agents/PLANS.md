@@ -141,7 +141,7 @@ GitHub: 未同期
 | 作成 | AI（`execplan-create`。「ExecPlan のファイルを作る時期」を満たせば依頼なしでよい）か人 | `execplan/…` ブランチの PR | ファイルを足す。`todo`・`未`・`human — 着手の了承` |
 | 了承 | 厳格は人（AI は人の指示があるときだけ転記）。標準は AI（独立レビューが ExecPlan を読んで合格としたとき。指摘は直してから） | `main` へ入る PR（作成の PR の中でもよい） | `todo`・`未`・`human — 着手の了承` → `todo`・日付・`AI`。着手前に人の作業が要るなら `todo`・日付・`human — <理由>` |
 | 着手前の人の作業が済んだ | 人（AI は人の指示で転記） | `main` へ入る PR | `todo`・日付・`human — <理由>` → `todo`・日付・`AI` |
-| 了承済みの内容を変える（着手前） | 変える PR を出す人か AI | `main` へ入る PR | 同じ PR で `Approved: 未`・`Next Actor: human — 着手の了承` に戻す。了承の遷移と同じ主体（厳格は人、標準は独立レビューに合格した AI）がマージ前に新しい日付を書けば、そのまま了承になる（`Next Actor: AI` も同時に） |
+| 了承済みの内容を変える（着手前。`todo` のときだけ。PR 分割の区切りで `main` に入った `paused` は着手後なので、次の PR の作業ブランチで「作業中」の行に従う） | 変える PR を出す人か AI | `main` へ入る PR | 同じ PR で `Approved: 未`・`Next Actor: human — 着手の了承` に戻す。了承の遷移と同じ主体（厳格は人、標準は独立レビューに合格した AI）がマージ前に新しい日付を書けば、そのまま了承になる（`Next Actor: AI` も同時に） |
 | 了承済みの内容を変える（作業中） | 厳格は `execplan-run` が止め、人が再了承する。標準は `execplan-run` が独立レビューで再了承する | 作業ブランチの PR | 厳格: → `paused`・`human — 再了承: <何を変えたいか>`。変える内容を同じコミットで入れておき、人が PR の中で `Approved` を新しい日付に書き換えれば（AI は人の指示で転記し、指示のコメントを `Decision Log` に結ぶ）再了承で、`paused`・`AI` になる。標準: 変える内容と理由を `Decision Log` に書き、独立レビューが合格すれば `Approved` を新しい日付（`AI（独立レビュー合格）`）にして続ける。状態は `in_progress` のまま |
 | 着手 | `execplan-run` | 作業ブランチの最初のコミット（push して draft PR） | `todo` → `in_progress`・`AI` |
 | 単位の完了 | `execplan-run` | 作業ブランチ | `Progress` だけ変わる |
