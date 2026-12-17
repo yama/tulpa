@@ -45,6 +45,7 @@ RULE_STRENGTH = "PLANS.md「レビュー強度」"
 # --exclude-in-flight で open PR を取る上限。取得件数がこれに達したら、取りこぼしの恐れがあるので止める
 GH_PR_LIMIT = 1000
 GH_FIXTURE_ENV = "PLANS_GH_PR_LIST_FIXTURE"
+GH_TIMEOUT_SECONDS = 120
 IN_FLIGHT_BRANCH_RE = re.compile(r"^plan/(\d{3})-")
 RULE_STATE = "PLANS.md「許される組」"
 APPROVAL_WAIT = "human — 着手の了承"
@@ -695,6 +696,8 @@ def open_pr_heads(root: Path) -> list[dict]:
 
     fixture = os.environ.get(GH_FIXTURE_ENV)
     if fixture is not None:
+        # 本番で誤って設定したまま走らせたことに気づけるように、使ったことを必ず出す
+        print(f"plans.py: open PR を gh ではなく {GH_FIXTURE_ENV}（{fixture}）から読む", file=sys.stderr)
         try:
             raw = Path(fixture).read_text(encoding="utf-8")
         except OSError as exc:
@@ -703,9 +706,11 @@ def open_pr_heads(root: Path) -> list[dict]:
         cmd = ["gh", "pr", "list", "--state", "open", "--limit", str(GH_PR_LIMIT),
                "--json", "headRefName,isCrossRepository"]
         try:
-            proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
+            proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=GH_TIMEOUT_SECONDS)
         except FileNotFoundError as exc:
             raise PlansError("--exclude-in-flight には gh が要る（作業中の ExecPlan を判定できない）") from exc
+        except subprocess.TimeoutExpired as exc:
+            raise PlansError(f"gh pr list が {GH_TIMEOUT_SECONDS} 秒で終わらない（作業中の ExecPlan を判定できない）") from exc
         if proc.returncode != 0:
             raise PlansError(f"gh pr list が失敗した（作業中の ExecPlan を判定できない）: {proc.stderr.strip()}")
         raw = proc.stdout

@@ -484,14 +484,66 @@ class ReadyTest(RepoTestCase):
         self.assertEqual([r["id"] for r in json.loads(out)], ["003"])
         self.assertEqual(self.ready_ids(), ["003", "005"])  # 付けなければ残る
 
+    def run_with_fake_gh(self, stdout: str) -> tuple[int, str, str, list]:
+        # gh だけを差し替え、渡った引数を控える（git は本物）。フィクスチャの環境変数は外す
+        env = {k: v for k, v in os.environ.items() if k != plans.GH_FIXTURE_ENV}
+        calls: list = []
+        real_run = subprocess.run
+
+        def fake(cmd, *a, **kw):
+            if cmd and cmd[0] == "gh":
+                calls.append((list(cmd), kw))
+                return subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr="")
+            return real_run(cmd, *a, **kw)
+
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(plans.subprocess, "run", side_effect=fake):
+            code, out, err = self.run_cli("ready", "--json", "--ref", "main", "--exclude-in-flight")
+        return code, out, err, calls
+
     def test_exclude_in_flight_reads_past_the_default_30(self) -> None:
-        # gh の既定の上限（30件）で切ると、31件目以降の作業中を見落とす
+        # gh の既定の上限（30件）で切ると、31件目以降の作業中を見落とす。gh に渡す引数そのものを確かめる
         self.two_ready_plans()
         prs = [{"headRefName": f"docs/x{i}", "isCrossRepository": False} for i in range(40)]
         prs.append({"headRefName": "plan/005-b-pr2", "isCrossRepository": False})
-        code, out, err = self.ready_in_flight(prs)
+        code, out, err, calls = self.run_with_fake_gh(json.dumps(prs))
         self.assertEqual(code, 0, err)
         self.assertEqual([r["id"] for r in json.loads(out)], ["003"])
+        self.assertEqual(len(calls), 1)
+        cmd, kw = calls[0]
+        self.assertEqual(cmd[:3], ["gh", "pr", "list"])
+        self.assertEqual(cmd[cmd.index("--limit") + 1], str(plans.GH_PR_LIMIT))
+        self.assertEqual(cmd[cmd.index("--state") + 1], "open")
+        self.assertEqual(cmd[cmd.index("--json") + 1], "headRefName,isCrossRepository")
+        self.assertGreater(plans.GH_PR_LIMIT, 30)
+        self.assertIn("timeout", kw)
+
+    def test_exclude_in_flight_passes_just_below_the_limit(self) -> None:
+        self.two_ready_plans()
+        prs = [{"headRefName": f"docs/{i}", "isCrossRepository": False} for i in range(plans.GH_PR_LIMIT - 1)]
+        code, out, err = self.ready_in_flight(prs)
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["id"] for r in json.loads(out)], ["003", "005"])
+
+    def test_exclude_in_flight_announces_the_fixture(self) -> None:
+        self.two_ready_plans()
+        _, _, err = self.ready_in_flight([])
+        self.assertIn(plans.GH_FIXTURE_ENV, err)
+
+    def test_exclude_in_flight_stops_when_gh_hangs(self) -> None:
+        self.two_ready_plans()
+        env = {k: v for k, v in os.environ.items() if k != plans.GH_FIXTURE_ENV}
+        real_run = subprocess.run
+
+        def hangs(cmd, *a, **kw):
+            if cmd and cmd[0] == "gh":
+                raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+            return real_run(cmd, *a, **kw)
+
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(plans.subprocess, "run", side_effect=hangs):
+            code, out, err = self.run_cli("ready", "--json", "--ref", "main", "--exclude-in-flight")
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("終わらない", err)
 
     def test_exclude_in_flight_ignores_fork_and_other_prefixes(self) -> None:
         self.two_ready_plans()
