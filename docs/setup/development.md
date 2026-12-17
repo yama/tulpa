@@ -18,7 +18,7 @@ Laravel はまだ導入していません。導入は ExecPlan 006（Laravel 基
 - Git
 - python3（開発ハーネスのフックとスクリプトが使う）
 
-開発環境は Laravel Sail で動かします。PHP・Composer・Node.js・MySQL はコンテナ内で動かし、ホストへ入れて回しません。開発用の DB は MySQL 8.0 です。MariaDB 10.6 との互換は CI で確かめます（この検査は ExecPlan 006 で導入します。今の CI は `harness` ワークフローの ExecPlan の書式検査とハーネスの単体テストだけです）。
+開発環境は Laravel Sail で動かします。PHP・Composer・Node.js・MySQL はコンテナ内で動かし、ホストへ入れて回しません。開発用の DB は MySQL 8.0 です。MariaDB 10.6 との互換は CI で確かめます（この検査は ExecPlan 006 で導入します。今の CI は、すべての PR で回る `harness` ワークフロー（ExecPlan の書式検査とハーネスの単体テスト）と、フックの関連ファイルを変えた PR でだけ回る `claude_hooks` ワークフロー（フックのテスト3本）だけです）。
 
 技術スタックの正本は [../requirements.md](../requirements.md) の「6. 技術スタック」です。
 
