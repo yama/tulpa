@@ -99,7 +99,7 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 - [ ] U2: `implementer` と `reviewer` のサブエージェント定義を作る
 - [ ] U3: `plans.py ready` に `--exclude-in-flight` を足し、作業中（open PR のある）ExecPlan を除けるようにする。テストは `gh` の出力をフィクスチャで差し替えて書く
 - [ ] U4: 自律マージの条件を確かめてからマージする `scripts/merge-pr.sh` を作り、フック `block-destructive` で `gh pr merge`（`gh api` 経由のマージを含む）を止めてこのスクリプトへ誘導する。`sail artisan …` を `php artisan …` と同じに判定する対応も足し、それぞれテストを書く
-- [ ] U5: `execplan-run` スキルを書く（選択・準備・単位ループ・記録・完了と自律マージ・中断・再開・並行・PR の分割・人への依頼）
+- [ ] U5: `execplan-run` スキルを書く（選択・準備・単位ループ・記録・完了と自律マージ・中断・再開・並行・PR の分割・人への依頼と判断のまとめ）
 - [ ] U6: 権限規定・`execplan-create`・`execplan-update`・`AGENTS.md`・`CLAUDE.md`・`CODEX.md`・`agent-workflow.md` を `execplan-run` と `merge-pr.sh` に合わせて更新する
 
 ## Surprises & Discoveries
@@ -132,7 +132,10 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
   Date/Author: 2026-12-17 / メンテナ決定
 - Decision: AI に任せる範囲を広げる（`agent-authority.md`「人が決めること」「自律マージの条件」）。上の「人の指示があればマージ」の決定を置き換える。`execplan-run` は完了時に自動レビューの指摘対応 → 最後の head で独立レビュー → `scripts/merge-pr.sh` の順で進める。`merge-pr.sh` は条件を機械的に確かめ（チェック0件は不成立、合格コメントは40桁の SHA と投稿者で照合、厳格は base と head の両方で判定、自分自身は `origin/main` のものだけ）、`--match-head-commit` でマージする。フックは `gh pr merge` を deny にしてスクリプトへ誘導し、`--human-instructed` だけ ask にする。U4 と U6 の順を入れ替え、マージの仕組みを先に作る（スキルと文書がそれを前提にするため）。
   Rationale: メンテナの決定（2026-12-17。「人の判断がまだまだ多い。できるだけ AI に任せたい」）。これまでの判断はほぼすべて推奨案のまま選ばれていた。人の承認を外す代わりに、安全網を機械で確かめる形にした。独立レビュー（Fable）の修正必須9件（必須チェックが0件で条件が空振りする、`merge-pr.sh` ができるまでの期間、強度の引き下げの抜け道、PR のブランチのスクリプトで自分をマージできる、守りのパスの漏れ、合格後のコミットで SHA が合わなくなる順序など）を反映した。この ExecPlan は厳格のままで、メンテナがこの変更の組み込みを指示したことを再了承として扱う（`.agents/PLANS.md`「了承の効力」）。
+  Date/Author: 2026-12-17 / メンテナ決定- Decision: U5 に「判断のまとめ」を足す。判断が要る点をその場で人に聞かず、AI が決めてよいものは決めて記録し、人が決めることは材料を残して依存しない作業を進め、作業が尽きたときに1回にまとめて出す。
+  Rationale: メンテナの決定（2026-12-17。「細かい判断が必要な状況が続き、AI 自走が効かない」）。その日の質問を分類すると、仕組みが無くて聞いたもの（PR #6 とこの ExecPlan で解消）、一度きりの準備（済み）、本当に人が決めること（残る）に分かれた。残るものは件数ではなく割り込みの回数を減らす。業務ルールを仮決めしない原則（`AGENTS.md`）は変えない。厳格のこの ExecPlan の範囲を広げるので、メンテナが U5 への組み込みを指示したことを再了承として扱う（`.agents/PLANS.md`「了承の効力」）。
   Date/Author: 2026-12-17 / メンテナ決定
+
 ## Outcomes & Retrospective
 
 （完了時に書く）
@@ -182,6 +185,7 @@ U5: `execplan-run` スキルの本文は、次の流れを短い手順で書く�
 6a. `done` の後のレビュー指摘: 自律で同じ作業ブランチで直し、6 の独立レビューとマージをやり直す。状態の扱いは `.agents/PLANS.md`「状態の表」の該当行に従う
 7. 中断・判断待ち: `Progress` を最新にし、`Status: paused` と `Next Actor` を書き、判断に要る材料（選択肢・推奨・影響）を ExecPlan と PR に残してコミット・push する。その後 `plans.py ready --exclude-in-flight` で次の ExecPlan があれば続ける
 8. 再開: 人が連番を指定したときだけ行う。その ExecPlan の open PR のブランチとワークツリーを見つけ（ワークツリーが無ければ作る。別のセッションが使っているワークツリーは使わない）、`paused`・`human` なら人の判断を確かめて記録し（`.agents/PLANS.md`「着手できる ExecPlan と再開」）、`git status --short` と `Progress` と最新のコミットを照合してから、未完了の最初の単位に戻る。未コミットの変更は捨てずに中身を確かめる
+7a. 判断のまとめ: 判断が要る点に気づいたら、その場で人に聞かない。戻せて推奨案がはっきりしていて「人が決めること」（`agent-authority.md`）に当たらないものは AI が決め、`Decision Log` に書いて「決めたこと」に載せる。人が決めることは、選択肢・推奨案・影響・決まるまで止まる作業を添えて ExecPlan（`Next Actor: human`）と PR に書き、その判断に依存しない単位と ExecPlan を進める。業務ルールは仮決めしない（答えが出るまで、それに依存する作業は止めたまま）。人への依頼は、そのセッションで進められる作業が尽きたとき（または人が状況を尋ねたとき）に1回にまとめて出す。中身は「決めてほしいこと」（`plans.py status` で `Next Actor` が `human` の ExecPlan と、open PR で人に渡した指摘を集め、番号を付け、推奨案のままなら番号だけで答えられる形にする）と「AI が決めたこと」（前回のまとめ以降。人は覆せる）の2つ
 9. 並行: 別の ExecPlan を同時に進めるときは、別のセッションで同じスキルを呼ぶ。同じワークツリーを2つのセッションで使わない
 10. PR の分割: `## PR Split` のある ExecPlan は `.agents/PLANS.md`「PR の分け方」に従う。PR<n> の最後の単位を終えたら、6 と同じ手順で自動レビューの指摘対応・独立レビュー・`merge-pr.sh` を行う。PR<n> がマージされると `main` 上で `paused`・`AI` になり、`ready` に現れるので、次の PR のブランチを `origin/main` から切って続ける
 
@@ -218,6 +222,7 @@ U6: 権限規定の「自律実行可」と「自律マージの条件」から 
 - [U4] フックのテストで、`gh pr merge 5 --merge`・`gh api -X PUT repos/o/r/pulls/5/merge`・`gh api graphql -f query='mutation{mergePullRequest(…)}'` が deny になる。`bash scripts/merge-pr.sh 5 --human-instructed`・`./scripts/merge-pr.sh --human-instructed 5`・`sh scripts/merge-pr.sh 5 --human-instructed`・`bash -c 'scripts/merge-pr.sh 5 --human-instructed'` が ask になり、`bash scripts/merge-pr.sh 5` は deny にも ask にもならない。`./vendor/bin/sail artisan config:cache`・`sail artisan optimize` が deny になり、`gh pr view 5`・`gh pr ready 5`・`./vendor/bin/sail artisan migrate` は deny にも ask にもならない。`bash .claude/scripts/tests/test-block-destructive.sh` が通る
 - [U5] `test -f .claude/skills/execplan-run/SKILL.md` が成功し（`.agents/skills/` へのシンボリックリンク経由）、前付けの `name` が `execplan-run`
 - [U5] `execplan-run` の `SKILL.md` に、単位の開始コミットを「Plan of Work」の単位ループの定義どおりに git の履歴から求めるコマンドがあり、開始コミットをセッションの記憶やファイルに控える手順が無い。そのコマンドを、一時 Git リポジトリのフィクスチャで次の場合に実行すると、期待するコミットを返す（テストで確かめる）: 中断前に実装をコミットしてから再開した単位（直前の単位の `Progress` のコミット）、U1（着手のコミット）、PR 分割の2本目の最初の単位（直前の単位の `[x]` が `main` 側にあってもブランチの最初のコミット）、単位の境目で `origin/main` をマージした後の単位（そのマージコミット。main の変更がレビューの差分に入らない。衝突を解いたマージなら、レビューに渡す入力に `git show --cc` の結果が含まれる）、直前の単位の行に後から理由を書き足した場合（最初に `[x]` にしたコミットのまま）
+- [U5] 同じ `SKILL.md` が「判断のまとめ」の手順を持つ: 判断が要る点をその場で人に聞かず、`agent-authority.md`「人が決めること」に当たらず戻せて推奨案がはっきりしたものは AI が決めて `Decision Log` に書き、人が決めることは ExecPlan と PR に材料（選択肢・推奨案・影響・止まる作業）を書いて依存しない作業を進め、進められる作業が尽きたときに「決めてほしいこと」（番号付き・推奨案なら番号だけで答えられる）と「AI が決めたこと」を1回にまとめて出す。業務ルールを仮決めして進める手順を持たない
 - [U6] `grep -rnE "ExecPlan 004 で用意する|ExecPlan 004 の後は|ExecPlan 004 で足す|merge-pr.sh. が .main. に入るまで" AGENTS.md CLAUDE.md CODEX.md .agents docs --exclude-dir=plans` が何も返さない（用意したものを未来形で書いた注記と、導入前の暫定の段落が残っていない）。`plans.py lint` が通る
 ## Idempotence and Recovery
 
