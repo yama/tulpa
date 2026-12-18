@@ -6,7 +6,8 @@ name: harness
 #   - ExecPlan は進捗の正本。どのファイルを触った PR でも回す（paths で絞らない。必須チェックにできる形にする）
 #   - 0件のスイート・スキップのあるテスト・登録したのに実行ファイルが無いスイートは verify.sh が失敗にする
 #   - テストのコマンドをここへ直接書かない。スイートを足すときは scripts/verify.sh の一覧に足す
-#   - この形（1行の run・if: / continue-on-error / shell: / env: を置かない）は scripts/tests/test-verify.sh が確かめる
+#   - この形（1行の run・if: / continue-on-error / shell: / env: / needs: / working-directory: を置かない・キーを引用符で
+#     囲まない）は scripts/tests/test-verify.sh が確かめる
 #   - laravel のグループ（Sail か PHP の要るスイート）は ci.yml がスイートの名前で指定する
 ###############################################################################################
 

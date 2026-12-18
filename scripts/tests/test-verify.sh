@@ -357,7 +357,8 @@ echo "== 登録したスイートがすべて CI で回る"
 # グループごとに回り方を確かめる（ExecPlan 006 U4。ci.yml の厳密な書き方は U5 の ci-coverage が確かめる）:
 #   - harness のグループ: すべての pull_request で走るワークフロー（on の pull_request に絞り込みが無い）が、1行の
 #     run: bash scripts/verify.sh --group harness を実行する。そのワークフローに if:・continue-on-error・shell:・env:・
-#     VERIFY_SUITES_FILE があれば数えない（ステップやジョブを飛ばす・失敗を通す・一覧を差し替える余地を残さない）
+#     needs:・working-directory:・VERIFY_SUITES_FILE があれば数えない（ステップやジョブを飛ばす・失敗を通す・別の場所で
+#     動かす・一覧を差し替える余地を残さない）。引用符で始まるキー・要素と、同じ行で閉じない引用符の値も数えない（行で読めないため）
 #   - laravel のグループ: すべての pull_request で走る ci.yml に --suite <名前> がある（下の ci_uncovered）
 #   - どちらのグループにも無いスイート・両方にあるスイートは CI で回らないものとして落とす
 # ワークフローは YAML の読み込みに依存を足さず、行で読む。コメント行と、複数行の run（| や >）の中身は構造として読まない
@@ -403,8 +404,9 @@ if any("\t" in l[: indent(l) + 1] for l in lines):
     fail("字下げにタブがある")
 
 # 構造の行（コメント行・空行・複数行のスカラーの中身を除く）。複数行のスカラーの中身は、指示子のある行の字下げ
-# （リストの - の位置）より深い行をすべてとする（広く取る。中の run: を構造として数えないため）
-BLOCK = re.compile(r"^\s*(?:-\s+)?[^\s#][^:]*:\s*[|>][-+0-9]*$")
+# （リストの - の位置）より深い行をすべてとする（広く取る。中の run: を構造として数えないため）。キーの無いリストの
+# 要素（- | や - >）もブロックスカラーとして扱う
+BLOCK = re.compile(r"^\s*(?:-\s+)?(?:[^\s#|>][^:]*:\s*)?[|>][-+0-9]*$")
 structural, content, base = [], [], None
 for i, l in enumerate(lines):
     if base is not None:
@@ -440,8 +442,18 @@ if mode == "trigger":
     print("OK")
     sys.exit(0)
 
-# harness: ステップやジョブを飛ばす・失敗を通す・一覧を差し替える書き方が無い（複数行の中身も含めて探す）
-BANNED = re.compile(r"^\s*(?:-\s+)?(if|continue-on-error|shell|env)\s*:")
+# harness: 行で読む前提を崩す書き方が無い。引用符で始まるキー・要素（"if": のように BANNED をすり抜ける）と、
+# 同じ行で閉じない引用符の値（複数行の引用符スカラーの中に run: の形の行を隠せる）は、読めないものとして落とす
+KEYVAL = re.compile(r"^\s*(?:-\s+)?[^\s\"'#][^:]*:\s+([\"'].*)$")
+CLOSED = {'"': re.compile(r'^"(?:[^"\\]|\\.)*"'), "'": re.compile(r"^'(?:[^']|'')*'")}
+for _, l in structural:
+    if re.match(r"^\s*(?:-\s+)?[\"']", l):
+        fail("引用符で始まるキーか要素がある")
+    m = KEYVAL.match(l.rstrip())
+    if m and not CLOSED[m.group(1)[0]].match(m.group(1)):
+        fail("同じ行で閉じない引用符の値がある")
+# ステップやジョブを飛ばす・失敗を通す・別の場所で動かす・一覧を差し替える書き方が無い（複数行の中身も含めて探す）
+BANNED = re.compile(r"^\s*(?:-\s+)?(if|continue-on-error|shell|env|needs|working-directory)\s*:")
 for l in [l for _, l in structural] + content:
     m = BANNED.match(l)
     if m:
@@ -545,6 +557,16 @@ wf_expect "--group を2つ並べると数えない" harness ng "$(wf_variant two
 wf_expect "verify.sh を直接呼ばない run は数えない" harness ng "$(wf_variant echo "s=s.replace('run: bash scripts/verify.sh --group','run: echo bash scripts/verify.sh --group')")"
 wf_expect "行末のコメントの中の --group harness は数えない" harness ng "$(wf_variant incomment "s=s.replace('--group harness\n','--suite plans-lint # --group harness\n')")"
 wf_expect "引用符で囲んだ run は数えない（形を1つに限る）" harness ng "$(wf_variant quoted "s=s.replace('run: bash scripts/verify.sh --group harness','run: \"bash scripts/verify.sh --group harness\"')")"
+wf_expect "引用符付きのキー \"if\": は数えない" harness ng "$(wf_variant qif "s=s.replace('$RUNLINE','        \"if\": false\n$RUNLINE')")"
+wf_expect "引用符付きのキー 'continue-on-error': は数えない" harness ng "$(wf_variant qcoe "s=s.replace('$RUNLINE','        \'continue-on-error\': true\n$RUNLINE')")"
+wf_expect "引用符付きのキー \"env\": は数えない" harness ng "$(wf_variant qenv "s=s.replace('    runs-on:','    \"env\":\n      FOO: bar\n    runs-on:')")"
+wf_expect "キーの無いリストのブロックスカラー（- |）の中の run: の形の行は数えない" harness ng "$(wf_variant listlit "s=s.replace('$RUNLINE','        with:\n          args:\n            - |\n              run: bash scripts/verify.sh --group harness')")"
+wf_expect "キーの無いリストのブロックスカラー（- >）の中の run: の形の行は数えない" harness ng "$(wf_variant listfold "s=s.replace('$RUNLINE','        with:\n          args:\n            - >-\n              run: bash scripts/verify.sh --group harness')")"
+wf_expect "複数行の二重引用符スカラーの中の run: の形の行は数えない" harness ng "$(wf_variant dq "s=s.replace('$RUNLINE','        run: \"echo start\n          run: bash scripts/verify.sh --group harness\n          done\"\n$RUNLINE')")"
+wf_expect "複数行の一重引用符スカラーの中の run: の形の行は数えない" harness ng "$(wf_variant sq "s=s.replace('$RUNLINE','        run: \'echo start\n          run: bash scripts/verify.sh --group harness\n          done\'\n$RUNLINE')")"
+wf_expect "needs: があると数えない" harness ng "$(wf_variant needs "s=s.replace('    runs-on:','    needs: setup\n    runs-on:')")"
+wf_expect "working-directory: があると数えない" harness ng "$(wf_variant wd "s=s.replace('$RUNLINE','        working-directory: docs\n$RUNLINE')")"
+wf_expect "同じ行で閉じた引用符の値（with の python-version: \"3.12\"）は許す" harness ok "$(wf_variant qclosed "s=s.replace('      - name: Verify\n','      - name: Setup\n        with:\n          python-version: \"3.12\"\n          note: \'it\'\'s # ok\'\n      - name: Verify\n')")"
 wf_expect "絞り込みの無いワークフローは trigger を満たす" trigger ok "$WORK/wf/good.yml"
 wf_expect "paths で絞ったワークフローは trigger を満たさない" trigger ng "$WORK/wf/paths.yml"
 

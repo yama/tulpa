@@ -93,6 +93,10 @@ c_delete_laravel() { gc rm -q composer.json; }
 case_range "Laravel のファイルの削除は all" all c_delete_laravel
 c_lookalike() { put docs-old/a.md; put .agents.bak; }
 case_range "許可リストの名前に似たパス（docs-old/・.agents.bak）は all" all c_lookalike
+c_docs_php() { put docs/sample.php '<?php'; }
+case_range "docs/sample.php だけの変更は all（Pint が読む）" all c_docs_php
+c_dot_php() { put .agents/fixtures/x.php '<?php'; }
+case_range "ドットのディレクトリの下の *.php も all（狭い側）" all c_dot_php
 c_space() { put "docs/名前 に空白.md"; }
 case_range "空白や日本語を含むハーネスのパスは harness" harness c_space
 
@@ -126,6 +130,9 @@ expect "追跡外の Laravel のファイルだけで all" all --worktree "$BASE
 rm -f "$repo/app/Http/New.php"; rmdir "$repo/app/Http"
 put docs/a.md changed; put .agents/plans/new.md
 expect "ハーネスだけの未コミットの変更（変更と追跡外）で harness" harness --worktree "$BASE"
+put docs/sample.php '<?php'
+expect "追跡外の docs/sample.php だけで all（Pint が読む）" all --worktree "$BASE"
+rm -f "$repo/docs/sample.php"
 gc add docs/a.md
 put vendor/autoload.php; put .env APP_PORT=1; put .agents/state/verify/latest.json '{}'
 expect "無視されたファイル（vendor・.env・.agents/state）は見ない" harness --worktree "$BASE"

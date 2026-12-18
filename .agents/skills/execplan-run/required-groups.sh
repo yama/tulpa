@@ -28,6 +28,11 @@ set -uo pipefail
 # 入れないもの: AGENTS.md（ExecPlan 006 U7 の用語の検査が読む）・scripts/verify.sh（スイートの一覧と判定）・
 # scripts/laravel-run.sh（Laravel のスイートの実行）・.github/（ci.yml を含む）・Laravel のファイル・
 # ルートの設定ファイル（.gitignore・.editorconfig など）。ハーネスのスクリプトは1本ずつ書く（新しいスクリプトは足すまで all）
+# どこにあっても *.php は入れない（下の is_harness_only が一覧より先に all にする）: laravel-pint（pint --test）は
+# ドットで始まるディレクトリの外の *.php をすべて読み、pint.json は preset だけで除外を足せない。docs/ の下の *.php も
+# 読まれるので、docs/ を許可しても *.php は harness にしない（ドットのディレクトリの下も、狭い側に倒して all）
+# 見直す時期: laravel のグループにスイートを足す単位（と、既存の laravel のスイートが読むパスを広げる単位）で、
+# そのスイートがこの一覧のパスを読まないかを確かめ、読むならここから外すか除外を足す
 HARNESS_ONLY=(
   .agents/
   .claude/
@@ -47,6 +52,7 @@ die() { echo "required-groups.sh: $*" >&2; exit 1; }
 is_harness_only() { # is_harness_only <リポジトリのルートからのパス>
   local p=$1 a
   case "$p" in
+    *.php) return 1 ;;  # Pint が読む（上の注記）
     AGENTS.md) return 1 ;;
     */*) ;;
     *.md) return 0 ;;
