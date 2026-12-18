@@ -111,6 +111,8 @@ if args[:1] == ["api"]:
     rest = [a for a in rest if a != "--paginate"]
     if rest[0] == "graphql":
         query = next(a for a in rest if a.startswith("query="))
+        if "checkRuns" in query:
+            print(json.dumps(load("check-apps.json"))); sys.exit(0)
         if "reviewThreads" in query:
             cursor = next((a.split("=", 1)[1] for a in rest if a.startswith("cursor=")), "first")
             print(json.dumps(load("threads-%s.json" % cursor))); sys.exit(0)
@@ -199,6 +201,11 @@ perms = {"yama": "admin"}
 threads = {"first": {"nodes": [{"isResolved": True}], "pageInfo": {"hasNextPage": False, "endCursor": None}}}
 age = 10    # Ready 化・push からの分
 label = True
+# head のチェックを付けたアプリ（GraphQL の checkSuites.app.slug）。チェック名から既定を決める
+app_slugs = {"CodeRabbit": "coderabbitai"}
+extra_runs = []       # rollup に出ない同じ head のチェック（GraphQL でだけ見える）
+apps_head = head      # GraphQL が返す head
+apps_paged = False    # checkSuites に続きのページがある
 
 if case == "draft": pr["isDraft"] = True
 elif case == "fork": pr["isCrossRepository"] = True
@@ -210,8 +217,37 @@ elif case == "checks-failed":
 elif case == "checks-cancelled":
     pr["statusCheckRollup"].append({"__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "CANCELLED"})
 elif case in ("checks-skipped", "checks-neutral"):
-    # 完了していても SUCCESS 以外は成功に数えない（「すべて完了して成功」）
-    pr["statusCheckRollup"][1]["conclusion"] = "SKIPPED" if case == "checks-skipped" else "NEUTRAL"
+    # CI のチェック（期待するチェック harness）は SUCCESS だけを成功に数える（「すべて完了して成功」）
+    pr["statusCheckRollup"][0]["conclusion"] = "SKIPPED" if case == "checks-skipped" else "NEUTRAL"
+elif case in ("ci-other-skipped", "ci-other-neutral"):
+    # harness 以外の CI のチェックも同じ
+    pr["statusCheckRollup"].append({"__typename": "CheckRun", "name": "hooks", "status": "COMPLETED",
+                                    "conclusion": "SKIPPED" if case == "ci-other-skipped" else "NEUTRAL"})
+elif case in ("review-check-neutral", "review-check-skipped", "review-check-neutral-young",
+              "review-check-neutral-old", "review-check-spoof", "review-check-spoof-mixed",
+              "review-check-head-moved", "review-check-other-app-name", "review-check-paged"):
+    # 自動レビュー（CodeRabbit）のチェックの NEUTRAL・SKIPPED は「未実施」。条件 4 で扱う
+    pr["statusCheckRollup"][1]["conclusion"] = "SKIPPED" if case == "review-check-skipped" else "NEUTRAL"
+    if case in ("review-check-neutral-young", "review-check-neutral-old"):
+        # CodeRabbit は head をレビューしていない（利用上限）
+        reviews = [r for r in reviews if r["user"]["login"] != "coderabbitai[bot]"]
+        age = 5 if case == "review-check-neutral-young" else 40
+    if case == "review-check-spoof":
+        # 同じ名前のチェックを GitHub Actions のジョブが付けた（名前だけの偽装）
+        app_slugs["CodeRabbit"] = "github-actions"
+    if case == "review-check-spoof-mixed":
+        # 本物の CodeRabbit の NEUTRAL に加えて、同じ名前の別のアプリのチェックがある
+        extra_runs.append({"name": "CodeRabbit", "status": "COMPLETED", "conclusion": "NEUTRAL",
+                           "slug": "github-actions"})
+    if case == "review-check-other-app-name":
+        # 本物のアプリでも、一覧に無い名前のチェックは CI と同じ扱い
+        pr["statusCheckRollup"][1]["name"] = "CodeRabbit Extra"
+        app_slugs["CodeRabbit Extra"] = "coderabbitai"
+    if case == "review-check-head-moved": apps_head = "1" * 40
+    if case == "review-check-paged": apps_paged = True
+elif case == "review-check-status-neutral":
+    # コミットのステータス（StatusContext）は付けたアプリを確かめられないので例外にしない
+    pr["statusCheckRollup"][1] = {"__typename": "StatusContext", "context": "CodeRabbit", "state": "NEUTRAL"}
 elif case == "no-harness": pr["statusCheckRollup"][0]["name"] = "lint"
 elif case == "thread": threads["first"]["nodes"].append({"isResolved": False})
 elif case == "thread-page2":
@@ -281,11 +317,23 @@ times = {"data": {"repository": {"pullRequest": {
     "commits": {"nodes": [{"commit": {"oid": head, "committedDate": ago(age + 1),
                                       "checkSuites": {"nodes": [{"createdAt": ago(age)}]}}}]}}}}}
 if case == "times-repo-null": times = {"data": {"repository": None}}
+suites = []
+for item in pr["statusCheckRollup"]:
+    if not isinstance(item, dict) or item.get("__typename") != "CheckRun":
+        continue
+    run = {"name": item["name"], "status": item["status"], "conclusion": item.get("conclusion")}
+    suites.append({"app": {"slug": app_slugs.get(item["name"], "github-actions")},
+                   "checkRuns": {"pageInfo": {"hasNextPage": False}, "nodes": [run]}})
+for run in extra_runs:
+    suites.append({"app": {"slug": run.pop("slug")},
+                   "checkRuns": {"pageInfo": {"hasNextPage": False}, "nodes": [run]}})
+check_apps = {"data": {"repository": {"pullRequest": {"commits": {"nodes": [{"commit": {
+    "oid": apps_head, "checkSuites": {"pageInfo": {"hasNextPage": apps_paged}, "nodes": suites}}}]}}}}}
 def dump(name, value):
     with open(os.path.join(out, name), "w") as handle:
         json.dump(value, handle, ensure_ascii=False)
 dump("pr.json", pr); dump("files.json", files); dump("reviews.json", reviews)
-dump("comments.json", comments); dump("times.json", times)
+dump("comments.json", comments); dump("times.json", times); dump("check-apps.json", check_apps)
 for key, value in threads.items():
     dump("threads-%s.json" % key, {"data": {"repository": {"pullRequest": {"reviewThreads": value}}}})
 for login, value in perms.items():
@@ -331,6 +379,14 @@ echo "== すべて満たせばマージしてラベルを付ける"
 run ok "$SHA_X" feature/x 5;                      expect_merge "すべて満たす" "$SHA_X"
 run review-stale-old "$SHA_X" feature/x 5;        expect_merge "自動レビューが古い head でも30分以上たてば進む" "$SHA_X"
 case "$out" in *"30分"*|*"分たったので進む"*) ok "古い head で進んだことを表示" ;; *) ng "古い head で進んだことの表示が無い" "$out" ;; esac
+run review-check-neutral "$SHA_X" feature/x 5;    expect_merge "自動レビューのチェックが NEUTRAL でもレビューが head にあれば進む" "$SHA_X"
+case "$out" in *"CodeRabbit"*"未実施"*) ok "自動レビューのチェックの未実施を表示" ;; *) ng "自動レビューのチェックの未実施の表示が無い" "$out" ;; esac
+if called 'checkRuns'; then ok "自動レビューのチェックを付けたアプリを照会する"; else ng "アプリを照会していない" "$(cat "$fx/calls.log")"; fi
+run review-check-skipped "$SHA_X" feature/x 5;    expect_merge "自動レビューのチェックが SKIPPED でも進む" "$SHA_X"
+run review-check-neutral-old "$SHA_X" feature/x 5; expect_merge "自動レビューのチェックが NEUTRAL でレビューが無くても30分以上たてば進む" "$SHA_X"
+case "$out" in *"CodeRabbit が head に追い付いていないが"*) ok "NEUTRAL のレビューを条件 4 で無いものとして進んだことを表示" ;; *) ng "条件 4 で進んだことの表示が無い" "$out" ;; esac
+run ok "$SHA_X" feature/x 5
+if called 'checkRuns'; then ng "NEUTRAL・SKIPPED が無いのにアプリを照会した" "$(cat "$fx/calls.log")"; else ok "NEUTRAL・SKIPPED が無ければアプリを照会しない"; fi
 run ok "$SHA_X" feature/x --human-instructed 5;   expect_merge "--human-instructed が先でも番号を読む" "$SHA_X"
 if called '["pr", "view", "5", "-R", "github.com/o/r"'; then ok "gh pr view に origin の owner/name をホストまで固定して -R で渡す"
 else ng "gh pr view に -R github.com/o/r を渡していない" "$(cat "$fx/calls.log")"; fi
@@ -347,8 +403,18 @@ run checks-zero "$SHA_X" feature/x 5;             expect_stop "チェック0件"
 run checks-running "$SHA_X" feature/x 5;          expect_stop "チェック実行中" "実行中のチェック"
 run checks-failed "$SHA_X" feature/x 5;           expect_stop "チェック失敗" "成功していないチェック"
 run checks-cancelled "$SHA_X" feature/x 5;        expect_stop "チェックのキャンセル" "成功していないチェック"
-run checks-skipped "$SHA_X" feature/x 5;          expect_stop "チェックの SKIPPED" "成功していないチェックがある: CodeRabbit（SKIPPED）"
-run checks-neutral "$SHA_X" feature/x 5;          expect_stop "チェックの NEUTRAL" "成功していないチェックがある: CodeRabbit（NEUTRAL）"
+run checks-skipped "$SHA_X" feature/x 5;          expect_stop "CI のチェック harness の SKIPPED" "成功していないチェックがある: harness（SKIPPED）"
+run checks-neutral "$SHA_X" feature/x 5;          expect_stop "CI のチェック harness の NEUTRAL" "成功していないチェックがある: harness（NEUTRAL）"
+run ci-other-skipped "$SHA_X" feature/x 5;        expect_stop "harness 以外の CI のチェックの SKIPPED" "成功していないチェックがある: hooks（SKIPPED）"
+run ci-other-neutral "$SHA_X" feature/x 5;        expect_stop "harness 以外の CI のチェックの NEUTRAL" "成功していないチェックがある: hooks（NEUTRAL）"
+run review-check-spoof "$SHA_X" feature/x 5;      expect_stop "CodeRabbit という名前のチェックを別のアプリが付けた（NEUTRAL）" "成功していないチェックがある: CodeRabbit（NEUTRAL"
+run review-check-spoof-mixed "$SHA_X" feature/x 5; expect_stop "本物の NEUTRAL に同じ名前の別のアプリのチェックが混ざる" "成功していないチェックがある: CodeRabbit（NEUTRAL"
+run review-check-other-app-name "$SHA_X" feature/x 5; expect_stop "自動レビューのアプリでも一覧に無い名前のチェック" "成功していないチェックがある: CodeRabbit Extra（NEUTRAL）"
+run review-check-status-neutral "$SHA_X" feature/x 5; expect_stop "コミットのステータスの CodeRabbit は例外にしない" "成功していないチェックがある: CodeRabbit（NEUTRAL）"
+run review-check-head-moved "$SHA_X" feature/x 5; expect_stop "アプリの照会で head が変わっていた" "チェック: 確かめられない"
+run review-check-paged "$SHA_X" feature/x 5;      expect_stop "アプリの照会でチェックスイートに続きがある" "チェック: 確かめられない"
+run review-check-neutral-young "$SHA_X" feature/x 5; expect_stop "自動レビューのチェックが NEUTRAL で30分未満（条件 4 で待つ）" "CodeRabbit が head に追い付いていない"
+case "$out" in *"成功していないチェック"*) ng "自動レビューの NEUTRAL を条件 3 の欠けにした" "$out" ;; *) ok "自動レビューの NEUTRAL は条件 3 の欠けにしない" ;; esac
 run no-harness "$SHA_X" feature/x 5;              expect_stop "harness が無い" "期待するチェック harness"
 run thread "$SHA_X" feature/x 5;                  expect_stop "未解決スレッド" "未解決のレビュースレッド"
 run thread-page2 "$SHA_X" feature/x 5;            expect_stop "未解決スレッド（2ページ目）" "未解決のレビュースレッドが 1 件"
@@ -485,6 +551,20 @@ while IFS=$'\t' read -r kind label _; do
   printf '%s' "$cond4" | grep -qF "$label" || missing_rev="$missing_rev $label"
 done <<<"$config"
 if [ -z "$missing_rev" ]; then ok "自動レビューの一覧が agent-authority.md の条件4に書いてある"; else ng "条件4に無い自動レビュー:$missing_rev"; fi
+# 自動レビューのチェック（チェック名・アプリの slug・自動レビューの名前）: 実物は PR #12 の rollup と checkSuites.app
+review_checks=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "review-check" {print $2 "\t" $3 "\t" $4}')
+if [ "$review_checks" = $'CodeRabbit\tcoderabbitai\tCodeRabbit' ]; then ok "自動レビューのチェックは CodeRabbit（アプリ coderabbitai）だけ"
+else ng "自動レビューのチェックの一覧が想定と違う" "$review_checks"; fi
+bad_rc=""
+reviewer_labels=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "reviewer" {print $2}')
+while IFS=$'\t' read -r cname slug rlabel; do
+  [ -n "$cname" ] || continue
+  printf '%s\n' "$reviewer_labels" | grep -qxF "$rlabel" || bad_rc="$bad_rc 自動レビューの一覧に無い:$rlabel"
+  printf '%s\n' "$checks" | grep -qxF "$cname" && bad_rc="$bad_rc 期待するチェックと重なる:$cname"
+  printf '%s' "$cond3" | grep -qF "\`$cname\`" || bad_rc="$bad_rc 条件3にチェック名が無い:$cname"
+  printf '%s' "$cond3" | grep -qF "\`$slug\`" || bad_rc="$bad_rc 条件3にアプリが無い:$slug"
+done <<<"$review_checks"
+if [ -z "$bad_rc" ]; then ok "自動レビューのチェックが自動レビューの一覧・agent-authority.md の条件3と合う"; else ng "自動レビューのチェックの不整合:$bad_rc"; fi
 
 echo "---------------------------------------------"
 echo "成功: $pass / 失敗: $fail"
