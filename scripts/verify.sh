@@ -1,21 +1,27 @@
 #!/usr/bin/env bash
-# 検証の共通入口。ローカルと CI の両方がこれを呼ぶ（ExecPlan 004 U1）
+# 検証の共通入口。ローカルと CI の両方がこれを呼ぶ（ExecPlan 004 U1。グループは ExecPlan 006 U4）
 #
-#   bash scripts/verify.sh                       # 登録された全スイート
+#   bash scripts/verify.sh                       # 登録された全スイート（全グループ）
+#   bash scripts/verify.sh --group harness       # グループの全スイート（複数指定可。--suite と併用できない）
 #   bash scripts/verify.sh --suite plans-lint    # 一部だけ（複数指定可）
-#   bash scripts/verify.sh --list                # 登録されたスイートの名前
+#   bash scripts/verify.sh --list [--group 名前]  # 登録されたスイートの名前（--group でそのグループに絞る）
 #
 # スイートごとに成否・検査件数・所要時間を表示し、1つでも失敗・欠落・0件があれば非ゼロで終わる。
 # 結果は HEAD の SHA と未コミット変更の有無（dirty）とともに書く。全スイートの実行は .agents/state/verify/<SHA>.json と
-# latest.json に、--suite での一部の実行は latest-partial.json にだけ書く（一部の結果で全体の記録を上書きしないため）。
-# dirty: true の結果と、一部の実行の結果は、単位の完了の根拠にしない。スイートの実行中に HEAD か作業ツリーが
+# latest.json に、--group でのグループの実行は latest-groups.json に、--suite での一部の実行は latest-partial.json に
+# だけ書く（一部の結果で全体の記録を上書きしないため）。記録の groups は、実行したグループ（全スイートなら全グループ、
+# --suite なら空）。complete: true は全スイートの実行だけ。グループの実行を単位の完了の根拠にできるのは、
+# .agents/skills/execplan-run/required-groups.sh がそのグループで足りると判定した単位だけ（execplan-run の手順 3 の 5）。
+# dirty: true の結果と、--suite の一部の実行の結果は、単位の完了の根拠にしない。スイートの実行中に HEAD か作業ツリーが
 # 変わったら dirty: true にして失敗にする。
 #
-# 終了コード: 0 全部通過 / 1 失敗・欠落・0件がある / 2 使い方の誤り
+# 終了コード: 0 全部通過 / 1 失敗・欠落・0件がある / 2 使い方の誤り（一覧の誤りを含む）
 #
 # スイートの一覧は下の SUITES に持つ。後続の ExecPlan が行を足す。
 # 環境変数 VERIFY_SUITES_FILE で別のファイルに差し替えられる（verify.sh 自身のテスト用）。
-# 1行1スイートで、`名前::存在を確かめるパス::件数を取り出す正規表現::失敗にする正規表現::コマンド`。
+# 1行1スイートで、`グループ::名前::存在を確かめるパス::件数を取り出す正規表現::失敗にする正規表現::コマンド`。
+#   - グループは SUITE_GROUPS のどれか1つ（harness: Sail 不要 / laravel: Sail か CI のランナーが要る）。空・未知の名前、
+#     同じ名前のスイートを2つのグループに置くことは一覧の誤り（終了コード 2）
 #   - 件数の正規表現は ERE で、最初の括弧が件数。出力の最後に一致した行を使う。取り出せないか0なら失敗
 #   - 失敗にする正規表現は、出力のどこかに一致したら失敗（空なら使わない）。例: unittest のスキップ
 #   - 存在を確かめるパスが無ければ「欠落」で失敗（登録したのに実行ファイルが無い）
@@ -27,21 +33,25 @@ set -uo pipefail
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "verify.sh: git リポジトリの中で実行する" >&2; exit 2; }
 cd "$ROOT" || exit 2
 
+# 知っているグループ（この順で記録の groups に書く）
+SUITE_GROUPS=(harness laravel)
+
 read -r -d '' SUITES <<'EOF'
-hooks-block-destructive::.claude/scripts/tests/test-block-destructive.sh::^成功: ([0-9]+) /::::bash .claude/scripts/tests/test-block-destructive.sh
-hooks-conversation-history-guard::.claude/scripts/tests/test-conversation-history-guard.sh::^成功: ([0-9]+) /::::bash .claude/scripts/tests/test-conversation-history-guard.sh
-hooks-entry::.claude/scripts/tests/test-hook-entry.sh::^成功: ([0-9]+) /::::bash .claude/scripts/tests/test-hook-entry.sh
-plans-tests::.agents/scripts/tests::^Ran ([0-9]+) tests? in::^(OK|FAILED) \(.*skipped=::python3 -m unittest discover -s .agents/scripts/tests -v
-plans-lint::.agents/scripts/plans.py::^問題なし（([0-9]+) 件の ExecPlan を検査）::::python3 .agents/scripts/plans.py lint
-verify-self::scripts/tests/test-verify.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-verify.sh
-merge-pr::scripts/tests/test-merge-pr.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-merge-pr.sh
-execplan-run-unit-start::.agents/skills/execplan-run/tests/test-unit-start.sh::^成功: ([0-9]+) /::::bash .agents/skills/execplan-run/tests/test-unit-start.sh
-laravel-run-self::scripts/tests/test-laravel-run.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-laravel-run.sh
-laravel-pest::vendor/bin/pest::^[[:space:]]*Tests:[[:space:]].*[^0-9]([0-9]+) passed::^[[:space:]]*Tests:.*[0-9]+ (skipped|incomplete|risky|todos?|warnings?)::bash scripts/laravel-run.sh vendor/bin/pest --colors=never
-laravel-pint::vendor/bin/pint::^[[:space:]]*PASS[[:space:]]+\.+[[:space:]]+([0-9]+) files?[[:space:]]*$::::bash scripts/laravel-run.sh vendor/bin/pint --test --no-ansi
+harness::hooks-block-destructive::.claude/scripts/tests/test-block-destructive.sh::^成功: ([0-9]+) /::::bash .claude/scripts/tests/test-block-destructive.sh
+harness::hooks-conversation-history-guard::.claude/scripts/tests/test-conversation-history-guard.sh::^成功: ([0-9]+) /::::bash .claude/scripts/tests/test-conversation-history-guard.sh
+harness::hooks-entry::.claude/scripts/tests/test-hook-entry.sh::^成功: ([0-9]+) /::::bash .claude/scripts/tests/test-hook-entry.sh
+harness::plans-tests::.agents/scripts/tests::^Ran ([0-9]+) tests? in::^(OK|FAILED) \(.*skipped=::python3 -m unittest discover -s .agents/scripts/tests -v
+harness::plans-lint::.agents/scripts/plans.py::^問題なし（([0-9]+) 件の ExecPlan を検査）::::python3 .agents/scripts/plans.py lint
+harness::verify-self::scripts/tests/test-verify.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-verify.sh
+harness::merge-pr::scripts/tests/test-merge-pr.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-merge-pr.sh
+harness::execplan-run-unit-start::.agents/skills/execplan-run/tests/test-unit-start.sh::^成功: ([0-9]+) /::::bash .agents/skills/execplan-run/tests/test-unit-start.sh
+harness::execplan-run-required-groups::.agents/skills/execplan-run/tests/test-required-groups.sh::^成功: ([0-9]+) /::::bash .agents/skills/execplan-run/tests/test-required-groups.sh
+harness::laravel-run-self::scripts/tests/test-laravel-run.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-laravel-run.sh
+laravel::laravel-pest::vendor/bin/pest::^[[:space:]]*Tests:[[:space:]].*[^0-9]([0-9]+) passed::^[[:space:]]*Tests:.*[0-9]+ (skipped|incomplete|risky|todos?|warnings?)::bash scripts/laravel-run.sh vendor/bin/pest --colors=never
+laravel::laravel-pint::vendor/bin/pint::^[[:space:]]*PASS[[:space:]]+\.+[[:space:]]+([0-9]+) files?[[:space:]]*$::::bash scripts/laravel-run.sh vendor/bin/pint --test --no-ansi
 # laravel-larastan: PHPStan は検査したファイルの数を出さないので、--debug が1行ずつ出す検査したファイルのパス（/ で始まり .php で
 # 終わる行。raw 形式の違反の行は「パス:行:内容」なので数えない）を数え、終了コードは PHPStan のものを返す
-laravel-larastan::vendor/bin/phpstan::^検査したファイル: ([0-9]+) 件$::::out=$(bash scripts/laravel-run.sh vendor/bin/phpstan analyse --debug --no-progress --no-ansi --memory-limit=1G --error-format=raw 2>&1); rc=$?; printf '%s\n' "$out"; printf '検査したファイル: %s 件\n' "$(grep -cE '^/.+\.php$' <<<"$out")"; exit "$rc"
+laravel::laravel-larastan::vendor/bin/phpstan::^検査したファイル: ([0-9]+) 件$::::out=$(bash scripts/laravel-run.sh vendor/bin/phpstan analyse --debug --no-progress --no-ansi --memory-limit=1G --error-format=raw 2>&1); rc=$?; printf '%s\n' "$out"; printf '検査したファイル: %s 件\n' "$(grep -cE '^/.+\.php$' <<<"$out")"; exit "$rc"
 EOF
 
 if [ -n "${VERIFY_SUITES_FILE:-}" ]; then
@@ -49,11 +59,14 @@ if [ -n "${VERIFY_SUITES_FILE:-}" ]; then
   SUITES=$(cat "$VERIFY_SUITES_FILE")
 fi
 
-names=() paths=() counts=() fails=() cmds=()
+is_group() { local g; for g in "${SUITE_GROUPS[@]}"; do [ "$g" = "$1" ] && return 0; done; return 1; }
+
+names=() groups_of=() paths=() counts=() fails=() cmds=()
 while IFS= read -r line; do
   case "$line" in ''|'#'*) continue ;; esac
-  [[ $line == *::*::*::*::* ]] || { echo "verify.sh: スイートの行の形が違う（区切り :: が4つ要る）: $line" >&2; exit 2; }
+  [[ $line == *::*::*::*::*::* ]] || { echo "verify.sh: スイートの行の形が違う（区切り :: が5つ要る。先頭はグループ）: $line" >&2; exit 2; }
   rest=$line
+  g=${rest%%::*}; rest=${rest#*::}
   n=${rest%%::*}; rest=${rest#*::}
   p=${rest%%::*}; rest=${rest#*::}
   c=${rest%%::*}; rest=${rest#*::}
@@ -61,14 +74,20 @@ while IFS= read -r line; do
   if [ -z "$n" ] || [ -z "$p" ] || [ -z "$c" ] || [ -z "$rest" ]; then
     echo "verify.sh: スイートの行の形が違う: $line" >&2; exit 2
   fi
-  for existing in ${names[@]+"${names[@]}"}; do
-    [ "$existing" = "$n" ] && { echo "verify.sh: スイートの名前が重複している: $n" >&2; exit 2; }
+  [ -n "$g" ] || { echo "verify.sh: スイート $n がどのグループにも属していない（行の先頭に ${SUITE_GROUPS[*]} のどれかを書く）" >&2; exit 2; }
+  is_group "$g" || { echo "verify.sh: スイート $n のグループ $g は知らない（知っているのは ${SUITE_GROUPS[*]}）" >&2; exit 2; }
+  for i in "${!names[@]}"; do
+    [ "${names[$i]}" = "$n" ] || continue
+    if [ "${groups_of[$i]}" != "$g" ]; then
+      echo "verify.sh: スイート $n が2つのグループ（${groups_of[$i]} と $g）に属している" >&2; exit 2
+    fi
+    echo "verify.sh: スイートの名前が重複している: $n" >&2; exit 2
   done
-  names+=("$n") paths+=("$p") counts+=("$c") fails+=("$f") cmds+=("$rest")
+  names+=("$n") groups_of+=("$g") paths+=("$p") counts+=("$c") fails+=("$f") cmds+=("$rest")
 done <<<"$SUITES"
 [ "${#names[@]}" -gt 0 ] || { echo "verify.sh: スイートが1つも登録されていない" >&2; exit 2; }
 
-selected=()
+selected=() sel_groups=() list=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --suite)
@@ -77,15 +96,51 @@ while [ $# -gt 0 ]; do
       for n in ${names[@]+"${names[@]}"}; do [ "$n" = "$2" ] && found=1; done
       [ "$found" = 1 ] || { echo "verify.sh: 登録されていないスイート: $2（--list で一覧）" >&2; exit 2; }
       selected+=("$2"); shift 2 ;;
-    --list) printf '%s\n' "${names[@]}"; exit 0 ;;
-    -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --group)
+      [ $# -ge 2 ] || { echo "verify.sh: --group に名前が要る（${SUITE_GROUPS[*]}）" >&2; exit 2; }
+      is_group "$2" || { echo "verify.sh: 知らないグループ: $2（知っているのは ${SUITE_GROUPS[*]}）" >&2; exit 2; }
+      sel_groups+=("$2"); shift 2 ;;
+    --list) list=1; shift ;;
+    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "verify.sh: 知らない引数: $1" >&2; exit 2 ;;
   esac
 done
+if [ "${#selected[@]}" -gt 0 ] && [ "${#sel_groups[@]}" -gt 0 ]; then
+  echo "verify.sh: --group と --suite は一緒に使えない（グループの実行と一部の実行は記録の書き先が違う）" >&2; exit 2
+fi
+if [ "$list" = 1 ] && [ "${#selected[@]}" -gt 0 ]; then
+  echo "verify.sh: --list と --suite は一緒に使えない（絞るなら --group）" >&2; exit 2
+fi
 
-is_selected() {
+in_sel_groups() { # 引数のグループが --group で選ばれたか（選ばれていなければ偽）
+  local g; for g in ${sel_groups[@]+"${sel_groups[@]}"}; do [ "$g" = "$1" ] && return 0; done
+  return 1
+}
+# 記録に書くグループ（SUITE_GROUPS の順・重複なし）: 全スイートなら全部、--group なら選んだもの、--suite なら空
+run_groups=()
+for g in "${SUITE_GROUPS[@]}"; do
+  if [ "${#selected[@]}" -eq 0 ] && { [ "${#sel_groups[@]}" -eq 0 ] || in_sel_groups "$g"; }; then run_groups+=("$g"); fi
+done
+group_mode=0; [ "${#sel_groups[@]}" -gt 0 ] && group_mode=1
+
+if [ "$list" = 1 ]; then
+  for i in "${!names[@]}"; do
+    if [ "$group_mode" = 0 ] || in_sel_groups "${groups_of[$i]}"; then printf '%s\n' "${names[$i]}"; fi
+  done
+  exit 0
+fi
+if [ "$group_mode" = 1 ]; then
+  for g in "${run_groups[@]}"; do
+    has=0
+    for i in "${!names[@]}"; do [ "${groups_of[$i]}" = "$g" ] && has=1; done
+    [ "$has" = 1 ] || { echo "verify.sh: グループ $g にスイートが1つも無い" >&2; exit 2; }
+  done
+fi
+
+is_selected() { # is_selected <番号>
+  if [ "$group_mode" = 1 ]; then in_sel_groups "${groups_of[$1]}"; return; fi
   [ "${#selected[@]}" -eq 0 ] && return 0
-  local s; for s in "${selected[@]}"; do [ "$s" = "$1" ] && return 0; done
+  local s; for s in "${selected[@]}"; do [ "$s" = "${names[$1]}" ] && return 0; done
   return 1
 }
 
@@ -114,7 +169,7 @@ results="$tmp/results.tsv"
 overall=0
 for i in "${!names[@]}"; do
   n=${names[$i]}
-  is_selected "$n" || continue
+  is_selected "$i" || continue
   log="$tmp/$n.log"
   start=$(date +%s.%N)
   status=pass count=0 reason=""
@@ -157,15 +212,16 @@ if [ "$after" != "$before" ]; then
   overall=1 dirty=true
   echo "FAIL  スイートの実行中に HEAD か作業ツリーが変わった（この結果は根拠にならない）"
 fi
-if [ "${#selected[@]}" -eq 0 ]; then complete=true; else complete=false; fi
+if [ "${#selected[@]}" -eq 0 ] && [ "$group_mode" = 0 ]; then complete=true; else complete=false; fi
+if [ "$complete" = true ]; then kind=all; elif [ "$group_mode" = 1 ]; then kind=groups; else kind=partial; fi
 
 # **記録は隔離モード（-I）で書く。** `python3 -` は作業ディレクトリ（ここではリポジトリの
 # ルート）を sys.path の先頭に置き、PYTHONPATH も読む。ルートに偽の `json.py` を置くと
 # 標準ライブラリより先に読まれ、失敗した結果を「全スイート通過」の記録に書き換えられる
-python3 -I - "$results" "$state_dir" "$sha" "$dirty" "$overall" "$complete" ${selected[@]+"${selected[@]}"} <<'PY' || { echo "verify.sh: 結果の記録に失敗した" >&2; exit 1; }
+python3 -I - "$results" "$state_dir" "$sha" "$dirty" "$overall" "$complete" "$kind" "${run_groups[*]}" ${selected[@]+"${selected[@]}"} <<'PY' || { echo "verify.sh: 結果の記録に失敗した" >&2; exit 1; }
 import json, os, sys, datetime
-results, state_dir, sha, dirty, overall, complete = sys.argv[1:7]
-selected = sys.argv[7:]
+results, state_dir, sha, dirty, overall, complete, kind, groups = sys.argv[1:9]
+selected = sys.argv[9:]
 suites = []
 with open(results, encoding="utf-8") as f:
     for line in f:
@@ -177,11 +233,12 @@ record = {
     "ok": overall == "0",
     "complete": complete == "true",
     "selected": selected,
+    "groups": groups.split(),
     "finished_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
     "suites": suites,
 }
 text = json.dumps(record, ensure_ascii=False, indent=2) + "\n"
-names = (f"{sha}.json", "latest.json") if complete == "true" else ("latest-partial.json",)
+names = {"all": (f"{sha}.json", "latest.json"), "groups": ("latest-groups.json",), "partial": ("latest-partial.json",)}[kind]
 for name in names:
     tmp = os.path.join(state_dir, f"{name}.{os.getpid()}.tmp")
     with open(tmp, "w", encoding="utf-8") as f:
@@ -191,6 +248,8 @@ PY
 
 if [ "$overall" -eq 0 ] && [ "$complete" = true ]; then
   echo "全スイート通過（$sha, dirty: $dirty）"
+elif [ "$overall" -eq 0 ] && [ "$kind" = groups ]; then
+  echo "グループ ${run_groups[*]} の全スイートが通過（グループの実行。complete: false。$sha, dirty: $dirty）"
 elif [ "$overall" -eq 0 ]; then
   echo "選んだスイートが通過（一部の実行。単位の完了の根拠にしない。$sha, dirty: $dirty）"
 else

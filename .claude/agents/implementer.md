@@ -14,6 +14,7 @@ model: inherit
 - その単位の受け入れ条件（`Validation and Acceptance` の `[U<n>]` の行）
 - `Scope` と `Excluded`
 - 作業ディレクトリ（その ExecPlan のワークツリー）
+- 単位の開始コミット `S`（検証のグループを決めるのに使う）
 - 修正の依頼なら、レビュー役の修正必須の指摘（ファイル:行と直し方）
 
 足りなければ推測で埋めず、足りないものを返して止める。
@@ -22,7 +23,7 @@ model: inherit
 
 1. ExecPlan の `Plan of Work` のその単位の段落と、`Source Documents` のうち単位に関係するものを読む
 2. 受け入れ条件を満たすように実装し、テストを書く。`Scope` の外と `Excluded` には触らない
-3. `bash scripts/verify.sh` を実行し、結果（終了コードと失敗したスイート）を確かめる
+3. 検証のグループを `bash .agents/skills/execplan-run/required-groups.sh --worktree <S>` で決め、出力が `harness` なら `bash scripts/verify.sh --group harness`、`all` なら `bash scripts/verify.sh`（全スイート。Laravel のスイートは Sail の起動が要る）を実行し、結果（終了コードと失敗したスイート）を確かめる。出力が非ゼロなら推測で選ばず、そのことを返す
 4. 下の形で返す
 
 ## やらないこと
@@ -37,7 +38,7 @@ model: inherit
 
 ```text
 変更したファイル: <パスの一覧と、それぞれ何を変えたか1行>
-検証: <bash scripts/verify.sh の終了コードと、失敗したスイート（無ければ なし）>
+検証: <required-groups.sh --worktree の出力、実行した verify.sh のコマンドと終了コード、失敗したスイート（無ければ なし）>
 受け入れ条件: <[U<n>] の行ごとに、満たしたか・どう確かめたか>
 想定外: <Surprises & Discoveries の候補。無ければ なし>
 残っていること: <終わらなかったこと。無ければ なし>

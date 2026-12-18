@@ -60,10 +60,12 @@ python3 .agents/scripts/plans.py lint     # ExecPlan の書式・依存関係・
 python3 .agents/scripts/plans.py status   # ExecPlan ごとの状態（--json・--milestone M1）
 python3 .agents/scripts/plans.py graph    # 依存関係
 python3 .agents/scripts/plans.py ready    # 着手できる ExecPlan（origin/main 上で判定。先に git fetch。--exclude-in-flight で open PR のあるものも除く）
-bash scripts/verify.sh                    # ローカルと CI で共通の検証入口（全スイート。単位の完了の根拠にできるのは全スイートの記録だけ）
+bash scripts/verify.sh                    # ローカルと CI で共通の検証入口（全スイート。Laravel のスイートは Sail の起動が要る）
+bash scripts/verify.sh --group harness    # ハーネスのグループだけ（Sail 不要）。単位の完了にどちらが要るかは required-groups.sh が決める
 bash scripts/verify.sh --suite plans-lint # 一部のスイートだけ（複数指定可。--list で名前の一覧）
 bash scripts/merge-pr.sh <番号>           # 自律マージ（条件は .agents/knowledge/agent-authority.md。gh pr merge を直接使わない）
 bash .agents/skills/execplan-run/unit-start.sh <ExecPlan のパス> <単位番号>  # 単位の開始コミット
+bash .agents/skills/execplan-run/required-groups.sh <開始コミット>..HEAD     # 単位の完了に要る検証のグループ（harness / all）
 python3 -m unittest discover -s .agents/scripts/tests -v
 bash .claude/scripts/tests/test-block-destructive.sh
 bash .claude/scripts/tests/test-conversation-history-guard.sh
