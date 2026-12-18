@@ -22,7 +22,7 @@ bash .claude/scripts/tests/test-conversation-history-guard.sh
 bash .claude/scripts/tests/test-hook-entry.sh
 ```
 
-CI（`.github/workflows/claude_hooks.yml`）も同じ3本を回す。
+CI では `harness` ワークフロー（`.github/workflows/harness.yml`）が `scripts/verify.sh` 経由で同じ3本をすべての PR で回す。
 
 ## stdin は `$(cat)` で読む
 

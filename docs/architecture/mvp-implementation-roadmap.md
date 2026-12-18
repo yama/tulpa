@@ -374,6 +374,6 @@ ExecPlan の分割案（M2 完了後に作る）:
 
 ## 7. 次の着手候補
 
-着手できる ExecPlan は `plans.py ready` で確かめる。`ready` は ExecPlan 004 で `--exclude-in-flight` ができるまで open PR のある ExecPlan も返すので、それまでは `.agents/PLANS.md`「着手できる ExecPlan と再開」の手順で作業中のブランチを別に確かめる。次の ExecPlan のファイルは、依存先が `main` に入ったら 4.1.1 の概要と条件から `execplan-create` で作る。
+着手できる ExecPlan は `plans.py ready --exclude-in-flight` で確かめる（`--exclude-in-flight` を付けないと open PR のある ExecPlan も返す。条件は `.agents/PLANS.md`「着手できる ExecPlan と再開」）。次の ExecPlan のファイルは、依存先が `main` に入ったら 4.1.1 の概要と条件から `execplan-create` で作る。
 
 M2 以降の ExecPlan は、M1 の完了後に M1 の成果（モデル・権限・UI 部品）を前提として作る。M2 の稼働記録は `Contract`（010）と、エンジニアのナビゲーション（008）に依存する。
