@@ -229,6 +229,62 @@ else
   ng "本物の一覧に laravel-pest の行が無い"
 fi
 
+echo "== 本物の laravel-pint の正規表現が Pint の集計行を正しく読む"
+# laravel-pest と同じ形: 本物の行の正規表現を使い、コマンドだけをサンプルを出す cat に替える
+pint_line=$(grep -E '^laravel-pint::' "$SRC")
+if [ -n "$pint_line" ]; then
+  rest=${pint_line#*::}; rest=${rest#*::}
+  pint_count=${rest%%::*}; rest=${rest#*::}
+  pint_fail=${rest%%::*}
+  mkdir -p "$WORK/pint" || exit 1
+  pint_case() { # pint_case <説明> <期待の終了コード> <期待の件数> <サンプルの行…>
+    local desc=$1 want=$2 cnt=$3 f; shift 3
+    f="$WORK/pint/$pass-$fail.txt"
+    printf '%s\n' "$@" >"$f"
+    run "$(list "pint-$pass-$fail" "pint::$f::$pint_count::$pint_fail::cat '$f'")"
+    if [ "$rc" -eq "$want" ] && [ "$(json latest.json 'd["suites"][0]["count"]')" = "$cnt" ]; then ok "$desc"; else ng "$desc（終了コード $rc、期待 $want・件数 $cnt）" "$out"; fi
+  }
+  pint_case "PASS の集計行の 39 files は件数39で通過" 0 39 '  ..........' '    PASS   .......................................... 39 files  '
+  pint_case "1 file（単数形）も読む" 0 1 '    PASS   .......................................... 1 file'
+  pint_case "FAIL の集計行（39 files, 2 style issues）は件数に読まない" 1 0 '    FAIL   ........................... 39 files, 2 style issues  ' '  ⨯ app/Models/User.php     single_quote'
+  pint_case "FIXED の集計行は件数に読まない" 1 0 '    FIXED   ...................... 1 file, 1 style issue fixed'
+  pint_case "集計行が無ければ件数0で失敗" 1 0 'laravel-run: sail'
+else
+  ng "本物の一覧に laravel-pint の行が無い"
+fi
+
+echo "== 本物の laravel-larastan のコマンドが検査したファイルを数える"
+# 本物のコマンドのうち PHPStan を呼ぶ部分（out=$( と ); rc= のあいだ）だけを、--debug の出力のサンプルを出す cat に替え、
+# 数え方（パスの行を数え、raw 形式の違反の行を数えない）と終了コードの受け渡しを本物のコマンドで確かめる
+lara_line=$(grep -E '^laravel-larastan::' "$SRC")
+lara_inner=""
+if [ -n "$lara_line" ]; then
+  rest=${lara_line#*::}; rest=${rest#*::}
+  lara_count=${rest%%::*}; rest=${rest#*::}
+  lara_fail=${rest%%::*}; lara_cmd=${rest#*::}
+  case "$lara_cmd" in
+    'out=$('*'); rc=$?;'*) lara_inner=${lara_cmd#'out=$('}; lara_inner=${lara_inner%%'); rc=$?;'*} ;;
+  esac
+fi
+if [ -n "$lara_inner" ] && [[ $lara_inner == *vendor/bin/phpstan* ]]; then
+  mkdir -p "$WORK/larastan" || exit 1
+  lara_case() { # lara_case <説明> <サンプルの終了コード> <期待の終了コード> <期待の件数> <サンプルの行…>
+    local desc=$1 src_rc=$2 want=$3 cnt=$4 f; shift 4
+    f="$WORK/larastan/$pass-$fail.txt"
+    printf '%s\n' "$@" >"$f"
+    run "$(list "lara-$pass-$fail" "larastan::$f::$lara_count::$lara_fail::${lara_cmd/"$lara_inner"/cat \'$f\'; (exit $src_rc)}")"
+    if [ "$rc" -eq "$want" ] && [ "$(json latest.json 'd["suites"][0]["count"]')" = "$cnt" ]; then ok "$desc"; else ng "$desc（終了コード $rc、期待 $want・件数 $cnt）" "$out"; fi
+  }
+  lara_case "パスの行を数えて件数3で通過" 0 0 3 'laravel-run: sail' 'Note: Using configuration file /var/www/html/phpstan.neon.' \
+    '/var/www/html/app/Models/User.php' '/var/www/html/config/app.php' '/home/runner/work/x/x/routes/web.php' \
+    'Running PHPStan\Rules\DeadCode\CallToMethodStatementWithoutImpurePointsRule on the collected data' ' [OK] No errors'
+  lara_case "raw 形式の違反の行（パス:行:内容）は数えず、PHPStan の終了コードで失敗" 1 1 2 \
+    '/var/www/html/app/U.php' '/var/www/html/app/V.php' '/var/www/html/app/U.php:7:Function u() should return int but returns string.'
+  lara_case "パスの行が無ければ件数0で失敗" 0 1 0 'laravel-run: sail' ' [OK] No errors'
+else
+  ng "本物の一覧に laravel-larastan の行が無いか、コマンドが out=\$(… vendor/bin/phpstan …); rc=\$?; の形でない"
+fi
+
 echo "== 登録したスイートがすべて CI で回る"
 # どのワークフローかの verify.sh の呼び出しに --suite <名前> があるか。受け付ける書き方は2つだけ:
 #   - 折り返しの run（harness.yml）: 行が「空白 --suite <名前>」だけ

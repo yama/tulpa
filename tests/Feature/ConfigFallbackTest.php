@@ -25,7 +25,11 @@ function configWithoutEnv(string $file, string $key, string $field): mixed
             throw new UnexpectedValueException("{$file} が配列を返さない");
         }
 
-        return $config[$field] ?? null;
+        if (! array_key_exists($field, $config)) {
+            throw new UnexpectedValueException("{$file} に {$field} が無い");
+        }
+
+        return $config[$field];
     } finally {
         if ($saved[0] !== false) {
             putenv("{$key}={$saved[0]}");
