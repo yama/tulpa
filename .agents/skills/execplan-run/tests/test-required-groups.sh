@@ -100,7 +100,8 @@ case_range "ドットのディレクトリの下の *.php も all（狭い側）
 # 生成物（laravel-build）が読むパス。U6 で HARNESS_ONLY を見直したときの確認を固定する
 c_build_input() { put "$build_input" y; }
 for build_input in resources/css/app.css resources/views/layouts/app.blade.php public/build/manifest.json \
-                   package-lock.json vite.config.js .npmrc scripts/compare-build.sh tests/Fixtures/tailwind/outside-scan.md; do
+                   package-lock.json vite.config.js .npmrc .nvmrc compose.yaml scripts/compare-build.sh \
+                   tests/Fixtures/tailwind/outside-scan.md; do
   case_range "生成物に効くパス（$build_input）だけの変更は all" all c_build_input
 done
 c_space() { put "docs/名前 に空白.md"; }

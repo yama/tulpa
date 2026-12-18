@@ -22,7 +22,7 @@ if [ $# -ne 2 ]; then
 fi
 committed=$1 rebuilt=$2
 
-list_files() { # list_files <ディレクトリ>: 相対パスを NUL 区切りで並べ替えて出す（通常のファイルでないものは「!」を付ける）
+list_files() { # list_files <ディレクトリ>: 「<種別> <相対パス>」を NUL 区切りで並べ替えて出す（種別は find の %y。通常のファイルは f）
   (cd "$1" && find . -mindepth 1 ! -type d -printf '%y %P\0') | LC_ALL=C sort -z
 }
 
@@ -35,7 +35,8 @@ for d in "$committed" "$rebuilt"; do
 done
 [ "$problems" -eq 0 ] || exit 1
 
-c_list=$(mktemp) r_list=$(mktemp) || exit 1
+c_list=$(mktemp) || exit 1
+r_list=$(mktemp) || { rm -f "$c_list"; exit 1; }
 trap 'rm -f "$c_list" "$r_list"' EXIT
 list_files "$committed" >"$c_list" || { echo "一覧を作れない: $committed"; exit 1; }
 list_files "$rebuilt" >"$r_list" || { echo "一覧を作れない: $rebuilt"; exit 1; }

@@ -14,10 +14,10 @@ use function Pest\Laravel\get;
 /** レイアウトで使い、生成物にあるはずの daisyUI の意味の色クラス */
 const LAYOUT_COLOR_CLASSES = ['bg-base-100', 'text-base-content'];
 
-/** 走査の範囲の外のフィクスチャ（tests/Fixtures/tailwind/）にだけあるクラス。ほかのファイルで使わない */
+/** 走査の範囲の外のフィクスチャ（tests/Fixtures/tailwind/）にだけあるクラスと、その色の値。ほかのファイルで使わない */
 const OUTSIDE_SCAN_CLASSES = [
-    'outside-scan.md' => 'bg-[#a1b2c3]',
-    'outside-scan.blade.php' => 'text-[#c3b2a1]',
+    'outside-scan.md' => ['bg-[#a1b2c3]', 'a1b2c3'],
+    'outside-scan.blade.php' => ['text-[#c3b2a1]', 'c3b2a1'],
 ];
 
 /** 文字列でなければテストを失敗にする（型を絞る） */
@@ -113,10 +113,12 @@ test('生成物の CSS にレイアウトで使った daisyUI の意味の色ク
 test('走査の範囲の外のフィクスチャにだけあるクラスが生成物の CSS に無い', function () {
     $css = builtCss();
 
-    foreach (OUTSIDE_SCAN_CLASSES as $fixture => $class) {
+    foreach (OUTSIDE_SCAN_CLASSES as $fixture => [$class, $color]) {
         // フィクスチャにそのクラスがあること（フィクスチャが変わって素通りしないため）
         expect(file_get_contents(base_path("tests/Fixtures/tailwind/{$fixture}")))->toContain("class=\"{$class}\"");
         expect($css)->not->toContain(classSelector($class));
+        // セレクタのエスケープの書き方に依らず、色の値そのもの（大文字小文字を問わない）も無い
+        expect(strtolower($css))->not->toContain($color);
     }
 });
 
@@ -134,17 +136,21 @@ test('Tailwind の走査の範囲の検査がフィクスチャの違反を落�
     expect($violations)->not->toBeEmpty()
         ->and(implode("\n", $violations))->toContain($expected);
 })->with([
-    '自動のソース検出のまま' => ['no-source-none.css', '@import tailwindcss:'],
-    'source(…) に走査の起点を渡す' => ['source-root.css', '@import tailwindcss source(../../)'],
-    '許可した一覧の外の @source' => ['extra-source.css', '@source ../../docs'],
-    '@source not' => ['source-not.css', '@source not ../views/x'],
-    '@source inline(…)' => ['source-inline.css', '@source inline(bg-red-500)'],
-    '同じ場所を別の書き方のパスで指す' => ['source-other-form.css', '@source ./../views'],
+    '自動のソース検出のまま' => ['no-source-none.css', "@import 'tailwindcss':"],
+    'source(…) に走査の起点を渡す' => ['source-root.css', "@import 'tailwindcss' source('../../')"],
+    'source(\'none\')（引用符付きはパス none）' => ['quoted-none.css', "@import 'tailwindcss' source('none')"],
+    '許可した一覧の外の @source' => ['extra-source.css', "@source '../../docs'"],
+    '@source not' => ['source-not.css', "@source not '../views/x'"],
+    '@source inline(…)' => ['source-inline.css', "@source inline('bg-red-500')"],
+    '同じ場所を別の書き方のパスで指す' => ['source-other-form.css', "@source './../views'"],
+    '文字列の中のコメントの記号で @source を隠す' => ['comment-in-string.css', '文字列の中にコメントの記号'],
+    'エスケープした at-rule の名前（@\\73ource）' => ['escaped-at-rule.css', 'バックスラッシュ'],
+    '閉じない文字列' => ['unclosed-string.css', '閉じない文字列'],
     '2つ目の @import' => ['second-import.css', '@import が 2 個'],
     '@import が無い' => ['no-import.css', '@import が 0 個'],
     '@config' => ['config.css', '@config: 許可しない指定'],
     '@reference' => ['reference.css', '@reference: 許可しない指定'],
-    'daisyui 以外の @plugin' => ['other-plugin.css', '@plugin @tailwindcss/typography'],
+    'daisyui 以外の @plugin' => ['other-plugin.css', "@plugin '@tailwindcss/typography'"],
     '大文字まじりの @Source' => ['uppercase.css', '@Source: 許可しない指定'],
     '閉じないコメント' => ['unclosed-comment.css', '閉じないコメント'],
     'ファイルが無い' => ['missing.css', '読めない'],

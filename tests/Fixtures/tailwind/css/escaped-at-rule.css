@@ -1,0 +1,4 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: escaped-at-rule: エスケープした at-rule の名前（@\73ource） */
+@import 'tailwindcss' source(none);
+@source '../views';
+@\73ource '../../docs';
