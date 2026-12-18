@@ -50,6 +50,9 @@ harness::laravel-run-self::scripts/tests/test-laravel-run.sh::^成功: ([0-9]+) 
 harness::ci-coverage::scripts/tests/test-ci-coverage.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-ci-coverage.sh
 harness::compare-build-self::scripts/tests/test-compare-build.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-compare-build.sh
 laravel::laravel-pest::vendor/bin/pest::^[[:space:]]*Tests:[[:space:]].*[^0-9]([0-9]+) passed::^[[:space:]]*Tests:.*[0-9]+ (skipped|incomplete|risky|todos?|warnings?)::bash scripts/laravel-run.sh vendor/bin/pest --colors=never
+# laravel-arch: Pest Architecture Testing（tests/Arch。phpunit.xml の Arch のテストスイート。既定の実行の Unit・Feature には
+# 含めない）。件数と失敗にする出力は laravel-pest と同じ（scripts/tests/test-verify.sh が一致を確かめる）
+laravel::laravel-arch::tests/Arch::^[[:space:]]*Tests:[[:space:]].*[^0-9]([0-9]+) passed::^[[:space:]]*Tests:.*[0-9]+ (skipped|incomplete|risky|todos?|warnings?)::bash scripts/laravel-run.sh vendor/bin/pest --colors=never --testsuite Arch
 laravel::laravel-pint::vendor/bin/pint::^[[:space:]]*PASS[[:space:]]+\.+[[:space:]]+([0-9]+) files?[[:space:]]*$::::bash scripts/laravel-run.sh vendor/bin/pint --test --no-ansi
 # laravel-larastan: PHPStan は検査したファイルの数を出さないので、--debug が1行ずつ出す検査したファイルのパス（/ で始まり .php で
 # 終わる行。raw 形式の違反の行は「パス:行:内容」なので数えない）を数え、終了コードは PHPStan のものを返す

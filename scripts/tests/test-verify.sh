@@ -299,7 +299,7 @@ unregistered_tests() { # unregistered_tests <ルート> <verify.sh> → どの�
 
 echo "== 本物の一覧"
 # 期待する一覧は手で持つ（verify.sh から写すと常に一致して検査にならない）。スイートを足したらここにも足す
-EXPECTED_SUITES="hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage compare-build-self laravel-pest laravel-pint laravel-larastan laravel-build"
+EXPECTED_SUITES="hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage compare-build-self laravel-pest laravel-arch laravel-pint laravel-larastan laravel-build"
 names=$(bash "$SRC" --list)
 if [ "$(printf '%s\n' $names | sort)" = "$(printf '%s\n' $EXPECTED_SUITES | sort)" ]; then
   ok "verify.sh --list が期待する一覧と一致する（$(printf '%s\n' $names | wc -l) 件）"
@@ -323,7 +323,7 @@ real_l=$(bash "$SRC" --list --group laravel) || ng "本物の一覧の --list --
 for want in hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage compare-build-self; do
   if grep -Fxq -- "$want" <<<"$real_h"; then ok "harness のグループ: $want"; else ng "harness のグループに無い: $want" "$real_h"; fi
 done
-for want in laravel-pest laravel-pint laravel-larastan laravel-build; do
+for want in laravel-pest laravel-arch laravel-pint laravel-larastan laravel-build; do
   if grep -Fxq -- "$want" <<<"$real_l" && ! grep -Fxq -- "$want" <<<"$real_h"; then ok "laravel のグループだけ: $want"; else ng "laravel のグループに無いか harness にもある: $want"; fi
 done
 
@@ -354,6 +354,23 @@ if [ -n "$pest_line" ]; then
   pest_case "集計行が無ければ件数0で失敗" 1 0 '  ✓ something passed'
 else
   ng "本物の一覧に laravel-pest の行が無い"
+fi
+
+echo "== 本物の laravel-arch が laravel-pest と同じ読み方で、Arch のテストスイートだけを実行する"
+# laravel-arch の件数と失敗にする出力の正規表現は laravel-pest と同じにする（上の laravel-pest のサンプルの検査がそのまま効く）。
+# 片方だけを緩めるとここで落ちる
+arch_line=$(grep -E '^laravel::laravel-arch::' "$SRC")
+if [ -n "$arch_line" ] && [ -n "$pest_line" ]; then
+  arch_rest=${arch_line#*::}; arch_rest=${arch_rest#*::}; arch_rest=${arch_rest#*::}
+  pest_rest=${pest_line#*::}; pest_rest=${pest_rest#*::}; pest_rest=${pest_rest#*::}
+  arch_regexes=${arch_rest%::*}; pest_regexes=${pest_rest%::*}  # 件数と失敗の2欄（コマンドに :: は無い）
+  if [ "$arch_regexes" = "$pest_regexes" ]; then ok "laravel-arch の件数と失敗にする出力の正規表現が laravel-pest と同じ"
+  else ng "laravel-arch の正規表現が laravel-pest と違う" "$arch_regexes"; fi
+  arch_cmd=${arch_line##*::}
+  if [ "$arch_cmd" = "bash scripts/laravel-run.sh vendor/bin/pest --colors=never --testsuite Arch" ]; then ok "laravel-arch のコマンドが laravel-run.sh 経由で Arch のテストスイートを実行する"
+  else ng "laravel-arch のコマンドが期待と違う" "$arch_cmd"; fi
+else
+  ng "本物の一覧に laravel-arch か laravel-pest の行が無い"
 fi
 
 echo "== 本物の laravel-pint の正規表現が Pint の集計行を正しく読む"

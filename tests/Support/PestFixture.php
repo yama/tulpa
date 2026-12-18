@@ -12,11 +12,14 @@ use Illuminate\Support\Facades\Process;
  */
 final class PestFixture
 {
-    public static function run(string $relativePath): ProcessResult
+    /**
+     * @param  array<string, string>  $env  フィクスチャへ渡す環境変数（PAO_DISABLE は常に 1）
+     */
+    public static function run(string $relativePath, array $env = []): ProcessResult
     {
         return Process::path(base_path())
             ->timeout(120)
-            ->env(['PAO_DISABLE' => '1'])
+            ->env([...$env, 'PAO_DISABLE' => '1'])
             ->run([
                 PHP_BINARY,
                 'vendor/bin/pest',

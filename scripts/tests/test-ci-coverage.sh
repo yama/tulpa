@@ -749,8 +749,8 @@ if [ "$r" = OK ]; then ok "ci.yml が書き方の約束どおりで、laravel �
 r=$(wf coverage "$ROOT/.github/workflows" "$real_h" "$real_l" "$real_checks" 2>&1)
 if [ "$r" = OK ]; then ok "本物の全スイートが CI で回り、EXPECTED_CHECKS がワークフローのチェック名と一致する"; else ng "CI で回らないスイートか、EXPECTED_CHECKS とのずれがある" "$r"; fi
 n_h=$(grep -c . <<<"$real_h") n_l=$(grep -c . <<<"$real_l")
-if [ "$n_h" -ge 12 ] && [ "$n_l" -ge 4 ]; then ok "本物の一覧の harness $n_h 本・laravel $n_l 本を検査した"; else ng "本物の一覧が harness $n_h 本・laravel $n_l 本（12本以上・4本以上のはず）"; fi
-for want in laravel-pest laravel-pint laravel-larastan laravel-build; do
+if [ "$n_h" -ge 12 ] && [ "$n_l" -ge 5 ]; then ok "本物の一覧の harness $n_h 本・laravel $n_l 本を検査した"; else ng "本物の一覧が harness $n_h 本・laravel $n_l 本（12本以上・5本以上のはず）"; fi
+for want in laravel-pest laravel-arch laravel-pint laravel-larastan laravel-build; do
   if grep -Fxq -- "$want" <<<"$real_l"; then ok "laravel のグループ: $want"; else ng "laravel のグループに無い: $want" "$real_l"; fi
 done
 
