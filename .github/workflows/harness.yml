@@ -1,13 +1,14 @@
 name: harness
 
 ###############################################################################################
-# ハーネスのスイートを、検証の共通入口 scripts/verify.sh 経由で回す（ローカルと CI で入口を1つにする）
-#   - ExecPlan の書式検査（plans-lint）・plans.py の単体テスト（plans-tests）・フックのテスト3本・verify.sh 自身のテスト・
-#     merge-pr.sh のテスト（merge-pr）・execplan-run の単位の開始コミットを求めるスクリプトのテスト（execplan-run-unit-start）
+# ハーネスのグループ（scripts/verify.sh の harness）の全スイートを、検証の共通入口 verify.sh 経由で回す（ローカルと CI で入口を1つにする）
+#   - verify.sh --group harness で回す（スイートを列挙しない。一覧の先頭が harness のスイートは足せば自動で回る）
 #   - ExecPlan は進捗の正本。どのファイルを触った PR でも回す（paths で絞らない。必須チェックにできる形にする）
 #   - 0件のスイート・スキップのあるテスト・登録したのに実行ファイルが無いスイートは verify.sh が失敗にする
 #   - テストのコマンドをここへ直接書かない。スイートを足すときは scripts/verify.sh の一覧に足す
-#   - Laravel のスイートは ExecPlan 006 の ci.yml が指定する
+#   - この形（1行の run・if: / continue-on-error / shell: / env: / needs: / working-directory: を置かない・キーを引用符で
+#     囲まない）は scripts/tests/test-ci-coverage.sh が確かめる
+#   - laravel のグループ（Sail か PHP の要るスイート）は ci.yml がスイートの名前で指定する
 ###############################################################################################
 
 on:
@@ -43,13 +44,4 @@ jobs:
           git config --global user.email "ci@example.invalid"
 
       - name: Verify
-        run: >-
-          bash scripts/verify.sh
-          --suite plans-lint
-          --suite plans-tests
-          --suite hooks-block-destructive
-          --suite hooks-conversation-history-guard
-          --suite hooks-entry
-          --suite verify-self
-          --suite merge-pr
-          --suite execplan-run-unit-start
+        run: bash scripts/verify.sh --group harness

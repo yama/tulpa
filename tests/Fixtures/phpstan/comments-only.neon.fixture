@@ -1,0 +1,17 @@
+# コメントと空行だけが違う（通る対照）
+
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: max
+    paths:
+        - app
+        - bootstrap/app.php
+        - bootstrap/providers.php
+        - config
+        - database
+        - routes
+        - tests
+
+# 末尾のコメント

@@ -49,13 +49,13 @@ list() { # 一覧のファイルを作ってパスを返す
   local f="$WORK/suites-$1"; shift
   printf '%s\n' "$@" >"$f"; echo "$f"
 }
-L_PASS='ok::fx/pass.sh::^成功: ([0-9]+) /::::bash fx/pass.sh'
-L_PASS2='ok2::fx/pass.sh::^成功: ([0-9]+) /::::bash fx/pass.sh'
-L_FAIL='broken::fx/fail.sh::^成功: ([0-9]+) /::::bash fx/fail.sh'
-L_ZERO='empty::fx/zero.sh::^成功: ([0-9]+) /::::bash fx/zero.sh'
-L_NOCOUNT='nocount::fx/nocount.sh::^成功: ([0-9]+) /::::bash fx/nocount.sh'
-L_MISSING='gone::fx/absent.sh::^成功: ([0-9]+) /::::bash fx/absent.sh'
-L_SKIP='skips::fx/skipped.sh::^Ran ([0-9]+) tests? in::^(OK|FAILED) \(.*skipped=::bash fx/skipped.sh'
+L_PASS='harness::ok::fx/pass.sh::^成功: ([0-9]+) /::::bash fx/pass.sh'
+L_PASS2='harness::ok2::fx/pass.sh::^成功: ([0-9]+) /::::bash fx/pass.sh'
+L_FAIL='harness::broken::fx/fail.sh::^成功: ([0-9]+) /::::bash fx/fail.sh'
+L_ZERO='harness::empty::fx/zero.sh::^成功: ([0-9]+) /::::bash fx/zero.sh'
+L_NOCOUNT='harness::nocount::fx/nocount.sh::^成功: ([0-9]+) /::::bash fx/nocount.sh'
+L_MISSING='harness::gone::fx/absent.sh::^成功: ([0-9]+) /::::bash fx/absent.sh'
+L_SKIP='harness::skips::fx/skipped.sh::^Ran ([0-9]+) tests? in::^(OK|FAILED) \(.*skipped=::bash fx/skipped.sh'
 
 run() { # run <一覧> [引数…] → $out と $rc
   local suites=$1; shift
@@ -109,15 +109,74 @@ case "$out" in *ok2*) ng "選ばないスイートを実行した" "$out" ;; *) 
 run "$(list u "$L_PASS")" --suite nothing;                 expect_rc "登録されていない名前" 2 "登録されていないスイート"
 run "$(list u2 "$L_PASS")" --suite;                        expect_rc "名前の無い --suite" 2 "名前が要る"
 
+echo "== --group でグループの全スイートだけ（ExecPlan 006 U4）"
+L_LPASS='laravel::lok::fx/pass.sh::^成功: ([0-9]+) /::::bash fx/pass.sh'
+L_LFAIL='laravel::lbroken::fx/fail.sh::^成功: ([0-9]+) /::::bash fx/fail.sh'
+GL=$(list grp "$L_PASS" "$L_LFAIL" "$L_PASS2")
+vdir="$repo/.agents/state/verify"
+# 全スイートと --suite の記録に目印を書き、グループの実行がそれらを書き換えないことを内容で確かめる
+sentinel() { local f; for f in latest.json "$HEAD_SHA.json" latest-partial.json; do printf '{"sentinel": "%s"}\n' "$f" >"$vdir/$f"; done; }
+sentinel_kept() { local f; for f in latest.json "$HEAD_SHA.json" latest-partial.json; do [ "$(cat "$vdir/$f" 2>/dev/null)" = "{\"sentinel\": \"$f\"}" ] || return 1; done; }
+sentinel; rm -f "${vdir:?}/latest-groups.json"
+run "$GL" --group harness;                  expect_rc "harness のグループだけを実行する" 0 "PASS  ok " "PASS  ok2" "グループ harness の全スイートが通過"
+case "$out" in *lbroken*) ng "harness の実行で laravel のスイートを実行した" "$out" ;; *) ok "ほかのグループのスイートは実行しない" ;; esac
+if [ "$(json latest-groups.json '(d["sha"], d["dirty"], d["ok"], d["complete"], d["groups"], d["selected"], [s["name"] for s in d["suites"]])')" = "('$HEAD_SHA', False, True, False, ['harness'], [], ['ok', 'ok2'])" ]; then
+  ok "latest-groups.json に groups: [harness]・complete: false で書く"
+else
+  ng "グループの実行の記録" "$(cat "$vdir/latest-groups.json" 2>&1)"
+fi
+if sentinel_kept; then ok "latest.json・<SHA>.json・latest-partial.json は変わらない"; else ng "グループの実行がほかの記録を書き換えた" "$(head -n 3 "$vdir"/*.json)"; fi
+if [ -z "$(git -C "$repo" status --porcelain)" ]; then ok "latest-groups.json が git status に出ない"; else ng "git status に出る" "$(git -C "$repo" status --porcelain)"; fi
+if git -C "$(dirname "$SRC")/.." check-ignore -q .agents/state/verify/latest-groups.json; then ok "本物の .gitignore が latest-groups.json を除く"; else ng "本物の .gitignore が latest-groups.json を除かない"; fi
+rm -f "${vdir:?}/latest.json" "${vdir:?}/${HEAD_SHA:?}.json"
+run "$GL" --group harness
+if [ "$rc" -eq 0 ] && [ ! -e "$vdir/latest.json" ] && [ ! -e "$vdir/$HEAD_SHA.json" ] && [ "$(json latest-groups.json 'd["complete"]')" = False ]; then
+  ok "--group harness の記録は全スイートの条件（latest.json の complete: true）を満たさない"
+else
+  ng "--group harness の記録が全スイートの記録になった（rc=$rc）" "$(ls "$vdir")"
+fi
+sentinel
+run "$GL" --group laravel;                  expect_rc "laravel のグループの失敗" 1 "FAIL  lbroken"
+case "$out" in *"PASS  ok"*) ng "laravel の実行で harness のスイートを実行した" "$out" ;; *) ok "laravel の実行は laravel のスイートだけ" ;; esac
+if [ "$(json latest-groups.json '(d["ok"], d["complete"], d["groups"])')" = "(False, False, ['laravel'])" ] && sentinel_kept; then ok "失敗も latest-groups.json にだけ書く"; else ng "laravel の失敗の記録" "$(cat "$vdir/latest-groups.json" 2>&1)"; fi
+run "$GL" --group laravel --group harness --group harness; expect_rc "複数のグループ（重複と順序の違いを含む）" 1 "PASS  ok " "PASS  ok2" "FAIL  lbroken"
+if [ "$(json latest-groups.json '(d["complete"], d["groups"], [s["name"] for s in d["suites"]])')" = "(False, ['harness', 'laravel'], ['ok', 'lbroken', 'ok2'])" ] && sentinel_kept; then ok "groups は一覧の順で重複なし・全グループを選んでも complete: false"; else ng "複数のグループの記録" "$(cat "$vdir/latest-groups.json" 2>&1)"; fi
+run "$(list grpall "$L_PASS" "$L_LPASS")"; expect_rc "引数なしは全グループ" 0 "全スイート通過"
+if [ "$(json latest.json '(d["complete"], d["groups"])')" = "(True, ['harness', 'laravel'])" ]; then ok "全スイートの記録の groups は全グループ"; else ng "全スイートの groups" "$(cat "$vdir/latest.json")"; fi
+run "$(list grpsuite "$L_PASS" "$L_LPASS")" --suite lok; expect_rc "--suite はそのまま" 0 "一部の実行"
+if [ "$(json latest-partial.json '(d["complete"], d["groups"], d["selected"])')" = "(False, [], ['lok'])" ]; then ok "--suite の記録の groups は空"; else ng "--suite の groups" "$(cat "$vdir/latest-partial.json")"; fi
+run "$GL" --list --group harness
+if [ "$rc" -eq 0 ] && [ "$out" = $'ok\nok2' ]; then ok "--list --group harness はそのグループの名前だけ"; else ng "--list --group harness（rc=$rc）" "$out"; fi
+run "$GL" --list --group laravel
+if [ "$rc" -eq 0 ] && [ "$out" = lbroken ]; then ok "--list --group laravel"; else ng "--list --group laravel（rc=$rc）" "$out"; fi
+run "$GL" --list
+if [ "$rc" -eq 0 ] && [ "$out" = $'ok\nlbroken\nok2' ]; then ok "--list は全部"; else ng "--list（rc=$rc）" "$out"; fi
+
+echo "== グループの誤りは終了コード 2 で、記録を書かない"
+sentinel; printf '{"sentinel": "groups"}\n' >"$vdir/latest-groups.json"
+run "$(list nogrp '::lonely::fx/pass.sh::^成功: ([0-9]+) /::::bash fx/pass.sh')";   expect_rc "どのグループにも属さないスイート" 2 "どのグループにも属していない"
+run "$(list oldfmt 'lonely::fx/pass.sh::^成功: ([0-9]+) /::::bash fx/pass.sh')";   expect_rc "グループの無い前の形の行" 2 "形が違う"
+run "$(list oldfmt2 'lonely::fx/pass.sh::^成功: ([0-9]+) /::x::echo a::b')";       expect_rc "グループの無い前の形の行（区切りが5つに見える）" 2 "知らない"
+run "$(list twogrp "$L_PASS" 'laravel::ok::fx/pass.sh::^成功: ([0-9]+) /::::bash fx/pass.sh')"; expect_rc "2つのグループに属するスイート" 2 "2つのグループ"
+run "$(list twogrp2 'harness,laravel::ok::fx/pass.sh::^成功: ([0-9]+) /::::bash fx/pass.sh')"; expect_rc "グループの欄に2つ書いたスイート" 2 "知らない"
+run "$(list unkgrp 'web::ok::fx/pass.sh::^成功: ([0-9]+) /::::bash fx/pass.sh')";  expect_rc "一覧の未知のグループ名" 2 "知らない"
+run "$GL" --group web;                      expect_rc "--group の未知のグループ名" 2 "知らないグループ"
+run "$GL" --group;                          expect_rc "名前の無い --group" 2 "名前が要る"
+run "$GL" --group harness --suite ok;       expect_rc "--group と --suite の併用" 2 "一緒に使えない"
+run "$GL" --suite ok --group harness;       expect_rc "--suite と --group の併用（逆の順）" 2 "一緒に使えない"
+run "$GL" --list --suite ok;                expect_rc "--list と --suite の併用" 2 "一緒に使えない"
+run "$(list onlyh "$L_PASS")" --group laravel; expect_rc "スイートの無いグループ" 2 "1つも無い"
+if sentinel_kept && [ "$(cat "$vdir/latest-groups.json")" = '{"sentinel": "groups"}' ]; then ok "使い方の誤りでは記録を書かない"; else ng "使い方の誤りで記録を書いた" "$(head -n 3 "$vdir"/*.json)"; fi
+
 echo "== スイートが作業ツリーや HEAD を変えたら失敗"
 printf '%s\n' 'echo changed >>fx/pass.sh' 'echo "成功: 1 / 失敗: 0"' >"$repo/fx/mutate.sh"
 printf '%s\n' 'git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath= commit -q --allow-empty -m moved' 'echo "成功: 1 / 失敗: 0"' >"$repo/fx/move.sh"
 git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath= add fx/mutate.sh fx/move.sh
 git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath= commit -qm mutators
-run "$(list mut 'mut::fx/mutate.sh::^成功: ([0-9]+) /::::bash fx/mutate.sh')"; expect_rc "作業ツリーを変えるスイート" 1 "作業ツリーが変わった"
+run "$(list mut 'harness::mut::fx/mutate.sh::^成功: ([0-9]+) /::::bash fx/mutate.sh')"; expect_rc "作業ツリーを変えるスイート" 1 "作業ツリーが変わった"
 if [ "$(json latest.json 'd["dirty"]')" = True ] && [ "$(json latest.json 'd["ok"]')" = False ]; then ok "変わったら dirty: true・ok: false"; else ng "変化の記録"; fi
 git -C "$repo" checkout -q -- fx/pass.sh
-run "$(list mv 'mv::fx/move.sh::^成功: ([0-9]+) /::::bash fx/move.sh')"; expect_rc "HEAD を動かすスイート" 1 "HEAD か作業ツリーが変わった"
+run "$(list mv 'harness::mv::fx/move.sh::^成功: ([0-9]+) /::::bash fx/move.sh')"; expect_rc "HEAD を動かすスイート" 1 "HEAD か作業ツリーが変わった"
 
 echo "== 記録する SHA は開始時の観測と同じ（開始時に HEAD を読んだ直後に HEAD が動いても、別のコミットの成功を残さない）"
 # 偽の git: 最初の `git rev-parse HEAD` が返った直後に、clean のまま HEAD を1つ進める（別のプロセスが動かした形）
@@ -200,13 +259,32 @@ suite_lines() { # suite_lines <verify.sh> → SUITES のヒアドキュメント
   sed -n "/^read -r -d '' SUITES <<'EOF'\$/,/^EOF\$/p" "$1" | sed '1d;$d' | grep -v -e '^[[:space:]]*$' -e '^#' || true
 }
 
+suite_cmds() { # suite_cmds <verify.sh> → SUITES の各行のコマンド（グループ・名前・パス・件数・失敗の5欄を :: で1つずつ外す。
+  # 正規表現の欄に : があっても崩れない。verify.sh の読み方と同じ）
+  local line rest i
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    rest=$line
+    for i in 1 2 3 4 5; do rest=${rest#*::}; done
+    printf '%s\n' "$rest"
+  done <<<"$(suite_lines "$1")"
+}
+
+py_not_isolated() { # py_not_isolated <verify.sh> → python3 で始まり python3 -I で始まらないコマンド。python3 のコマンドが0件なら空振りとして報告する
+  local cmds py
+  cmds=$(suite_cmds "$1")
+  py=$(grep -E '^python3([[:space:]]|$)' <<<"$cmds" || true)
+  [ -n "$py" ] || { echo "（python3 で始まるコマンドが無い）"; return; }
+  grep -vE '^python3 -I ' <<<"$py" || true
+}
+
 unregistered_tests() { # unregistered_tests <ルート> <verify.sh> → どのスイートのコマンドからも呼ばれないテストファイル
   # テストファイルは tests/ の下の test-*.sh・test_*.py（未コミットのものも含む）。コマンドにファイルが
   # 語として現れれば登録済みと見なす。ディレクトリ（unittest discover -s）の一致で登録済みと見なすのは
   # test_*.py だけ。他の形式（test-*.sh など）はディレクトリを渡しても走らないので、ファイルの一致を要る。
   # SUITES もテストファイルも読めなければ、漏れとして報告する（読めないのを漏れなしにしない）
   local root=$1 vf=$2 tokens files f
-  tokens=$(suite_lines "$vf" | sed 's/^\([^:]*::\)\{4\}//' | tr -s '[:space:]' '\n')
+  tokens=$(suite_lines "$vf" | sed 's/^\([^:]*::\)\{5\}//' | tr -s '[:space:]' '\n')
   [ -n "$tokens" ] || { echo "（$vf から SUITES を読めない）"; return; }
   files=$(git -C "$root" ls-files --cached --others --exclude-standard) || { echo "（$root のファイルを列挙できない）"; return; }
   files=$(printf '%s\n' "$files" | grep -E '(^|/)tests/test[-_][^/]*\.(sh|py)$' | sort -u)
@@ -219,102 +297,135 @@ unregistered_tests() { # unregistered_tests <ルート> <verify.sh> → どの�
   done <<<"$files"
 }
 
-ci_suites() { # ci_suites <ワークフローのディレクトリ> → 「すべての pull_request で走るワークフロー」が --suite で回すスイート名
-  # pull_request に子のキー（paths・paths-ignore・branches・branches-ignore・types など）が1つでもあれば絞り込みありと見なし、数えない。
-  # 読めない形の on: も数えない（漏れを通すより、検査を落として書き方を直させる）
-  # ジョブ・ステップの if: は見ない。--suite を回すジョブ・ステップには if: を付けない
-  # 隔離モード（-I）で起動する（.claude/rules/hooks.md）。ルートの偽の re.py などで「漏れなし」に偽れないため
-  python3 -I - "$1" <<'PY'
-import os, re, sys
-d = sys.argv[1]
-PR = r'''(?:pull_request|"pull_request"|'pull_request')'''
-
-def strip_comment(s):
-    if s.lstrip().startswith('#'):
-        return ''
-    return re.sub(r'\s+#.*$', '', s)
-
-def indent(s):
-    return len(s) - len(s.lstrip(' '))
-
-def unfiltered_pr(lines):
-    for i, raw in enumerate(lines):
-        m = re.match(r'''^(?:on|"on"|'on'):(.*)$''', raw)
-        if m:
-            break
-    else:
-        return False
-    inline = strip_comment(m.group(1)).strip()
-    if inline:
-        if re.fullmatch(PR, inline):
-            return True
-        fm = re.fullmatch(r'\[(.*)\]', inline)
-        return bool(fm) and any(re.fullmatch(PR, x.strip()) for x in fm.group(1).split(','))
-    block = []
-    for raw in lines[i + 1:]:
-        s = strip_comment(raw)
-        if not s.strip():
-            continue
-        if not s[0].isspace():
-            break
-        block.append(s)
-    if not block:
-        return False
-    base = indent(block[0])
-    for k, s in enumerate(block):
-        if indent(s) != base:
-            continue
-        body = s.strip()
-        if re.fullmatch(r'-\s+' + PR, body):
-            return True
-        mm = re.fullmatch(PR + r'\s*:\s*(.*)', body)
-        if mm:
-            if mm.group(1).strip() not in ('', '{}', 'null', '~'):
-                return False
-            return not (k + 1 < len(block) and indent(block[k + 1]) > base)
-    return False
-
-for name in sorted(os.listdir(d)):
-    if not name.endswith(('.yml', '.yaml')):
-        continue
-    with open(os.path.join(d, name), encoding='utf-8') as f:
-        lines = f.read().splitlines()
-    if not unfiltered_pr(lines):
-        continue
-    for line in lines:
-        for s in re.findall(r'(?:^|\s)--suite\s+([A-Za-z0-9_.-]+)', strip_comment(line)):
-            print(s)
-PY
-}
-
-ci_missing() { # ci_missing <ワークフローのディレクトリ> <スイート名…> → 絞り込みの無いワークフローで回らないスイート名
-  local dir=$1 got n; shift
-  got=$(ci_suites "$dir") || { echo "（$dir のワークフローを読めない）"; return; }
-  for n in "$@"; do
-    grep -Fxq -- "$n" <<<"$got" || echo "$n"
-  done
-}
-
 echo "== 本物の一覧"
 # 期待する一覧は手で持つ（verify.sh から写すと常に一致して検査にならない）。スイートを足したらここにも足す
-EXPECTED_SUITES="hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start"
+EXPECTED_SUITES="hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage laravel-pest laravel-pint laravel-larastan"
 names=$(bash "$SRC" --list)
 if [ "$(printf '%s\n' $names | sort)" = "$(printf '%s\n' $EXPECTED_SUITES | sort)" ]; then
   ok "verify.sh --list が期待する一覧と一致する（$(printf '%s\n' $names | wc -l) 件）"
 else
   ng "verify.sh --list が期待する一覧と違う" "$(diff <(printf '%s\n' $EXPECTED_SUITES | sort) <(printf '%s\n' $names | sort))"
 fi
-if [ "$(suite_lines "$SRC" | sed 's/::.*//')" = "$names" ]; then ok "SUITES の行を読める（--list と同じ名前）"; else ng "SUITES の行を読めない" "$(suite_lines "$SRC")"; fi
+if [ "$(suite_lines "$SRC" | awk -F'::' '{print $2}')" = "$names" ]; then ok "SUITES の行を読める（--list と同じ名前）"; else ng "SUITES の行を読めない" "$(suite_lines "$SRC")"; fi
 # スイートのコマンドの python は隔離モード（-I）で起動する（.claude/rules/hooks.md）。外しても他のスイートは落ちないので、ここで固定する
-suite_cmds=$(suite_lines "$SRC" | sed 's/^\([^:]*::\)\{4\}//')
-py_cmds=$(grep -E '^python3([[:space:]]|$)' <<<"$suite_cmds" || true)
-py_bad=$(grep -vE '^python3 -I ' <<<"$py_cmds" || true)
-if [ -z "$py_cmds" ]; then ng "SUITES に python3 で始まるコマンドが無い（検査が空振りする）" "$suite_cmds"
-elif [ -n "$py_bad" ]; then ng "SUITES の python3 のコマンドに -I が無い" "$py_bad"
-else ok "SUITES の python3 のコマンドはすべて python3 -I で始まる（$(wc -l <<<"$py_cmds") 件）"; fi
+py_bad=$(py_not_isolated "$SRC")
+case "$py_bad" in
+  "（python3 で始まるコマンドが無い）") ng "SUITES に python3 で始まるコマンドが無い（検査が空振りする）" "$(suite_cmds "$SRC")" ;;
+  "") ok "SUITES の python3 のコマンドはすべて python3 -I で始まる（$(suite_cmds "$SRC" | grep -cE '^python3([[:space:]]|$)') 件）" ;;
+  *) ng "SUITES の python3 のコマンドに -I が無い" "$py_bad" ;;
+esac
 ROOT_DIR=$(cd "$(dirname "$SRC")/.." && pwd)
 leaked=$(unregistered_tests "$ROOT_DIR" "$SRC")
 if [ -z "$leaked" ]; then ok "リポジトリのテストファイルはすべてスイートから呼ばれる"; else ng "どのスイートからも呼ばれないテストファイルがある" "$leaked"; fi
+
+real_h=$(bash "$SRC" --list --group harness) || ng "本物の一覧の --list --group harness が失敗した" "$real_h"
+real_l=$(bash "$SRC" --list --group laravel) || ng "本物の一覧の --list --group laravel が失敗した" "$real_l"
+for want in hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage; do
+  if grep -Fxq -- "$want" <<<"$real_h"; then ok "harness のグループ: $want"; else ng "harness のグループに無い: $want" "$real_h"; fi
+done
+for want in laravel-pest laravel-pint laravel-larastan; do
+  if grep -Fxq -- "$want" <<<"$real_l" && ! grep -Fxq -- "$want" <<<"$real_h"; then ok "laravel のグループだけ: $want"; else ng "laravel のグループに無いか harness にもある: $want"; fi
+done
+
+echo "== 本物の laravel-pest の正規表現が Pest の集計行を正しく読む"
+# 本物の一覧の laravel-pest の行から件数と失敗にする出力の正規表現を取り、コマンドだけを集計行のサンプルを出す cat に替えて
+# verify.sh で読ませる（件数の取り出しと失敗の判定を verify.sh の実装そのもので確かめる）
+pest_line=$(grep -E '^laravel::laravel-pest::' "$SRC")
+if [ -n "$pest_line" ]; then
+  rest=${pest_line#*::}; rest=${rest#*::}; rest=${rest#*::}  # グループ・名前・パスを飛ばす
+  pest_count=${rest%%::*}; rest=${rest#*::}
+  pest_fail=${rest%%::*}
+  mkdir -p "$WORK/pest" || exit 1
+  pest_case() { # pest_case <説明> <期待の終了コード> <期待の件数> <サンプルの行…>
+    local desc=$1 want=$2 cnt=$3 f; shift 3
+    f="$WORK/pest/$pass-$fail.txt"
+    printf '%s\n' "$@" >"$f"
+    run "$(list "pest-$pass-$fail" "laravel::pest::$f::$pest_count::$pest_fail::cat '$f'")"
+    if [ "$rc" -eq "$want" ] && [ "$(json latest.json 'd["suites"][0]["count"]')" = "$cnt" ]; then ok "$desc"; else ng "$desc（終了コード $rc、期待 $want・件数 $cnt）" "$out"; fi
+  }
+  pest_case "16 passed は件数16で通過" 0 16 '  Tests:    16 passed (26 assertions)' '  Duration: 3.11s'
+  pest_case "risky・incomplete・todo・skipped が混じれば失敗" 1 1 '  Tests:    1 risky, 1 incomplete, 1 todo, 1 skipped, 1 passed (1 assertions)'
+  pest_case "warnings があれば失敗" 1 12 '  Tests:    2 warnings, 12 passed (14 assertions)'
+  pest_case "skipped だけなら失敗" 1 0 '  Tests:    1 skipped (0 assertions)'
+  pest_case "todos（複数形）があれば失敗" 1 3 '  Tests:    2 todos, 3 passed (3 assertions)'
+  pest_case "deprecated と notices は失敗にしない" 0 5 '  Tests:    1 deprecated, 2 notices, 5 passed (8 assertions)'
+  pest_case "failed のある集計行でも件数は passed の数（failed は Pest の終了コードで落ちる）" 0 13 '  Tests:    1 failed, 13 passed (14 assertions)'
+  pest_case "テスト名の行の Tests: 3 skipped には一致しない" 0 3 '  ✓ it prints Tests: 3 skipped' '   PASS  Tests\Feature\Tests: 3 skipped' '  Tests:    3 passed (3 assertions)'
+  pest_case "集計行が無ければ件数0で失敗" 1 0 '  ✓ something passed'
+else
+  ng "本物の一覧に laravel-pest の行が無い"
+fi
+
+echo "== 本物の laravel-pint の正規表現が Pint の集計行を正しく読む"
+# laravel-pest と同じ形: 本物の行の正規表現を使い、コマンドだけをサンプルを出す cat に替える
+pint_line=$(grep -E '^laravel::laravel-pint::' "$SRC")
+if [ -n "$pint_line" ]; then
+  rest=${pint_line#*::}; rest=${rest#*::}; rest=${rest#*::}  # グループ・名前・パスを飛ばす
+  pint_count=${rest%%::*}; rest=${rest#*::}
+  pint_fail=${rest%%::*}
+  mkdir -p "$WORK/pint" || exit 1
+  pint_case() { # pint_case <説明> <期待の終了コード> <期待の件数> <サンプルの行…>
+    local desc=$1 want=$2 cnt=$3 f; shift 3
+    f="$WORK/pint/$pass-$fail.txt"
+    printf '%s\n' "$@" >"$f"
+    run "$(list "pint-$pass-$fail" "laravel::pint::$f::$pint_count::$pint_fail::cat '$f'")"
+    if [ "$rc" -eq "$want" ] && [ "$(json latest.json 'd["suites"][0]["count"]')" = "$cnt" ]; then ok "$desc"; else ng "$desc（終了コード $rc、期待 $want・件数 $cnt）" "$out"; fi
+  }
+  pint_case "PASS の集計行の 39 files は件数39で通過" 0 39 '  ..........' '    PASS   .......................................... 39 files  '
+  pint_case "1 file（単数形）も読む" 0 1 '    PASS   .......................................... 1 file'
+  pint_case "FAIL の集計行（39 files, 2 style issues）は件数に読まない" 1 0 '    FAIL   ........................... 39 files, 2 style issues  ' '  ⨯ app/Models/User.php     single_quote'
+  pint_case "FIXED の集計行は件数に読まない" 1 0 '    FIXED   ...................... 1 file, 1 style issue fixed'
+  pint_case "集計行が無ければ件数0で失敗" 1 0 'laravel-run: sail'
+else
+  ng "本物の一覧に laravel-pint の行が無い"
+fi
+
+echo "== 本物の laravel-larastan のコマンドが検査したファイルを数える"
+# 本物のコマンドのうち PHPStan を呼ぶ部分（out=$( と ); rc= のあいだ）だけを、--debug の出力のサンプルを出す cat に替え、
+# 数え方（パスの行を数え、raw 形式の違反の行を数えない）と終了コードの受け渡しを本物のコマンドで確かめる
+lara_line=$(grep -E '^laravel::laravel-larastan::' "$SRC")
+lara_inner=""
+if [ -n "$lara_line" ]; then
+  rest=${lara_line#*::}; rest=${rest#*::}; rest=${rest#*::}  # グループ・名前・パスを飛ばす
+  lara_count=${rest%%::*}; rest=${rest#*::}
+  lara_fail=${rest%%::*}; lara_cmd=${rest#*::}
+  case "$lara_cmd" in
+    'out=$('*'); rc=$?;'*) lara_inner=${lara_cmd#'out=$('}; lara_inner=${lara_inner%%'); rc=$?;'*} ;;
+  esac
+fi
+if [ -n "$lara_inner" ] && [[ $lara_inner == *vendor/bin/phpstan* ]]; then
+  mkdir -p "$WORK/larastan" || exit 1
+  lara_case() { # lara_case <説明> <サンプルの終了コード> <期待の終了コード> <期待の件数> <サンプルの行…>
+    local desc=$1 src_rc=$2 want=$3 cnt=$4 f; shift 4
+    f="$WORK/larastan/$pass-$fail.txt"
+    printf '%s\n' "$@" >"$f"
+    run "$(list "lara-$pass-$fail" "laravel::larastan::$f::$lara_count::$lara_fail::${lara_cmd/"$lara_inner"/cat \'$f\'; (exit $src_rc)}")"
+    if [ "$rc" -eq "$want" ] && [ "$(json latest.json 'd["suites"][0]["count"]')" = "$cnt" ]; then ok "$desc"; else ng "$desc（終了コード $rc、期待 $want・件数 $cnt）" "$out"; fi
+  }
+  lara_case "パスの行を数えて件数3で通過" 0 0 3 'laravel-run: sail' 'Note: Using configuration file /var/www/html/phpstan.neon.' \
+    '/var/www/html/app/Models/User.php' '/var/www/html/config/app.php' '/home/runner/work/x/x/routes/web.php' \
+    'Running PHPStan\Rules\DeadCode\CallToMethodStatementWithoutImpurePointsRule on the collected data' ' [OK] No errors'
+  lara_case "raw 形式の違反の行（パス:行:内容）は数えず、PHPStan の終了コードで失敗" 1 1 2 \
+    '/var/www/html/app/U.php' '/var/www/html/app/V.php' '/var/www/html/app/U.php:7:Function u() should return int but returns string.'
+  lara_case "パスの行が無ければ件数0で失敗" 0 1 0 'laravel-run: sail' ' [OK] No errors'
+else
+  ng "本物の一覧に laravel-larastan の行が無いか、コマンドが out=\$(… vendor/bin/phpstan …); rc=\$?; の形でない"
+fi
+
+# 「登録したスイートがすべて CI で回る」検査（ExecPlan 004 から。U4 でグループに合わせて作り替えた）は、ワークフローの読み方を
+# 1つにするため ExecPlan 006 U5 で scripts/tests/test-ci-coverage.sh（スイート ci-coverage）へ移した。ここでは、その検査が
+# harness のグループに登録されていること（上の「本物の一覧」）だけを確かめる
+
+echo "== -I の無い python のスイートを見つける（フィクスチャ）"
+pyfx="$WORK/pyfx" && mkdir -p "$pyfx"
+printf '%s\n' "read -r -d '' SUITES <<'EOF'" \
+  'harness::ok::x::^Ran ([0-9]+)::::python3 -I -m unittest discover -s x' \
+  'harness::colon::y::^成功: ([0-9]+) /::::python3 y.py lint' \
+  'EOF' >"$pyfx/colon.sh"
+if [ "$(py_not_isolated "$pyfx/colon.sh")" = "python3 y.py lint" ]; then ok "件数の正規表現に : がある行でも -I の無い python を見つける"
+else ng "件数の正規表現に : がある行の -I の無い python を見逃す" "$(py_not_isolated "$pyfx/colon.sh")"; fi
+printf '%s\n' "read -r -d '' SUITES <<'EOF'" 'harness::sh::z::^成功: ([0-9]+) /::::bash z.sh' 'EOF' >"$pyfx/none.sh"
+case "$(py_not_isolated "$pyfx/none.sh")" in *"無い"*) ok "python3 のコマンドが0件なら空振りとして報告する" ;; *) ng "python3 のコマンドが0件で空振りを報告しない" ;; esac
 
 echo "== 未登録のテストファイルを見つける（フィクスチャ）"
 lk="$WORK/leak"
@@ -324,10 +435,10 @@ mkdir -p "$lk/a/tests" "$lk/b/tests" "$lk/c/tests" "$lk/d/tests" "$lk/e/tests"
 : >"$lk/e/tests/test_e.py"; : >"$lk/e/tests/test-e.sh"
 cat >"$lk/verify.sh" <<'FIXTURE'
 read -r -d '' SUITES <<'EOF'
-a::a/tests/test-a.sh::^x ([0-9]+)::::bash a/tests/test-a.sh
-b::b/tests::^x ([0-9]+)::::python3 -I -m unittest discover -s b/tests -v
-d::d/tests/test-d.sh.bak::^x ([0-9]+)::::bash d/tests/test-d.sh.bak
-e::e/tests::^x ([0-9]+)::::run-all e/tests
+harness::a::a/tests/test-a.sh::^x ([0-9]+)::::bash a/tests/test-a.sh
+harness::b::b/tests::^x ([0-9]+)::::python3 -I -m unittest discover -s b/tests -v
+harness::d::d/tests/test-d.sh.bak::^x ([0-9]+)::::bash d/tests/test-d.sh.bak
+harness::e::e/tests::^x ([0-9]+)::::run-all e/tests
 EOF
 echo after
 FIXTURE
@@ -345,37 +456,6 @@ case "$(unregistered_tests "$WORK/notgit" "$lk/verify.sh" 2>/dev/null)" in *"列
 mkdir -p "$WORK/notests" && git -C "$WORK/notests" init -q -b main
 case "$(unregistered_tests "$WORK/notests" "$lk/verify.sh")" in *"見つからない"*) ok "テストファイルが0件なら漏れとして報告する" ;; *) ng "テストファイルが0件で漏れなしになる" ;; esac
 
-echo "== 絞り込みのあるワークフローだけで回るスイートを見つける（フィクスチャ）"
-wfd="$WORK/workflows"
-mkdir -p "$wfd"
-wf_case() { # wf_case <ファイル名> <on: の部分> <スイート名>
-  printf '%s\n' "name: x" "$2" "jobs:" "  j:" "    runs-on: ubuntu-latest" "    steps:" "      - run: >-" \
-    "          bash scripts/verify.sh" "          --suite $3" >"$wfd/$1"
-}
-wf_case paths.yml        $'on:\n  pull_request:\n    paths:\n      - "src/**"'          s-paths
-wf_case ignore.yml       $'on:\n  pull_request:\n    paths-ignore:\n      - "docs/**"'   s-ignore
-wf_case branches.yml     $'on:\n  pull_request:\n    branches: [main]'                    s-branches
-wf_case types.yml        $'on:\n  pull_request:\n    types: [opened]'                     s-types
-wf_case push.yml         $'on:\n  push:\n  workflow_dispatch:'                            s-push
-wf_case target.yml       $'on:\n  pull_request_target:'                                   s-target
-wf_case all.yml          $'on:\n  pull_request:\n  workflow_dispatch:'                    s-all
-wf_case comment.yml      $'on:\n  pull_request: # すべて\n  push:\n    branches: [main]' s-comment
-wf_case scalar.yaml      'on: pull_request'                                               s-scalar
-wf_case flow.yml         'on: [push, pull_request]'                                       s-flow
-wf_case seq.yml          $'"on":\n  - push\n  - pull_request'                             s-seq
-wf_case both-f.yml       $'on:\n  pull_request:\n    paths: ["x"]'                         s-both
-wf_case both-u.yml       $'on:\n  pull_request:'                                           s-both
-printf '%s\n' "name: c" "on:" "  pull_request:" "# --suite s-commented" "jobs: {}" >"$wfd/commented.yml"
-got=$(ci_missing "$wfd" s-paths s-ignore s-branches s-types s-push s-target s-all s-comment s-scalar s-flow s-seq s-both s-commented s-none | tr '\n' ' ')
-want="s-paths s-ignore s-branches s-types s-push s-target s-commented s-none "
-if [ "$got" = "$want" ]; then ok "絞り込み付き・PR 以外・コメントの中だけのスイートを漏れとして返す"; else ng "CI の漏れの判定が違う" "得た: $got"$'\n'"期待: $want"; fi
-
-echo "== 登録したスイートがすべて、すべての PR で走るワークフローで回る"
-missing=$(ci_missing "$ROOT_DIR/.github/workflows" $names)
-for n in $names; do
-  if grep -Fxq -- "$n" <<<"$missing"; then ng "絞り込みの無い pull_request のワークフローが --suite $n を回さない"; else ok "CI で回る: $n"; fi
-done
-case "$missing" in *"読めない"*) ng "$missing" ;; esac
 
 echo "---------------------------------------------"
 echo "成功: $pass / 失敗: $fail"

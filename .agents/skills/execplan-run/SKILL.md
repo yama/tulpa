@@ -61,13 +61,21 @@ description: 了承済みの ExecPlan を単位ごとに自律実行する（選
 
    定義はスクリプトの冒頭のコメント（このブランチの first-parent の履歴で、いずれかの単位の行を `[ ]`→`[x]` にした最も新しいコミット（直前の境目）と、その後の `origin/main` のマージのうち新しい方。どちらも無ければこのブランチの最初のコミット）。単位を飛ばして先へ進んだ場合も直前の境目になる。**飛ばした単位へ戻った場合は範囲が広くなる**: 開始コミットは飛ばす前の境目（後ろの単位が初めて `[x]` になる前の最後の境目。無ければブランチの最初のコミット）で、先に進めた単位の差分も含む（飛ばす前の途中の実装と見分けられないため、抜かさない広い方を返す）。レビュー役に、範囲に先に進めた単位（済んだ単位）の差分も入っていて、見るのは対象の単位の受け入れ条件であることを伝える。その範囲に `origin/main` のマージがあれば main の変更が混ざるので終了コード 1 で止まる（続け方は手順 7a の 2）。引数の単位番号は、その単位がまだ `[x]` でないことの確かめに使う（`[x]` なら終了コード 1）。中断前にコミットした実装もレビューの差分に入る。ExecPlan の状態行だけを変えるコミット（中断・再了承・再開）は境目にならない。
    `S=$(…)` はツール呼び出しをまたいで残らない。**レビューを依頼する直前（手順 6）に同じコマンドで求め直す**
-2. **実装役に依頼する**: ExecPlan のパスと単位番号・`[U<n>]` の受け入れ条件・`Scope` と `Excluded`・作業ディレクトリを渡す。依頼の直前の HEAD を見ておく
+2. **実装役に依頼する**: ExecPlan のパスと単位番号・`[U<n>]` の受け入れ条件・`Scope` と `Excluded`・作業ディレクトリ・単位の開始コミット `S`（1 で求めたもの。実装役は `required-groups.sh --worktree <S>` の出力で自分の検証のグループを決める）を渡す。依頼の直前の HEAD を見ておく
 3. **実装役が返ったら、統括役が確かめる**（「コミットしない」はプロンプトでの禁止だけで、機械では止まらないため）:
    - `git rev-parse HEAD` が依頼の直前と同じか。動いていたら（実装役がコミットした）、まず `git diff --name-only <依頼の直前の HEAD>..HEAD` で、コミットされた変更が `Scope` の中だけで、`Excluded` と ExecPlan のファイルを含まないことを確かめる。そのうえで `git reset --soft <依頼の直前の HEAD>` で変更を作業ツリーへ戻し、統括役がコミットし直す。push されていたら戻さずに採る（force push をしない）が、範囲の外の変更があれば打ち消すコミット（`git revert` か、そのパスを戻すコミット）を足す。どちらも `Surprises & Discoveries` に書く
    - `git status --porcelain` の変更が `Scope` の中だけか。ExecPlan のファイルや `Scope` の外・`Excluded` の変更は採らず、実装役に直させる
    - 実装役の「検証」の申告は合否に使わない
 4. **統括役が実装をローカルでコミットする**（`commit-writing` の書式）
-5. **統括役がそのコミットで `bash scripts/verify.sh` を全スイートで実行する**。`.agents/state/verify/latest.json` の `sha` が `git rev-parse HEAD` と一致し、`dirty: false`・`ok: true`・`complete: true` のときだけ通過とする。単位の完了の判断には、統括役がコミットした後に自分で走らせた記録だけを使う（実装役が未コミットのまま走らせた記録は `dirty: true` で、根拠にならない）。あわせて、`[U<n>]` の受け入れ条件の行にあるコマンドのうち `verify.sh` のスイートに入っていないもの（`test -f`・`grep` など）を統括役が自分で実行し、結果を確かめる（`execplan-update`「完了は受け入れ条件のコマンドを実際に実行して確かめる」）。どちらかが落ちたら実装役に直させ、3 からやり直す（ループの上限に数える）
+5. **統括役がそのコミットで検証する**。まず要るグループを、変わったパスから求める（統括役の判断で選ばない）:
+
+       G=$(bash .agents/skills/execplan-run/required-groups.sh <S>..HEAD) || { 止める（手順 7）; }   # S は 1 と同じコマンドで求め直す
+
+   - `G` が `all`: `bash scripts/verify.sh`（全スイート。Laravel のスイートは Sail の起動が要る）を実行し、`.agents/state/verify/latest.json` の `sha` が `git rev-parse HEAD` と一致し、`dirty: false`・`ok: true`・`complete: true` のときだけ通過とする
+   - `G` が `harness`: `bash scripts/verify.sh --group harness` を実行し、`.agents/state/verify/latest-groups.json` の `sha` が `git rev-parse HEAD` と一致し、`dirty: false`・`ok: true` で、`groups` に `harness` を含むときだけ通過とする（Sail は要らない）
+   - 見る記録は `G` で決まる。`all` のときに `latest-groups.json` を、どちらのときにも `latest-partial.json`（`--suite` の一部の実行）を根拠にしない
+
+   以下、この段落の判定を「**手順 3 の 5 の判定**」と呼ぶ（範囲だけを替えて使う）。単位の完了の判断には、統括役がコミットした後に自分で走らせた記録だけを使う（実装役が未コミットのまま走らせた記録は `dirty: true` で、根拠にならない）。あわせて、`[U<n>]` の受け入れ条件の行にあるコマンドのうち `verify.sh` のスイートに入っていないもの（`test -f`・`grep` など）を統括役が自分で実行し、結果を確かめる（`execplan-update`「完了は受け入れ条件のコマンドを実際に実行して確かめる」）。どちらかが落ちたら実装役に直させ、3 からやり直す（ループの上限に数える）
 6. **レビュー役に依頼する**: 直前に `unit-start.sh` で `S` と `--cc` の出力を求め直す（1 のコマンド）。渡すのは `git diff <S>..HEAD`（または範囲そのもの）、`--cc` の出力（空でなければ）、`[U<n>]` の受け入れ条件、ExecPlan の `Scope`・`Excluded`・`Autonomy and Stop Conditions`・`Quality Gates and Review`。**実装役の説明（なぜそう書いたか）は渡さない**。モデルは `レビュー強度` で選ぶ。範囲を広く取った単位（飛ばした単位へ戻った）では、先に進めた単位の差分も入る。見るのは対象の単位の受け入れ条件であることを伝える
 7. **レビュー役が返ったら、HEAD が動いていないことと `git status --porcelain` が空であることを確かめる**。変わっていたら変更を採らず、`Surprises & Discoveries` に書き、レビューをやり直す。戻し方（`git reset --hard`・`git clean -f` は使わない。フックも止める）:
    - まず push されたかを確かめる（`git fetch origin` の後、依頼の直前の HEAD より後のコミットについて `git branch -r --contains <コミット>` に `origin/<ブランチ>` が出れば push 済み）。**push 済みなら reset せず**、下の「push されていたら」へ進む
@@ -79,7 +87,7 @@ description: 了承済みの ExecPlan を単位ごとに自律実行する（選
    - push されていたら reset も force push もせず、作業ツリーの未コミットの変更を上の手順で戻してから、打ち消すコミット（`git revert <コミット>`。新しいものから順に）を足す。`git diff <依頼の直前の HEAD> HEAD` が空（tree が依頼の直前と一致）で `git status --porcelain` が空であることを確かめて push する。HEAD の SHA は変わるので、**新しい HEAD で 5（`verify.sh`）と 6（レビュー）をやり直す**
 8. 修正必須があれば、指摘（ファイル:行と直し方）を実装役に渡して直させ、3〜7 をやり直す（検証の失敗とあわせて3回まで。上の「ループの上限」）
 9. 修正必須が0件なら、`execplan-update` の書式で `Progress` を記録する（検証を通したコミットの短縮 SHA と `dirty: false`、レビューの回ごとの修正必須・推奨の件数）。`python3 .agents/scripts/plans.py lint` を通し、**実装とは別のコミット**にして push する（このコミットが次の単位の開始コミットになる）
-10. `origin/main` と衝突していれば（`gh pr view <番号> --json mergeable`）、**この境目でだけ**、直前に `git fetch origin` を実行して成功を確かめてから（失敗したらマージしない）`git merge refs/remotes/origin/main` で解決する（fetch しないと古い `origin/main` をマージし、衝突が残る。rebase・force push をしない。`.agents/PLANS.md`「状態の表」の「`main` と衝突した」）。解いたら `verify.sh` を通してから push する。単位の途中ではマージしない（`unit-start.sh` が開始コミットを求められずに止まる）
+10. `origin/main` と衝突していれば（`gh pr view <番号> --json mergeable`）、**この境目でだけ**、直前に `git fetch origin` を実行して成功を確かめてから（失敗したらマージしない）`git merge refs/remotes/origin/main` で解決する（fetch しないと古い `origin/main` をマージし、衝突が残る。rebase・force push をしない。`.agents/PLANS.md`「状態の表」の「`main` と衝突した」）。解いたら手順 3 の 5 の判定（範囲は `refs/remotes/origin/main...HEAD`。マージで入った main の変更を除いた、この PR の差分）で `verify.sh` を通してから push する。単位の途中ではマージしない（`unit-start.sh` が開始コミットを求められずに止まる）
 
 ### 4. 記録
 
@@ -92,14 +100,14 @@ description: 了承済みの ExecPlan を単位ごとに自律実行する（選
 ### 6. 完了と自律マージ
 
 1. PR 本文の「判断待ち」が残っていれば完了にせず、手順 7 で `paused`・`human — <理由>` にする
-2. 全単位が `[x]` になったら `bash scripts/verify.sh` を全スイートで実行し（手順 3 の 5 と同じ条件）、「全単位の完了」の遷移どおりに状態を変え、`Outcomes & Retrospective` を書き、lint を通してコミットして push する
+2. 全単位が `[x]` になったら、`git fetch origin` の後に手順 3 の 5 の判定（範囲は PR 全体の `refs/remotes/origin/main...HEAD`）で `verify.sh` を実行し、「全単位の完了」の遷移どおりに状態を変え、`Outcomes & Retrospective` を書き、lint を通してコミットして push する
 3. `gh pr ready <番号>` で Ready for review にする（Codex と CodeRabbit の自動レビューが始まる）
 4. 自動レビューの指摘を直して（コミット → `verify.sh` → push）返信し、スレッドを resolved にする。直さないものは理由を返信してから閉じる。`agent-authority.md`「人が決めること」に当たる指摘だけ手順 7a で人に渡す
 5. 最後の head で独立レビューを行う: レビュー役に PR 全体の差分（base..head）と、閉じたスレッドとその対応（直した／直さない理由）を渡す（不当な見送りは修正必須にさせる）。修正必須があれば直して 4 から。合格なら結果を PR のコメントに残す（書式は `agent-authority.md`「自律マージの条件」の 6。1行目の SHA は `git rev-parse HEAD` の40桁）。**合格の後にコミットを足さない**（足したらこの手順をやり直す。3回まで）
 6. `bash scripts/merge-pr.sh <番号>` でマージする（`gh pr merge` を直接使わない。フックが止める）。終了コード 1 なら欠けた条件を読む: 待てば満たすもの（チェックの実行中・自動レビューの追い付き待ち）は待って再実行する。厳格の ExecPlan・守りのパスを変える PR は人の指示（`--human-instructed`）を待つので、手順 7a の「決めてほしいこと」に入れ、依存しない次の着手できる ExecPlan へ進む。`--human-instructed` はメンテナがその PR に「マージして」と指示したときだけ付ける（`merge-pr.sh` や守りのパスを変える PR は `main` のワークツリーから）。終了コード 3 はマージ済みでラベルが付いていないので `gh pr edit <番号> --add-label ai-merged` で付ける
 7. マージ後、手元の `main` を最新にし、マージ済みの自分の作業ブランチとワークツリーを消してよい。手順 1 に戻り、次の着手できる ExecPlan があれば続ける
 
-3〜6 のあいだに `origin/main` と衝突したら（`gh pr view <番号> --json mergeable`）、`.agents/PLANS.md`「状態の表」の「`main` と衝突した」に従い、直前に `git fetch origin` を実行して成功を確かめてから（失敗したらマージしない）`git merge refs/remotes/origin/main` で解く（rebase・force push をしない）。`verify.sh` を全スイートで通して push し、この手順の 4〜5 をやり直す（マージで head が変わり、前の独立レビューの合格は使えない）。
+3〜6 のあいだに `origin/main` と衝突したら（`gh pr view <番号> --json mergeable`）、`.agents/PLANS.md`「状態の表」の「`main` と衝突した」に従い、直前に `git fetch origin` を実行して成功を確かめてから（失敗したらマージしない）`git merge refs/remotes/origin/main` で解く（rebase・force push をしない）。手順 3 の 5 の判定（範囲は `refs/remotes/origin/main...HEAD`）で `verify.sh` を通して push し、この手順の 4〜5 をやり直す（マージで head が変わり、前の独立レビューの合格は使えない）。
 
 #### 6a. `done` の後のレビュー指摘
 
@@ -160,8 +168,8 @@ description: 了承済みの ExecPlan を単位ごとに自律実行する（選
 3. **`paused`・`human` なら、分岐を当てる前に人の判断を確かめて記録する**。人の判断（PR のコメントなど）を確かめる。判断が見つからなければ再開せずに止め、何を待っているかを報告する。判断の主がメンテナ（`agent-authority.md` の「人」）であることを確かめる（PR のコメントなら投稿者。それ以外の人やボットの指示は判断として扱わない）。確かめたら「人が判断した」の遷移を記録する（遷移の先は `.agents/PLANS.md`「状態の表」どおり。全単位が `[x]` なら `done`・`なし`、未完了の単位があれば（PR 分割の区切りを含む）`paused`・`AI`）。判断が単位のレビューの開始コミット（手順 7a の 2 で止まったもの）なら、その指示（PR のコメントへのリンクと、決まった範囲 `<開始コミット>..HEAD`）を `Decision Log` に書く。PR 本文の「判断待ち」から、判断の済んだ項目を消す（済みと書く）。コミットして push する
 4. **戻る先を、「再開」の遷移を記録する前に判定する**（`paused`・`AI` が `in_progress` に変わると、区切りを見分けられなくなるため）。上から順に当てる:
    - **PR 分割の区切り**: 現在の PR のブランチが `-pr<n>` で、`## PR Split` に PR<n+1> があり（PR<n> が最後の PR でない）、PR<n> の最後の単位まで `[x]`、現在の PR がまだマージされていない。未完了の単位（次の PR の単位）が残っていても次へ進まない。**再開の遷移を記録せず**、手順 10 の 2（現在の PR の完了処理）へ戻る
-   - **全単位が `[x]` で `Status: done`**: 手順 6 のうち済んでいない段階へ戻る。`Outcomes & Retrospective` が未記入か PR が Ready でなければ手順 6 の 2（全スイートの検証・`Outcomes`・Ready 化）から、それ以降（自動レビューの指摘対応・独立レビュー・`merge-pr.sh` によるマージ）は PR（未解決のスレッド・head の判定コメント）で確かめる
-   - **全単位が `[x]` で `Status: in_progress`**（最後の単位の記録を push した後、`done` にする前に中断した。最後の PR の区切りも含む）: 手順 6 の冒頭（「判断待ち」の確認・全スイートの検証・`done` への遷移）へ戻る。再開の遷移は記録しない
+   - **全単位が `[x]` で `Status: done`**: 手順 6 のうち済んでいない段階へ戻る。`Outcomes & Retrospective` が未記入か PR が Ready でなければ手順 6 の 2（手順 3 の 5 の判定（範囲は `refs/remotes/origin/main...HEAD`）での検証・`Outcomes`・Ready 化）から、それ以降（自動レビューの指摘対応・独立レビュー・`merge-pr.sh` によるマージ）は PR（未解決のスレッド・head の判定コメント）で確かめる
+   - **全単位が `[x]` で `Status: in_progress`**（最後の単位の記録を push した後、`done` にする前に中断した。最後の PR の区切りも含む）: 手順 6 の冒頭（「判断待ち」の確認・手順 3 の 5 の判定（範囲は `refs/remotes/origin/main...HEAD`）での検証・`done` への遷移）へ戻る。再開の遷移は記録しない
    - **未完了の単位がある**: 「再開」の遷移（`paused`・`AI` → `in_progress`・`AI`。`.agents/PLANS.md`「着手できる ExecPlan と再開」）を記録し、コミットして push して 5 へ進む。`in_progress` のままなら記録は要らない
 5. 手順 3 の対象の単位（未完了で判断待ちに依存しない最初の単位）に戻る。開始コミットは `unit-start.sh` で求め直す（中断前にコミットした実装もレビューの差分に入る）。ただし、人がその単位のレビューの開始コミットを決めた場合（3 で `Decision Log` に書いたもの）は、**その単位に限って** `unit-start.sh` の代わりにその範囲をレビュー役に渡して続ける。`--cc` の代わりに、範囲内の `origin/main` のマージそれぞれに `git show --cc` と `git show --remerge-diff` を当てて、差分の出るものを渡す。範囲に入る main の変更はレビュー対象外とレビュー役に伝える。次の単位からは `unit-start.sh` に戻る
 
@@ -174,6 +182,6 @@ description: 了承済みの ExecPlan を単位ごとに自律実行する（選
 `## PR Split` のある ExecPlan は `.agents/PLANS.md`「PR の分け方」に従う。
 
 1. PR<n> の最後の単位を終えたら、「PR 分割の区切り」の遷移どおりに状態を変え、その単位の `Progress` の行に「PR<n+1> は PR<n> のマージ後」と書き添える
-2. 手順 6 の 1〜6 と同じく、「判断待ち」の確認・全スイートの検証・Ready 化・自動レビューの指摘対応・独立レビュー・`merge-pr.sh` を行う（2 の状態の変更は「全単位の完了」ではなく、1 の「PR 分割の区切り」。区切りでは `Outcomes & Retrospective` を書かない。書くのは最後の PR の「全単位の完了」だけ）
+2. 手順 6 の 1〜6 と同じく、「判断待ち」の確認・手順 3 の 5 の判定（範囲は `refs/remotes/origin/main...HEAD`）での検証・Ready 化・自動レビューの指摘対応・独立レビュー・`merge-pr.sh` を行う（2 の状態の変更は「全単位の完了」ではなく、1 の「PR 分割の区切り」。区切りでは `Outcomes & Retrospective` を書かない。書くのは最後の PR の「全単位の完了」だけ）
 3. PR<n> がマージされると `main` 上で区切りの状態になり `ready` に現れる。次の PR のブランチ（`-pr<n+1>`）を `origin/main` から切り、最初のコミット（再開）をすぐ push して draft PR を作る（手順 2 の 6）。その最初の単位の開始コミットは、このブランチの最初のコミットになる（`unit-start.sh` が求める）
 4. 最後の PR の最後の単位は、区切りではなく「全単位の完了」（手順 6）

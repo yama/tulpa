@@ -225,7 +225,10 @@ pr = {"number": 5, "state": "OPEN", "isDraft": False, "isCrossRepository": False
       "statusCheckRollup": [
           {"__typename": "CheckRun", "name": "harness", "status": "COMPLETED", "conclusion": "SUCCESS"},
           {"__typename": "CheckRun", "name": "CodeRabbit", "status": "COMPLETED", "conclusion": "SUCCESS"},
-          {"__typename": "StatusContext", "context": "ci/other", "state": "SUCCESS"}]}
+          {"__typename": "StatusContext", "context": "ci/other", "state": "SUCCESS"},
+          {"__typename": "CheckRun", "name": "pint-larastan", "status": "COMPLETED", "conclusion": "SUCCESS"},
+          {"__typename": "CheckRun", "name": "pest (mysql-8.0)", "status": "COMPLETED", "conclusion": "SUCCESS"},
+          {"__typename": "CheckRun", "name": "pest (mariadb-10.6)", "status": "COMPLETED", "conclusion": "SUCCESS"}]}
 files = [{"filename": "docs/a.md"}]
 reviews = [{"user": {"login": "coderabbitai[bot]"}, "commit_id": head, "state": "COMMENTED"},
            {"user": {"login": "someone"}, "commit_id": OLD, "state": "COMMENTED"}]
@@ -333,6 +336,10 @@ elif case == "review-check-status-neutral":
     # コミットのステータス（StatusContext）は付けたアプリを確かめられないので例外にしない
     pr["statusCheckRollup"][1] = {"__typename": "StatusContext", "context": "CodeRabbit", "state": "NEUTRAL"}
 elif case == "no-harness": pr["statusCheckRollup"][0]["name"] = "lint"
+elif case == "no-ci":
+    pr["statusCheckRollup"] = [c for c in pr["statusCheckRollup"] if c.get("name") != "pest (mariadb-10.6)"]
+elif case == "ci-failed":
+    [c for c in pr["statusCheckRollup"] if c.get("name") == "pest (mariadb-10.6)"][0]["conclusion"] = "FAILURE"
 elif case == "thread": threads["first"]["nodes"].append({"isResolved": False})
 elif case == "thread-page2":
     threads["first"]["pageInfo"] = {"hasNextPage": True, "endCursor": "c2"}
@@ -533,6 +540,8 @@ expect_clock "29分59秒"
 run review-check-neutral-young "$SHA_X" feature/x 5; expect_stop "自動レビューのチェックが NEUTRAL で30分未満（条件 4 で待つ）" "CodeRabbit が head に追い付いていない"
 case "$out" in *"成功していないチェック"*) ng "自動レビューの NEUTRAL を条件 3 の欠けにした" "$out" ;; *) ok "自動レビューの NEUTRAL は条件 3 の欠けにしない" ;; esac
 run no-harness "$SHA_X" feature/x 5;              expect_stop "harness が無い" "期待するチェック harness"
+run no-ci "$SHA_X" feature/x 5;                   expect_stop "ci のジョブ（pest (mariadb-10.6)）が無い" "期待するチェック pest (mariadb-10.6) が成功の中に無い"
+run ci-failed "$SHA_X" feature/x 5;               expect_stop "ci のジョブ（pest (mariadb-10.6)）が失敗" "成功していないチェックがある: pest (mariadb-10.6)（FAILURE）"
 run thread "$SHA_X" feature/x 5;                  expect_stop "未解決スレッド" "未解決のレビュースレッド"
 run thread-page2 "$SHA_X" feature/x 5;            expect_stop "未解決スレッド（2ページ目）" "未解決のレビュースレッドが 1 件"
 run review-stale "$SHA_X" feature/x 5;            expect_stop "自動レビューが古い head で30分未満" "追い付いていない"
@@ -688,8 +697,13 @@ else ng "守りのパスが agent-authority.md と違う" "$(diff <(printf '%s\n
 checks=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "check" {print $2}')
 conditions=$(sed -n '/^## 自律マージの条件/,/^## /p' "$authority")
 cond3=$(grep -m 1 -E '^3\. ' <<<"$conditions")
-if [ "$checks" = harness ] && grep -qF -- '期待するチェック `harness`' <<<"$cond3"; then ok "期待するチェック（harness）が agent-authority.md と一致"
-else ng "期待するチェックが agent-authority.md と違う" "script: $checks / doc: $cond3"; fi
+# 条件3の「期待するチェック（…）」の括弧の中の `名前` を並べたものが、merge-pr.sh の EXPECTED_CHECKS と順序まで一致する
+doc_checks=$(python3 -I -c 'import re, sys
+m = re.search(r"期待するチェック（([^）]*)）", sys.argv[1])
+print("\n".join(re.findall(r"`([^`]+)`", m.group(1))) if m else "")' "$cond3")
+if [ -n "$checks" ] && [ "$checks" = "$doc_checks" ] && grep -Fxq harness <<<"$checks" && [ "$(grep -c . <<<"$checks")" -ge 2 ]; then
+  ok "期待するチェック（$(tr '\n' ' ' <<<"$checks")）が agent-authority.md と一致"
+else ng "期待するチェックが agent-authority.md と違う" "script: $checks / doc: $doc_checks / 条件3: $cond3"; fi
 cond4=$(grep -m 1 -E '^4\. ' <<<"$conditions")
 missing_rev=""
 while IFS=$'\t' read -r kind label _; do
