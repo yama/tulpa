@@ -325,6 +325,10 @@ elif case in ("review-check-running-times-fail", "review-check-running-ready-old
     if case in ("review-check-running-30m", "review-check-running-29m59s"):
         fixed_now = True
         age = 30 if case == "review-check-running-30m" else 30 - 1 / 60
+elif case == "review-check-failure":
+    # 自動レビューのチェックの FAILURE は未実施ではない（例外は NEUTRAL・SKIPPED と実行中だけ）。
+    # CodeRabbit のレビューは head にあるので、FAILURE を未実施に数えるとマージまで進んでしまう
+    pr["statusCheckRollup"][1]["conclusion"] = "FAILURE"
 elif case == "review-check-status-neutral":
     # コミットのステータス（StatusContext）は付けたアプリを確かめられないので例外にしない
     pr["statusCheckRollup"][1] = {"__typename": "StatusContext", "context": "CodeRabbit", "state": "NEUTRAL"}
@@ -509,6 +513,7 @@ run ci-other-neutral "$SHA_X" feature/x 5;        expect_stop "harness 以外の
 run review-check-spoof "$SHA_X" feature/x 5;      expect_stop "CodeRabbit という名前のチェックを別のアプリが付けた（NEUTRAL）" "成功していないチェックがある: CodeRabbit（NEUTRAL"
 run review-check-spoof-mixed "$SHA_X" feature/x 5; expect_stop "本物の NEUTRAL に同じ名前の別のアプリのチェックが混ざる" "成功していないチェックがある: CodeRabbit（NEUTRAL"
 run review-check-other-app-name "$SHA_X" feature/x 5; expect_stop "自動レビューのアプリでも一覧に無い名前のチェック" "成功していないチェックがある: CodeRabbit Extra（NEUTRAL）"
+run review-check-failure "$SHA_X" feature/x 5;   expect_stop "自動レビューのチェック（本物の CodeRabbit）が FAILURE" "成功していないチェックがある: CodeRabbit（FAILURE）"
 run review-check-status-neutral "$SHA_X" feature/x 5; expect_stop "コミットのステータスの CodeRabbit は例外にしない" "成功していないチェックがある: CodeRabbit（NEUTRAL）"
 run review-check-head-moved "$SHA_X" feature/x 5; expect_stop "アプリの照会で head が変わっていた" "チェック: 確かめられない"
 run review-check-paged "$SHA_X" feature/x 5;      expect_stop "アプリの照会でチェックスイートに続きがある" "チェック: 確かめられない"
