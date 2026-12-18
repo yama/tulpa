@@ -18,7 +18,7 @@ Laravel 13 の雛形をリポジトリのルートに置き、Laravel Sail（PHP
 - Git
 - python3（開発ハーネスのフックとスクリプトが使う）
 
-開発環境は Laravel Sail で動かします。PHP・Composer・Node.js・MySQL はコンテナ内で動かし、ホストへ入れて回しません。開発用の DB は MySQL 8.0 です。MariaDB 10.6 との互換は CI で確かめます（この検査は ExecPlan 006 で導入します。今の CI は、すべての PR で回る `harness` ワークフロー（ExecPlan の書式検査とハーネスの単体テスト）と、フックの関連ファイルを変えた PR でだけ回る `claude_hooks` ワークフロー（フックのテスト3本）だけです）。
+開発環境は Laravel Sail で動かします。PHP・Composer・Node.js・MySQL はコンテナ内で動かし、ホストへ入れて回しません。開発用の DB は MySQL 8.0 です。MariaDB 10.6 との互換は CI で確かめます（この検査は ExecPlan 006 で導入します。今の CI は、すべての PR で回る `harness` ワークフローだけです。`harness` は検証の入口 `scripts/verify.sh` 経由で、ハーネスの全スイート（ExecPlan の書式検査、`plans.py` の単体テスト、フックのテスト3本、`verify.sh` 自身・`merge-pr.sh`・`execplan-run` のスクリプトのテスト）を回します）。
 
 技術スタックの正本は [../requirements.md](../requirements.md) の「6. 技術スタック」です。
 

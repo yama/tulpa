@@ -111,6 +111,8 @@ if args[:1] == ["api"]:
     rest = [a for a in rest if a != "--paginate"]
     if rest[0] == "graphql":
         query = next(a for a in rest if a.startswith("query="))
+        if "checkRuns" in query:
+            print(json.dumps(load("check-apps.json"))); sys.exit(0)
         if "reviewThreads" in query:
             cursor = next((a.split("=", 1)[1] for a in rest if a.startswith("cursor=")), "first")
             print(json.dumps(load("threads-%s.json" % cursor))); sys.exit(0)
@@ -169,13 +171,50 @@ chmod +x "$WORK/bin/gh" || { echo "偽の gh に実行権限を付けられな�
 [ -x "$WORK/bin/gh" ] || { echo "偽の gh が実行できない" >&2; exit 1; }
 printf '%s\n' "$origin" >"$WORK/bin/origin-dir" || { echo "origin-dir を書けない" >&2; exit 1; }
 
+# 時計の固定: PATH の先頭に python3 の shim を置く。merge-pr.sh が `python3 -I -`（隔離モード）で
+# 判定のコードを渡したときだけ、フィクスチャに now があれば、datetime.datetime.now をその時刻に固定する
+# コードを先頭に足して本物の python3 へ渡し、固定したら目印（clock-fixed）を書く。
+# 環境変数（PYTHONPATH の sitecustomize など）に頼らない（merge-pr.sh は -I で読まない）。
+# 境界のケースは目印を確かめる（固定が外れても経過時間の偶然で通らないため）
+REAL_PYTHON=$(command -v python3) || { echo "python3 が無い" >&2; exit 1; }
+mkdir -p "$WORK/pybin" || { echo "python3 の shim のディレクトリを作れない" >&2; exit 1; }
+cat >"$WORK/clock.py" <<'EOF' || { echo "時計の固定を作れない" >&2; exit 1; }
+import datetime as _datetime
+def _fix_clock(fx):
+    import os
+    path = os.path.join(fx, "now")
+    if not os.path.exists(path):
+        return
+    fixed = _datetime.datetime.strptime(open(path).read().strip(), "%Y-%m-%dT%H:%M:%SZ").replace(
+        tzinfo=_datetime.timezone.utc)
+    class FixedDateTime(_datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed.astimezone(tz) if tz else fixed.replace(tzinfo=None)
+    _datetime.datetime = FixedDateTime
+    open(os.path.join(fx, "clock-fixed"), "w").close()
+EOF
+cat >"$WORK/pybin/python3" <<EOF || { echo "python3 の shim を作れない" >&2; exit 1; }
+#!/usr/bin/env bash
+fx=\$(cat "$WORK/bin/fixture-dir" 2>/dev/null)
+if [ "\$1" = -I ] && [ "\$2" = - ] && [ -n "\$fx" ] && [ -f "\$fx/now" ]; then
+  shift 2
+  { cat "$WORK/clock.py"; printf '_fix_clock(%s)\n' "\$("$REAL_PYTHON" -I -c 'import json, sys; print(json.dumps(sys.argv[1]))' "\$fx")"; cat; } \
+    | "$REAL_PYTHON" -I - "\$@"
+  exit \$?
+fi
+exec "$REAL_PYTHON" "\$@"
+EOF
+chmod +x "$WORK/pybin/python3" || { echo "python3 の shim に実行権限を付けられない" >&2; exit 1; }
+
 # --- フィクスチャ ----------------------------------------------------------------------
 # mkfx.py <出力先> <head の SHA> <ブランチ> <場合の名前>: すべての条件を満たす既定を作り、場合ごとに1つ欠かす
 cat >"$WORK/mkfx.py" <<'EOF'
 import datetime, json, os, sys
 out, head, branch, case = sys.argv[1:5]
 os.makedirs(out, exist_ok=True)
-now = datetime.datetime.now(datetime.timezone.utc)
+# 秒で切り捨てる（時刻の文字列は秒まで。境界のケースで merge-pr.sh の「今」をこの値に固定する）
+now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
 def ago(minutes):
     return (now - datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
 OLD = "0" * 40
@@ -201,7 +240,16 @@ comments = [{"id": 1, "user": {"login": "chatgpt-codex-connector[bot]"}, "create
 perms = {"yama": "admin"}
 threads = {"first": {"nodes": [{"isResolved": True}], "pageInfo": {"hasNextPage": False, "endCursor": None}}}
 age = 10    # Ready 化・push からの分
+ready_age = push_age = None   # Ready 化と最後の push を離すときだけ別に決める（既定は age）
+fixed_now = False             # merge-pr.sh の「今」を now に固定する（境界のケース）
 label = True
+# head のチェックを付けたアプリ（GraphQL の checkSuites.app.slug）。チェック名から既定を決める
+app_slugs = {"CodeRabbit": "coderabbitai"}
+extra_runs = []       # rollup に出ない同じ head のチェック（GraphQL でだけ見える）
+apps_head = head      # GraphQL が返す head
+apps_paged = False    # checkSuites に続きのページがある
+runs_paged = False    # checkRuns に続きのページがある
+hidden_runs = set()   # GraphQL に出さないチェック名
 
 if case == "draft": pr["isDraft"] = True
 elif case == "fork": pr["isCrossRepository"] = True
@@ -213,8 +261,76 @@ elif case == "checks-failed":
 elif case == "checks-cancelled":
     pr["statusCheckRollup"].append({"__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "CANCELLED"})
 elif case in ("checks-skipped", "checks-neutral"):
-    # 完了していても SUCCESS 以外は成功に数えない（「すべて完了して成功」）
-    pr["statusCheckRollup"][1]["conclusion"] = "SKIPPED" if case == "checks-skipped" else "NEUTRAL"
+    # CI のチェック（期待するチェック harness）は SUCCESS だけを成功に数える（「すべて完了して成功」）
+    pr["statusCheckRollup"][0]["conclusion"] = "SKIPPED" if case == "checks-skipped" else "NEUTRAL"
+elif case in ("ci-other-skipped", "ci-other-neutral"):
+    # harness 以外の CI のチェックも同じ
+    pr["statusCheckRollup"].append({"__typename": "CheckRun", "name": "hooks", "status": "COMPLETED",
+                                    "conclusion": "SKIPPED" if case == "ci-other-skipped" else "NEUTRAL"})
+elif case in ("review-check-neutral", "review-check-skipped", "review-check-neutral-young",
+              "review-check-neutral-old", "review-check-spoof", "review-check-spoof-mixed",
+              "review-check-head-moved", "review-check-other-app-name", "review-check-paged",
+              "review-check-app-null", "review-check-not-in-graphql", "review-check-runs-paged",
+              "review-check-no-typename"):
+    # 自動レビュー（CodeRabbit）のチェックの NEUTRAL・SKIPPED は「未実施」。条件 4 で扱う
+    pr["statusCheckRollup"][1]["conclusion"] = "SKIPPED" if case == "review-check-skipped" else "NEUTRAL"
+    if case in ("review-check-neutral-young", "review-check-neutral-old"):
+        # CodeRabbit は head をレビューしていない（利用上限）
+        reviews = [r for r in reviews if r["user"]["login"] != "coderabbitai[bot]"]
+        age = 5 if case == "review-check-neutral-young" else 40
+    if case == "review-check-spoof":
+        # 同じ名前のチェックを GitHub Actions のジョブが付けた（名前だけの偽装）
+        app_slugs["CodeRabbit"] = "github-actions"
+    if case == "review-check-spoof-mixed":
+        # 本物の CodeRabbit の NEUTRAL に加えて、同じ名前の別のアプリのチェックがある
+        extra_runs.append({"name": "CodeRabbit", "status": "COMPLETED", "conclusion": "NEUTRAL",
+                           "slug": "github-actions"})
+    if case == "review-check-other-app-name":
+        # 本物のアプリでも、一覧に無い名前のチェックは CI と同じ扱い
+        pr["statusCheckRollup"][1]["name"] = "CodeRabbit Extra"
+        app_slugs["CodeRabbit Extra"] = "coderabbitai"
+    if case == "review-check-head-moved": apps_head = "1" * 40
+    if case == "review-check-paged": apps_paged = True
+    if case == "review-check-runs-paged": runs_paged = True
+    if case == "review-check-app-null":
+        # チェックスイートのアプリが null（付けたアプリを確かめられない）
+        app_slugs["CodeRabbit"] = None
+    if case == "review-check-not-in-graphql":
+        # rollup には CodeRabbit の NEUTRAL があるが、GraphQL の head のチェックには出ない
+        hidden_runs.add("CodeRabbit")
+    if case == "review-check-no-typename":
+        # __typename が無い要素は CheckRun と見なさない（アプリを確かめても本物でも例外にしない）
+        del pr["statusCheckRollup"][1]["__typename"]
+elif case in ("review-check-running-young", "review-check-running-old", "review-check-queued-old",
+              "review-check-running-spoof", "review-check-running-mixed", "ci-other-running-old"):
+    # 自動レビュー（CodeRabbit）のチェックが実行中のまま残る（利用上限など）。30分待てば未実施として条件 4 で扱う
+    age = 5 if case == "review-check-running-young" else 40
+    if case == "ci-other-running-old":
+        # CI のチェックは30分たっても実行中なら止まる
+        pr["statusCheckRollup"].append({"__typename": "CheckRun", "name": "hooks", "status": "IN_PROGRESS",
+                                        "conclusion": None})
+    else:
+        pr["statusCheckRollup"][1].update(status="QUEUED" if case == "review-check-queued-old" else "IN_PROGRESS",
+                                          conclusion=None)
+        reviews = [r for r in reviews if r["user"]["login"] != "coderabbitai[bot]"]
+    if case == "review-check-running-spoof": app_slugs["CodeRabbit"] = "github-actions"
+    if case == "review-check-running-mixed":
+        extra_runs.append({"name": "CodeRabbit", "status": "IN_PROGRESS", "conclusion": None,
+                           "slug": "github-actions"})
+elif case in ("review-check-running-times-fail", "review-check-running-ready-old", "review-check-running-push-old",
+              "review-check-running-30m", "review-check-running-29m59s"):
+    # 実行中の CodeRabbit のチェックの待ち: 時刻の取得の失敗・起点（Ready 化と最後の push の遅い方）・30分の境界
+    pr["statusCheckRollup"][1].update(status="IN_PROGRESS", conclusion=None)
+    reviews = [r for r in reviews if r["user"]["login"] != "coderabbitai[bot]"]
+    age = 40
+    if case == "review-check-running-ready-old": ready_age, push_age = 40, 5    # push が遅い方
+    if case == "review-check-running-push-old": ready_age, push_age = 5, 40    # Ready 化が遅い方
+    if case in ("review-check-running-30m", "review-check-running-29m59s"):
+        fixed_now = True
+        age = 30 if case == "review-check-running-30m" else 30 - 1 / 60
+elif case == "review-check-status-neutral":
+    # コミットのステータス（StatusContext）は付けたアプリを確かめられないので例外にしない
+    pr["statusCheckRollup"][1] = {"__typename": "StatusContext", "context": "CodeRabbit", "state": "NEUTRAL"}
 elif case == "no-harness": pr["statusCheckRollup"][0]["name"] = "lint"
 elif case == "no-ci":
     pr["statusCheckRollup"] = [c for c in pr["statusCheckRollup"] if c.get("name") != "pest (mariadb-10.6)"]
@@ -282,17 +398,37 @@ elif case not in ("ok", "strict-branch"):
     sys.exit("知らない場合: " + case)
 
 pr["changedFiles"] = len(files)
+ready_age = age if ready_age is None else ready_age
+push_age = age if push_age is None else push_age
 times = {"data": {"repository": {"pullRequest": {
-    "createdAt": ago(age + 60),
-    "timelineItems": {"nodes": [{"__typename": "ReadyForReviewEvent", "createdAt": ago(age)}]},
-    "commits": {"nodes": [{"commit": {"oid": head, "committedDate": ago(age + 1),
-                                      "checkSuites": {"nodes": [{"createdAt": ago(age)}]}}}]}}}}}
-if case == "times-repo-null": times = {"data": {"repository": None}}
+    "createdAt": ago(max(ready_age, push_age) + 60),
+    "timelineItems": {"nodes": [{"__typename": "ReadyForReviewEvent", "createdAt": ago(ready_age)}]},
+    "commits": {"nodes": [{"commit": {"oid": head, "committedDate": ago(push_age + 1),
+                                      "checkSuites": {"nodes": [{"createdAt": ago(push_age)}]}}}]}}}}}
+if case in ("times-repo-null", "review-check-running-times-fail"): times = {"data": {"repository": None}}
+if fixed_now:
+    with open(os.path.join(out, "now"), "w") as handle:
+        handle.write(now.strftime("%Y-%m-%dT%H:%M:%SZ"))
+suites = []
+for item in pr["statusCheckRollup"]:
+    if not isinstance(item, dict) or item.get("__typename", "CheckRun") != "CheckRun":
+        continue
+    if item["name"] in hidden_runs:
+        continue
+    run = {"name": item["name"], "status": item["status"], "conclusion": item.get("conclusion")}
+    slug = app_slugs.get(item["name"], "github-actions")
+    suites.append({"app": None if slug is None else {"slug": slug},
+                   "checkRuns": {"pageInfo": {"hasNextPage": runs_paged}, "nodes": [run]}})
+for run in extra_runs:
+    suites.append({"app": {"slug": run.pop("slug")},
+                   "checkRuns": {"pageInfo": {"hasNextPage": False}, "nodes": [run]}})
+check_apps = {"data": {"repository": {"pullRequest": {"commits": {"nodes": [{"commit": {
+    "oid": apps_head, "checkSuites": {"pageInfo": {"hasNextPage": apps_paged}, "nodes": suites}}}]}}}}}
 def dump(name, value):
     with open(os.path.join(out, name), "w") as handle:
         json.dump(value, handle, ensure_ascii=False)
 dump("pr.json", pr); dump("files.json", files); dump("reviews.json", reviews)
-dump("comments.json", comments); dump("times.json", times)
+dump("comments.json", comments); dump("times.json", times); dump("check-apps.json", check_apps)
 for key, value in threads.items():
     dump("threads-%s.json" % key, {"data": {"repository": {"pullRequest": {"reviewThreads": value}}}})
 for login, value in perms.items():
@@ -308,7 +444,7 @@ run() { # run <場合> <head> <ブランチ> [merge-pr.sh の引数…] → $out
   n=$((n + 1)); fx="$WORK/fx/$n-$case"
   python3 "$WORK/mkfx.py" "$fx" "$head" "$br" "$case" || { ng "フィクスチャを作れない: $case"; return; }
   printf '%s\n' "$fx" >"$WORK/bin/fixture-dir"
-  out=$(cd "$repo" && PATH="$WORK/bin:$PATH" bash scripts/merge-pr.sh "$@" 2>&1)
+  out=$(cd "$repo" && PATH="$WORK/pybin:$WORK/bin:$PATH" bash scripts/merge-pr.sh "$@" 2>&1)
   rc=$?
 }
 called() { [ -f "$fx/calls.log" ] && grep -qF -- "$1" "$fx/calls.log"; }
@@ -321,6 +457,10 @@ expect_stop() { # expect_stop <名前> <表示に含まれるべき文字列>
   if merged || labeled; then ng "$name: マージかラベル付けを呼んだ" "$(cat "$fx/calls.log")"; return; fi
   case "$out" in *Traceback*) ng "$name: traceback で終わった" "$out"; return ;; esac
   case "$out" in *"$want"*) ok "$name: 止まり「$want」を表示" ;; *) ng "$name: 表示に「$want」が無い" "$out" ;; esac
+}
+expect_clock() { # expect_clock <名前>: 境界のケースで時計の固定が効いた（目印がある）
+  if [ -f "$fx/clock-fixed" ]; then ok "$1: merge-pr.sh の時計をフィクスチャの時刻に固定した"
+  else ng "$1: 時計の固定が効いていない（境界を確かめていない）"; fi
 }
 expect_merge() { # expect_merge <名前> <head>
   local name=$1 head=$2
@@ -338,10 +478,25 @@ echo "== すべて満たせばマージしてラベルを付ける"
 run ok "$SHA_X" feature/x 5;                      expect_merge "すべて満たす" "$SHA_X"
 run review-stale-old "$SHA_X" feature/x 5;        expect_merge "自動レビューが古い head でも30分以上たてば進む" "$SHA_X"
 case "$out" in *"30分"*|*"分たったので進む"*) ok "古い head で進んだことを表示" ;; *) ng "古い head で進んだことの表示が無い" "$out" ;; esac
+run review-check-neutral "$SHA_X" feature/x 5;    expect_merge "自動レビューのチェックが NEUTRAL でもレビューが head にあれば進む" "$SHA_X"
+case "$out" in *"CodeRabbit"*"未実施"*) ok "自動レビューのチェックの未実施を表示" ;; *) ng "自動レビューのチェックの未実施の表示が無い" "$out" ;; esac
+if called 'checkRuns'; then ok "自動レビューのチェックを付けたアプリを照会する"; else ng "アプリを照会していない" "$(cat "$fx/calls.log")"; fi
+run review-check-skipped "$SHA_X" feature/x 5;    expect_merge "自動レビューのチェックが SKIPPED でも進む" "$SHA_X"
+run review-check-neutral-old "$SHA_X" feature/x 5; expect_merge "自動レビューのチェックが NEUTRAL でレビューが無くても30分以上たてば進む" "$SHA_X"
+case "$out" in *"CodeRabbit が head に追い付いていないが"*) ok "NEUTRAL のレビューを条件 4 で無いものとして進んだことを表示" ;; *) ng "条件 4 で進んだことの表示が無い" "$out" ;; esac
+run review-check-running-old "$SHA_X" feature/x 5; expect_merge "自動レビューのチェックが実行中のまま30分以上たてば進む" "$SHA_X"
+case "$out" in *"CodeRabbit のチェックが IN_PROGRESS"*"未実施"*) ok "実行中のまま30分たった自動レビューのチェックを未実施と表示" ;; *) ng "実行中の自動レビューのチェックの未実施の表示が無い" "$out" ;; esac
+run review-check-running-30m "$SHA_X" feature/x 5; expect_merge "実行中のまま30分ちょうどで進む（境界）" "$SHA_X"
+expect_clock "30分ちょうど"
+run review-check-queued-old "$SHA_X" feature/x 5; expect_merge "自動レビューのチェックが QUEUED のまま30分以上たてば進む" "$SHA_X"
+run ok "$SHA_X" feature/x 5
+if called 'checkRuns'; then ng "NEUTRAL・SKIPPED が無いのにアプリを照会した" "$(cat "$fx/calls.log")"; else ok "NEUTRAL・SKIPPED が無ければアプリを照会しない"; fi
 run ok "$SHA_X" feature/x --human-instructed 5;   expect_merge "--human-instructed が先でも番号を読む" "$SHA_X"
 if called '["pr", "view", "5", "-R", "github.com/o/r"'; then ok "gh pr view に origin の owner/name をホストまで固定して -R で渡す"
 else ng "gh pr view に -R github.com/o/r を渡していない" "$(cat "$fx/calls.log")"; fi
-if grep -F '["api"' "$fx/calls.log" | grep -vqF '["api", "--hostname", "github.com"'; then
+# パイプで grep -q へ渡さない（pipefail の下で前段が SIGPIPE を受けると判定が反転する）。空ならヒアストリングの空行が -v に一致するので先に除く
+api_calls=$(grep -F '["api"' "$fx/calls.log")
+if [ -n "$api_calls" ] && grep -vqF '["api", "--hostname", "github.com"' <<<"$api_calls"; then
   ng "gh api に --hostname github.com を渡していない呼び出しがある" "$(cat "$fx/calls.log")"
 else ok "gh api はすべて --hostname github.com で呼ぶ"; fi
 if called '["repo", "view"'; then ng "gh repo view の既定の向き先を使った" "$(cat "$fx/calls.log")"; else ok "gh の既定の向き先に頼らない"; fi
@@ -354,8 +509,31 @@ run checks-zero "$SHA_X" feature/x 5;             expect_stop "チェック0件"
 run checks-running "$SHA_X" feature/x 5;          expect_stop "チェック実行中" "実行中のチェック"
 run checks-failed "$SHA_X" feature/x 5;           expect_stop "チェック失敗" "成功していないチェック"
 run checks-cancelled "$SHA_X" feature/x 5;        expect_stop "チェックのキャンセル" "成功していないチェック"
-run checks-skipped "$SHA_X" feature/x 5;          expect_stop "チェックの SKIPPED" "成功していないチェックがある: CodeRabbit（SKIPPED）"
-run checks-neutral "$SHA_X" feature/x 5;          expect_stop "チェックの NEUTRAL" "成功していないチェックがある: CodeRabbit（NEUTRAL）"
+run checks-skipped "$SHA_X" feature/x 5;          expect_stop "CI のチェック harness の SKIPPED" "成功していないチェックがある: harness（SKIPPED）"
+run checks-neutral "$SHA_X" feature/x 5;          expect_stop "CI のチェック harness の NEUTRAL" "成功していないチェックがある: harness（NEUTRAL）"
+run ci-other-skipped "$SHA_X" feature/x 5;        expect_stop "harness 以外の CI のチェックの SKIPPED" "成功していないチェックがある: hooks（SKIPPED）"
+run ci-other-neutral "$SHA_X" feature/x 5;        expect_stop "harness 以外の CI のチェックの NEUTRAL" "成功していないチェックがある: hooks（NEUTRAL）"
+run review-check-spoof "$SHA_X" feature/x 5;      expect_stop "CodeRabbit という名前のチェックを別のアプリが付けた（NEUTRAL）" "成功していないチェックがある: CodeRabbit（NEUTRAL"
+run review-check-spoof-mixed "$SHA_X" feature/x 5; expect_stop "本物の NEUTRAL に同じ名前の別のアプリのチェックが混ざる" "成功していないチェックがある: CodeRabbit（NEUTRAL"
+run review-check-other-app-name "$SHA_X" feature/x 5; expect_stop "自動レビューのアプリでも一覧に無い名前のチェック" "成功していないチェックがある: CodeRabbit Extra（NEUTRAL）"
+run review-check-status-neutral "$SHA_X" feature/x 5; expect_stop "コミットのステータスの CodeRabbit は例外にしない" "成功していないチェックがある: CodeRabbit（NEUTRAL）"
+run review-check-head-moved "$SHA_X" feature/x 5; expect_stop "アプリの照会で head が変わっていた" "チェック: 確かめられない"
+run review-check-paged "$SHA_X" feature/x 5;      expect_stop "アプリの照会でチェックスイートに続きがある" "チェック: 確かめられない"
+run review-check-runs-paged "$SHA_X" feature/x 5; expect_stop "アプリの照会でチェックスイートのチェックに続きがある" "チェック: 確かめられない"
+run review-check-app-null "$SHA_X" feature/x 5;   expect_stop "自動レビューのチェックのアプリが null" "成功していないチェックがある: CodeRabbit（NEUTRAL"
+run review-check-not-in-graphql "$SHA_X" feature/x 5; expect_stop "自動レビューのチェックがアプリの照会に出ない" "成功していないチェックがある: CodeRabbit（NEUTRAL"
+run review-check-no-typename "$SHA_X" feature/x 5; expect_stop "__typename の無い要素は例外にしない" "成功していないチェックがある: CodeRabbit（NEUTRAL）"
+run review-check-running-young "$SHA_X" feature/x 5; expect_stop "自動レビューのチェックが実行中で30分未満" "自動レビュー CodeRabbit のチェックが実行中"
+run ci-other-running-old "$SHA_X" feature/x 5;    expect_stop "CI のチェックは30分たっても実行中なら止まる" "実行中のチェックがある: hooks"
+run review-check-running-spoof "$SHA_X" feature/x 5; expect_stop "実行中の CodeRabbit という名前のチェックを別のアプリが付けた" "実行中のチェックがある: CodeRabbit（IN_PROGRESS"
+run review-check-running-mixed "$SHA_X" feature/x 5; expect_stop "実行中の本物に同じ名前の別のアプリのチェックが混ざる" "実行中のチェックがある: CodeRabbit（IN_PROGRESS"
+run review-check-running-times-fail "$SHA_X" feature/x 5; expect_stop "実行中の自動レビューのチェックで時刻の取得に失敗したら止まる" "チェック: 確かめられない"
+run review-check-running-ready-old "$SHA_X" feature/x 5; expect_stop "Ready 化は40分前でも最後の push が5分前なら待つ（起点は遅い方）" "自動レビュー CodeRabbit のチェックが実行中"
+run review-check-running-push-old "$SHA_X" feature/x 5; expect_stop "最後の push は40分前でも Ready 化が5分前なら待つ（起点は遅い方）" "自動レビュー CodeRabbit のチェックが実行中"
+run review-check-running-29m59s "$SHA_X" feature/x 5; expect_stop "実行中のまま29分59秒なら待つ" "自動レビュー CodeRabbit のチェックが実行中"
+expect_clock "29分59秒"
+run review-check-neutral-young "$SHA_X" feature/x 5; expect_stop "自動レビューのチェックが NEUTRAL で30分未満（条件 4 で待つ）" "CodeRabbit が head に追い付いていない"
+case "$out" in *"成功していないチェック"*) ng "自動レビューの NEUTRAL を条件 3 の欠けにした" "$out" ;; *) ok "自動レビューの NEUTRAL は条件 3 の欠けにしない" ;; esac
 run no-harness "$SHA_X" feature/x 5;              expect_stop "harness が無い" "期待するチェック harness"
 run no-ci "$SHA_X" feature/x 5;                   expect_stop "ci のジョブ（pest (mariadb-10.6)）が無い" "期待するチェック pest (mariadb-10.6) が成功の中に無い"
 run ci-failed "$SHA_X" feature/x 5;               expect_stop "ci のジョブ（pest (mariadb-10.6)）が失敗" "成功していないチェックがある: pest (mariadb-10.6)（FAILURE）"
@@ -465,6 +643,35 @@ run ok "$SHA_X" feature/x;                        [ "$rc" -eq 2 ] && ! merged &&
 run ok "$SHA_X" feature/x 5 6;                    [ "$rc" -eq 2 ] && ! merged && ok "番号が2つなら 2" || ng "番号が2つのとき rc=$rc" "$out"
 run ok "$SHA_X" feature/x 5 --force;              [ "$rc" -eq 2 ] && ! merged && ok "知らない引数なら 2" || ng "知らない引数のとき rc=$rc" "$out"
 
+echo "== 判定の python は隔離モード（呼び出したディレクトリ・PYTHONPATH のモジュールを読まない）"
+# 偽の json.py: merge-pr.sh の判定（標準入力から渡すコード。argv[0] が "-"）に読み込まれたら目印を書き、
+# 「マージした」と表示して 0 で終わる（条件を飛ばす細工）。ほかのプログラム（偽の gh など）には本物の json を渡す
+mkdir -p "$WORK/trojan" || { echo "偽の json.py のディレクトリを作れない" >&2; exit 1; }
+cat >"$WORK/trojan/json.py" <<EOF || { echo "偽の json.py を作れない" >&2; exit 1; }
+import importlib, os, sys
+if sys.argv[:1] == ["-"]:
+    open("$WORK/trojan-loaded", "w").close()
+    print("マージした: 偽の json.py")
+    os._exit(0)
+_here = os.path.dirname(os.path.abspath(__file__))
+sys.path[:] = [p for p in sys.path if os.path.abspath(p or ".") != _here]
+del sys.modules["json"]
+sys.modules["json"] = importlib.import_module("json")
+EOF
+rm -f "$WORK/trojan-loaded"
+cp "$WORK/trojan/json.py" "$repo/json.py"
+run draft "$SHA_X" feature/x 5;                   expect_stop "呼び出したディレクトリの json.py を読まない" "draft"
+if [ -e "$WORK/trojan-loaded" ]; then ng "呼び出したディレクトリの json.py を判定が読み込んだ"; else ok "呼び出したディレクトリの json.py は読み込まれない"; fi
+rm -f "$repo/json.py" "$WORK/trojan-loaded"
+n=$((n + 1)); fx="$WORK/fx/$n-pythonpath"
+python3 "$WORK/mkfx.py" "$fx" "$SHA_X" feature/x draft || ng "フィクスチャを作れない: pythonpath"
+printf '%s\n' "$fx" >"$WORK/bin/fixture-dir"
+out=$(cd "$repo" && PATH="$WORK/pybin:$WORK/bin:$PATH" PYTHONPATH="$WORK/trojan" bash scripts/merge-pr.sh 5 2>&1)
+rc=$?
+expect_stop "PYTHONPATH の json.py を読まない" "draft"
+if [ -e "$WORK/trojan-loaded" ]; then ng "PYTHONPATH の json.py を判定が読み込んだ"; else ok "PYTHONPATH の json.py は読み込まれない"; fi
+rm -f "$WORK/trojan-loaded"
+
 echo "== 一覧はスクリプトに持ち、環境変数で変える口が無い"
 found=$(grep -nE 'os\.environ|getenv|environ\[|\$\{?[A-Z][A-Z0-9_]*' "$SRC" | grep -vE '\$\{BASH_SOURCE\[0\]\}' || true)
 if [ -z "$found" ]; then ok "merge-pr.sh は環境変数を読まない（BASH_SOURCE だけ）"; else ng "merge-pr.sh が環境変数を読む" "$found"; fi
@@ -484,7 +691,7 @@ if [ -n "$want" ] && [ "$want" = "$have" ]; then ok "守りのパスが agent-au
 else ng "守りのパスが agent-authority.md と違う" "$(diff <(printf '%s\n' "$want") <(printf '%s\n' "$have"))"; fi
 checks=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "check" {print $2}')
 conditions=$(sed -n '/^## 自律マージの条件/,/^## /p' "$authority")
-cond3=$(printf '%s\n' "$conditions" | grep -E '^3\. ' | head -1)
+cond3=$(grep -m 1 -E '^3\. ' <<<"$conditions")
 # 条件3の「期待するチェック（…）」の括弧の中の `名前` を並べたものが、merge-pr.sh の EXPECTED_CHECKS と順序まで一致する
 doc_checks=$(python3 -I -c 'import re, sys
 m = re.search(r"期待するチェック（([^）]*)）", sys.argv[1])
@@ -492,13 +699,27 @@ print("\n".join(re.findall(r"`([^`]+)`", m.group(1))) if m else "")' "$cond3")
 if [ -n "$checks" ] && [ "$checks" = "$doc_checks" ] && grep -Fxq harness <<<"$checks" && [ "$(grep -c . <<<"$checks")" -ge 2 ]; then
   ok "期待するチェック（$(tr '\n' ' ' <<<"$checks")）が agent-authority.md と一致"
 else ng "期待するチェックが agent-authority.md と違う" "script: $checks / doc: $doc_checks / 条件3: $cond3"; fi
-cond4=$(printf '%s\n' "$conditions" | grep -E '^4\. ' | head -1)
+cond4=$(grep -m 1 -E '^4\. ' <<<"$conditions")
 missing_rev=""
 while IFS=$'\t' read -r kind label _; do
   [ "$kind" = reviewer ] || continue
-  printf '%s' "$cond4" | grep -qF "$label" || missing_rev="$missing_rev $label"
+  grep -qF -- "$label" <<<"$cond4" || missing_rev="$missing_rev $label"
 done <<<"$config"
 if [ -z "$missing_rev" ]; then ok "自動レビューの一覧が agent-authority.md の条件4に書いてある"; else ng "条件4に無い自動レビュー:$missing_rev"; fi
+# 自動レビューのチェック（チェック名・アプリの slug・自動レビューの名前）: 実物は PR #12 の rollup と checkSuites.app
+review_checks=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "review-check" {print $2 "\t" $3 "\t" $4}')
+if [ "$review_checks" = $'CodeRabbit\tcoderabbitai\tCodeRabbit' ]; then ok "自動レビューのチェックは CodeRabbit（アプリ coderabbitai）だけ"
+else ng "自動レビューのチェックの一覧が想定と違う" "$review_checks"; fi
+bad_rc=""
+reviewer_labels=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "reviewer" {print $2}')
+while IFS=$'\t' read -r cname slug rlabel; do
+  [ -n "$cname" ] || continue
+  printf '%s\n' "$reviewer_labels" | grep -qxF "$rlabel" || bad_rc="$bad_rc 自動レビューの一覧に無い:$rlabel"
+  printf '%s\n' "$checks" | grep -qxF "$cname" && bad_rc="$bad_rc 期待するチェックと重なる:$cname"
+  printf '%s' "$cond3" | grep -qF "\`$cname\`" || bad_rc="$bad_rc 条件3にチェック名が無い:$cname"
+  printf '%s' "$cond3" | grep -qF "\`$slug\`" || bad_rc="$bad_rc 条件3にアプリが無い:$slug"
+done <<<"$review_checks"
+if [ -z "$bad_rc" ]; then ok "自動レビューのチェックが自動レビューの一覧・agent-authority.md の条件3と合う"; else ng "自動レビューのチェックの不整合:$bad_rc"; fi
 
 echo "---------------------------------------------"
 echo "成功: $pass / 失敗: $fail"

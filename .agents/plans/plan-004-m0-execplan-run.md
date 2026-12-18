@@ -149,6 +149,9 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 - Decision: `claude_hooks` ワークフローは消さずに残し、`verify.sh --suite hooks-…` 経由にする。同じ3本は `harness` でもすべての PR で回る。
   Rationale: 消すと `.claude/rules/hooks.md` と `docs/setup/development.md` の記述を直す必要があり、どちらも `Scope` の外（厳格の `Scope` を広げるのは人の再了承）。残しても重複して回るだけで害は無く、`Plan of Work` U1 は残す理由を書けば残してよいとしている。消すかどうかは人への依頼のまとめで出す。
   Date/Author: 2026-12-17 / AI
+- Decision: `claude_hooks` ワークフローを消す。上の「消さずに残す」を置き換える。
+  Rationale: メンテナの決定（2026-12-18）。`harness` が `verify.sh` 経由で同じ3本をすべての PR で回すので二重。`.claude/rules/hooks.md`・`docs/setup/development.md` の記述は、004 の後のハーネスの PR（`harness/cleanup-after-004`）で合わせて直した。ブランチ保護の必須チェックは `harness` だけで、変更は要らない。
+  Date/Author: 2026-12-18 / メンテナ決定
 - Decision: `merge-pr.sh` は、自動レビューの「対象コミット」に、レビューの `commit_id` に加えて Codex の要約コメントの `codex-review-state` の `code_review.commit_sha`（status が completed）を数える。「最後の push」の時刻は API から直接取れないので、head のコミット日時・強制 push のイベント・head のチェックスイートの作成時刻のうち最も遅いものを使う（遅めに見積もり、待つ側へ倒す）。
   Rationale: Codex は指摘が無いとレビューを付けず、要約コメントにだけ対象コミットを書く（PR 6〜12 で確かめた）。待つ側へ倒せば、追い付く前にマージする失敗は起きない。
   Date/Author: 2026-12-17 / AI
@@ -172,6 +175,15 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
   Date/Author: 2026-12-18 / AI
 - Decision: 上の項目のうち「飛ばした単位へ戻ったら止める」を改める。戻ったときは止めず、飛ばす前の境目（後ろの単位が初めて `[x]` になる前の最後の境目。無ければブランチの最初のコミット）から HEAD までを返す（先に進めた単位の差分も入るが、途中の実装は抜けない）。その範囲に `origin/main` のマージがあれば止め、人がレビューの開始コミットを決め、指示を `Decision Log` に結んでその単位に限りその範囲をレビュー役に渡して続ける（`execplan-run` 7a の 2・8 の 3〜4）。判断待ちで飛ばす単位の途中の変更はコミットせず捨てる。前の単位を飛ばした後に後の単位も飛ばす形は git の履歴で見分けられないので、この規則で守る。
   Rationale: 最終の独立レビュー（3095f24）の修正必須。止めるだけでは、止まった後に続ける道が無く、メンテナが決めた判断のまとめ（7a）の流れがコードを変える単位で行き止まりになる。広い範囲は取りこぼさない側。main の変更が混ざる場合だけ人に寄せる。
+  Date/Author: 2026-12-18 / AI
+- Decision: 上の「SUCCESS 以外のチェックを不成立にする」を、自動レビューが付けるチェックに限って改める。`merge-pr.sh` の `REVIEW_CHECKS`（チェック名・アプリの slug・自動レビューの名前。今は `CodeRabbit`・`coderabbitai`・CodeRabbit）に当たる CheckRun の NEUTRAL・SKIPPED は「未実施」として条件 3 の欠けにせず、そのレビューを条件 4（30分待てば無いものとして進む）で扱う。同じ名前のチェックを付けたアプリが head ですべてその slug であることを GraphQL（`checkSuites.app.slug`）で確かめ、別のアプリが混ざれば、またはコミットのステータス（StatusContext）なら例外にしない。CI のチェックは今どおり SUCCESS だけ。`agent-authority.md` の条件 3・4 の文言を合わせた。
+  Rationale: メンテナの決定（2026-12-18）。CodeRabbit は無料枠で「使えたら使う」位置づけで、利用上限で NEUTRAL を残すと再実行しても満たせず、`merge-pr.sh` が条件 3 で止まり続ける（PR #2〜#11・#14 の CodeRabbit のチェックは NEUTRAL）。チェック名だけだとワークフローのジョブ名で偽装できるので、アプリの slug と組で見る。
+  Date/Author: 2026-12-18 / メンテナ決定
+- Decision: 上の項目に IN_PROGRESS も含める（2026-12-18、メンテナ決定）。`REVIEW_CHECKS` の名前とアプリが両方合う CheckRun が実行中（status が COMPLETED 以外。QUEUED・PENDING を含む）なら、条件 4 と同じ起点（Ready 化と最後の push の遅い方）から30分は条件 3 で止め、過ぎたら「未実施。条件 4 で扱う」の注を出して通す。アプリの確かめ方は NEUTRAL・SKIPPED と同じで、別のアプリが混ざれば実行中のチェックとして止まる。CI のチェックは今どおり実行中なら止まる。`agent-authority.md` の条件 3・4 を合わせた。
+  Rationale: メンテナの決定（2026-12-18）。PR #12 では CodeRabbit のチェックが IN_PROGRESS のまま残り、NEUTRAL・SKIPPED だけを例外にしても条件 3 の「実行中」で止まり続ける。すぐ通さず30分待つのは、動いている CodeRabbit の結果を取りこぼさないため。
+  Date/Author: 2026-12-18 / メンテナ決定
+- Decision: `merge-pr.sh` の判定の python を隔離モード（`python3 -I -`）で動かす。テストの時計の固定は、環境変数ではなく PATH の先頭の `python3` の shim で行い、境界のケースでは固定が効いた目印を確かめる。
+  Rationale: 独立レビュー（ffbdb9f）の参考。`python3 -` は呼び出したディレクトリを sys.path の先頭に置くので、PR のブランチのルートに `json.py` などを置けば判定を差し替えて条件を飛ばせた（PYTHONPATH でも同じ）。統括役の判断で同じ PR で直す（別の PR にすると穴の開いた期間ができる）。フックと `verify.sh` の `python3 -c`・`python3 -` も同じ形だが、この PR では直さず報告する。
   Date/Author: 2026-12-18 / AI
 - Decision: 守りに関わる python の呼び出しを隔離モード（`-I`）にする。`block-destructive.sh` の入口の3か所（`deny`・`ask`・判定の起動）と、判定本体の子プロセス（`[sys.executable, "-I", …]`）、`verify.sh` の記録（`python3 -I -`）、`conversation-history-guard.sh` の判定（`python3 -I "$JUDGE"`）、`after-commit.sh`。-I はスクリプトのディレクトリも sys.path に置かないため、`conversation-history-guard.py` は `shell_scan.py` をパスを組んで読む。`merge-pr.sh` の `-I`（`harness/neutral-auto-review-checks` の Decision Log の項目「`merge-pr.sh` の判定の python を隔離モードで動かす」）で残すと書いた呼び出しを塞ぐもので、`merge-pr.sh` には触らない。回帰テストは偽の標準モジュールを作業ディレクトリと PYTHONPATH の両方に置き、判定が変わらないことと偽のモジュールが読まれないことを見る。
   Rationale: 独立レビューで確かめた穴。`python3 -c`・`python3 -` は作業ディレクトリを sys.path の先頭に置き、PYTHONPATH も読む。重さで2つに分かれる。**fail-open になるもの**: `block-destructive` はブランチのルートに `sys.exit(0)` だけの `subprocess.py` を置くと判定を起動する前に無出力で終わり、`git push origin main` も通る（守りが外れる）。`verify.sh` はルートの偽の `json.py` で、失敗したスイートを「全スイート通過・dirty: false」の記録に書き換えられる（単位の完了の根拠を偽れる）。`conversation-history-guard` は PYTHONPATH だけが効き、会話履歴の読み取りを通せる（キャッシュ効率の保護で、もともと fail-open の設計）。**影響の小さいもの**: `after-commit.sh` はリマインダーを出さなくなるだけ。揃えておかないと、次に書く呼び出しが同じ形を写す。
@@ -197,8 +209,8 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 
 **残したこと**
 
-- `claude_hooks.yml` は `harness.yml` と同じフックのテストを二重に回す。メンテナの判断で 004 では残した（2026-12-18）。消すなら `.claude/rules/hooks.md` と `docs/setup/development.md` も直す小さな PR
-- `docs/architecture/mvp-implementation-roadmap.md` 377 行目に `--exclude-in-flight` を未来形で書いた注記が残る（Scope 外）
+- `claude_hooks.yml` は `harness.yml` と同じフックのテストを二重に回す。メンテナの判断で 004 では残した（2026-12-18）。消すなら `.claude/rules/hooks.md` と `docs/setup/development.md` も直す小さな PR（済。`harness/cleanup-after-004` で消した。`Decision Log`）
+- `docs/architecture/mvp-implementation-roadmap.md` 377 行目に `--exclude-in-flight` を未来形で書いた注記が残る（Scope 外。済。`harness/cleanup-after-004` で直した）
 - `execplan-run` 6a: 完了の後に衝突を解いてから単位を足すと、`unit-start.sh` が「単位の途中のマージ」で止まる（止まる側）。扱いは後続の ExecPlan の候補
 
 ## Context and Orientation
@@ -225,7 +237,7 @@ U3: `plans.py ready` に `--exclude-in-flight` を足す。open PR を全件（`
 
 U4: `scripts/merge-pr.sh <番号> [--human-instructed]` は、`agent-authority.md`「自律マージの条件」を上から順に `gh` で確かめ、すべて満たしたときだけ、確かめた head の SHA を `gh pr merge <番号> --merge --match-head-commit <SHA>` に渡してマージし、`ai-merged` ラベルを付ける。欠けた条件があれば、どれが欠けたかを表示して非ゼロで終わる。確かめ方:
 
-- チェック: head に付いたチェックがすべて完了して成功し（失敗・実行中・キャンセルが0件）、期待するチェック名（スクリプトに持つ。今は `harness`）が成功の中にある。0件は不成立
+- チェック: head に付いたチェックがすべて完了して成功し（失敗・実行中・キャンセルが0件）、期待するチェック名（スクリプトに持つ。今は `harness`）が成功の中にある。0件は不成立。自動レビューが付けるチェック（名前とアプリの slug で見る）の NEUTRAL・SKIPPED と、30分たっても実行中のものだけは未実施として自動レビューの条件へ回す（Decision Log 2026-12-18）
 - 自動レビュー: 期待する自動レビュー（スクリプトに一覧で持つ。今は CodeRabbit と Codex。リポジトリに入っていないものは一覧から外す）のレビューの対象コミットが head と一致する。一致しなければ、Ready 化と最後の push の遅い方から30分未満なら止まり、30分以上なら進む
 - スレッド: 未解決のレビュースレッドが0件（GraphQL の `reviewThreads` を全件たどる）
 - 独立レビュー: 1行目が `（AI〔独立レビュー〕が作成したコメントです）判定: 合格 <40桁の SHA>` のコメントで、SHA が head と完全一致し、投稿者がリポジトリの書き込み権限を持つもの（`gh api repos/{owner}/{repo}/collaborators/{login}/permission` の `permission` が `admin` か `write`。この項目は旧来の4値 `admin`・`write`・`read`・`none` だけを返し、maintain は `write`、triage は `read` に丸められる。`role_name` はカスタムロールの名前が入るので使わない。200 以外の応答・JSON として読めない応答・それ以外の値は止める。`author_association` は組織への所属や招待を表すだけで書き込み権限を保証しないので使わない。`agent-authority.md`「人」の定義）。同じ head に後から `判定: 不合格` があれば最新を採る。2行目の `強度:` が `厳格` か、行が無ければ、下の「人の指示が要る PR」として扱う

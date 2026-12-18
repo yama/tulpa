@@ -253,11 +253,40 @@ run "$(list bad 'onlyname::fx/pass.sh')";                  expect_rc "形の違�
 run "$(list empty '# コメントだけ' '')";                   expect_rc "スイートが0件" 2 "1つも登録されていない"
 run "$WORK/no-such-file";                                  expect_rc "一覧のファイルが無い" 2 "VERIFY_SUITES_FILE が無い"
 
+# ---- 本物の一覧と CI の検査に使う関数（フィクスチャでも同じ関数を試す） ----
+
+suite_lines() { # suite_lines <verify.sh> → SUITES のヒアドキュメントの行（空行・コメントを除く）
+  sed -n "/^read -r -d '' SUITES <<'EOF'\$/,/^EOF\$/p" "$1" | sed '1d;$d' | grep -v -e '^[[:space:]]*$' -e '^#' || true
+}
+
+unregistered_tests() { # unregistered_tests <ルート> <verify.sh> → どのスイートのコマンドからも呼ばれないテストファイル
+  # テストファイルは tests/ の下の test-*.sh・test_*.py（未コミットのものも含む）。コマンドにファイルか、
+  # そのディレクトリ（unittest discover -s など）が語として現れれば登録済みと見なす。
+  # SUITES もテストファイルも読めなければ、漏れとして報告する（読めないのを漏れなしにしない）
+  local root=$1 vf=$2 tokens files f
+  tokens=$(suite_lines "$vf" | sed 's/^\([^:]*::\)\{5\}//' | tr -s '[:space:]' '\n')
+  [ -n "$tokens" ] || { echo "（$vf から SUITES を読めない）"; return; }
+  files=$(git -C "$root" ls-files --cached --others --exclude-standard) || { echo "（$root のファイルを列挙できない）"; return; }
+  files=$(printf '%s\n' "$files" | grep -E '(^|/)tests/test[-_][^/]*\.(sh|py)$' | sort -u)
+  [ -n "$files" ] || { echo "（$root にテストファイルが見つからない）"; return; }
+  while IFS= read -r f; do
+    grep -Fxq -e "$f" -e "$(dirname "$f")" <<<"$tokens" || echo "$f"
+  done <<<"$files"
+}
+
 echo "== 本物の一覧"
+# 期待する一覧は手で持つ（verify.sh から写すと常に一致して検査にならない）。スイートを足したらここにも足す
+EXPECTED_SUITES="hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage laravel-pest laravel-pint laravel-larastan"
 names=$(bash "$SRC" --list)
-for want in hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self; do
-  case "$names" in *"$want"*) ok "登録済み: $want" ;; *) ng "未登録: $want" "$names" ;; esac
-done
+if [ "$(printf '%s\n' $names | sort)" = "$(printf '%s\n' $EXPECTED_SUITES | sort)" ]; then
+  ok "verify.sh --list が期待する一覧と一致する（$(printf '%s\n' $names | wc -l) 件）"
+else
+  ng "verify.sh --list が期待する一覧と違う" "$(diff <(printf '%s\n' $EXPECTED_SUITES | sort) <(printf '%s\n' $names | sort))"
+fi
+if [ "$(suite_lines "$SRC" | awk -F'::' '{print $2}')" = "$names" ]; then ok "SUITES の行を読める（--list と同じ名前）"; else ng "SUITES の行を読めない" "$(suite_lines "$SRC")"; fi
+ROOT_DIR=$(cd "$(dirname "$SRC")/.." && pwd)
+leaked=$(unregistered_tests "$ROOT_DIR" "$SRC")
+if [ -z "$leaked" ]; then ok "リポジトリのテストファイルはすべてスイートから呼ばれる"; else ng "どのスイートからも呼ばれないテストファイルがある" "$leaked"; fi
 
 real_h=$(bash "$SRC" --list --group harness) || ng "本物の一覧の --list --group harness が失敗した" "$real_h"
 real_l=$(bash "$SRC" --list --group laravel) || ng "本物の一覧の --list --group laravel が失敗した" "$real_l"
@@ -356,6 +385,33 @@ fi
 # 「登録したスイートがすべて CI で回る」検査（ExecPlan 004 から。U4 でグループに合わせて作り替えた）は、ワークフローの読み方を
 # 1つにするため ExecPlan 006 U5 で scripts/tests/test-ci-coverage.sh（スイート ci-coverage）へ移した。ここでは、その検査が
 # harness のグループに登録されていること（上の「本物の一覧」）だけを確かめる
+
+echo "== 未登録のテストファイルを見つける（フィクスチャ）"
+lk="$WORK/leak"
+mkdir -p "$lk/a/tests" "$lk/b/tests" "$lk/c/tests" "$lk/d/tests"
+: >"$lk/a/tests/test-a.sh"; : >"$lk/b/tests/test_b.py"; : >"$lk/c/tests/test-c.sh"; : >"$lk/d/tests/test-d.sh"
+cat >"$lk/verify.sh" <<'FIXTURE'
+read -r -d '' SUITES <<'EOF'
+harness::a::a/tests/test-a.sh::^x ([0-9]+)::::bash a/tests/test-a.sh
+harness::b::b/tests::^x ([0-9]+)::::python3 -m unittest discover -s b/tests -v
+harness::d::d/tests/test-d.sh.bak::^x ([0-9]+)::::bash d/tests/test-d.sh.bak
+EOF
+echo after
+FIXTURE
+git -C "$lk" init -q -b main
+git -C "$lk" add a b
+if [ "$(unregistered_tests "$lk" "$lk/verify.sh" | tr '\n' ' ')" = "c/tests/test-c.sh d/tests/test-d.sh " ]; then
+  ok "登録の無いテストファイル（未コミット・名前の前方一致だけのものを含む）を見つける"
+else
+  ng "未登録のテストファイルを見つけられない" "$(unregistered_tests "$lk" "$lk/verify.sh")"
+fi
+printf 'echo 1\n' >"$lk/broken-verify.sh"
+case "$(unregistered_tests "$lk" "$lk/broken-verify.sh")" in *"SUITES を読めない"*) ok "SUITES を読めなければ漏れとして報告する" ;; *) ng "SUITES を読めないのに漏れなしになる" ;; esac
+mkdir -p "$WORK/notgit"
+case "$(unregistered_tests "$WORK/notgit" "$lk/verify.sh" 2>/dev/null)" in *"列挙できない"*) ok "ファイルを列挙できなければ漏れとして報告する" ;; *) ng "git でないディレクトリで漏れなしになる" ;; esac
+mkdir -p "$WORK/notests" && git -C "$WORK/notests" init -q -b main
+case "$(unregistered_tests "$WORK/notests" "$lk/verify.sh")" in *"見つからない"*) ok "テストファイルが0件なら漏れとして報告する" ;; *) ng "テストファイルが0件で漏れなしになる" ;; esac
+
 
 echo "---------------------------------------------"
 echo "成功: $pass / 失敗: $fail"
