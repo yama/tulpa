@@ -38,7 +38,10 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || exit 2
 self="$here/$(basename "${BASH_SOURCE[0]}")"
 root=$(git -C "$here" rev-parse --show-toplevel 2>/dev/null) || { echo "merge-pr.sh: git リポジトリの中に置く" >&2; exit 2; }
 
-exec python3 - "$self" "$root" "$@" <<'PY'
+# 判定の python は隔離モード（-I）で動かす。呼び出したディレクトリ（`python3 -` は sys.path の先頭が ''）や
+# PYTHONPATH・ユーザーの site-packages に置いた json.py などを読ませない（PR のブランチに置いたモジュールで
+# 条件を飛ばさせないため）
+exec python3 -I - "$self" "$root" "$@" <<'PY'
 import datetime
 import json
 import re

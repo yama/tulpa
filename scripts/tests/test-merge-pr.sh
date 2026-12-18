@@ -171,22 +171,41 @@ chmod +x "$WORK/bin/gh" || { echo "偽の gh に実行権限を付けられな�
 [ -x "$WORK/bin/gh" ] || { echo "偽の gh が実行できない" >&2; exit 1; }
 printf '%s\n' "$origin" >"$WORK/bin/origin-dir" || { echo "origin-dir を書けない" >&2; exit 1; }
 
-# 時計の固定: フィクスチャに now があれば、python3 の datetime.datetime.now をその時刻に固定する
-# （30分ちょうどの境界を確かめるため。PYTHONPATH で sitecustomize として読ませる。merge-pr.sh は変えない）
-mkdir -p "$WORK/pyfake" || { echo "時計の固定のディレクトリを作れない" >&2; exit 1; }
-cat >"$WORK/pyfake/sitecustomize.py" <<EOF || { echo "時計の固定を作れない" >&2; exit 1; }
-import datetime, os
-_fx = open("$WORK/bin/fixture-dir").read().strip() if os.path.exists("$WORK/bin/fixture-dir") else ""
-_now = os.path.join(_fx, "now")
-if _fx and os.path.exists(_now):
-    _fixed = datetime.datetime.strptime(open(_now).read().strip(), "%Y-%m-%dT%H:%M:%SZ").replace(
-        tzinfo=datetime.timezone.utc)
-    class _FixedDateTime(datetime.datetime):
+# 時計の固定: PATH の先頭に python3 の shim を置く。merge-pr.sh が `python3 -I -`（隔離モード）で
+# 判定のコードを渡したときだけ、フィクスチャに now があれば、datetime.datetime.now をその時刻に固定する
+# コードを先頭に足して本物の python3 へ渡し、固定したら目印（clock-fixed）を書く。
+# 環境変数（PYTHONPATH の sitecustomize など）に頼らない（merge-pr.sh は -I で読まない）。
+# 境界のケースは目印を確かめる（固定が外れても経過時間の偶然で通らないため）
+REAL_PYTHON=$(command -v python3) || { echo "python3 が無い" >&2; exit 1; }
+mkdir -p "$WORK/pybin" || { echo "python3 の shim のディレクトリを作れない" >&2; exit 1; }
+cat >"$WORK/clock.py" <<'EOF' || { echo "時計の固定を作れない" >&2; exit 1; }
+import datetime as _datetime
+def _fix_clock(fx):
+    import os
+    path = os.path.join(fx, "now")
+    if not os.path.exists(path):
+        return
+    fixed = _datetime.datetime.strptime(open(path).read().strip(), "%Y-%m-%dT%H:%M:%SZ").replace(
+        tzinfo=_datetime.timezone.utc)
+    class FixedDateTime(_datetime.datetime):
         @classmethod
         def now(cls, tz=None):
-            return _fixed.astimezone(tz) if tz else _fixed.replace(tzinfo=None)
-    datetime.datetime = _FixedDateTime
+            return fixed.astimezone(tz) if tz else fixed.replace(tzinfo=None)
+    _datetime.datetime = FixedDateTime
+    open(os.path.join(fx, "clock-fixed"), "w").close()
 EOF
+cat >"$WORK/pybin/python3" <<EOF || { echo "python3 の shim を作れない" >&2; exit 1; }
+#!/usr/bin/env bash
+fx=\$(cat "$WORK/bin/fixture-dir" 2>/dev/null)
+if [ "\$1" = -I ] && [ "\$2" = - ] && [ -n "\$fx" ] && [ -f "\$fx/now" ]; then
+  shift 2
+  { cat "$WORK/clock.py"; printf '_fix_clock(%s)\n' "\$("$REAL_PYTHON" -I -c 'import json, sys; print(json.dumps(sys.argv[1]))' "\$fx")"; cat; } \
+    | "$REAL_PYTHON" -I - "\$@"
+  exit \$?
+fi
+exec "$REAL_PYTHON" "\$@"
+EOF
+chmod +x "$WORK/pybin/python3" || { echo "python3 の shim に実行権限を付けられない" >&2; exit 1; }
 
 # --- フィクスチャ ----------------------------------------------------------------------
 # mkfx.py <出力先> <head の SHA> <ブランチ> <場合の名前>: すべての条件を満たす既定を作り、場合ごとに1つ欠かす
@@ -418,7 +437,7 @@ run() { # run <場合> <head> <ブランチ> [merge-pr.sh の引数…] → $out
   n=$((n + 1)); fx="$WORK/fx/$n-$case"
   python3 "$WORK/mkfx.py" "$fx" "$head" "$br" "$case" || { ng "フィクスチャを作れない: $case"; return; }
   printf '%s\n' "$fx" >"$WORK/bin/fixture-dir"
-  out=$(cd "$repo" && PATH="$WORK/bin:$PATH" PYTHONPATH="$WORK/pyfake" bash scripts/merge-pr.sh "$@" 2>&1)
+  out=$(cd "$repo" && PATH="$WORK/pybin:$WORK/bin:$PATH" bash scripts/merge-pr.sh "$@" 2>&1)
   rc=$?
 }
 called() { [ -f "$fx/calls.log" ] && grep -qF -- "$1" "$fx/calls.log"; }
@@ -431,6 +450,10 @@ expect_stop() { # expect_stop <名前> <表示に含まれるべき文字列>
   if merged || labeled; then ng "$name: マージかラベル付けを呼んだ" "$(cat "$fx/calls.log")"; return; fi
   case "$out" in *Traceback*) ng "$name: traceback で終わった" "$out"; return ;; esac
   case "$out" in *"$want"*) ok "$name: 止まり「$want」を表示" ;; *) ng "$name: 表示に「$want」が無い" "$out" ;; esac
+}
+expect_clock() { # expect_clock <名前>: 境界のケースで時計の固定が効いた（目印がある）
+  if [ -f "$fx/clock-fixed" ]; then ok "$1: merge-pr.sh の時計をフィクスチャの時刻に固定した"
+  else ng "$1: 時計の固定が効いていない（境界を確かめていない）"; fi
 }
 expect_merge() { # expect_merge <名前> <head>
   local name=$1 head=$2
@@ -457,6 +480,7 @@ case "$out" in *"CodeRabbit が head に追い付いていないが"*) ok "NEUTR
 run review-check-running-old "$SHA_X" feature/x 5; expect_merge "自動レビューのチェックが実行中のまま30分以上たてば進む" "$SHA_X"
 case "$out" in *"CodeRabbit のチェックが IN_PROGRESS"*"未実施"*) ok "実行中のまま30分たった自動レビューのチェックを未実施と表示" ;; *) ng "実行中の自動レビューのチェックの未実施の表示が無い" "$out" ;; esac
 run review-check-running-30m "$SHA_X" feature/x 5; expect_merge "実行中のまま30分ちょうどで進む（境界）" "$SHA_X"
+expect_clock "30分ちょうど"
 run review-check-queued-old "$SHA_X" feature/x 5; expect_merge "自動レビューのチェックが QUEUED のまま30分以上たてば進む" "$SHA_X"
 run ok "$SHA_X" feature/x 5
 if called 'checkRuns'; then ng "NEUTRAL・SKIPPED が無いのにアプリを照会した" "$(cat "$fx/calls.log")"; else ok "NEUTRAL・SKIPPED が無ければアプリを照会しない"; fi
@@ -498,6 +522,7 @@ run review-check-running-times-fail "$SHA_X" feature/x 5; expect_stop "実行中
 run review-check-running-ready-old "$SHA_X" feature/x 5; expect_stop "Ready 化は40分前でも最後の push が5分前なら待つ（起点は遅い方）" "自動レビュー CodeRabbit のチェックが実行中"
 run review-check-running-push-old "$SHA_X" feature/x 5; expect_stop "最後の push は40分前でも Ready 化が5分前なら待つ（起点は遅い方）" "自動レビュー CodeRabbit のチェックが実行中"
 run review-check-running-29m59s "$SHA_X" feature/x 5; expect_stop "実行中のまま29分59秒なら待つ" "自動レビュー CodeRabbit のチェックが実行中"
+expect_clock "29分59秒"
 run review-check-neutral-young "$SHA_X" feature/x 5; expect_stop "自動レビューのチェックが NEUTRAL で30分未満（条件 4 で待つ）" "CodeRabbit が head に追い付いていない"
 case "$out" in *"成功していないチェック"*) ng "自動レビューの NEUTRAL を条件 3 の欠けにした" "$out" ;; *) ok "自動レビューの NEUTRAL は条件 3 の欠けにしない" ;; esac
 run no-harness "$SHA_X" feature/x 5;              expect_stop "harness が無い" "期待するチェック harness"
@@ -606,6 +631,35 @@ echo "== 使い方の誤り"
 run ok "$SHA_X" feature/x;                        [ "$rc" -eq 2 ] && ! merged && ok "番号が無ければ 2" || ng "番号が無いとき rc=$rc" "$out"
 run ok "$SHA_X" feature/x 5 6;                    [ "$rc" -eq 2 ] && ! merged && ok "番号が2つなら 2" || ng "番号が2つのとき rc=$rc" "$out"
 run ok "$SHA_X" feature/x 5 --force;              [ "$rc" -eq 2 ] && ! merged && ok "知らない引数なら 2" || ng "知らない引数のとき rc=$rc" "$out"
+
+echo "== 判定の python は隔離モード（呼び出したディレクトリ・PYTHONPATH のモジュールを読まない）"
+# 偽の json.py: merge-pr.sh の判定（標準入力から渡すコード。argv[0] が "-"）に読み込まれたら目印を書き、
+# 「マージした」と表示して 0 で終わる（条件を飛ばす細工）。ほかのプログラム（偽の gh など）には本物の json を渡す
+mkdir -p "$WORK/trojan" || { echo "偽の json.py のディレクトリを作れない" >&2; exit 1; }
+cat >"$WORK/trojan/json.py" <<EOF || { echo "偽の json.py を作れない" >&2; exit 1; }
+import importlib, os, sys
+if sys.argv[:1] == ["-"]:
+    open("$WORK/trojan-loaded", "w").close()
+    print("マージした: 偽の json.py")
+    os._exit(0)
+_here = os.path.dirname(os.path.abspath(__file__))
+sys.path[:] = [p for p in sys.path if os.path.abspath(p or ".") != _here]
+del sys.modules["json"]
+sys.modules["json"] = importlib.import_module("json")
+EOF
+rm -f "$WORK/trojan-loaded"
+cp "$WORK/trojan/json.py" "$repo/json.py"
+run draft "$SHA_X" feature/x 5;                   expect_stop "呼び出したディレクトリの json.py を読まない" "draft"
+if [ -e "$WORK/trojan-loaded" ]; then ng "呼び出したディレクトリの json.py を判定が読み込んだ"; else ok "呼び出したディレクトリの json.py は読み込まれない"; fi
+rm -f "$repo/json.py" "$WORK/trojan-loaded"
+n=$((n + 1)); fx="$WORK/fx/$n-pythonpath"
+python3 "$WORK/mkfx.py" "$fx" "$SHA_X" feature/x draft || ng "フィクスチャを作れない: pythonpath"
+printf '%s\n' "$fx" >"$WORK/bin/fixture-dir"
+out=$(cd "$repo" && PATH="$WORK/pybin:$WORK/bin:$PATH" PYTHONPATH="$WORK/trojan" bash scripts/merge-pr.sh 5 2>&1)
+rc=$?
+expect_stop "PYTHONPATH の json.py を読まない" "draft"
+if [ -e "$WORK/trojan-loaded" ]; then ng "PYTHONPATH の json.py を判定が読み込んだ"; else ok "PYTHONPATH の json.py は読み込まれない"; fi
+rm -f "$WORK/trojan-loaded"
 
 echo "== 一覧はスクリプトに持ち、環境変数で変える口が無い"
 found=$(grep -nE 'os\.environ|getenv|environ\[|\$\{?[A-Z][A-Z0-9_]*' "$SRC" | grep -vE '\$\{BASH_SOURCE\[0\]\}' || true)

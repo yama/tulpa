@@ -179,6 +179,9 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 - Decision: 上の項目に IN_PROGRESS も含める（2026-12-18、メンテナ決定）。`REVIEW_CHECKS` の名前とアプリが両方合う CheckRun が実行中（status が COMPLETED 以外。QUEUED・PENDING を含む）なら、条件 4 と同じ起点（Ready 化と最後の push の遅い方）から30分は条件 3 で止め、過ぎたら「未実施。条件 4 で扱う」の注を出して通す。アプリの確かめ方は NEUTRAL・SKIPPED と同じで、別のアプリが混ざれば実行中のチェックとして止まる。CI のチェックは今どおり実行中なら止まる。`agent-authority.md` の条件 3・4 を合わせた。
   Rationale: メンテナの決定（2026-12-18）。PR #12 では CodeRabbit のチェックが IN_PROGRESS のまま残り、NEUTRAL・SKIPPED だけを例外にしても条件 3 の「実行中」で止まり続ける。すぐ通さず30分待つのは、動いている CodeRabbit の結果を取りこぼさないため。
   Date/Author: 2026-12-18 / メンテナ決定
+- Decision: `merge-pr.sh` の判定の python を隔離モード（`python3 -I -`）で動かす。テストの時計の固定は、環境変数ではなく PATH の先頭の `python3` の shim で行い、境界のケースでは固定が効いた目印を確かめる。
+  Rationale: 独立レビュー（ffbdb9f）の参考。`python3 -` は呼び出したディレクトリを sys.path の先頭に置くので、PR のブランチのルートに `json.py` などを置けば判定を差し替えて条件を飛ばせた（PYTHONPATH でも同じ）。統括役の判断で同じ PR で直す（別の PR にすると穴の開いた期間ができる）。フックと `verify.sh` の `python3 -c`・`python3 -` も同じ形だが、この PR では直さず報告する。
+  Date/Author: 2026-12-18 / AI
 
 ## Outcomes & Retrospective
 
