@@ -220,6 +220,10 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
   Rationale: U6 の独立レビューで、正規表現で CSS を読む検査が、文字列の中の `/*`・エスケープ・`source('none')`・`@media source(...)` での包み込みを素通りさせると分かった（最後のものは Sail の実ビルドで、範囲の外のクラスが生成物に出ることを確かめた）。この検査は `required-groups.sh` の `HARNESS_ONLY`（`docs/`・`.agents/` は harness だけ）の根拠なので、抜け道を1つずつ塞がず原則で閉じる。
   Alternatives: 見つかった形を1つずつ違反にする案は、次の形で素通りが続くので採らなかった。`@theme`・`@layer` を今のうちに許す案は、今は使わず走査への影響を確かめていないので採らなかった（ExecPlan 008 などで要るときに確かめて足す）。
   Date/Author: 2026-12-19 / AI（execplan-run）
+- Decision: U7 の決定。(1) `laravel-arch` は新しいジョブを作らず、DB を使わない既存のジョブ `pint-larastan` の1行の run に `--suite` を足す（ジョブ名を変えると `EXPECTED_CHECKS`・`agent-authority.md` の条件3・必須チェックの設定まで変わるため）。(2) AGENTS.md の規約の6規則は `tests/Support/ArchRules.php` に名前空間を引数に取る形で持ち、`App` とフィクスチャに同じ関数を当てる。フィクスチャは規則1つと名前空間1つを環境変数で渡し、本番と同じ phpunit.xml の別プロセスの Pest で、規則ごとに単独で落ちること（`⨯ <規則名>`・失敗の文・`Tests: 1 failed`）と、対照が通ることを確かめる。(3) Pest の `toUse`・`toHaveMethod` は継承元まで見て Model 自身の `booted`・`$dispatchesEvents` で全モデルが落ちるので、Pest の Targeted（@internal。版は composer.lock で固定）で書く。(4) Pest の Arch の穴を塞ぐ: 1ファイルの最初の宣言しか読まないので autoload のディレクトリで宣言がちょうど1つを確かめる、`ignoring` が前方一致なので Enum の除外は末尾に `\` を付ける（Laravel のプリセットの `ignoring('App\Enums')` は `App\EnumsXxx` を通す）、`toUse` はエイリアスの `Redis` を素通りさせるので uses を照合する、Targeted の規則は `@pest-arch-ignore-*` の注釈で外れるので注釈を禁止する。(5) プリセットの対象は Pest が決め（tests/ の外の autoload）、名前空間を引数に取れないので、フィクスチャのテストは置かず一時的な違反で落ちることを確かめた。(6) 用語の検査は `AGENTS.md`「## 用語定義」の表の「使わない言葉」の列を実行時に読み、表の形が崩れたら例外にする。フィクスチャは Pint・PHPStan に読まれない `.txt`・`.md`。(7) `required-groups.sh` の `HARNESS_ONLY` は変えない（`AGENTS.md` は元から入っていない。読むパスが `all` になることをテストに足した）。
+  Rationale: `Plan of Work` U7（実装の形は Pest の Arch の評価の仕方に合わせて U7 で決める）と、検査を緩めない原則。
+  Alternatives: 新しいジョブ `arch` を作る案は期待するチェックの変更が広がるので、`pest` の行列に入れる案は DB の要らない検査を2回回すので採らなかった。規則が捉えない書き方（文字列での `Event::listen('eloquent.*')`、トレイトの `boot<Trait>`・`initialize<Trait>`、`setObservableEvents`）は計画が挙げた形の外として残す（後の単位で要れば足す）。
+  Date/Author: 2026-12-19 / AI（execplan-run）
 ## Outcomes & Retrospective
 
 （完了時に書く。必須にすべき CI のチェック名もここに書く）
