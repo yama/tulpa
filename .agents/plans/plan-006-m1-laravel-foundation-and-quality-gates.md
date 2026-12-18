@@ -1,6 +1,6 @@
 # Laravel 13 を Sail で導入し、品質ゲートを CI に組み込む
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: リポジトリのルートへの Laravel 13 アプリの配置（`app/`・`bootstrap/`・`config/`・`database/`・`public/`（`public/build` を含む）・`resources/`・`routes/`・`storage/`・`tests/`・`artisan`・`composer.json`・`composer.lock`・`package.json`・`package-lock.json`・`vite.config.js`・`phpunit.xml`・`pint.json`・`phpstan.neon`・`compose.yaml`、ほかに Laravel 13 の雛形がルートに置くファイル（既存のファイルを除く。U1 で一覧を `Decision Log` に書く））・`docker/`（Sail のランタイムを公開する場合だけ）・`.env.example`・`.gitignore`・`.gitattributes`（新設）・`.editorconfig`・`.nvmrc`（新設）・`.github/workflows/ci.yml`（新設）・`.github/workflows/harness.yml`（U4 のグループ指定だけ）・`scripts/verify.sh` と `scripts/tests/test-verify.sh`・`scripts/laravel-run.sh`・`scripts/compare-build.sh`・`scripts/sail-worktree-init.sh` とそれぞれのテスト・`scripts/tests/test-ci-coverage.sh`（いずれも新設）・`scripts/merge-pr.sh` と `scripts/tests/test-merge-pr.sh`（期待するチェック名だけ）・`.agents/knowledge/agent-authority.md`（「自律マージの条件」3 の期待するチェック名だけ）・`.agents/skills/execplan-run/SKILL.md`（検証のグループとワークツリーの初期化だけ）・`.agents/skills/execplan-run/required-groups.sh` とそのテスト（新設）・`.claude/agents/implementer.md`（検証のコマンドだけ）・`docs/setup/development.md`・`CLAUDE.md`（「よく使うコマンド」だけ）
 Excluded: 認証・ロール・業務モデル・業務画面（ExecPlan 007 以降）、本番品質のレイアウトと UI 部品（ExecPlan 008）、`.claude/hooks/` と `.claude/settings.json`、`.claude/rules/`、`README.md`・`LICENSE`、`docs/` の設計書（`docs/setup/development.md` を除く）、`.agents/PLANS.md`、GitHub の設定（ブランチ保護・必須チェック）、本番デプロイと配布物の作成
