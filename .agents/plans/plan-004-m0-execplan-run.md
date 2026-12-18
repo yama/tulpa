@@ -176,6 +176,9 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 - Decision: 上の「SUCCESS 以外のチェックを不成立にする」を、自動レビューが付けるチェックに限って改める。`merge-pr.sh` の `REVIEW_CHECKS`（チェック名・アプリの slug・自動レビューの名前。今は `CodeRabbit`・`coderabbitai`・CodeRabbit）に当たる CheckRun の NEUTRAL・SKIPPED は「未実施」として条件 3 の欠けにせず、そのレビューを条件 4（30分待てば無いものとして進む）で扱う。同じ名前のチェックを付けたアプリが head ですべてその slug であることを GraphQL（`checkSuites.app.slug`）で確かめ、別のアプリが混ざれば、またはコミットのステータス（StatusContext）なら例外にしない。CI のチェックは今どおり SUCCESS だけ。`agent-authority.md` の条件 3・4 の文言を合わせた。
   Rationale: メンテナの決定（2026-12-18）。CodeRabbit は無料枠で「使えたら使う」位置づけで、利用上限で NEUTRAL を残すと再実行しても満たせず、`merge-pr.sh` が条件 3 で止まり続ける（PR #2〜#11・#14 の CodeRabbit のチェックは NEUTRAL）。チェック名だけだとワークフローのジョブ名で偽装できるので、アプリの slug と組で見る。
   Date/Author: 2026-12-18 / メンテナ決定
+- Decision: 上の項目に IN_PROGRESS も含める（2026-12-18、メンテナ決定）。`REVIEW_CHECKS` の名前とアプリが両方合う CheckRun が実行中（status が COMPLETED 以外。QUEUED・PENDING を含む）なら、条件 4 と同じ起点（Ready 化と最後の push の遅い方）から30分は条件 3 で止め、過ぎたら「未実施。条件 4 で扱う」の注を出して通す。アプリの確かめ方は NEUTRAL・SKIPPED と同じで、別のアプリが混ざれば実行中のチェックとして止まる。CI のチェックは今どおり実行中なら止まる。`agent-authority.md` の条件 3・4 を合わせた。
+  Rationale: メンテナの決定（2026-12-18）。PR #12 では CodeRabbit のチェックが IN_PROGRESS のまま残り、NEUTRAL・SKIPPED だけを例外にしても条件 3 の「実行中」で止まり続ける。すぐ通さず30分待つのは、動いている CodeRabbit の結果を取りこぼさないため。
+  Date/Author: 2026-12-18 / メンテナ決定
 
 ## Outcomes & Retrospective
 
@@ -225,7 +228,7 @@ U3: `plans.py ready` に `--exclude-in-flight` を足す。open PR を全件（`
 
 U4: `scripts/merge-pr.sh <番号> [--human-instructed]` は、`agent-authority.md`「自律マージの条件」を上から順に `gh` で確かめ、すべて満たしたときだけ、確かめた head の SHA を `gh pr merge <番号> --merge --match-head-commit <SHA>` に渡してマージし、`ai-merged` ラベルを付ける。欠けた条件があれば、どれが欠けたかを表示して非ゼロで終わる。確かめ方:
 
-- チェック: head に付いたチェックがすべて完了して成功し（失敗・実行中・キャンセルが0件）、期待するチェック名（スクリプトに持つ。今は `harness`）が成功の中にある。0件は不成立。自動レビューが付けるチェック（名前とアプリの slug で見る）の NEUTRAL・SKIPPED だけは未実施として自動レビューの条件へ回す（Decision Log 2026-12-18）
+- チェック: head に付いたチェックがすべて完了して成功し（失敗・実行中・キャンセルが0件）、期待するチェック名（スクリプトに持つ。今は `harness`）が成功の中にある。0件は不成立。自動レビューが付けるチェック（名前とアプリの slug で見る）の NEUTRAL・SKIPPED と、30分たっても実行中のものだけは未実施として自動レビューの条件へ回す（Decision Log 2026-12-18）
 - 自動レビュー: 期待する自動レビュー（スクリプトに一覧で持つ。今は CodeRabbit と Codex。リポジトリに入っていないものは一覧から外す）のレビューの対象コミットが head と一致する。一致しなければ、Ready 化と最後の push の遅い方から30分未満なら止まり、30分以上なら進む
 - スレッド: 未解決のレビュースレッドが0件（GraphQL の `reviewThreads` を全件たどる）
 - 独立レビュー: 1行目が `（AI〔独立レビュー〕が作成したコメントです）判定: 合格 <40桁の SHA>` のコメントで、SHA が head と完全一致し、投稿者がリポジトリの書き込み権限を持つもの（`gh api repos/{owner}/{repo}/collaborators/{login}/permission` の `permission` が `admin` か `write`。この項目は旧来の4値 `admin`・`write`・`read`・`none` だけを返し、maintain は `write`、triage は `read` に丸められる。`role_name` はカスタムロールの名前が入るので使わない。200 以外の応答・JSON として読めない応答・それ以外の値は止める。`author_association` は組織への所属や招待を表すだけで書き込み権限を保証しないので使わない。`agent-authority.md`「人」の定義）。同じ head に後から `判定: 不合格` があれば最新を採る。2行目の `強度:` が `厳格` か、行が無ければ、下の「人の指示が要る PR」として扱う

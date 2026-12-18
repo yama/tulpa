@@ -82,6 +82,8 @@ REVIEW_WAIT = datetime.timedelta(minutes=30)
 
 # 自動レビューが付けるチェック（agent-authority.md「自律マージの条件」3 の例外）: (チェック名, アプリの slug, 自動レビューの名前)。
 # 結論が UNPERFORMED（利用上限などで未実施）なら条件 3 の欠けにせず、そのレビューは条件 4 で扱う。
+# 実行中（status が COMPLETED 以外）のまま残ったものは、条件 4 と同じ待ち（REVIEW_WAIT）を過ぎるまで止め、
+# 過ぎたら未実施として条件 4 で扱う。
 # 名前だけでは GitHub Actions のジョブ名などで偽装できるので、head の同じ名前のチェックを付けたアプリが
 # すべてこの slug であることを GraphQL（checkSuites.app.slug）で確かめる。コミットのステータス
 # （StatusContext）は付けたアプリを確かめられないので例外にしない。実物は PR #12（name: CodeRabbit、app: coderabbitai）
@@ -381,6 +383,7 @@ def check_checks():
         return
     pending, failed, succeeded = [], [], set()
     unperformed = {}   # 自動レビューのチェック名 → 未実施の結論（アプリを確かめるまでは保留）
+    running = {}       # 自動レビューのチェック名 → 実行中の status（アプリを確かめるまでは保留）
     review_checks = {check: (slug, label) for check, slug, label in REVIEW_CHECKS}
     for item in rollup:
         if item.get("__typename") == "StatusContext":
@@ -393,11 +396,16 @@ def check_checks():
                 failed.append("%s（%s）" % (name, state))
             continue
         name = item.get("name")
+        review_check = item.get("__typename") == "CheckRun" and name in review_checks
         if item.get("status") != "COMPLETED":
-            pending.append(name)
+            if review_check:
+                # 自動レビューのチェックの実行中。下でアプリと待ち時間を確かめる
+                running.setdefault(name, []).append(str(item.get("status")))
+            else:
+                pending.append(name)
         elif item.get("conclusion") == "SUCCESS":
             succeeded.add(name)
-        elif item.get("__typename") == "CheckRun" and name in review_checks and item.get("conclusion") in UNPERFORMED:
+        elif review_check and item.get("conclusion") in UNPERFORMED:
             # 自動レビューのチェックの未実施。下でアプリを確かめてから条件 4 へ回す
             unperformed.setdefault(name, []).append(item.get("conclusion"))
         else:
@@ -411,22 +419,48 @@ def check_checks():
             missing.append("チェック: 期待するチェック %s が成功の中に無い" % name)
     if failed:
         missing.append("チェック: 成功していないチェックがある: " + "、".join(map(str, failed)))
-    if unperformed:
-        # 照会に失敗したら Stop（条件 3 の欠け）。ほかの欠けは上で記録済み
-        apps = check_run_apps(set(unperformed))
-        spoofed = []
-        for name, conclusions in sorted(unperformed.items()):
-            slug, label = review_checks[name]
-            others = sorted({str(app) for app in apps.get(name, []) if app != slug})
-            if others or slug not in apps.get(name, []):
-                spoofed.append("%s（%s。自動レビュー %s のアプリ %s が付けたチェックと確かめられない: %s）"
-                              % (name, "・".join(conclusions), label, slug,
-                                 "、".join(others) if others else "アプリのチェックが無い"))
-            else:
-                notes.append("チェック: 自動レビュー %s のチェックが %s（未実施）。条件 4 で扱う"
-                             % (label, "・".join(conclusions)))
-        if spoofed:
-            missing.append("チェック: 成功していないチェックがある: " + "、".join(spoofed))
+    if not unperformed and not running:
+        return
+    # 照会に失敗したら Stop（条件 3 の欠け）。ほかの欠けは上で記録済み
+    apps = check_run_apps(set(unperformed) | set(running))
+
+    def genuine(name, states, spoofed):
+        """head の同じ名前のチェックを付けたアプリがすべて自動レビューのアプリか。違えば spoofed に足す"""
+        slug, label = review_checks[name]
+        others = sorted({str(app) for app in apps.get(name, []) if app != slug})
+        if others or slug not in apps.get(name, []):
+            spoofed.append("%s（%s。自動レビュー %s のアプリ %s が付けたチェックと確かめられない: %s）"
+                           % (name, "・".join(states), label, slug,
+                              "、".join(others) if others else "アプリのチェックが無い"))
+            return False
+        return True
+
+    spoofed = []
+    for name, conclusions in sorted(unperformed.items()):
+        if genuine(name, conclusions, spoofed):
+            notes.append("チェック: 自動レビュー %s のチェックが %s（未実施）。条件 4 で扱う"
+                         % (review_checks[name][1], "・".join(conclusions)))
+    if spoofed:
+        missing.append("チェック: 成功していないチェックがある: " + "、".join(spoofed))
+    spoofed, waiting = [], []
+    for name, states in sorted(running.items()):
+        if genuine(name, states, spoofed):
+            waiting.append((name, states))
+    if spoofed:
+        missing.append("チェック: 実行中のチェックがある: " + "、".join(spoofed))
+    if not waiting:
+        return
+    # 待ちの起点は条件 4 と同じ（Ready 化と最後の push の遅い方）
+    elapsed = datetime.datetime.now(datetime.timezone.utc) - review_base_time()
+    minutes = int(elapsed.total_seconds() // 60)
+    for name, states in waiting:
+        label = review_checks[name][1]
+        if elapsed >= REVIEW_WAIT:
+            notes.append("チェック: 自動レビュー %s のチェックが %s のまま Ready 化か最後の push から %d 分たった"
+                         "（未実施）。条件 4 で扱う" % (label, "・".join(states), minutes))
+        else:
+            missing.append("チェック: 自動レビュー %s のチェックが実行中（%s。Ready 化か最後の push から %d 分。"
+                           "30分まで待つ）" % (label, "・".join(states), minutes))
 
 
 CHECK_APPS_QUERY = """

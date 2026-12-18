@@ -259,6 +259,22 @@ elif case in ("review-check-neutral", "review-check-skipped", "review-check-neut
     if case == "review-check-no-typename":
         # __typename が無い要素は CheckRun と見なさない（アプリを確かめても本物でも例外にしない）
         del pr["statusCheckRollup"][1]["__typename"]
+elif case in ("review-check-running-young", "review-check-running-old", "review-check-queued-old",
+              "review-check-running-spoof", "review-check-running-mixed", "ci-other-running-old"):
+    # 自動レビュー（CodeRabbit）のチェックが実行中のまま残る（利用上限など）。30分待てば未実施として条件 4 で扱う
+    age = 5 if case == "review-check-running-young" else 40
+    if case == "ci-other-running-old":
+        # CI のチェックは30分たっても実行中なら止まる
+        pr["statusCheckRollup"].append({"__typename": "CheckRun", "name": "hooks", "status": "IN_PROGRESS",
+                                        "conclusion": None})
+    else:
+        pr["statusCheckRollup"][1].update(status="QUEUED" if case == "review-check-queued-old" else "IN_PROGRESS",
+                                          conclusion=None)
+        reviews = [r for r in reviews if r["user"]["login"] != "coderabbitai[bot]"]
+    if case == "review-check-running-spoof": app_slugs["CodeRabbit"] = "github-actions"
+    if case == "review-check-running-mixed":
+        extra_runs.append({"name": "CodeRabbit", "status": "IN_PROGRESS", "conclusion": None,
+                           "slug": "github-actions"})
 elif case == "review-check-status-neutral":
     # コミットのステータス（StatusContext）は付けたアプリを確かめられないので例外にしない
     pr["statusCheckRollup"][1] = {"__typename": "StatusContext", "context": "CodeRabbit", "state": "NEUTRAL"}
@@ -402,6 +418,9 @@ if called 'checkRuns'; then ok "自動レビューのチェックを付けたア
 run review-check-skipped "$SHA_X" feature/x 5;    expect_merge "自動レビューのチェックが SKIPPED でも進む" "$SHA_X"
 run review-check-neutral-old "$SHA_X" feature/x 5; expect_merge "自動レビューのチェックが NEUTRAL でレビューが無くても30分以上たてば進む" "$SHA_X"
 case "$out" in *"CodeRabbit が head に追い付いていないが"*) ok "NEUTRAL のレビューを条件 4 で無いものとして進んだことを表示" ;; *) ng "条件 4 で進んだことの表示が無い" "$out" ;; esac
+run review-check-running-old "$SHA_X" feature/x 5; expect_merge "自動レビューのチェックが実行中のまま30分以上たてば進む" "$SHA_X"
+case "$out" in *"CodeRabbit のチェックが IN_PROGRESS"*"未実施"*) ok "実行中のまま30分たった自動レビューのチェックを未実施と表示" ;; *) ng "実行中の自動レビューのチェックの未実施の表示が無い" "$out" ;; esac
+run review-check-queued-old "$SHA_X" feature/x 5; expect_merge "自動レビューのチェックが QUEUED のまま30分以上たてば進む" "$SHA_X"
 run ok "$SHA_X" feature/x 5
 if called 'checkRuns'; then ng "NEUTRAL・SKIPPED が無いのにアプリを照会した" "$(cat "$fx/calls.log")"; else ok "NEUTRAL・SKIPPED が無ければアプリを照会しない"; fi
 run ok "$SHA_X" feature/x --human-instructed 5;   expect_merge "--human-instructed が先でも番号を読む" "$SHA_X"
@@ -434,6 +453,10 @@ run review-check-runs-paged "$SHA_X" feature/x 5; expect_stop "アプリの照�
 run review-check-app-null "$SHA_X" feature/x 5;   expect_stop "自動レビューのチェックのアプリが null" "成功していないチェックがある: CodeRabbit（NEUTRAL"
 run review-check-not-in-graphql "$SHA_X" feature/x 5; expect_stop "自動レビューのチェックがアプリの照会に出ない" "成功していないチェックがある: CodeRabbit（NEUTRAL"
 run review-check-no-typename "$SHA_X" feature/x 5; expect_stop "__typename の無い要素は例外にしない" "成功していないチェックがある: CodeRabbit（NEUTRAL）"
+run review-check-running-young "$SHA_X" feature/x 5; expect_stop "自動レビューのチェックが実行中で30分未満" "自動レビュー CodeRabbit のチェックが実行中"
+run ci-other-running-old "$SHA_X" feature/x 5;    expect_stop "CI のチェックは30分たっても実行中なら止まる" "実行中のチェックがある: hooks"
+run review-check-running-spoof "$SHA_X" feature/x 5; expect_stop "実行中の CodeRabbit という名前のチェックを別のアプリが付けた" "実行中のチェックがある: CodeRabbit（IN_PROGRESS"
+run review-check-running-mixed "$SHA_X" feature/x 5; expect_stop "実行中の本物に同じ名前の別のアプリのチェックが混ざる" "実行中のチェックがある: CodeRabbit（IN_PROGRESS"
 run review-check-neutral-young "$SHA_X" feature/x 5; expect_stop "自動レビューのチェックが NEUTRAL で30分未満（条件 4 で待つ）" "CodeRabbit が head に追い付いていない"
 case "$out" in *"成功していないチェック"*) ng "自動レビューの NEUTRAL を条件 3 の欠けにした" "$out" ;; *) ok "自動レビューの NEUTRAL は条件 3 の欠けにしない" ;; esac
 run no-harness "$SHA_X" feature/x 5;              expect_stop "harness が無い" "期待するチェック harness"
