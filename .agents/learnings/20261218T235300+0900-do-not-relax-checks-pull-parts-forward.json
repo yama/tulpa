@@ -1,0 +1,26 @@
+{
+    "id": "20261218T235300+0900-do-not-relax-checks-pull-parts-forward",
+    "recorded_at": "2026-12-18T23:53:00+09:00",
+    "source": "review",
+    "scope": "quality-gates",
+    "title": "検証を通すために検査を緩めない。足りない部品があれば Scope の中で前倒しする",
+    "observation": "ExecPlan 006 の U2 で、統括役（AI）が、CI 網羅の検査（`scripts/tests/test-verify.sh`）に `laravel-` で始まるスイートの暫定の除外を足して全スイートを通そうとした。検査を満たす部品（`ci.yml`）が後の単位（U5）の予定だったため。独立レビューが `Design Priority`「検証を通すために検査を緩める方向の判断はしない」違反の修正必須として不合格にし、統括役は除外を撤回して `ci.yml` の最小版を U2 に前倒しして解決した。`AGENTS.md`「ExecPlans」・`agent-authority.md`「原則禁止」の品質ゲート・ExecPlan 006 の `Design Priority` に規則は既にあったのに起きた。規則の文言が『テストの削除・スキップ化・閾値の引き下げ』で、『除外を足す』を自分で言い換えて規則の外と読んだうえ、除外を消す仕組みも『U4 で消す』という文だけだった。実装役の定義（`implementer.md`）にある禁止は統括役自身の手には効かず、止めたのは独立レビューだった。",
+    "impact": "除外が残れば `main` に CI 網羅の穴が入りえた。文の規則は書き手が言い換えると効かず、仕組み（独立レビュー）だけが止めた。前倒しは単位の順の入れ替えで、受け入れ条件も再了承も要らなかった。",
+    "candidate_rule": "検査が拒否するものを減らす変更（除外・許可の追加・対象の絞り込み・暫定の例外）は、名目を問わず『検査を緩める』として扱う。後の単位の部品が無くて検査が通らないときは、検査を緩めずに、その部品を Scope の中で前倒しする（Scope の外なら止めて再了承）。仕組み: 既にあるもの = 独立レビュー（`reviewer.md`「見るところ」のテストの削除・スキップ化・閾値の引き下げ）と、U5 の `ci-coverage`（除外の一覧を持たず、laravel のグループの全スイートが `ci.yml` にちょうど1回現れることを確かめる）。足せるもの = `reviewer.md`「見るところ」に『検査が拒否するものを減らす変更（除外・許可の追加・対象の絞り込み）』を明記する、`execplan-run` の手順 3 に『統括役が自分で直すときも同じ禁止に従う』を足す（どちらも守りのパス。人のマージ）。",
+    "confidence": "high",
+    "promotion_target": ".claude/agents/reviewer.md",
+    "status": "captured",
+    "evidence": [
+        "origin/main の `.agents/plans/plan-006-m1-laravel-foundation-and-quality-gates.md`「Decision Log」の `test-verify.sh` の暫定の除外の決定と、その撤回の決定（U2 の独立レビューの修正必須）",
+        "同じ ExecPlan の `Progress` の U2 の行（レビュー: 1回目 修正必須1（CI 網羅の検査を `laravel-` の除外で緩めていた））"
+    ],
+    "related_files": [
+        ".agents/plans/plan-006-m1-laravel-foundation-and-quality-gates.md",
+        ".claude/agents/reviewer.md",
+        ".claude/agents/implementer.md",
+        ".agents/skills/execplan-run/SKILL.md",
+        "scripts/tests/test-ci-coverage.sh",
+        "AGENTS.md",
+        ".agents/knowledge/agent-authority.md"
+    ]
+}
