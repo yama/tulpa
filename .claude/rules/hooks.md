@@ -3,6 +3,8 @@ paths:
   - ".claude/hooks/**"
   - ".claude/settings.json"
   - ".claude/scripts/tests/**"
+  - "scripts/verify.sh"
+  - "scripts/merge-pr.sh"
 ---
 
 # フックの規則
@@ -28,6 +30,16 @@ CI（`.github/workflows/claude_hooks.yml`）も同じ3本を回す。
 
 Claude Code はフックの stdin をソケットで渡す。`cat /dev/stdin` は ENXIO で失敗し、
 入力が空のまま判定が進む。**新しいフックも `INPUT=$(cat)` で読む。**
+
+## python は隔離モード（`-I`）で起動する
+
+`python3 -c`・`python3 -` は作業ディレクトリを sys.path の先頭に置き、PYTHONPATH も読む。
+ブランチのルートに偽の `subprocess.py`・`json.py` を置かれると標準ライブラリより先に読まれ、
+判定を外せる。**フックと守りのスクリプト（`scripts/verify.sh` の記録・`scripts/merge-pr.sh` の判定）から呼ぶ python は
+`python3 -I` にし、子プロセスにも `-I` を渡す。**
+-I はスクリプトのディレクトリも sys.path に置かないので、隣のモジュールはパスを組んで読む
+（`importlib.util.spec_from_file_location`）。テストは偽のモジュールを作業ディレクトリと
+PYTHONPATH の両方に置いて確かめる（`test-block-destructive.sh` の I-1）
 
 ## 判定できないときの倒し方
 
