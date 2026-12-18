@@ -15,7 +15,7 @@ description: 進行中の ExecPlan を作業に合わせて更新する（単位
 | 単位を1つ終えた | `Progress` | チェックを付け、同じ行へ `（YYYY-MM-DD HH:MM JST）` と、何を終えて何を確かめたかを句点で区切って書く |
 | 単位を足す・分ける・やめる | `Progress` | 足すときは末尾へ。既存の行は消さず並べ替えず、理由を書き添える |
 | 想定外を見つけた | `Surprises & Discoveries` | `Observation:` と `Evidence:`（確かめた事実） |
-| 判断した | `Decision Log` | `Decision:` / `Rationale:`（技術的な理由だけ） / `Date/Author:` |
+| 判断した | `Decision Log` | `Decision:` / `Rationale:`（技術的な理由だけ） / `Alternatives:`（任意。比べた他の案と採らなかった理由。仮決め・人が後で見直しうる判断では書く。`.agents/PLANS.md`「書き方の追加ルール」） / `Date/Author:` |
 | 中断する・判断待ちになった | `Progress` と判断材料 | 先に `Progress` を最新にし、判断に要る材料（選択肢・推奨・影響）を残してから状態を変えて離れる |
 | 完了した | `Outcomes & Retrospective` | 全単位の受け入れ条件を満たしたことを確かめてから、達成・残課題・学びをまとめる |
 

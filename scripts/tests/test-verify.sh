@@ -70,7 +70,7 @@ expect_rc() { # expect_rc <名前> <期待> [出力に含まれるべき文字�
   done
   ok "$name"
 }
-json() { python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2]))" "$repo/.agents/state/verify/$1" "$2"; }
+json() { python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2]))" "$repo/.agents/state/verify/$1" "$2"; }
 
 echo "== 失敗・0件・欠落は非ゼロで、原因のスイートを示す"
 run "$(list f "$L_PASS" "$L_FAIL")";        expect_rc "失敗するスイート" 1 "FAIL  broken" "終了コード 1" "PASS  ok"
@@ -259,9 +259,29 @@ suite_lines() { # suite_lines <verify.sh> → SUITES のヒアドキュメント
   sed -n "/^read -r -d '' SUITES <<'EOF'\$/,/^EOF\$/p" "$1" | sed '1d;$d' | grep -v -e '^[[:space:]]*$' -e '^#' || true
 }
 
+suite_cmds() { # suite_cmds <verify.sh> → SUITES の各行のコマンド（グループ・名前・パス・件数・失敗の5欄を :: で1つずつ外す。
+  # 正規表現の欄に : があっても崩れない。verify.sh の読み方と同じ）
+  local line rest i
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    rest=$line
+    for i in 1 2 3 4 5; do rest=${rest#*::}; done
+    printf '%s\n' "$rest"
+  done <<<"$(suite_lines "$1")"
+}
+
+py_not_isolated() { # py_not_isolated <verify.sh> → python3 で始まり python3 -I で始まらないコマンド。python3 のコマンドが0件なら空振りとして報告する
+  local cmds py
+  cmds=$(suite_cmds "$1")
+  py=$(grep -E '^python3([[:space:]]|$)' <<<"$cmds" || true)
+  [ -n "$py" ] || { echo "（python3 で始まるコマンドが無い）"; return; }
+  grep -vE '^python3 -I ' <<<"$py" || true
+}
+
 unregistered_tests() { # unregistered_tests <ルート> <verify.sh> → どのスイートのコマンドからも呼ばれないテストファイル
-  # テストファイルは tests/ の下の test-*.sh・test_*.py（未コミットのものも含む）。コマンドにファイルか、
-  # そのディレクトリ（unittest discover -s など）が語として現れれば登録済みと見なす。
+  # テストファイルは tests/ の下の test-*.sh・test_*.py（未コミットのものも含む）。コマンドにファイルが
+  # 語として現れれば登録済みと見なす。ディレクトリ（unittest discover -s）の一致で登録済みと見なすのは
+  # test_*.py だけ。他の形式（test-*.sh など）はディレクトリを渡しても走らないので、ファイルの一致を要る。
   # SUITES もテストファイルも読めなければ、漏れとして報告する（読めないのを漏れなしにしない）
   local root=$1 vf=$2 tokens files f
   tokens=$(suite_lines "$vf" | sed 's/^\([^:]*::\)\{5\}//' | tr -s '[:space:]' '\n')
@@ -270,7 +290,10 @@ unregistered_tests() { # unregistered_tests <ルート> <verify.sh> → どの�
   files=$(printf '%s\n' "$files" | grep -E '(^|/)tests/test[-_][^/]*\.(sh|py)$' | sort -u)
   [ -n "$files" ] || { echo "（$root にテストファイルが見つからない）"; return; }
   while IFS= read -r f; do
-    grep -Fxq -e "$f" -e "$(dirname "$f")" <<<"$tokens" || echo "$f"
+    case "${f##*/}" in
+      test_*.py) grep -Fxq -e "$f" -e "$(dirname "$f")" <<<"$tokens" || echo "$f" ;;
+      *)         grep -Fxq -e "$f" <<<"$tokens" || echo "$f" ;;
+    esac
   done <<<"$files"
 }
 
@@ -284,6 +307,13 @@ else
   ng "verify.sh --list が期待する一覧と違う" "$(diff <(printf '%s\n' $EXPECTED_SUITES | sort) <(printf '%s\n' $names | sort))"
 fi
 if [ "$(suite_lines "$SRC" | awk -F'::' '{print $2}')" = "$names" ]; then ok "SUITES の行を読める（--list と同じ名前）"; else ng "SUITES の行を読めない" "$(suite_lines "$SRC")"; fi
+# スイートのコマンドの python は隔離モード（-I）で起動する（.claude/rules/hooks.md）。外しても他のスイートは落ちないので、ここで固定する
+py_bad=$(py_not_isolated "$SRC")
+case "$py_bad" in
+  "（python3 で始まるコマンドが無い）") ng "SUITES に python3 で始まるコマンドが無い（検査が空振りする）" "$(suite_cmds "$SRC")" ;;
+  "") ok "SUITES の python3 のコマンドはすべて python3 -I で始まる（$(suite_cmds "$SRC" | grep -cE '^python3([[:space:]]|$)') 件）" ;;
+  *) ng "SUITES の python3 のコマンドに -I が無い" "$py_bad" ;;
+esac
 ROOT_DIR=$(cd "$(dirname "$SRC")/.." && pwd)
 leaked=$(unregistered_tests "$ROOT_DIR" "$SRC")
 if [ -z "$leaked" ]; then ok "リポジトリのテストファイルはすべてスイートから呼ばれる"; else ng "どのスイートからも呼ばれないテストファイルがある" "$leaked"; fi
@@ -386,22 +416,36 @@ fi
 # 1つにするため ExecPlan 006 U5 で scripts/tests/test-ci-coverage.sh（スイート ci-coverage）へ移した。ここでは、その検査が
 # harness のグループに登録されていること（上の「本物の一覧」）だけを確かめる
 
+echo "== -I の無い python のスイートを見つける（フィクスチャ）"
+pyfx="$WORK/pyfx" && mkdir -p "$pyfx"
+printf '%s\n' "read -r -d '' SUITES <<'EOF'" \
+  'harness::ok::x::^Ran ([0-9]+)::::python3 -I -m unittest discover -s x' \
+  'harness::colon::y::^成功: ([0-9]+) /::::python3 y.py lint' \
+  'EOF' >"$pyfx/colon.sh"
+if [ "$(py_not_isolated "$pyfx/colon.sh")" = "python3 y.py lint" ]; then ok "件数の正規表現に : がある行でも -I の無い python を見つける"
+else ng "件数の正規表現に : がある行の -I の無い python を見逃す" "$(py_not_isolated "$pyfx/colon.sh")"; fi
+printf '%s\n' "read -r -d '' SUITES <<'EOF'" 'harness::sh::z::^成功: ([0-9]+) /::::bash z.sh' 'EOF' >"$pyfx/none.sh"
+case "$(py_not_isolated "$pyfx/none.sh")" in *"無い"*) ok "python3 のコマンドが0件なら空振りとして報告する" ;; *) ng "python3 のコマンドが0件で空振りを報告しない" ;; esac
+
 echo "== 未登録のテストファイルを見つける（フィクスチャ）"
 lk="$WORK/leak"
-mkdir -p "$lk/a/tests" "$lk/b/tests" "$lk/c/tests" "$lk/d/tests"
+mkdir -p "$lk/a/tests" "$lk/b/tests" "$lk/c/tests" "$lk/d/tests" "$lk/e/tests"
 : >"$lk/a/tests/test-a.sh"; : >"$lk/b/tests/test_b.py"; : >"$lk/c/tests/test-c.sh"; : >"$lk/d/tests/test-d.sh"
+# e: コマンドにはディレクトリだけが現れる。test_e.py はそれで登録済み、test-e.sh はファイルの一致が要るので漏れ
+: >"$lk/e/tests/test_e.py"; : >"$lk/e/tests/test-e.sh"
 cat >"$lk/verify.sh" <<'FIXTURE'
 read -r -d '' SUITES <<'EOF'
 harness::a::a/tests/test-a.sh::^x ([0-9]+)::::bash a/tests/test-a.sh
-harness::b::b/tests::^x ([0-9]+)::::python3 -m unittest discover -s b/tests -v
+harness::b::b/tests::^x ([0-9]+)::::python3 -I -m unittest discover -s b/tests -v
 harness::d::d/tests/test-d.sh.bak::^x ([0-9]+)::::bash d/tests/test-d.sh.bak
+harness::e::e/tests::^x ([0-9]+)::::run-all e/tests
 EOF
 echo after
 FIXTURE
 git -C "$lk" init -q -b main
 git -C "$lk" add a b
-if [ "$(unregistered_tests "$lk" "$lk/verify.sh" | tr '\n' ' ')" = "c/tests/test-c.sh d/tests/test-d.sh " ]; then
-  ok "登録の無いテストファイル（未コミット・名前の前方一致だけのものを含む）を見つける"
+if [ "$(unregistered_tests "$lk" "$lk/verify.sh" | tr '\n' ' ')" = "c/tests/test-c.sh d/tests/test-d.sh e/tests/test-e.sh " ]; then
+  ok "登録の無いテストファイル（未コミット・名前の前方一致だけ・ディレクトリの一致だけの test-*.sh を含む）を見つける"
 else
   ng "未登録のテストファイルを見つけられない" "$(unregistered_tests "$lk" "$lk/verify.sh")"
 fi

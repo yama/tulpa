@@ -33,7 +33,7 @@ ng() { NG=$((NG + 1)); FAILED+=("$1"); printf '  NG   %s\n' "$1"; }
 
 # 登録された command を「イベント<TAB>command」で1行ずつ返す
 commands() {
-  python3 - "$SETTINGS" <<'PY'
+  python3 -I - "$SETTINGS" <<'PY'
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 if "statusLine" in data:
@@ -72,7 +72,7 @@ if [ "$count" -ge 5 ]; then ok "E-1 登録を $count 本読んだ"; else ng "E-1
 printf '\n== E-2 本体があれば今までどおり動く（stdin を引き継ぐ） ==\n'
 guard=$(commands | awk -F'\t' '$1 == "PreToolUse" && /block-destructive/ { print $2; exit }')
 judge() {
-  printf '%s' "$1" | python3 -c 'import sys, json; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' \
+  printf '%s' "$1" | python3 -I -c 'import sys, json; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' \
     | CLAUDE_PROJECT_DIR="$ROOT" sh -c "$guard" 2>/dev/null
 }
 if judge 'git branch -D main' | grep -q '"deny"'; then
