@@ -1,0 +1,21 @@
+{
+    "id": "20261218T090200+0900-pipefail-grep-q-sigpipe",
+    "recorded_at": "2026-12-18T09:02:00+09:00",
+    "source": "review",
+    "scope": "shell",
+    "title": "pipefail の下の `cmd | grep -q` は SIGPIPE で不定に失敗する",
+    "observation": "bash で `set -o pipefail` の下に `cmd | grep -q PATTERN` と書くと、grep が一致した時点で終了し、まだ書き込み中の cmd が SIGPIPE（終了コード 141）を受けてパイプ全体が失敗になる。入力が大きいほど、また一致の後に cmd の書き込みが遅れるほど起きやすく、同じ入力でも実行ごとに結果が変わる。出力が小さくても、一致の後に書き込みが続けば起きる（例: `{ printf 'MATCH\\n'; sleep 0.2; printf 'x\\n'; } | grep -q MATCH` は pipefail の下で 141）。",
+    "impact": "一致したのに『一致しない』と判定され、検証スクリプトやフックが不定に落ちる（または判定が反転する）。小さく速い入力のテストでは再現しにくいため見逃しやすい。",
+    "candidate_rule": "pipefail の下では `| grep -q` を使わない。`out=$(cmd)` で変数に取ってから `case` やヒアストリングで照合する。`cmd | grep PATTERN >/dev/null` では直らない（GNU grep は出力先が /dev/null だと -q と同じく最初の一致で終わる）。",
+    "confidence": "high",
+    "promotion_target": "reference",
+    "status": "captured",
+    "evidence": [
+        "ExecPlan 004 U5 の独立レビューで指摘された（unit-start.sh、実ブランチで 40 回中 29 回誤り）",
+        "U5 の修正で `>/dev/null` では直らないことを確かめた",
+        "PR #13 の CodeRabbit の指摘（小さい入力でも再現する）"
+    ],
+    "related_files": [
+        ".claude/rules/hooks.md"
+    ]
+}

@@ -182,6 +182,9 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 - Decision: `merge-pr.sh` の判定の python を隔離モード（`python3 -I -`）で動かす。テストの時計の固定は、環境変数ではなく PATH の先頭の `python3` の shim で行い、境界のケースでは固定が効いた目印を確かめる。
   Rationale: 独立レビュー（ffbdb9f）の参考。`python3 -` は呼び出したディレクトリを sys.path の先頭に置くので、PR のブランチのルートに `json.py` などを置けば判定を差し替えて条件を飛ばせた（PYTHONPATH でも同じ）。統括役の判断で同じ PR で直す（別の PR にすると穴の開いた期間ができる）。フックと `verify.sh` の `python3 -c`・`python3 -` も同じ形だが、この PR では直さず報告する。
   Date/Author: 2026-12-18 / AI
+- Decision: 守りに関わる python の呼び出しを隔離モード（`-I`）にする。`block-destructive.sh` の入口の3か所（`deny`・`ask`・判定の起動）と、判定本体の子プロセス（`[sys.executable, "-I", …]`）、`verify.sh` の記録（`python3 -I -`）、`conversation-history-guard.sh` の判定（`python3 -I "$JUDGE"`）、`after-commit.sh`。-I はスクリプトのディレクトリも sys.path に置かないため、`conversation-history-guard.py` は `shell_scan.py` をパスを組んで読む。`merge-pr.sh` の `-I`（`harness/neutral-auto-review-checks` の Decision Log の項目「`merge-pr.sh` の判定の python を隔離モードで動かす」）で残すと書いた呼び出しを塞ぐもので、`merge-pr.sh` には触らない。回帰テストは偽の標準モジュールを作業ディレクトリと PYTHONPATH の両方に置き、判定が変わらないことと偽のモジュールが読まれないことを見る。
+  Rationale: 独立レビューで確かめた穴。`python3 -c`・`python3 -` は作業ディレクトリを sys.path の先頭に置き、PYTHONPATH も読む。重さで2つに分かれる。**fail-open になるもの**: `block-destructive` はブランチのルートに `sys.exit(0)` だけの `subprocess.py` を置くと判定を起動する前に無出力で終わり、`git push origin main` も通る（守りが外れる）。`verify.sh` はルートの偽の `json.py` で、失敗したスイートを「全スイート通過・dirty: false」の記録に書き換えられる（単位の完了の根拠を偽れる）。`conversation-history-guard` は PYTHONPATH だけが効き、会話履歴の読み取りを通せる（キャッシュ効率の保護で、もともと fail-open の設計）。**影響の小さいもの**: `after-commit.sh` はリマインダーを出さなくなるだけ。揃えておかないと、次に書く呼び出しが同じ形を写す。
+  Date/Author: 2026-12-18 / AI
 
 ## Outcomes & Retrospective
 
