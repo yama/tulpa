@@ -127,7 +127,7 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
 
 - [x] U1: （2026-12-18 16:07 JST）Laravel 13 の雛形をリポジトリのルートへ配置し、Sail（PHP 8.3・MySQL 8.0）で起動してトップページが表示されることを確かめる。既存ファイルを壊さない。新規クローンからの初回導入手順を `docs/setup/development.md` に書く検証: `scripts/verify.sh` 全スイート通過（7be5a26、dirty: false。推奨の反映後 361b403、dirty: false）。受け入れ条件: U1 のコミットを含む新規クローンで初回導入の手順だけをなぞり http 200・PHP 8.3.38・MySQL 8.0.46（統括役が実行）、既存ファイルの差分0・削除行0。レビュー: 1回目 修正必須0・推奨3（Decision Log の雛形の一覧、migrate のやり直し、APP_URL。361b403 で反映、反映は再レビューしていない）
 - [x] U2: （2026-12-18 18:02 JST）Pest を入れて雛形のテストを Pest に揃え、テスト用 DB を分け、スキップ・未完了・リスキーを失敗にする。Laravel のコマンドを Sail か CI のランナーで実行する `scripts/laravel-run.sh` を作り、`verify.sh` に Pest のスイートを登録する。`.env.example` を共有ホスティングの既定値にして検査テストを書く`ci.yml` の最小版（`laravel-run-self`・MySQL 8.0 の `pest`）を U5 から前倒しした（`Decision Log`）。検証: `scripts/verify.sh` 全スイート通過（566684e、dirty: false。laravel-pest 21 件・laravel-run-self 27 件・verify-self 60 件）。受け入れ条件の2行は全スイートの中で通過。レビュー: 1回目 修正必須1（CI 網羅の検査を `laravel-` の除外で緩めていた。除外をやめ `ci.yml` を前倒しして直した）・推奨2（Pest の集計行の正規表現のテスト、`config/` のフォールバック。直した）、2回目 修正必須0・推奨2（PR #18 の衝突で `ci.yml` が未実行、`push` の起動。起動は 566684e で外した。衝突は次の境目で解く）
-- [ ] U3: Larastan と Pint を入れて設定し、雛形のコードで通し、`verify.sh` にスイートとして登録する
+- [x] U3: （2026-12-18 18:58 JST）Larastan と Pint を入れて設定し、雛形のコードで通し、`verify.sh` にスイートとして登録するLarastan は level max で、雛形の違反8件をコードの直しで0件にした（ignoreErrors・ベースライン・インラインの無視なし）。`ci.yml` に `pint-larastan` を足した。検証: `scripts/verify.sh` 全スイート通過（9eddb9f、dirty: false。laravel-pint 39 件・laravel-larastan 38 件・laravel-pest 40 件・verify-self 72 件）。受け入れ条件: `--suite laravel-pint --suite laravel-larastan` が 0、`git ls-files | grep -i baseline` と `grep -n ignoreErrors phpstan.neon` が空。PR #18 の CI の `pint-larastan` も通過。レビュー: 1回目 修正必須1（`phpstan.neon` の緩みの検査が禁止語だけで `excludePaths` などを通していた。全文一致にして直した）・推奨3（`pint.json` の固定、件数の取り出しのテスト、ConfigFallbackTest の黙った null。直した）、2回目 修正必須0・推奨2（Decision Log の書き足しは反映、フィクスチャの判定を期待の全文との一致にする案は見送り）
 - [ ] U4: `verify.sh` にスイートのグループ（`harness`・`laravel`）を足し、`execplan-run` の検証の手順をグループに合わせる。`harness` ワークフローはハーネスのグループを指定する
 - [ ] U5: `ci.yml` を作り、Pint・Larastan・Pest（MySQL 8.0 と MariaDB 10.6）を `verify.sh --suite` で回す。`merge-pr.sh` と `agent-authority.md` の期待するチェックに `ci` のジョブを足す
 - [ ] U6: Livewire 4・Tailwind CSS・daisyUI を入れ、最小のレイアウトを置き、`public/build` をコミットし、再ビルドとの比較を `verify.sh` のスイートと CI のジョブにする。Node の版を1か所で固定する
@@ -193,6 +193,9 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
   Rationale: `Decision Log` の Larastan の方針と `Design Priority`（検査を緩めない）。レベルは AI が決めてよい範囲。崩した `phpstan.neon`（レベル 9・ベースラインの include・`ignoreErrors`・Pest の拡張の include）でテストが落ちることを確かめた。
   Date/Author: 2026-12-18 / AI（execplan-run）
 
+- Decision: 上の U3 の決定 (2) を改める。`phpstan.neon` は禁止語の列挙ではなく、コメント行と空行を除いた本文が期待の全文（includes は Larastan の拡張1行、parameters は `level: max` と `paths` だけ）に一致することで固定し、インラインの無視を探すパスも同じ定数 `ANALYSED_PATHS` から取る。`pint.json` も `{"preset": "laravel"}` との完全一致で固定する。崩した設定のフィクスチャ（`excludePaths`・`paths` の削減・`checkExplicitMixed: false`・`ignoreErrors`、Pint の規則の無効化・`exclude`・`notPath`・別の preset）で判定が落ちることを確かめる。`laravel-pint`・`laravel-larastan` の件数の取り出しは `test-verify.sh` で本物の行の正規表現とコマンドを使って確かめる。
+  Rationale: U3 の独立レビュー（修正必須）。禁止語の列挙では `excludePaths`・`paths` の削減・`checkExplicitMixed: false` などの緩みを通していた。許す形を全文で固定すれば、名前を知らない緩め方も落ちる（fail-closed）。
+  Date/Author: 2026-12-18 / AI（execplan-run）
 ## Outcomes & Retrospective
 
 （完了時に書く。必須にすべき CI のチェック名もここに書く）
