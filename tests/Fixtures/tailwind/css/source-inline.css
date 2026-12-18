@@ -1,0 +1,4 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: source-inline: @source inline(…) */
+@import 'tailwindcss' source(none);
+@source '../views';
+@source inline('bg-red-500');

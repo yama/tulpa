@@ -1,0 +1,4 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: unclosed-comment: 閉じないコメントの後ろに @source を隠す */
+@import 'tailwindcss' source(none);
+@source '../views';
+/* @source '../../docs';

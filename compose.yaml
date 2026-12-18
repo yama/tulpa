@@ -5,6 +5,8 @@ services:
             dockerfile: Dockerfile
             args:
                 WWWGROUP: '${WWWGROUP}'
+                # Node のメジャー版。正本は .nvmrc（CI は actions/setup-node が読む）。一致は tests/Feature/FrontendBuildTest.php が確かめる
+                NODE_VERSION: '24'
         image: sail-8.3/app
         extra_hosts:
             - 'host.docker.internal:host-gateway'

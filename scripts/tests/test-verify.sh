@@ -299,7 +299,7 @@ unregistered_tests() { # unregistered_tests <ルート> <verify.sh> → どの�
 
 echo "== 本物の一覧"
 # 期待する一覧は手で持つ（verify.sh から写すと常に一致して検査にならない）。スイートを足したらここにも足す
-EXPECTED_SUITES="hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage laravel-pest laravel-pint laravel-larastan"
+EXPECTED_SUITES="hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage compare-build-self laravel-pest laravel-pint laravel-larastan laravel-build"
 names=$(bash "$SRC" --list)
 if [ "$(printf '%s\n' $names | sort)" = "$(printf '%s\n' $EXPECTED_SUITES | sort)" ]; then
   ok "verify.sh --list が期待する一覧と一致する（$(printf '%s\n' $names | wc -l) 件）"
@@ -320,10 +320,10 @@ if [ -z "$leaked" ]; then ok "リポジトリのテストファイルはすべ�
 
 real_h=$(bash "$SRC" --list --group harness) || ng "本物の一覧の --list --group harness が失敗した" "$real_h"
 real_l=$(bash "$SRC" --list --group laravel) || ng "本物の一覧の --list --group laravel が失敗した" "$real_l"
-for want in hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage; do
+for want in hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage compare-build-self; do
   if grep -Fxq -- "$want" <<<"$real_h"; then ok "harness のグループ: $want"; else ng "harness のグループに無い: $want" "$real_h"; fi
 done
-for want in laravel-pest laravel-pint laravel-larastan; do
+for want in laravel-pest laravel-pint laravel-larastan laravel-build; do
   if grep -Fxq -- "$want" <<<"$real_l" && ! grep -Fxq -- "$want" <<<"$real_h"; then ok "laravel のグループだけ: $want"; else ng "laravel のグループに無いか harness にもある: $want"; fi
 done
 
@@ -378,6 +378,28 @@ if [ -n "$pint_line" ]; then
   pint_case "集計行が無ければ件数0で失敗" 1 0 'laravel-run: sail'
 else
   ng "本物の一覧に laravel-pint の行が無い"
+fi
+
+echo "== 本物の laravel-build の正規表現が scripts/compare-build.sh の出力を読む"
+# laravel-pest と同じ形: 本物の行の正規表現を使い、コマンドだけを本物の compare-build.sh でフィクスチャのディレクトリを比べる形に替える
+build_line=$(grep -E '^laravel::laravel-build::' "$SRC")
+COMPARE="$(cd "$(dirname "$SRC")" && pwd)/compare-build.sh"
+if [ -n "$build_line" ] && [ -f "$COMPARE" ]; then
+  rest=${build_line#*::}; rest=${rest#*::}; rest=${rest#*::}  # グループ・名前・パスを飛ばす
+  build_count=${rest%%::*}; rest=${rest#*::}
+  build_fail=${rest%%::*}; build_cmd=${rest#*::}
+  if [[ $build_cmd == *'bash scripts/compare-build.sh public/build "$d"'* ]]; then ok "本物の laravel-build のコマンドが compare-build.sh で public/build と再ビルドを比べる"
+  else ng "本物の laravel-build のコマンドに compare-build.sh public/build \"\$d\" が無い" "$build_cmd"; fi
+  mkdir -p "$WORK/build/a/assets" "$WORK/build/b/assets" || exit 1
+  printf 'x\n' >"$WORK/build/a/manifest.json"; printf 'y\n' >"$WORK/build/a/assets/app.css"
+  cp "$WORK/build/a/manifest.json" "$WORK/build/b/manifest.json"; cp "$WORK/build/a/assets/app.css" "$WORK/build/b/assets/app.css"
+  run "$(list build-same "laravel::build::$COMPARE::$build_count::$build_fail::bash '$COMPARE' '$WORK/build/a' '$WORK/build/b'")"
+  if [ "$rc" -eq 0 ] && [ "$(json latest.json 'd["suites"][0]["count"]')" = 2 ]; then ok "一致すれば比べたファイルの数（2）を件数にして通過"; else ng "一致したのに通過しないか件数が 2 でない（終了コード $rc）" "$out"; fi
+  printf 'z\n' >"$WORK/build/b/assets/app.css"
+  run "$(list build-diff "laravel::build::$COMPARE::$build_count::$build_fail::bash '$COMPARE' '$WORK/build/a' '$WORK/build/b'")"
+  if [ "$rc" -eq 1 ] && [ "$(json latest.json 'd["suites"][0]["count"]')" = 0 ]; then ok "内容が違えば件数0で失敗"; else ng "内容が違うのに失敗しないか件数が0でない（終了コード $rc）" "$out"; fi
+else
+  ng "本物の一覧に laravel-build の行が無いか、scripts/compare-build.sh が無い"
 fi
 
 echo "== 本物の laravel-larastan のコマンドが検査したファイルを数える"

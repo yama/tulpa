@@ -1,0 +1,4 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: uppercase: 大文字まじりの @Source */
+@import 'tailwindcss' source(none);
+@source '../views';
+@Source '../../docs';

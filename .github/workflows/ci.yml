@@ -51,6 +51,30 @@ jobs:
       - name: Verify
         run: bash scripts/verify.sh --suite laravel-pint --suite laravel-larastan
 
+  # 生成物（public/build）が、ソースからの再ビルドと一致するか（laravel-build）。Node の版は .nvmrc（Sail のビルド引数と
+  # 同じ版。tests/Feature/FrontendBuildTest.php が一致を確かめる）。PHP・vendor・DB を使わない（Tailwind の走査の範囲は
+  # resources/views だけで、vendor を読まない）
+  build:
+    name: build
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        # actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        # actions/setup-node v7.2.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Verify
+        run: bash scripts/verify.sh --suite laravel-build
+
   # Pest を MySQL 8.0 と MariaDB 10.6 の行列で回す。行の値は tests/Feature/DatabaseServerTest.php が
   # EXPECTED_DB_SERVER として受け取り、接続先のドライバとサーバの版が行と一致することを確かめる
   pest:

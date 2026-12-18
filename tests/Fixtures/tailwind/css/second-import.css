@@ -1,0 +1,4 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: second-import: 2つ目の @import */
+@import 'tailwindcss' source(none);
+@import './other.css';
+@source '../views';

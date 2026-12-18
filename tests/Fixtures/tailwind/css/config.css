@@ -1,0 +1,4 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: config: @config で JS の設定を読む */
+@import 'tailwindcss' source(none);
+@source '../views';
+@config '../../tailwind.config.js';

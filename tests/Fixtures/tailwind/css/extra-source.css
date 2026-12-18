@@ -1,0 +1,4 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: extra-source: 許可した一覧の外の @source */
+@import 'tailwindcss' source(none);
+@source '../views';
+@source '../../docs';

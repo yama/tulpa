@@ -1,0 +1,3 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: no-source-none: 自動のソース検出のまま */
+@import 'tailwindcss';
+@source '../views';

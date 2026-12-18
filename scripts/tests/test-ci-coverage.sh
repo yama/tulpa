@@ -83,6 +83,21 @@ class Entry:
         self.block = False    # ブロックスカラーの始まり
 
 
+def is_name_position(path):
+    """環境変数・入力の名前を書く位置（直接の親が次のどれか）なら真。綴りを問わず名前の検査から外す:
+    トップレベルの env、jobs.<id>.env、jobs.<id>.steps[].env・with、jobs.<id>.services.<id>.env、jobs.<id>.container.env。
+    パスのどこかに env・with があるだけでは外さない（ジョブやサービスの id を env・with にしてその下を隠せるため）"""
+    parent = path[:-1]
+    if parent == ("env",):
+        return True
+    if len(parent) < 3 or parent[0] != "jobs" or not isinstance(parent[1], str):
+        return False
+    rest = parent[2:]
+    return (rest == ("env",) or rest == ("container", "env")
+            or (len(rest) == 3 and rest[0] == "steps" and isinstance(rest[1], tuple) and rest[2] in ("env", "with"))
+            or (len(rest) == 3 and rest[0] == "services" and isinstance(rest[1], str) and rest[2] == "env"))
+
+
 def is_matrix_path(path):
     return (len(path) == 5 and path[0] == "jobs" and isinstance(path[1], str)
             and path[2] == "strategy" and path[3] == "matrix" and path[4] not in ("include", "exclude"))
@@ -197,9 +212,8 @@ def parse(path):
             raise Bad(f"{i + 1} 行目: 同じキー {key} が2つある")
         keys.add(key)
         node = Entry(col, "key", (owner.path if owner else ()) + (key,), key=key, value=value, line=i)
-        # env・with の下のキーは環境変数や入力の名前なので当てない（DB_HOST・NAME など）
-        if (key not in NAMED_KEYS and key.lower() in NAMED_KEYS
-                and not any(p in ("env", "with") for p in node.path[:-1] if isinstance(p, str))):
+        # 直接の親が env・with の位置のキーは環境変数や入力の名前なので当てない（DB_HOST・NAME など）
+        if key not in NAMED_KEYS and key.lower() in NAMED_KEYS and not is_name_position(node.path):
             raise Bad(f"{i + 1} 行目: 検査が名前で見るキー {key.lower()} を大文字まじりで書いている（{key}）")
         check_value(node, raw_value, i)
         stack.append(node)
@@ -566,6 +580,9 @@ wf_expect "ステップの Continue-on-error: true（大文字まじり）" harn
 wf_expect "ジョブの ENV:（大文字）" harness ng "$(wf_variant capenv "s=s.replace('    runs-on:','    ENV:\n      FOO: bar\n    runs-on:')")" "大文字まじり"
 wf_expect "Run: の検証（大文字まじり）は数えない" harness ng "$(wf_variant caprun "s=s.replace('        run: bash scripts/verify.sh --group harness','        Run: bash scripts/verify.sh --group harness')")" "大文字まじり"
 wf_expect "with: の下の入力の名前（NAME・If）は大文字まじりでも当てない" harness ok "$(wf_variant capwith "s=s.replace('          python-version: \"3.12\"\n','          python-version: \"3.12\"\n          NAME: x\n          If: y\n')")"
+# 名前（環境変数・入力）として綴りを問わないのは、直接の親が env・with の位置だけ。ジョブの id を with にしても、その下は名前でない
+wf_expect "ジョブの id を with にして、その下のステップの If: false を隠す" harness ng "$(wf_variant jobwith "s=s.replace('  harness:\n','  with:\n').replace('$RUNLINE','        If: false\n$RUNLINE')")" "大文字まじり"
+wf_expect "with: の下のさらに下（with.args.If）は名前の位置でない" harness ng "$(wf_variant withdeep "s=s.replace('          python-version: \"3.12\"\n','          python-version: \"3.12\"\n          args:\n            If: y\n')")" "大文字まじり"
 wf_expect "絞り込みの無いワークフローは trigger を満たす" trigger ok "$WORK/wf/good.yml"
 wf_expect "paths で絞ったワークフローは trigger を満たさない" trigger ng "$WORK/wf/paths.yml" "絞り込み"
 
@@ -678,6 +695,14 @@ ci_expect "Continue-on-error:（大文字まじり）" ng "$(ci_variant cicapcoe
 ci_expect "ジョブの Permissions:（大文字まじり）" ng "$(ci_variant cicapperm "s=s.replace('    name: lint\n','    name: lint\n    Permissions:\n      contents: write\n')")" "大文字まじり"
 ci_expect "Shell:（大文字まじり）" ng "$(ci_variant cicapshell "s=s.replace('$VLINE','        Shell: sh\n$VLINE')")" "大文字まじり"
 ci_expect "env の名前（DB_HOST・NAME・SHELL）は大文字でも当てない" ok "$(ci_variant cienvnames "s=s.replace('      EXPECTED_DB_SERVER:','      DB_HOST: x\n      NAME: y\n      SHELL: z\n      EXPECTED_DB_SERVER:')")"
+ci_expect "トップレベルの env の名前（NAME・If）は当てない" ok "$(ci_variant citopenv "s=s.replace('permissions:','env:\n  NAME: x\n  If: y\npermissions:')")"
+ci_expect "ステップの env・with の名前（NAME・If）は当てない" ok "$(ci_variant cistepenv "s=s.replace('$VLINE','        env:\n          NAME: x\n          If: y\n        with:\n          NAME: x\n          If: y\n$VLINE')")"
+ci_expect "サービスの env の名前（If）は当てない" ok "$(ci_variant cisvcenv "s=s.replace('        ports:\n','        env:\n          If: y\n        ports:\n')")"
+ci_expect "コンテナの env の名前（If）は当てない" ok "$(ci_variant cicontenv "s=s.replace('    name: lint\n','    name: lint\n    container:\n      image: x\n      env:\n        If: y\n')")"
+ci_expect "ジョブの id を env にして、ジョブの If: false を隠す" ng "$(ci_variant cijobenv "s=s.replace('  lint:\n    name: lint\n','  env:\n    name: lint\n    If: false\n')")" "大文字まじり"
+ci_expect "ジョブの id を with にして、検証のステップの If: false を隠す" ng "$(ci_variant cijobwith "s=s.replace('  lint:\n    name: lint\n','  with:\n    name: lint\n').replace('        run: bash scripts/verify.sh --suite la --suite lb\n','        If: false\n        run: bash scripts/verify.sh --suite la --suite lb\n')")" "大文字まじり"
+ci_expect "サービスの id を env にして、その下の Image を隠す" ng "$(ci_variant cisvcidenv "s=s.replace('      db:\n        image:','      env:\n        Image: x\n        image:')")" "大文字まじり"
+ci_expect "ジョブの env の下のさらに下（env.X.If）は名前の位置でない" ng "$(ci_variant cienvdeep "s=s.replace('      EXPECTED_DB_SERVER:','      X:\n        If: y\n      EXPECTED_DB_SERVER:')")" "大文字まじり"
 ci_expect "U+2028 の後ろに検証のステップの if: false を隠す" ng "$(ci_variant cisep "s=s.replace('      - name: Verify\n        run: bash scripts/verify.sh --suite la','      - name: Verify\u2028        if: false\n        run: bash scripts/verify.sh --suite la')")" "U+2028"
 
 # --- ワークフローのディレクトリ全体の網羅 ------------------------------------------------------------
@@ -724,8 +749,8 @@ if [ "$r" = OK ]; then ok "ci.yml が書き方の約束どおりで、laravel �
 r=$(wf coverage "$ROOT/.github/workflows" "$real_h" "$real_l" "$real_checks" 2>&1)
 if [ "$r" = OK ]; then ok "本物の全スイートが CI で回り、EXPECTED_CHECKS がワークフローのチェック名と一致する"; else ng "CI で回らないスイートか、EXPECTED_CHECKS とのずれがある" "$r"; fi
 n_h=$(grep -c . <<<"$real_h") n_l=$(grep -c . <<<"$real_l")
-if [ "$n_h" -ge 11 ] && [ "$n_l" -ge 3 ]; then ok "本物の一覧の harness $n_h 本・laravel $n_l 本を検査した"; else ng "本物の一覧が harness $n_h 本・laravel $n_l 本（11本以上・3本以上のはず）"; fi
-for want in laravel-pest laravel-pint laravel-larastan; do
+if [ "$n_h" -ge 12 ] && [ "$n_l" -ge 4 ]; then ok "本物の一覧の harness $n_h 本・laravel $n_l 本を検査した"; else ng "本物の一覧が harness $n_h 本・laravel $n_l 本（12本以上・4本以上のはず）"; fi
+for want in laravel-pest laravel-pint laravel-larastan laravel-build; do
   if grep -Fxq -- "$want" <<<"$real_l"; then ok "laravel のグループ: $want"; else ng "laravel のグループに無い: $want" "$real_l"; fi
 done
 
