@@ -51,6 +51,8 @@ cp .env.example .env
 ./vendor/bin/sail artisan migrate
 ```
 
+初回は MySQL が初期化の後に再起動するので、手順 4 の `migrate` が接続エラーで失敗することがあります。数秒待ってからやり直してください。
+
 ブラウザで `http://localhost`（`APP_PORT` を変えたら `http://localhost:<APP_PORT>`）を開くと、Laravel のトップページが表示されます。
 
 ホストのポート（`80`・`3306`・`5173`）がほかのプロセスで使われていて手順 3 が失敗するときは、`.env` の末尾に空いているポートを書いてから、手順 3 をやり直します。
@@ -58,6 +60,7 @@ cp .env.example .env
 ```bash
 cat >> .env <<'EOF'
 APP_PORT=8081
+APP_URL=http://localhost:8081
 FORWARD_DB_PORT=33061
 VITE_PORT=5174
 EOF

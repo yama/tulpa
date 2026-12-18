@@ -177,6 +177,9 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
 - Decision: メンテナがこの ExecPlan の着手を了承した。あわせて、`verify.sh` のグループと `required-groups.sh`（ExecPlan 004 の検証の契約を変えるもの）はこのまま入れる、を選んだ。了承は `Interfaces and Dependencies` の依存の一覧を含む。`Approved` を `2026-12-18 yamamoto`、`Next Actor` を `AI` にした（AI がメンテナの指示を転記）。
   Rationale: メンテナの指示（2026-12-18、統括役のセッションでの選択で「了承する」と「verify.sh のグループと required-groups.sh はこのまま入れる」を選んだ）。レビュー強度が厳格なので了承は人が行い、AI は指示に基づいて転記だけをする（`.agents/PLANS.md`「状態の表」の了承の遷移）。
   Date/Author: 2026-12-18 / メンテナ決定
+- Decision: U1 の雛形の配置。`laravelsail/php83-composer` で `composer create-project laravel/laravel "^13.0"` を一時ディレクトリに作り、ルートへ移した。ルートに足したファイルは `app/`・`bootstrap/`・`config/`・`database/`・`public/`・`resources/`・`routes/`・`storage/`・`tests/`・`.env.example`・`.gitattributes`・`.npmrc`・`artisan`・`compose.yaml`・`composer.json`・`composer.lock`・`package.json`・`phpunit.xml`・`vite.config.js`（`.npmrc` は `Scope` の「ほかに雛形が置くファイル」）。`.gitignore`・`.editorconfig` は削除行なしで追記した。雛形の `AGENTS.md`・`CLAUDE.md`（Laravel Boost の案内。ホストへ PHP を入れる指示で方針に反する）・`README.md`・`.github/*`・`CHANGELOG.md`・`.styleci.yml` は捨てた。Sail の stub の MySQL は `mysql:8.4`、`sail:install` の PHP の既定は 8.6 だったので、`compose.yaml` を `mysql:8.0`・ランタイム 8.3 に書き換えた（Sail を更新して `sail:install` をやり直すと戻る）。雛形の依存は外さない（Composer: `laravel/tinker`・`fakerphp/faker`・`laravel/pail`・`laravel/pao`・`mockery/mockery`・`nunomaduro/collision`・`phpunit/phpunit`。npm: `concurrently`・`@laravel/multiplex`）。`laravel/sail` を `require-dev` に足した。`package-lock.json` は U6 で作る。初回導入の `sail up` に `--wait` を付けた（MySQL のヘルスチェックを待つ）。
+  Rationale: `Scope` の「雛形がルートに置くファイルの一覧を U1 で `Decision Log` に書く」。依存とイメージは `Interfaces and Dependencies` の範囲内（独立レビューで上流の雛形 v13.11.0 と全ファイルを照合し、`composer.lock` に PHP 8.4 以上を要求するものが無いことを確かめた）。
+  Date/Author: 2026-12-18 / AI（execplan-run）
 
 ## Outcomes & Retrospective
 
