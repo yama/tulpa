@@ -70,7 +70,7 @@ ExecPlan のファイルは、**依存する ExecPlan が `main` に入った（
 ## ExecPlanのスケルトン
 
 雛形は [.agents/skills/execplan-create/references/execplan-template.md](skills/execplan-create/references/execplan-template.md) にある。
-新しく作るときは `execplan-create`、記録を更新するときは `execplan-update`、了承済みの ExecPlan を自律実行するときは `execplan-run` スキルを使う。`execplan-run` と `plans.py` が無いあいだの進め方は、下の「導入期の規則」に従う。
+新しく作るときは `execplan-create`、記録を更新するときは `execplan-update`、了承済みの ExecPlan を自律実行するときは `execplan-run` スキルを使う。下の「導入期の規則」は、道具の無いうちに着手した ExecPlan 003・004 だけのもの。
 
 ---
 
@@ -145,7 +145,7 @@ GitHub: 未同期
 | 了承済みの内容を変える（作業中） | 厳格は `execplan-run` が止め、人が再了承する。標準は `execplan-run` が独立レビューで再了承する | 作業ブランチの PR | 厳格: → `paused`・`human — 再了承: <何を変えたいか>`。変える内容を同じコミットで入れておき、人が PR の中で `Approved` を新しい日付に書き換えれば（AI は人の指示で転記し、指示のコメントを `Decision Log` に結ぶ）再了承で、`paused`・`AI` になる。標準: 変える内容と理由を `Decision Log` に書き、独立レビューが合格すれば `Approved` を新しい日付（`AI（独立レビュー合格）`）にして続ける。状態は `in_progress` のまま |
 | 着手 | `execplan-run` | 作業ブランチの最初のコミット（push して draft PR） | `todo` → `in_progress`・`AI` |
 | 単位の完了 | `execplan-run` | 作業ブランチ | `Progress` だけ変わる |
-| 人の判断が要る | `execplan-run` | 作業ブランチ | → `paused`・`human — <理由>` |
+| 人の判断が要る（`execplan-run`「ループの上限と止める条件」に当たるとき（推奨案が決まらない・ループが収束しないなど）はすぐ。それ以外の「人が決めること」に当たる判断は、依存しない単位が尽きたとき（`execplan-run` の判断のまとめ）。それまでは `in_progress` のまま進める） | `execplan-run` | 作業ブランチ | → `paused`・`human — <理由>` |
 | 人が判断した | 人（メンテナが PR のコメントで指示し、AI が転記してよい） | 作業ブランチ | `paused`・`human` → `paused`・`AI` |
 | 再開 | `execplan-run` | 作業ブランチ | `paused`・`AI` → `in_progress`・`AI` |
 | PR 分割の区切り（次の PR があるときだけ。最後の PR は「全単位の完了」） | `execplan-run` | PR<n> のブランチ | → `paused`・`AI`（PR<n> がマージされると `main` に現れ、次の PR を始めてよい合図になる） |
@@ -160,7 +160,7 @@ GitHub: 未同期
 
 ### 着手できる ExecPlan と再開
 
-- 着手できる ExecPlan は、`main` 上で `Approved` が日付・`Depends On` がすべて `done`・`Status` が `todo` か `paused`・`Next Actor: AI` で、**作業中でない**（open PR が無い）もの。`plans.py ready` は git だけで判定できる条件を返し、`--exclude-in-flight` を付けると open PR のあるものも除く（`execplan-run` は付けて呼ぶ。このオプションは ExecPlan 004 で用意する。それまでは `ready` の結果に open PR のあるものも残るので、`gh pr list --state open --limit 1000 --json headRefName` で作業中のブランチを取って別に確かめる。`--limit` を付けないと30件で切れるので、open PR の数より大きな値にする）。`main` 上に `in_progress` があれば、途中の PR がマージされた誤りなので `ready` はエラーで止まる（`paused`・`human` は着手の対象から外れるだけ）
+- 着手できる ExecPlan は、`main` 上で `Approved` が日付・`Depends On` がすべて `done`・`Status` が `todo` か `paused`・`Next Actor: AI` で、**作業中でない**（open PR が無い）もの。`plans.py ready` は git だけで判定できる条件を返し、`--exclude-in-flight` を付けると `gh` で open PR を読み、open PR のあるものも除く（`execplan-run` は付けて呼ぶ。open PR を判定できなければ終了コード 2 で止まる）。`main` 上に `in_progress` があれば、途中の PR がマージされた誤りなので `ready` はエラーで止まる（`paused`・`human` は着手の対象から外れるだけ）
 - 作業中の ExecPlan を再開するのは、人が連番を指定して `execplan-run` を呼んだときだけ（その open PR のブランチで続ける）。`paused`・`human` のまま呼ばれたら、人の判断を確かめて「人が判断した」と「再開」の2つの遷移を記録してから続ける。連番を指定しない呼び出しは作業中の ExecPlan を選ばない。どのセッションの作業かは記録しない（人が指定する）
 
 ### 了承の効力
@@ -177,7 +177,7 @@ GitHub: 未同期
 ExecPlan 003 は `plans.py` を、004 は `execplan-run` を作る ExecPlan で、着手の時点ではその道具が無い。この節は 003・004 だけに当てはまり、005 以降には使わない。
 
 - **ExecPlan 003（完了）**: メンテナの指示で次の5点を例外として行い、メンテナが追認した。計画の PR（PR #4）のマージ前にそのブランチから切って着手した（積み重ねた PR）。作業ブランチの名前がファイル名からの規則と違う（`plan/003-execplan-lint-and-status`）。了承は PR #4 のブランチ上の記録で進めた。`execplan-run` 無しで push と draft PR の作成をした。`Progress` を単位ごとでなく最後にまとめて記録した
-- **ExecPlan 004**: PR #4 と 003 が `main` に入ってから、`main` 上の了承で着手する。選択は連番の指定で行い（`ready` の `--exclude-in-flight` はこの ExecPlan で作る）、`execplan-run` が無いので、エージェントのセッションがこの文書の手順を手で行う（着手のコミットを push して draft PR、単位ごとにコミット → 検証 → 独立レビュー（サブエージェント）→ `Progress` の記録）。検証は `verify.sh` ができる単位までは `python3 .agents/scripts/plans.py lint` と `python3 -m unittest discover -s .agents/scripts/tests` で行う。例外は「`execplan-run` を使わない」ことだけ
+- **ExecPlan 004（完了）**: PR #4 と 003 が `main` に入ってから、`main` 上の了承で着手する。選択は連番の指定で行い（`ready` の `--exclude-in-flight` はこの ExecPlan で作る）、`execplan-run` が無いので、エージェントのセッションがこの文書の手順を手で行う（着手のコミットを push して draft PR、単位ごとにコミット → 検証 → 独立レビュー（サブエージェント）→ `Progress` の記録）。検証は `verify.sh` ができる単位までは `python3 .agents/scripts/plans.py lint` と `python3 -m unittest discover -s .agents/scripts/tests` で行う。例外は「`execplan-run` を使わない」ことだけ
 - 他の文書で、まだ無い道具に触れるときは「（ExecPlan 00N で用意する。それまでは `.agents/PLANS.md`「導入期の規則」）」と書く
 
 ## 本文に必ず置く節
@@ -209,7 +209,7 @@ PR を分けたときの進め方（`execplan-run` が従う）:
   5. 削除が主題の変更
   6. フック・CI など、守りの仕組みそのもの
 
-迷ったら厳格にする。強度は AI が決めて書き、理由を添える。人は覆せる（覆したら了承をやり直す）。厳格の ExecPlan を AI が了承することはない（`plans.py lint` が、厳格で了承者が `AI` で始まるものをエラーにする。ExecPlan 004 で用意する。それまでは目視で確かめる）。
+迷ったら厳格にする。強度は AI が決めて書き、理由を添える。人は覆せる（覆したら了承をやり直す）。厳格の ExecPlan を AI が了承することはない（`plans.py lint` が、厳格で了承者が `AI` で始まるものをエラーにする）。
 
 ---
 

@@ -7,10 +7,12 @@
 サブコマンド:
   lint    全 ExecPlan の書式・依存関係・Milestone を検査する（エラーがあれば終了コード 1）
   status  ExecPlan ごとの状態を表で出す（--json・--milestone・--ref）
-  ready   着手できる ExecPlan を出す（既定で origin/main 上のファイルを読む）
+  ready   着手できる ExecPlan を出す（既定で origin/main 上のファイルを読む。--exclude-in-flight で open PR のあるものも除く）
   graph   Depends On からの依存関係を出す
 
 標準ライブラリだけを使う（python3 3.10 以上）。読み取りだけで、ファイルを書き換えない。
+--exclude-in-flight だけは GitHub CLI（gh）で open PR を読む（テストでは環境変数 PLANS_GH_PR_LIST_FIXTURE の
+ファイルを gh の出力の代わりに読む）。
 """
 
 from __future__ import annotations
@@ -38,6 +40,16 @@ RULE_ACCEPTANCE = "PLANS.md「受け入れ条件に単位を結ぶ」"
 RULE_PR_SPLIT = "PLANS.md「PR の分け方」"
 RULE_DEPENDS = "PLANS.md「冒頭の状態行」Depends On"
 RULE_MILESTONE = "PLANS.md「冒頭の状態行」Milestone"
+RULE_STRENGTH = "PLANS.md「レビュー強度」"
+
+# --exclude-in-flight で open PR を取る上限。取得件数がこれに達したら、取りこぼしの恐れがあるので止める
+GH_PR_LIMIT = 1000
+GH_FIXTURE_ENV = "PLANS_GH_PR_LIST_FIXTURE"
+GH_TIMEOUT_SECONDS = 120
+IN_FLIGHT_BRANCH_RE = re.compile(r"^plan/(\d{3})-")
+# origin の URL から GitHub の owner/name を求める（scripts/merge-pr.sh の ORIGIN_URL と同じ形）
+ORIGIN_URL_RE = re.compile(r"(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)"
+                           r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?")
 RULE_STATE = "PLANS.md「許される組」"
 APPROVAL_WAIT = "human — 着手の了承"
 # PLANS.md「状態の表」の「許される組」。(Status, Approved の種類, Next Actor の種類)
@@ -348,6 +360,9 @@ def check_header(plan: Plan) -> None:
         ok = ap == "未" or placeholder_ok("Approved") or (APPROVED_RE.match(ap) and valid_date(ap.split()[0], "%Y-%m-%d"))
         if not ok:
             plan.add(ln["Approved"], RULE_HEADER, "Approved は `未` か `YYYY-MM-DD 了承者`（実在する日付）")
+        elif (APPROVED_RE.match(ap) and ap.split(" ", 1)[1].startswith("AI")
+              and h.get("レビュー強度", "").startswith("厳格")):
+            plan.add(ln["Approved"], RULE_STRENGTH, "厳格の ExecPlan を AI が了承している（厳格の了承・再了承は人だけ）")
     if "Next Actor" in h:
         na = h["Next Actor"]
         if not (na in ("AI", "なし") or NEXT_HUMAN_RE.match(na)):
@@ -678,6 +693,77 @@ def unfinished_on_ref(records: list[dict]) -> list[dict]:
     return [r for r in records if r["status"] == "in_progress"]
 
 
+def origin_repo(root: Path) -> str:
+    """origin の URL から owner/name を求める。gh pr list の取得先を origin に固定し、GH_REPO などに左右させない。
+    求められなければ止める（別のリポジトリの open PR で作業中を判定しないため）。"""
+    try:
+        proc = subprocess.run(["git", "-C", str(root), "config", "--get", "remote.origin.url"],
+                              capture_output=True, text=True, timeout=GH_TIMEOUT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise PlansError(f"origin の URL を読めない（作業中の ExecPlan を判定できない）: {exc}") from exc
+    url = proc.stdout.strip()
+    m = ORIGIN_URL_RE.fullmatch(url) if proc.returncode == 0 else None
+    if not m:
+        raise PlansError(f"origin の URL から GitHub の owner/name を求められない（作業中の ExecPlan を判定できない）: {url!r}")
+    return f"{m.group(1)}/{m.group(2)}"
+
+
+def open_pr_heads(root: Path) -> list[dict]:
+    """open PR の head を gh から全件取る。取れなければ止める（作業中を見落として重複着手しないため）。"""
+    import os
+
+    fixture = os.environ.get(GH_FIXTURE_ENV)
+    if fixture is not None:
+        # 本番で誤って設定したまま走らせたことに気づけるように、使ったことを必ず出す
+        print(f"plans.py: open PR を gh ではなく {GH_FIXTURE_ENV}（{fixture}）から読む", file=sys.stderr)
+        try:
+            raw = Path(fixture).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise PlansError(f"{GH_FIXTURE_ENV} のファイルを読めない: {exc}") from exc
+    else:
+        repo = origin_repo(root)
+        # ホストまで固定する（owner/name だけだと gh の既定のホストへ行く。origin が github.com であることは origin_repo が確かめた）
+        cmd = ["gh", "pr", "list", "--repo", f"github.com/{repo}", "--state", "open", "--limit", str(GH_PR_LIMIT),
+               "--json", "headRefName,isCrossRepository"]
+        # 取得先は --repo で固定する。GH_REPO・GH_HOST で別のリポジトリ・ホストへ向けさせない
+        env = {k: v for k, v in os.environ.items() if k not in ("GH_REPO", "GH_HOST")}
+        try:
+            proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=GH_TIMEOUT_SECONDS, env=env)
+        except FileNotFoundError as exc:
+            raise PlansError("--exclude-in-flight には gh が要る（作業中の ExecPlan を判定できない）") from exc
+        except OSError as exc:
+            raise PlansError(f"gh を起動できない（作業中の ExecPlan を判定できない）: {exc}") from exc
+        except subprocess.TimeoutExpired as exc:
+            raise PlansError(f"gh pr list が {GH_TIMEOUT_SECONDS} 秒で終わらない（作業中の ExecPlan を判定できない）") from exc
+        if proc.returncode != 0:
+            raise PlansError(f"gh pr list が失敗した（作業中の ExecPlan を判定できない）: {proc.stderr.strip()}")
+        raw = proc.stdout
+    try:
+        prs = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise PlansError(f"gh pr list の出力を JSON として読めない: {exc}") from exc
+    if not isinstance(prs, list) or not all(
+        isinstance(p, dict) and isinstance(p.get("headRefName"), str) and isinstance(p.get("isCrossRepository"), bool)
+        for p in prs
+    ):
+        raise PlansError("gh pr list の出力の形が違う（headRefName と isCrossRepository を持つ配列のはず）")
+    if len(prs) >= GH_PR_LIMIT:
+        raise PlansError(f"open PR が {GH_PR_LIMIT} 件以上あり、取りこぼしの恐れがある（作業中の ExecPlan を判定できない）")
+    return prs
+
+
+def in_flight_ids(prs: list[dict]) -> set[str]:
+    """同じリポジトリのブランチで、head が plan/{連番3桁}- の open PR を持つ ExecPlan の連番。fork の PR は数えない。"""
+    ids = set()
+    for pr in prs:
+        if pr["isCrossRepository"]:
+            continue
+        m = IN_FLIGHT_BRANCH_RE.match(pr["headRefName"])
+        if m:
+            ids.add(m.group(1))
+    return ids
+
+
 def format_table(records: list[dict]) -> str:
     rows = [("連番", "Milestone", "Status", "依存", "了承", "Next Actor", "タイトル")]
     for r in records:
@@ -756,6 +842,8 @@ def main(argv: list[str] | None = None) -> int:
     p_ready = sub.add_parser("ready", help="着手できる ExecPlan を出す")
     p_ready.add_argument("--json", action="store_true")
     p_ready.add_argument("--ref", default="origin/main", help="この Git 参照の上のファイルで判定する（既定: origin/main）")
+    p_ready.add_argument("--exclude-in-flight", action="store_true",
+                         help="open PR（head が plan/{連番3桁}-）のある ExecPlan も除く。gh が要る。判定できなければ終了コード 2")
     p_graph = sub.add_parser("graph", help="依存関係を出す")
     p_graph.add_argument("--ref")
     args = parser.parse_args(argv)
@@ -772,6 +860,8 @@ def main(argv: list[str] | None = None) -> int:
             if problems:
                 print(f"\n{len(problems)} 件の問題（{len(files)} 件の ExecPlan を検査）", file=sys.stderr)
                 return 1
+            # 件数は scripts/verify.sh が検査件数として取り出す（0件の検査を通さないため）
+            print(f"問題なし（{len(files)} 件の ExecPlan を検査）")
             return 0
 
         ref = getattr(args, "ref", None)
@@ -790,6 +880,9 @@ def main(argv: list[str] | None = None) -> int:
                     "PLANS.md「状態の表」の「途中の PR を誤ってマージした」に従って直す"
                 )
             records = [r for r in records if is_ready(r)]
+            if args.exclude_in_flight:
+                busy = in_flight_ids(open_pr_heads(root))
+                records = [r for r in records if r["id"] not in busy]
             if args.json:
                 print(json.dumps(records, ensure_ascii=False, indent=2))
             else:

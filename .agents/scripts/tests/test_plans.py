@@ -9,11 +9,13 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -139,12 +141,40 @@ class RepoTestCase(unittest.TestCase):
         return out
 
 
+class LintStrictApprovalTest(RepoTestCase):
+    """厳格の ExecPlan を AI が了承したらエラー（PLANS.md「レビュー強度」）。"""
+
+    def plan(self, strength: str, approved: str) -> str:
+        return make_plan(approved=approved).replace("レビュー強度: 標準 — テスト用", f"レビュー強度: {strength}")
+
+    def test_strict_approved_by_ai_fails(self) -> None:
+        for approver in ("AI", "AI（独立レビュー合格）"):
+            with self.subTest(approver=approver):
+                self.write("plan-003-a.md", self.plan("厳格 — テスト用", f"2026-12-16 {approver}"))
+                self.assert_lint_fails("厳格の ExecPlan を AI が了承している")
+
+    def test_standard_approved_by_ai_and_strict_by_human_pass(self) -> None:
+        for strength, approver in (("標準 — テスト用", "AI（独立レビュー合格）"), ("厳格 — テスト用", "someone")):
+            with self.subTest(strength=strength):
+                self.write("plan-003-a.md", self.plan(strength, f"2026-12-16 {approver}"))
+                code, out, _ = self.run_cli("lint")
+                self.assertEqual(code, 0, out)
+
+
 class LintValidTest(RepoTestCase):
     def test_valid_plan_passes(self) -> None:
         self.write("plan-003-valid.md", make_plan())
         code, out, _ = self.run_cli("lint")
         self.assertEqual(code, 0, out)
-        self.assertEqual(out, "")
+        # 検査した ExecPlan の数を出す（scripts/verify.sh が検査件数として取り出す。ExecPlan 004 U1）
+        self.assertEqual(out, "問題なし（1 件の ExecPlan を検査）\n")
+
+    def test_count_matches_number_of_plans(self) -> None:
+        self.write("plan-003-valid.md", make_plan())
+        self.write("plan-004-valid.md", make_plan())
+        code, out, _ = self.run_cli("lint")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out, "問題なし（2 件の ExecPlan を検査）\n")
 
     def test_done_unit_with_timestamp_passes(self) -> None:
         self.write(
@@ -386,6 +416,8 @@ class ReadyTest(RepoTestCase):
         self.no_hooks = self._hooks_tmp.name
         self.addCleanup(self._hooks_tmp.cleanup)
         self.git("init", "-q", "-b", "main")
+        # --exclude-in-flight は origin の URL から gh pr list の取得先（owner/name）を求める
+        self.git("remote", "add", "origin", "https://github.com/o/r.git")
 
     def test_fixture_commit_ignores_signing_and_hooks(self) -> None:
         # 署名が必須で署名プログラムが無い、pre-commit フックが失敗する、の両方でもフィクスチャはコミットできる
@@ -433,6 +465,194 @@ class ReadyTest(RepoTestCase):
         code, out, err = self.run_cli("ready", "--json", "--ref", ref)
         self.assertEqual(code, 0, err)
         return [r["id"] for r in json.loads(out)]
+
+    def ready_in_flight(self, prs) -> tuple[int, str, str]:
+        fixture = self.root / "gh-prs.json"
+        fixture.write_text(prs if isinstance(prs, str) else json.dumps(prs), encoding="utf-8")
+        with mock.patch.dict(os.environ, {plans.GH_FIXTURE_ENV: str(fixture)}):
+            return self.run_cli("ready", "--json", "--ref", "main", "--exclude-in-flight")
+
+    def two_ready_plans(self) -> None:
+        self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone"))
+        self.write("plan-005-b.md", make_plan(approved="2026-12-16 someone"))
+        self.commit_all()
+
+    def test_exclude_in_flight_drops_plans_with_open_pr(self) -> None:
+        self.two_ready_plans()
+        prs = [{"headRefName": "plan/005-b", "isCrossRepository": False},
+               {"headRefName": "docs/x", "isCrossRepository": False}]
+        code, out, err = self.ready_in_flight(prs)
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["id"] for r in json.loads(out)], ["003"])
+        self.assertEqual(self.ready_ids(), ["003", "005"])  # 付けなければ残る
+
+    def run_with_fake_gh(self, stdout: str, keep_env: tuple = ()) -> tuple[int, str, str, list]:
+        # gh だけを差し替え、渡った引数を控える（git は本物）。フィクスチャの環境変数は外す
+        env = {k: v for k, v in os.environ.items()
+               if k != plans.GH_FIXTURE_ENV and (k not in ("GH_REPO", "GH_HOST") or k in keep_env)}
+        calls: list = []
+        real_run = subprocess.run
+
+        def fake(cmd, *a, **kw):
+            if cmd and cmd[0] == "gh":
+                calls.append((list(cmd), kw))
+                return subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr="")
+            return real_run(cmd, *a, **kw)
+
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(plans.subprocess, "run", side_effect=fake):
+            code, out, err = self.run_cli("ready", "--json", "--ref", "main", "--exclude-in-flight")
+        return code, out, err, calls
+
+    def test_exclude_in_flight_reads_past_the_default_30(self) -> None:
+        # gh の既定の上限（30件）で切ると、31件目以降の作業中を見落とす。gh に渡す引数そのものを確かめる
+        self.two_ready_plans()
+        prs = [{"headRefName": f"docs/x{i}", "isCrossRepository": False} for i in range(40)]
+        prs.append({"headRefName": "plan/005-b-pr2", "isCrossRepository": False})
+        code, out, err, calls = self.run_with_fake_gh(json.dumps(prs))
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["id"] for r in json.loads(out)], ["003"])
+        self.assertEqual(len(calls), 1)
+        cmd, kw = calls[0]
+        self.assertEqual(cmd[:3], ["gh", "pr", "list"])
+        self.assertEqual(cmd[cmd.index("--limit") + 1], str(plans.GH_PR_LIMIT))
+        self.assertEqual(cmd[cmd.index("--state") + 1], "open")
+        self.assertEqual(cmd[cmd.index("--json") + 1], "headRefName,isCrossRepository")
+        self.assertGreater(plans.GH_PR_LIMIT, 30)
+        self.assertIn("timeout", kw)
+
+    def test_exclude_in_flight_pins_the_repo_to_origin(self) -> None:
+        # GH_REPO が別のリポジトリを指しても、取得先は origin の owner/name（--repo）に固定する
+        self.two_ready_plans()
+        prs = [{"headRefName": "plan/005-b", "isCrossRepository": False}]
+        with mock.patch.dict(os.environ, {"GH_REPO": "other/elsewhere", "GH_HOST": "example.invalid"}):
+            code, out, err, calls = self.run_with_fake_gh(json.dumps(prs), keep_env=("GH_REPO", "GH_HOST"))
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["id"] for r in json.loads(out)], ["003"])
+        cmd, kw = calls[0]
+        self.assertEqual(cmd[cmd.index("--repo") + 1], "github.com/o/r")
+        self.assertNotIn("GH_REPO", kw["env"])
+        self.assertNotIn("GH_HOST", kw["env"])
+
+    def test_exclude_in_flight_stops_when_origin_is_not_github(self) -> None:
+        self.two_ready_plans()
+        for name, setup in (("origin が無い", ("remote", "remove", "origin")),
+                            ("GitHub でない", ("remote", "set-url", "origin", "https://example.invalid/o/r.git"))):
+            with self.subTest(name=name):
+                self.git(*setup)
+                code, out, err, calls = self.run_with_fake_gh("[]")
+                self.assertEqual(code, 2)
+                self.assertEqual(out, "")
+                self.assertIn("owner/name を求められない", err)
+                self.assertEqual(calls, [])
+                if name == "origin が無い":
+                    self.git("remote", "add", "origin", "https://github.com/o/r.git")
+
+    def test_exclude_in_flight_stops_on_undecodable_fixture(self) -> None:
+        self.two_ready_plans()
+        fixture = self.root / "gh-prs.json"
+        fixture.write_bytes(b"\xff")
+        with mock.patch.dict(os.environ, {plans.GH_FIXTURE_ENV: str(fixture)}):
+            code, out, err = self.run_cli("ready", "--json", "--ref", "main", "--exclude-in-flight")
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("読めない", err)
+
+    def test_exclude_in_flight_stops_when_gh_cannot_start(self) -> None:
+        self.two_ready_plans()
+        env = {k: v for k, v in os.environ.items() if k != plans.GH_FIXTURE_ENV}
+        real_run = subprocess.run
+
+        def denied(cmd, *a, **kw):
+            if cmd and cmd[0] == "gh":
+                raise PermissionError(13, "Permission denied", "gh")
+            return real_run(cmd, *a, **kw)
+
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(plans.subprocess, "run", side_effect=denied):
+            code, out, err = self.run_cli("ready", "--json", "--ref", "main", "--exclude-in-flight")
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("gh を起動できない", err)
+
+    def test_exclude_in_flight_passes_just_below_the_limit(self) -> None:
+        self.two_ready_plans()
+        prs = [{"headRefName": f"docs/{i}", "isCrossRepository": False} for i in range(plans.GH_PR_LIMIT - 1)]
+        code, out, err = self.ready_in_flight(prs)
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["id"] for r in json.loads(out)], ["003", "005"])
+
+    def test_exclude_in_flight_announces_the_fixture(self) -> None:
+        self.two_ready_plans()
+        _, _, err = self.ready_in_flight([])
+        self.assertIn(plans.GH_FIXTURE_ENV, err)
+
+    def test_exclude_in_flight_stops_when_gh_hangs(self) -> None:
+        self.two_ready_plans()
+        env = {k: v for k, v in os.environ.items() if k != plans.GH_FIXTURE_ENV}
+        real_run = subprocess.run
+
+        def hangs(cmd, *a, **kw):
+            if cmd and cmd[0] == "gh":
+                raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+            return real_run(cmd, *a, **kw)
+
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(plans.subprocess, "run", side_effect=hangs):
+            code, out, err = self.run_cli("ready", "--json", "--ref", "main", "--exclude-in-flight")
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("終わらない", err)
+
+    def test_exclude_in_flight_ignores_fork_and_other_prefixes(self) -> None:
+        self.two_ready_plans()
+        prs = [{"headRefName": "plan/005-b", "isCrossRepository": True},
+               {"headRefName": "execplan/003-a", "isCrossRepository": False},
+               {"headRefName": "plan/03-a", "isCrossRepository": False}]
+        code, out, err = self.ready_in_flight(prs)
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["id"] for r in json.loads(out)], ["003", "005"])
+
+    def test_exclude_in_flight_stops_when_it_cannot_tell(self) -> None:
+        self.two_ready_plans()
+        cases = {
+            "JSON でない": "not json",
+            "形が違う": json.dumps([{"headRefName": "plan/005-b"}]),
+            "配列でない": json.dumps({"headRefName": "plan/005-b", "isCrossRepository": False}),
+            "上限に達した": json.dumps([{"headRefName": f"docs/{i}", "isCrossRepository": False}
+                                        for i in range(plans.GH_PR_LIMIT)]),
+        }
+        for name, raw in cases.items():
+            with self.subTest(name=name):
+                code, out, _ = self.ready_in_flight(raw)
+                self.assertEqual(code, 2)
+                self.assertEqual(out, "")
+        with mock.patch.dict(os.environ, {plans.GH_FIXTURE_ENV: str(self.root / "missing.json")}):
+            code, _, err = self.run_cli("ready", "--json", "--ref", "main", "--exclude-in-flight")
+        self.assertEqual(code, 2)
+        self.assertIn("読めない", err)
+
+    def test_exclude_in_flight_stops_when_gh_fails_or_is_missing(self) -> None:
+        self.two_ready_plans()
+        env = {k: v for k, v in os.environ.items() if k != plans.GH_FIXTURE_ENV}
+        real_run = subprocess.run
+
+        def gh_fails(cmd, *a, **kw):
+            if cmd and cmd[0] == "gh":
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="gh: not logged in")
+            return real_run(cmd, *a, **kw)
+
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(plans.subprocess, "run", side_effect=gh_fails):
+            code, _, err = self.run_cli("ready", "--json", "--ref", "main", "--exclude-in-flight")
+        self.assertEqual(code, 2)
+        self.assertIn("gh pr list が失敗した", err)
+
+        def no_gh(cmd, *a, **kw):
+            if cmd and cmd[0] == "gh":
+                raise FileNotFoundError("gh")
+            return real_run(cmd, *a, **kw)
+
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(plans.subprocess, "run", side_effect=no_gh):
+            code, _, err = self.run_cli("ready", "--json", "--ref", "main", "--exclude-in-flight")
+        self.assertEqual(code, 2)
+        self.assertIn("gh が要る", err)
 
     def test_ready_requires_dependency_done_on_ref(self) -> None:
         self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone", next_actor="human — 初期設定"))

@@ -98,9 +98,10 @@
 1. `AGENTS.md`
 2. `.agents/PLANS.md`
 3. `.agents/knowledge/agent-authority.md`
-4. `.agents/skills/` の `execplan-create`・`execplan-update`・`execplan-run`（`execplan-run` は ExecPlan 004 で用意する。それまでは ExecPlan 004 と `.agents/PLANS.md`「導入期の規則」を読む）
-5. [architecture/mvp-implementation-roadmap.md](./architecture/mvp-implementation-roadmap.md)
-6. フックを触るなら `.claude/rules/hooks.md`
+4. `.agents/skills/` の `execplan-create`・`execplan-update`・`execplan-run`（実装役・レビュー役は `.claude/agents/implementer.md`・`reviewer.md`）
+5. 検証とマージの入口を触るなら `scripts/verify.sh`・`scripts/merge-pr.sh` の冒頭のコメント
+6. [architecture/mvp-implementation-roadmap.md](./architecture/mvp-implementation-roadmap.md)
+7. フックを触るなら `.claude/rules/hooks.md`
 
 ---
 

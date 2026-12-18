@@ -1,14 +1,14 @@
 # 了承済みの ExecPlan を自律実行する execplan-run と検証の入口を用意する
 
-Status: todo
+Status: done
 Autonomy Level: B（実行＋報告）
-Scope: `.agents/skills/execplan-run/`（新設）・`.agents/scripts/plans.py` とそのテスト（U1 の検査件数の出力と U3 の範囲）・`.claude/agents/implementer.md` と `.claude/agents/reviewer.md`（新設）・`scripts/verify.sh` とそのテスト（新設）・`.github/workflows/harness.yml`・`.github/workflows/claude_hooks.yml`・`.gitignore`・`.agents/PLANS.md`・`.agents/skills/execplan-update/SKILL.md`・`.agents/skills/execplan-create/SKILL.md`・`.agents/knowledge/agent-authority.md`・`.agents/knowledge/agent-workflow.md`・`AGENTS.md` の ExecPlans 節と GitHub 操作の節・`docs/context-loading-guide.md`・`CLAUDE.md`・`CODEX.md`・`.claude/hooks/block-destructive.py` とそのテスト（U4 の範囲）・`scripts/merge-pr.sh` とそのテスト（新設。U4）
+Scope: `.agents/skills/execplan-run/`（新設）・`.agents/scripts/plans.py` とそのテスト（U1 の検査件数の出力と U3 の範囲）・`.claude/agents/implementer.md` と `.claude/agents/reviewer.md`（新設）・`scripts/verify.sh` とそのテスト（新設）・`.github/workflows/harness.yml`・`.github/workflows/claude_hooks.yml`・`.gitignore`・`.agents/PLANS.md`・`.agents/skills/execplan-update/SKILL.md`・`.agents/skills/execplan-create/SKILL.md`・`.agents/knowledge/agent-authority.md`・`.agents/knowledge/agent-workflow.md`・`AGENTS.md` の ExecPlans 節と GitHub 操作の節・`docs/context-loading-guide.md`・`CLAUDE.md`・`CODEX.md`・`.claude/hooks/block-destructive.py`・`.claude/hooks/block-destructive.sh` とそのテスト（U4 の範囲）・`scripts/merge-pr.sh` とそのテスト（新設。U4）
 Excluded: `.claude/hooks/` の判定ロジックのうち U4 以外の変更、GitHub 同期スクリプト（ExecPlan 005）、Laravel の検証（ExecPlan 006 で入口へ足す）、GitHub の設定変更
 レビュー強度: 厳格 — 自律実行の権限と品質ゲートという守りの仕組みそのものを作るため
 Milestone: M0
 Depends On: 003
-Approved: 2026-12-17 yamamoto
-Next Actor: AI
+Approved: 2026-12-18 yamamoto
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -95,16 +95,26 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 
 ## Progress
 
-- [ ] U1: `scripts/verify.sh` を作り、既存のフックテスト・`plans.py` のテスト・`plans.py lint` をスイートとして登録し、入口自体のテストを書く。`harness`・`claude_hooks` ワークフローを入口経由にまとめる
-- [ ] U2: `implementer` と `reviewer` のサブエージェント定義を作る
-- [ ] U3: `plans.py ready` に `--exclude-in-flight` を足し、作業中（open PR のある）ExecPlan を除けるようにする。テストは `gh` の出力をフィクスチャで差し替えて書く
-- [ ] U4: 自律マージの条件を確かめてからマージする `scripts/merge-pr.sh` を作り、フック `block-destructive` で `gh pr merge`（`gh api` 経由のマージを含む）を止めてこのスクリプトへ誘導する。`sail artisan …` を `php artisan …` と同じに判定する対応も足し、それぞれテストを書く
-- [ ] U5: `execplan-run` スキルを書く（選択・準備・単位ループ・記録・完了と自律マージ・中断・再開・並行・PR の分割・人への依頼と判断のまとめ）
-- [ ] U6: 権限規定・`execplan-create`・`execplan-update`・`AGENTS.md`・`CLAUDE.md`・`CODEX.md`・`agent-workflow.md` を `execplan-run` と `merge-pr.sh` に合わせて更新する
+- [x] U1: （2026-12-17 20:10 JST）`scripts/verify.sh` を作り、既存のフックテスト・`plans.py` のテスト・`plans.py lint` をスイートとして登録し、入口自体のテストを書く。`harness`・`claude_hooks` ワークフローを入口経由にまとめる。一部の実行は `latest-partial.json` にだけ書き、実行中に HEAD か作業ツリーが変われば失敗にする。`claude_hooks` は残した（`Decision Log`）。検証: `scripts/verify.sh` 全スイート通過（b41fcb4、dirty: false。フック 532・75・8 件、`plans.py` のテスト 126 件、lint 4 件、`test-verify.sh` 41 件）。CI の `harness` でも同じ6スイートの件数をジョブのログで確かめた（50fc59c）。レビュー: 1回目 修正必須0・推奨4（直した）、2回目 修正必須0・推奨0
+- [x] U2: （2026-12-17 21:00 JST）`implementer` と `reviewer` のサブエージェント定義を作る。`reviewer` の `tools` は `Read, Grep, Glob, Bash`（編集系なし）。実装役は ExecPlan のファイルを書き換えず、レビュー役は全スイートの `verify.sh` を走らせない。検証: `scripts/verify.sh` 全スイート通過（8238101、dirty: false）。レビュー: 1回目 修正必須1・推奨4（直した。1件は U5 用に Surprises へ）、2回目 修正必須0・推奨0
+- [x] U3: （2026-12-17 22:30 JST）`plans.py ready` に `--exclude-in-flight` を足し、作業中（open PR のある）ExecPlan を除けるようにする。テストは `gh` の出力をフィクスチャで差し替えて書く。`gh` の不在・失敗・時間切れ・不正な出力・上限到達は終了コード 2。`lint` は厳格で了承者が `AI` で始まるものをエラーにする。検証: `scripts/verify.sh` 全スイート通過（690b84a、dirty: false。`plans.py` のテスト 136 件）。レビュー: 1回目 修正必須1（`--limit` をテストが確かめていない。直した）、2回目 修正必須0・推奨0。変異テスト6種で落ちることを確かめた
+- [x] U4: （2026-12-18 01:30 JST）自律マージの条件を確かめてからマージする `scripts/merge-pr.sh` を作り、フック `block-destructive` で `gh pr merge`（`gh api` 経由のマージを含む）を止めてこのスクリプトへ誘導する。`sail artisan …` を `php artisan …` と同じに判定する対応も足し、それぞれテストを書く。検証: `scripts/verify.sh` 全スイート通過（0f0448f、dirty: false。フック 605 件、`merge-pr.sh` のテスト 73 件）。レビュー: 1回目 修正必須4（`gh -R` の後のマージ・変数の番号・比較先の取り違え・1行目の完全一致。直した）、2回目 修正必須0・推奨1（insteadOf で比較先だけを別のリポジトリへ向けられる。直した）、3回目 修正必須0・推奨0。実装は実装役（汎用のエージェントに `implementer.md` を読ませた）
+- [x] U5: （2026-12-18 01:20 JST）`execplan-run` スキルを書く（選択・準備・単位ループ・記録・完了と自律マージ・中断・再開・並行・PR の分割・人への依頼と判断のまとめ）。検証: `scripts/verify.sh` 全スイート通過（83d16de、dirty: false。`execplan-run-unit-start` 44 件）。実ブランチで `unit-start.sh … 5` を繰り返し、毎回 cacafb1。レビュー: 1回目 修正必須3（`pipefail` と `grep -q` で開始コミットが揺れる・判断待ちの単位を飛ばす進め方と開始コミットの定義の食い違い・PR 分割の区切りで判断待ちと全スイートの確認が抜ける。直した）、2回目 修正必須0・推奨0（参考4件は U6 で直す: 6a で止まる経路の注記、区切りで Outcomes を書かない、`git restore` で新しいファイルが確認なしに消える戻し方の順序、Plan of Work の本文への読み替えの反映）
+- [x] U6: （2026-12-18 01:54 JST）権限規定・`execplan-create`・`execplan-update`・`AGENTS.md`・`CLAUDE.md`・`CODEX.md`・`agent-workflow.md` を `execplan-run` と `merge-pr.sh` に合わせて更新する。検証: `scripts/verify.sh` 全スイート通過（e182c6f、dirty: false）。受け入れ条件の grep は出力なし。`CLAUDE.md` 108 行。レビュー: 1回目 修正必須1（`CLAUDE.md` の「完了の根拠は verify.sh だけ」が他の文書と食い違う。直した）・推奨3（戻し方のリネーム・コピー、フックの表のマージの誘導、「人の判断が要る」の添え書き。直した）、2回目 修正必須0・推奨0。U5 レビューの参考4件もこの単位で直した。Scope 外の `docs/architecture/mvp-implementation-roadmap.md` 377 行目の未来形は後続の小さな PR
 
 ## Surprises & Discoveries
 
-（まだ無し）
+- Observation: 実装役とレビュー役の「コミットしない」「何も変更しない」はプロンプトでの禁止だけで、機械では止まらない（どちらも `Bash` を持つ）。
+  Evidence: U2 の独立レビューの推奨。U5 の単位ループで、実装役・レビュー役が返った後に統括役が HEAD と `git status --porcelain` を確かめる手順を入れる。実装役が未コミットのまま全スイートの `verify.sh` を走らせると直前の SHA の記録が `dirty: true` で上書きされるので、単位の完了の判断には統括役がコミットした後に自分で走らせた SHA の記録だけを使う、とも書く。
+
+- Observation: セッションの途中で作った `.claude/agents/reviewer.md` は、そのセッションの Agent ツールから `reviewer` として呼べない（サブエージェントの定義はセッションの開始時に読み込まれる）。U3 のレビューは汎用のエージェントに `reviewer.md` を読ませて行った。
+  Evidence: 2026-12-17、`Agent type 'reviewer' not found`。U5 の `SKILL.md` に、呼べないときは汎用のエージェントに定義を読ませる代替を書く。
+- Observation: `merge-pr.sh` が `main` に入るまで（この ExecPlan のマージまで）、AI が PR をマージする経路が無い。この作業ブランチのフック（U4）は `gh pr merge` を止め、`merge-pr.sh` は作業ツリーの自分が `origin/main` のものと違えば止まる。メンテナが「マージして」と指示した PR #13（学びの記録）もマージできず、メンテナに頼んだ。
+  Evidence: 2026-12-18。`merge-pr.sh` 冒頭の「自分自身」の項。フックは `$CLAUDE_PROJECT_DIR` のもの（このワークツリー）が動く。設計どおり止まる側に倒れているので直さない。この ExecPlan のマージで解消する。
+- Observation: U1〜U4 の `Progress` に書いた時刻が、記録したコミットの時刻と合わない（どれも後ろにずれ、U4 は U5 より後になる）。正しい時刻は各単位の記録コミット（U1 f1321be・U2 5c180cb・U3 37fe148・U4 cacafb1）の日時。U5 以降は記録時に `date` で求めた。
+  Evidence: 2026-12-18 の最終の独立レビュー。`Progress` の既存の行は書き換えない（`execplan-run` 手順 6a）ので、ここに注記する。
+- Observation: 最終の独立レビュー（`done` の後）で、フックが展開で渡した引数（`merge-pr.sh 5 $H`・`"$FLAG"`）に確認を出さず、`--human-instructed` が人の確認なしに通りうると分かった。引数に展開があれば確認を求めるよう直した（`note_merge_ask`、テスト4件）。あわせて `agent-authority.md` のエスカレーション基準を判断のまとめ（手順 7a）と状態の表に合わせた。
+  Evidence: `execplan-run` 手順 6a（単位を足さない規模なので `done` のまま）。フックのテスト 605 → 609 件。
 
 ## Decision Log
 
@@ -136,10 +146,57 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 - Decision: U5 に「判断のまとめ」を足す。判断が要る点をその場で人に聞かず、「人が決めること」に当たらないものは AI が決めて記録し、当たるものは PR に材料を残して依存しない単位と ExecPlan を進め（状態の組は増やさない）、作業が尽きたときに1回にまとめて出す。起きてしまった事故だけは待たずに伝える。
   Rationale: メンテナの決定（2026-12-17。「細かい判断が必要な状況が続き、AI 自走が効かない」）。その日の質問を分類すると、仕組みが無くて聞いたもの（PR #6 とこの ExecPlan で解消）、一度きりの準備（済み）、本当に人が決めること（残る）に分かれた。残るものは件数ではなく割り込みの回数を減らす。業務ルールの扱い（`.agents/PLANS.md`「書き方の追加ルール」の業務ルールの項）と「人が決めること」の範囲は変えない。単位の中身と受け入れ条件を足す変更で、了承の範囲内だが、念のためメンテナが U5 への組み込みを指示したことを再了承として扱う（`.agents/PLANS.md`「了承の効力」）。
   Date/Author: 2026-12-17 / メンテナ決定
+- Decision: `claude_hooks` ワークフローは消さずに残し、`verify.sh --suite hooks-…` 経由にする。同じ3本は `harness` でもすべての PR で回る。
+  Rationale: 消すと `.claude/rules/hooks.md` と `docs/setup/development.md` の記述を直す必要があり、どちらも `Scope` の外（厳格の `Scope` を広げるのは人の再了承）。残しても重複して回るだけで害は無く、`Plan of Work` U1 は残す理由を書けば残してよいとしている。消すかどうかは人への依頼のまとめで出す。
+  Date/Author: 2026-12-17 / AI
+- Decision: `merge-pr.sh` は、自動レビューの「対象コミット」に、レビューの `commit_id` に加えて Codex の要約コメントの `codex-review-state` の `code_review.commit_sha`（status が completed）を数える。「最後の push」の時刻は API から直接取れないので、head のコミット日時・強制 push のイベント・head のチェックスイートの作成時刻のうち最も遅いものを使う（遅めに見積もり、待つ側へ倒す）。
+  Rationale: Codex は指摘が無いとレビューを付けず、要約コメントにだけ対象コミットを書く（PR 6〜12 で確かめた）。待つ側へ倒せば、追い付く前にマージする失敗は起きない。
+  Date/Author: 2026-12-17 / AI
+- Decision: `merge-pr.sh` に、仕様に無い止める条件を足す（PR が open でない・マージ先が `main` でない・`mergeable` が UNKNOWN・取得した変更ファイルの数が `changedFiles` と違う・変更ファイルが3000件以上・チェックが100件以上・確かめている間に head が変わった）。終了コードは 0 マージした・1 欠けた条件がある・2 使い方の誤り・3 マージしたがラベルを付けられなかった。フックは `mergePullRequest` に加えて自動マージの予約（`enablePullRequestAutoMerge`）も deny にする。
+  Rationale: どれも判定できないときに止める側への追加で、自律の範囲を広げない（`agent-authority.md` の条件を緩めない）。自動マージの予約は、条件を確かめないマージと同じ結果になる。
+  Date/Author: 2026-12-17 / AI
+- Decision: ask を返すために、フックの入口 `.claude/hooks/block-destructive.sh` にも `ask()` を足す（`permissionDecision: "ask"`。JSON を作れなければ deny に倒す）。
+  Rationale: 判定本体（`.py`）だけでは ask を返せない。`Excluded` は「`.claude/hooks/` の判定ロジックのうち U4 以外の変更」で、U4 のための入口の変更は範囲内と読む。
+  Date/Author: 2026-12-17 / AI
+- Decision: 単位の開始コミット（`.agents/skills/execplan-run/unit-start.sh`）は、直前の単位の `[x]` が無い場合（U1・PR 分割の2本目）も、ブランチの最初のコミットより後の `origin/main` のマージがあればそれを開始にする。単位の途中で `origin/main` をマージしていた（基点とマージのあいだに ExecPlan 以外を変えたコミットがある）ときは、開始コミットを返さず止める（終了コード 1）。
+  Rationale: 前者は「main の変更をレビューの差分に入れない」という手順 3 の意図に合わせた読み方。後者は、定義どおりマージを開始にすると、マージより前の実装がレビューの差分から黙って落ちるため（Fail Fast）。止める側への追加で、自律の範囲は広げない。
+  Date/Author: 2026-12-18 / AI
+- Decision: `Scope` に `.claude/hooks/block-destructive.sh` を足す（再了承）。`Approved` を 2026-12-18 に書き換えた（AI がメンテナの指示を転記）。
+  Rationale: メンテナの指示（2026-12-18、セッション内の選択「Scope の再了承を今決める」で「足す」を選んだ）。PR #12 の「判断待ち」の1件目。
+  Date/Author: 2026-12-18 / メンテナ決定
+- Decision: 単位の開始コミットの基点を、Plan of Work U5 の手順 3 の「直前の単位の行を最初に `- [x]` にしたコミット」から、「first-parent の履歴で、いずれかの単位の行を `[ ]`→`[x]` にした最も新しいコミット（直前の境目）」に読み替える。開始コミットは、それとその後の `origin/main` のマージのうち新しい方（どちらも無ければブランチの最初のコミット）。指定した単位が HEAD で `[x]` なら止める。手順 3 の対象も「判断待ちに依存しない最初の未完了の単位」にする。
+  Rationale: 独立レビューの修正必須。手順 7a の 2（判断待ちの単位を飛ばして依存しない単位を先に進める）と、「直前の単位」の定義が両立しない（飛ばした単位の `[x]` が無く、差分に前の単位が混ざるか誤って止まる）。単位を順に進める場合は、直前の境目が直前の単位の `[x]` と一致するので結果は変わらない。`Scope`・止める条件・受け入れ条件は変えない。
+  Date/Author: 2026-12-18 / AI
+- Decision: 自動レビュー（PR #12、b94c65f）の指摘への対応で、判断待ちで飛ばした単位へ戻ったとき、飛ばす前の境目から基点までに ExecPlan 以外の変更があれば `unit-start.sh` は止める（終了コード 1、手順 7 で人に渡す）。`merge-pr.sh` は完了済みで SUCCESS 以外のチェック（SKIPPED・NEUTRAL を含む）を不成立にする（権限規定の条件 3 の文言どおり。規定は変えない）。
+  Rationale: git の履歴だけでは、飛ばした単位の途中の実装と、先に進めた単位の実装を見分けられない。推測で開始コミットを決めると途中の実装がレビューから抜ける（Codex の指摘）。止める側に倒す。飛ばした単位へ戻る流れを自律で続ける形（飛ばすときに印のコミットを置く、または飛ばす前の境目から差分を取る）は後続の ExecPlan の候補。SKIPPED・NEUTRAL は自動レビューの上限などで出るが、待って再実行すれば満たせる。
+  Date/Author: 2026-12-18 / AI
+- Decision: 上の項目のうち「飛ばした単位へ戻ったら止める」を改める。戻ったときは止めず、飛ばす前の境目（後ろの単位が初めて `[x]` になる前の最後の境目。無ければブランチの最初のコミット）から HEAD までを返す（先に進めた単位の差分も入るが、途中の実装は抜けない）。その範囲に `origin/main` のマージがあれば止め、人がレビューの開始コミットを決め、指示を `Decision Log` に結んでその単位に限りその範囲をレビュー役に渡して続ける（`execplan-run` 7a の 2・8 の 3〜4）。判断待ちで飛ばす単位の途中の変更はコミットせず捨てる。前の単位を飛ばした後に後の単位も飛ばす形は git の履歴で見分けられないので、この規則で守る。
+  Rationale: 最終の独立レビュー（3095f24）の修正必須。止めるだけでは、止まった後に続ける道が無く、メンテナが決めた判断のまとめ（7a）の流れがコードを変える単位で行き止まりになる。広い範囲は取りこぼさない側。main の変更が混ざる場合だけ人に寄せる。
+  Date/Author: 2026-12-18 / AI
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+**できたこと**（U1〜U6 すべて完了。各単位は統括役が自分で全スイートを通し、独立レビューに合格してから記録した）
+
+- `scripts/verify.sh`: ローカルと CI で共通の検証入口。スイートの一覧・`--suite`・`--list`、HEAD ごとの記録（`.agents/state/verify/`）、実行中の作業ツリーの変化を `dirty` として失敗にする。`harness.yml` もこれを呼ぶ（8 スイート）
+- `.claude/agents/implementer.md`・`reviewer.md`: 実装役と、読み取り専用のレビュー役
+- `plans.py ready --exclude-in-flight`（open PR のある ExecPlan を除く。判定できなければ終了コード 2）と、厳格の AI 了承を拒否する lint
+- `scripts/merge-pr.sh`: 自律マージの条件を `gh` で確かめてからマージする唯一の入口。フック `block-destructive` が `gh pr merge` などの直接のマージを止めて誘導し、`--human-instructed` は人へ確認する
+- `execplan-run` スキルと `unit-start.sh`（単位の開始コミットを git の履歴から求める）。判断のまとめ（「決めてほしいこと」「AI が決めたこと」）で、人への確認を区切りに寄せる
+- 関連文書を実物に合わせた
+
+**振り返り**
+
+- 独立レビューは6単位すべてで、push 前に修正必須か推奨を見つけた（例: `gh -R` の後のマージがフックを素通りする、`pipefail` と `grep -q` で開始コミットが揺れる、判断待ちの単位を飛ばす進め方と開始コミットの定義の食い違い）。レビュー役に変異テストと障害注入をさせると、テストの穴が見つかった。学びは PR #13 に記録した
+- 実装役・レビュー役の禁止事項はプロンプトだけで守られる。統括役が返った後に HEAD と作業ツリーを確かめる手順を `execplan-run` に入れた（`Surprises & Discoveries`）
+- この ExecPlan が `main` に入るまで、AI が PR をマージする経路が無い（`Surprises & Discoveries` の最後）。マージで解消する
+- 再了承は1回（`Scope` に `block-destructive.sh` を足す）。判断のまとめの考え方に沿って、区切りでまとめて聞いた
+
+**残したこと**
+
+- `claude_hooks.yml` は `harness.yml` と同じフックのテストを二重に回す。メンテナの判断で 004 では残した（2026-12-18）。消すなら `.claude/rules/hooks.md` と `docs/setup/development.md` も直す小さな PR
+- `docs/architecture/mvp-implementation-roadmap.md` 377 行目に `--exclude-in-flight` を未来形で書いた注記が残る（Scope 外）
+- `execplan-run` 6a: 完了の後に衝突を解いてから単位を足すと、`unit-start.sh` が「単位の途中のマージ」で止まる（止まる側）。扱いは後続の ExecPlan の候補
 
 ## Context and Orientation
 
@@ -179,7 +236,7 @@ U5: `execplan-run` スキルの本文は、次の流れを短い手順で書く�
 
 1. 選択: `git fetch` の後、引数で連番が指定されればその ExecPlan、無ければ `plans.py ready --json --exclude-in-flight` の先頭を選ぶ。了承は `origin/main` 上の `Approved` だけで判断し、`未` なら止める。指定された ExecPlan に open PR があれば、新しく始めずに再開（8）へ進む。open PR が無ければ、指定が無いときと同じ着手の条件（`plans.py ready --json` にその連番が含まれること）を確かめ、含まれなければ理由を示して止める。指定が無いときは作業中の ExecPlan を選ばない（`.agents/PLANS.md`「着手できる ExecPlan と再開」）
 2. 準備: `origin/main` から作業ブランチ（名前は `.agents/PLANS.md`「ExecPlanの保存場所」の規則でファイル名から導く）とワークツリーを作る。ワークツリーの初期化（`.env` のポート割り当てなど）は ExecPlan 006 が `docs/setup/development.md` に書く。それまでは初期化は要らない。同じ名前のブランチが open PR 無しでリモートに残っていれば、作らずに止めて人に渡す（マージされていないブランチを消すのは人。`agent-authority.md`「人が決めること」6、`.agents/PLANS.md`「PR を閉じてやり直す」）。状態を着手の遷移（`.agents/PLANS.md`「状態の表」）どおりに変えてコミットし、同期スクリプトがあれば `--plan <連番> --apply` で Issue を作ってから、**すぐ push して draft PR を作る**（本文に AI 作成の明記と、Issue があれば `Closes #<Issue>`。`ai-generated` ラベルを付ける）。draft PR が作業中の印になる
-3. 単位ループ: 未完了の最初の単位について、単位の開始コミット（単位の境目）を git の履歴から求める（このブランチの first-parent の履歴で、直前の単位の行を最初に `- [x]` にしたコミットと、その後の `origin/main` のマージのうち新しい方。どちらも無ければ、つまりこのブランチの最初の単位（U1、または PR 分割の2本目以降の最初の単位）なら、このブランチの最初のコミット（着手か再開のコミット）。セッションに控えないので、中断して再開しても同じコミットになり、中断前にコミットした実装もレビューの差分に入る。`origin/main` のマージ（`.agents/PLANS.md`「状態の表」の「`main` と衝突した」）は単位の境目、つまり `Progress` を記録した直後にだけ行う。境目のマージで衝突を解いたら、そのマージコミットの combined diff（`git show --cc <マージ>`。衝突を解いた箇所だけが出る）も次の単位のレビューに渡す。`..HEAD` の差分にはマージで解いた変更が出ないため。求め方のコマンドは U5 で `SKILL.md` に書き、受け入れ条件の場合でテストする） → 実装役に依頼 → 統括役が実装をローカルでコミットする → 統括役がそのコミットで `verify.sh` を実行（未コミットの変更が無い状態で `dirty: false` の記録を残す）→ レビュー役に `<開始コミット>..HEAD` の差分で依頼（モデルは `レビュー強度` で選ぶ）→ 修正必須があれば実装役に修正を依頼し、修正もコミットしてから再検証・再レビュー（3回まで）→ 通ったら `execplan-update` の書式で `Progress` を記録して別のコミットにし、push する
+3. 単位ループ: 判断待ちに依存しない最初の未完了の単位について、単位の開始コミット（単位の境目）を git の履歴から求める（このブランチの first-parent の履歴で、いずれかの単位の行を `[ ]`→`[x]` にした最も新しいコミット（直前の境目。`Decision Log` の読み替え。単位を順に進めるなら直前の単位を `[x]` にしたコミットと同じ）と、その後の `origin/main` のマージのうち新しい方。どちらも無ければ、つまりこのブランチの最初の単位（U1、または PR 分割の2本目以降の最初の単位）なら、このブランチの最初のコミット（着手か再開のコミット）。セッションに控えないので、中断して再開しても同じコミットになり、中断前にコミットした実装もレビューの差分に入る。`origin/main` のマージ（`.agents/PLANS.md`「状態の表」の「`main` と衝突した」）は単位の境目、つまり `Progress` を記録した直後にだけ行う。境目のマージで衝突を解いたら、そのマージコミットの combined diff（`git show --cc <マージ>`。衝突を解いた箇所だけが出る）も次の単位のレビューに渡す。`..HEAD` の差分にはマージで解いた変更が出ないため。求め方のコマンドは U5 で `SKILL.md` に書き、受け入れ条件の場合でテストする） → 実装役に依頼 → 統括役が実装をローカルでコミットする → 統括役がそのコミットで `verify.sh` を実行（未コミットの変更が無い状態で `dirty: false` の記録を残す）→ レビュー役に `<開始コミット>..HEAD` の差分で依頼（モデルは `レビュー強度` で選ぶ）→ 修正必須があれば実装役に修正を依頼し、修正もコミットしてから再検証・再レビュー（3回まで）→ 通ったら `execplan-update` の書式で `Progress` を記録して別のコミットにし、push する
 4. 記録: 想定外は `Surprises & Discoveries`、仮決めは `Decision Log` にその場で書く
 5. 同期: `.agents/scripts/github_sync.py` があれば、状態が変わるたびに `--plan <自分の連番> --apply` で実行する（ExecPlan 005）。他の ExecPlan は同期しない（作業ブランチ上の他の ExecPlan は古い写しのため）。無ければ飛ばし、飛ばしたことを報告に書く
 6. 完了: PR 本文の「判断待ち」が残っていれば完了にせず、手順 7 で `paused`・`human` にする。全単位が終わったら `verify.sh` を全スイートで実行し、完了の遷移どおりに状態を変え、`Outcomes & Retrospective` を書いて push し、PR を Ready for review にする（Codex と CodeRabbit の自動レビューが始まる）。自動レビューの指摘を直して返信し、スレッドを resolved にする（`agent-authority.md`「人が決めること」に当たる指摘だけ人に渡す）。最後の head で PR 全体の差分（base..head）と、閉じたスレッドとその対応を独立レビューに渡し、合格の結果を PR のコメントに残す（書式は `agent-authority.md`「自律マージの条件」。合格の後にコミットを足さない。足したらやり直し、3回で収まらなければ人に渡す）。`scripts/merge-pr.sh <番号>` でマージする。厳格の ExecPlan と守りのパスを変える PR はスクリプトが止めるので、人の指示を待つあいだ、依存しない次の着手できる ExecPlan へ進む。マージ後、次の着手できる ExecPlan があれば続ける

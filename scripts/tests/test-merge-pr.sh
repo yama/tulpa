@@ -1,0 +1,492 @@
+#!/usr/bin/env bash
+# scripts/merge-pr.sh のテスト（ExecPlan 004 U4）
+#
+# `gh` は PATH の先頭に置いた偽物に丸ごと差し替える（読み取りだけ偽物でマージだけ本物、という形にしない）。
+# 偽の gh はフィクスチャのディレクトリから応答を返し、呼ばれた引数をすべて記録する。
+# `git` は一時リポジトリ（bare の origin と、その clone）で本物を使う。
+# 条件を1つずつ欠かしたフィクスチャで、マージせず非ゼロで終わり、欠けた条件を表示することを確かめる。
+#
+#   bash scripts/tests/test-merge-pr.sh
+
+set -uo pipefail
+
+SRC_DIR=$(cd "$(dirname "$0")/.." && pwd)
+SRC="$SRC_DIR/merge-pr.sh"
+REPO_ROOT=$(cd "$SRC_DIR/.." && pwd)
+[ -f "$SRC" ] || { echo "merge-pr.sh が無い: $SRC" >&2; exit 1; }
+
+pass=0 fail=0
+ok() { pass=$((pass + 1)); echo "  ok   $1"; }
+ng() { fail=$((fail + 1)); echo "  NG   $1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/       | /'; }
+
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+G=(git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath= -c init.defaultBranch=main)
+
+# --- 一時リポジトリ ---------------------------------------------------------------
+# main: merge-pr.sh と ExecPlan 2本（001 は標準、002 は厳格）
+# 作業ブランチ: feature/x（docs だけ）・plan/002-strict（厳格の ExecPlan の作業ブランチ）・
+#               feature/touch（厳格の ExecPlan を別のブランチから変える）・feature/relax（厳格→標準）
+origin="$WORK/origin.git" repo="$WORK/repo"
+"${G[@]}" init -q --bare "$origin"
+"${G[@]}" init -q "$repo"
+mkdir -p "$repo/scripts" "$repo/.agents/plans" "$repo/docs"
+cp "$SRC" "$repo/scripts/merge-pr.sh"
+printf '# 001\n\nStatus: in_progress\nレビュー強度: 標準 — テスト\n' >"$repo/.agents/plans/plan-001-standard.md"
+printf '# 002\n\nStatus: in_progress\nレビュー強度: 厳格 — テスト\n' >"$repo/.agents/plans/plan-002-strict.md"
+echo base >"$repo/docs/a.md"
+"${G[@]}" -C "$repo" add -A
+"${G[@]}" -C "$repo" commit -qm base
+# origin の URL は GitHub の形にし、insteadOf で一時の bare リポジトリへ向ける
+# （merge-pr.sh は origin の URL から owner/name を求めて gh に渡す）
+"${G[@]}" -C "$repo" remote add origin https://github.com/o/r.git
+"${G[@]}" -C "$repo" config url."$origin".insteadOf https://github.com/o/r.git
+"${G[@]}" -C "$repo" push -q origin main
+
+branch() { # branch <名前> <ファイル> <内容> → SHA
+  "${G[@]}" -C "$repo" checkout -q -b "$1" main
+  printf '%s\n' "$3" >"$repo/$2"
+  "${G[@]}" -C "$repo" add -A
+  "${G[@]}" -C "$repo" commit -qm "$1"
+  "${G[@]}" -C "$repo" push -q origin "$1"
+  "${G[@]}" -C "$repo" rev-parse HEAD
+  "${G[@]}" -C "$repo" checkout -q main
+}
+SHA_X=$(branch feature/x docs/a.md changed)
+SHA_PLAN=$(branch plan/002-strict docs/a.md plan-work)
+SHA_TOUCH=$(branch feature/touch .agents/plans/plan-002-strict.md $'# 002\n\nStatus: in_progress\nレビュー強度: 厳格 — 変えた')
+SHA_RELAX=$(branch feature/relax .agents/plans/plan-002-strict.md $'# 002\n\nStatus: in_progress\nレビュー強度: 標準 — 下げた')
+# head 側だけが厳格: 新しい厳格の ExecPlan を足す PR と、標準から厳格へ上げる PR
+SHA_NEWSTRICT=$(branch feature/new-strict .agents/plans/plan-003-new.md $'# 003\n\nStatus: draft\nレビュー強度: 厳格 — 新しい')
+SHA_RAISE=$(branch feature/raise .agents/plans/plan-001-standard.md $'# 001\n\nStatus: in_progress\nレビュー強度: 厳格 — 上げた')
+
+# --- 偽の gh --------------------------------------------------------------------------
+# 準備に失敗したら直ちに中止する（偽の gh が置けないと、PATH の後ろの本物の gh が呼ばれる）
+mkdir -p "$WORK/bin" || { echo "偽の gh のディレクトリを作れない" >&2; exit 1; }
+cat >"$WORK/bin/gh" <<'EOF' || { echo "偽の gh を作れない" >&2; exit 1; }
+#!/usr/bin/env python3
+# 偽の gh。フィクスチャ（bin/fixture-dir に書いたディレクトリ）から応答を返し、引数を calls.log に記録する
+# o/r の main の ref は、本物の o/r にあたる bare の origin（bin/origin-dir）の main を返す
+import json, os, re, subprocess, sys
+here = os.path.dirname(os.path.abspath(__file__))
+fx = open(os.path.join(here, "fixture-dir")).read().strip()
+args = sys.argv[1:]
+with open(os.path.join(fx, "calls.log"), "a") as log:
+    log.write(json.dumps(args) + "\n")
+
+def load(name):
+    with open(os.path.join(fx, name)) as handle:
+        return json.load(handle)
+
+def fail(message):
+    sys.stderr.write(message + "\n")
+    sys.exit(1)
+
+def pages(items, paginate):
+    # gh api --paginate はページごとの配列を続けて出す。付けなければ最初の100件だけ
+    chunks = [items[i:i + 100] for i in range(0, len(items), 100)] or [[]]
+    if not paginate:
+        chunks = chunks[:1]
+    sys.stdout.write("".join(json.dumps(c) for c in chunks))
+
+# ホストの固定: gh api は --hostname github.com、gh pr は -R github.com/o/r でなければ失敗する
+if args[:1] == ["api"]:
+    if args[1:3] != ["--hostname", "github.com"]:
+        fail("偽の gh: gh api のホストが github.com に固定されていない: %s" % " ".join(args))
+    args = ["api"] + args[3:]
+elif args[:1] == ["pr"] and args[1:2] != ["list"]:
+    if "-R" not in args or args[args.index("-R") + 1] != "github.com/o/r":
+        fail("偽の gh: gh pr の -R が github.com/o/r ではない: %s" % " ".join(args))
+if args[:2] == ["repo", "view"]:
+    print("o/r"); sys.exit(0)
+if args[:2] == ["pr", "view"]:
+    print(json.dumps(load("pr.json"))); sys.exit(0)
+if args[:2] == ["pr", "merge"]:
+    print("merged"); sys.exit(0)
+if args[:2] == ["pr", "edit"]:
+    sys.exit(0)
+if args[:1] == ["api"]:
+    rest = args[1:]
+    paginate = "--paginate" in rest
+    rest = [a for a in rest if a != "--paginate"]
+    if rest[0] == "graphql":
+        query = next(a for a in rest if a.startswith("query="))
+        if "reviewThreads" in query:
+            cursor = next((a.split("=", 1)[1] for a in rest if a.startswith("cursor=")), "first")
+            print(json.dumps(load("threads-%s.json" % cursor))); sys.exit(0)
+        if "timelineItems" in query:
+            print(json.dumps(load("times.json"))); sys.exit(0)
+        fail("偽の gh: 知らない GraphQL")
+    path = rest[0].split("?", 1)[0]
+    if path == "repos/o/r/git/ref/heads/main":
+        if os.path.exists(os.path.join(fx, "ref-fail")):
+            fail("gh: Server Error (HTTP 502)")
+        origin = open(os.path.join(here, "origin-dir")).read().strip()
+        sha = subprocess.run(["git", "--git-dir", origin, "rev-parse", "refs/heads/main"],
+                             stdout=subprocess.PIPE, check=True).stdout.decode().strip()
+        if os.path.exists(os.path.join(fx, "ref-other")):
+            sha = "1" * 40
+        if rest[1:] == ["--jq", ".object.sha"]:
+            print(sha)
+        else:
+            print(json.dumps({"ref": "refs/heads/main", "object": {"sha": sha, "type": "commit"}}))
+        sys.exit(0)
+    if path == "repos/o/r/labels/ai-merged":
+        open(os.path.join(fx, "label-called"), "w").close()
+        if os.path.exists(os.path.join(fx, "label")):
+            print('{"name": "ai-merged"}'); sys.exit(0)
+        fail("gh: Not Found (HTTP 404)")
+    m = re.fullmatch(r"repos/o/r/collaborators/([^/]+)/permission", path)
+    if m:
+        name = os.path.join(fx, "perm-%s" % m.group(1))
+        if not os.path.exists(name):
+            fail("gh: Not Found (HTTP 404)")
+        body = open(name).read().strip()
+        if body in ("404", "500"):
+            print('{"message": "error"}')
+            fail("gh: error (HTTP %s)" % body)
+        print(json.dumps({"permission": body, "role_name": "custom-" + body})); sys.exit(0)
+    if path.endswith("/comments"):
+        # comments-late.json があれば、後から判定が付いた形を返す:
+        # late-from（N 回目の取得から）か、late-after-label（ラベルの確認＝最後の確認の後から）
+        count_file = os.path.join(fx, "comments-count")
+        count = int(open(count_file).read()) + 1 if os.path.exists(count_file) else 1
+        with open(count_file, "w") as handle:
+            handle.write(str(count))
+        name = "comments.json"
+        late_from = os.path.join(fx, "late-from")
+        if os.path.exists(late_from) and count >= int(open(late_from).read()):
+            name = "comments-late.json"
+        if os.path.exists(os.path.join(fx, "late-after-label")) and os.path.exists(os.path.join(fx, "label-called")):
+            name = "comments-late.json"
+        pages(load(name), paginate); sys.exit(0)
+    for suffix, name in (("/files", "files.json"), ("/reviews", "reviews.json")):
+        if path.endswith(suffix):
+            pages(load(name), paginate); sys.exit(0)
+fail("偽の gh: 知らない呼び出し: %s" % " ".join(args))
+EOF
+chmod +x "$WORK/bin/gh" || { echo "偽の gh に実行権限を付けられない" >&2; exit 1; }
+[ -x "$WORK/bin/gh" ] || { echo "偽の gh が実行できない" >&2; exit 1; }
+printf '%s\n' "$origin" >"$WORK/bin/origin-dir" || { echo "origin-dir を書けない" >&2; exit 1; }
+
+# --- フィクスチャ ----------------------------------------------------------------------
+# mkfx.py <出力先> <head の SHA> <ブランチ> <場合の名前>: すべての条件を満たす既定を作り、場合ごとに1つ欠かす
+cat >"$WORK/mkfx.py" <<'EOF'
+import datetime, json, os, sys
+out, head, branch, case = sys.argv[1:5]
+os.makedirs(out, exist_ok=True)
+now = datetime.datetime.now(datetime.timezone.utc)
+def ago(minutes):
+    return (now - datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+OLD = "0" * 40
+PREFIX = "（AI〔独立レビュー〕が作成したコメントです）判定: "
+
+pr = {"number": 5, "state": "OPEN", "isDraft": False, "isCrossRepository": False,
+      "mergeable": "MERGEABLE", "headRefName": branch, "headRefOid": head, "baseRefName": "main",
+      "statusCheckRollup": [
+          {"__typename": "CheckRun", "name": "harness", "status": "COMPLETED", "conclusion": "SUCCESS"},
+          {"__typename": "CheckRun", "name": "CodeRabbit", "status": "COMPLETED", "conclusion": "SUCCESS"},
+          {"__typename": "StatusContext", "context": "ci/other", "state": "SUCCESS"}]}
+files = [{"filename": "docs/a.md"}]
+reviews = [{"user": {"login": "coderabbitai[bot]"}, "commit_id": head, "state": "COMMENTED"},
+           {"user": {"login": "someone"}, "commit_id": OLD, "state": "COMMENTED"}]
+codex = ('<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 '
+         '{"code_review":{"commit_sha":"%s","has_any_findings":false,"status":"completed"}} -->\n要約')
+judge = lambda verdict, sha, strength="強度: 標準": PREFIX + "%s %s\n%s\n範囲 main..%s" % (verdict, sha, strength, sha)
+comments = [{"id": 1, "user": {"login": "chatgpt-codex-connector[bot]"}, "created_at": ago(50), "body": codex % head},
+            {"id": 2, "user": {"login": "yama"}, "created_at": ago(20), "body": judge("合格", head)}]
+perms = {"yama": "admin"}
+threads = {"first": {"nodes": [{"isResolved": True}], "pageInfo": {"hasNextPage": False, "endCursor": None}}}
+age = 10    # Ready 化・push からの分
+label = True
+
+if case == "draft": pr["isDraft"] = True
+elif case == "fork": pr["isCrossRepository"] = True
+elif case == "conflict": pr["mergeable"] = "CONFLICTING"
+elif case == "checks-zero": pr["statusCheckRollup"] = []
+elif case == "checks-running": pr["statusCheckRollup"][0].update(status="IN_PROGRESS", conclusion=None)
+elif case == "checks-failed":
+    pr["statusCheckRollup"].append({"__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "FAILURE"})
+elif case == "checks-cancelled":
+    pr["statusCheckRollup"].append({"__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "CANCELLED"})
+elif case in ("checks-skipped", "checks-neutral"):
+    # 完了していても SUCCESS 以外は成功に数えない（「すべて完了して成功」）
+    pr["statusCheckRollup"][1]["conclusion"] = "SKIPPED" if case == "checks-skipped" else "NEUTRAL"
+elif case == "no-harness": pr["statusCheckRollup"][0]["name"] = "lint"
+elif case == "thread": threads["first"]["nodes"].append({"isResolved": False})
+elif case == "thread-page2":
+    threads["first"]["pageInfo"] = {"hasNextPage": True, "endCursor": "c2"}
+    threads["c2"] = {"nodes": [{"isResolved": False}], "pageInfo": {"hasNextPage": False, "endCursor": None}}
+elif case in ("review-stale", "review-stale-old"):
+    reviews[0]["commit_id"] = OLD
+    comments[0]["body"] = codex % OLD
+    age = 5 if case == "review-stale" else 40
+elif case == "no-pass": comments = comments[:1]
+elif case == "sha-other": comments[1]["body"] = judge("合格", "1" * 40)
+elif case == "sha-short": comments[1]["body"] = judge("合格", head[:7])
+elif case == "perm-read": perms["yama"] = "read"
+elif case == "perm-none": perms["yama"] = "none"
+elif case == "perm-404": perms["yama"] = "404"
+elif case == "perm-error": perms["yama"] = "500"
+elif case == "later-fail":
+    comments.append({"id": 3, "user": {"login": "yama"}, "created_at": ago(5), "body": judge("不合格", head)})
+elif case in ("late-fail-second", "late-fail-before-merge"):
+    # 最初の取得の後（2回目の取得から）か、ほかの確認がすべて済んだ後に、同じ head へ不合格が付く
+    late = comments + [{"id": 3, "user": {"login": "yama"}, "created_at": ago(1), "body": judge("不合格", head)}]
+    with open(os.path.join(out, "comments-late.json"), "w") as handle:
+        json.dump(late, handle, ensure_ascii=False)
+    if case == "late-fail-second":
+        with open(os.path.join(out, "late-from"), "w") as handle:
+            handle.write("2")
+    else:
+        open(os.path.join(out, "late-after-label"), "w").close()
+elif case == "outsider-pass":
+    # 書き込み権限の無い人の合格は数えない（メンテナの合格が無い）
+    comments[1]["user"]["login"] = "outsider"; perms = {"outsider": "read"}
+elif case == "no-label": label = False
+elif case == "protected-101":
+    files = [{"filename": "docs/f%03d.md" % i} for i in range(100)] + [{"filename": ".github/workflows/x.yml"}]
+elif case == "renamed-from-protected":
+    files = [{"filename": "docs/moved.sh", "previous_filename": ".claude/hooks/old.sh", "status": "renamed"}]
+elif case in ("strict-touch", "strict-relax"):
+    files = [{"filename": ".agents/plans/plan-002-strict.md"}]
+elif case == "strict-new": files = [{"filename": ".agents/plans/plan-003-new.md", "status": "added"}]
+elif case == "strict-raise": files = [{"filename": ".agents/plans/plan-001-standard.md"}]
+elif case in ("codex-pending", "codex-failed"):
+    # CodeRabbit は head を見たが、Codex の要約コメントは head でも completed ではない
+    status = "in_progress" if case == "codex-pending" else "failed"
+    comments[0]["body"] = (codex % head).replace('"status":"completed"', '"status":"%s"' % status)
+    age = 5
+elif case == "pass-trailing":
+    # 1行目に余計な語が続く（「合格 <head> ではない」）。判定として読まない
+    comments[1]["body"] = PREFIX + "合格 %s ではない\n強度: 標準" % head
+elif case == "pass-trailing-later":
+    comments.append({"id": 3, "user": {"login": "yama"}, "created_at": ago(5),
+                     "body": PREFIX + "合格 %s ではない\n強度: 標準" % head})
+elif case == "rollup-null-item": pr["statusCheckRollup"].append(None)
+elif case == "times-repo-null":
+    reviews[0]["commit_id"] = OLD
+    comments[0]["body"] = codex % OLD
+elif case == "threads-nodes-null": threads["first"]["nodes"] = None
+elif case == "strength-strict": comments[1]["body"] = judge("合格", head, "強度: 厳格")
+elif case == "strength-missing": comments[1]["body"] = judge("合格", head, "範囲の説明だけ")
+elif case in ("ref-fail", "ref-other"): open(os.path.join(out, case), "w").close()
+elif case not in ("ok", "strict-branch"):
+    sys.exit("知らない場合: " + case)
+
+pr["changedFiles"] = len(files)
+times = {"data": {"repository": {"pullRequest": {
+    "createdAt": ago(age + 60),
+    "timelineItems": {"nodes": [{"__typename": "ReadyForReviewEvent", "createdAt": ago(age)}]},
+    "commits": {"nodes": [{"commit": {"oid": head, "committedDate": ago(age + 1),
+                                      "checkSuites": {"nodes": [{"createdAt": ago(age)}]}}}]}}}}}
+if case == "times-repo-null": times = {"data": {"repository": None}}
+def dump(name, value):
+    with open(os.path.join(out, name), "w") as handle:
+        json.dump(value, handle, ensure_ascii=False)
+dump("pr.json", pr); dump("files.json", files); dump("reviews.json", reviews)
+dump("comments.json", comments); dump("times.json", times)
+for key, value in threads.items():
+    dump("threads-%s.json" % key, {"data": {"repository": {"pullRequest": {"reviewThreads": value}}}})
+for login, value in perms.items():
+    with open(os.path.join(out, "perm-" + login), "w") as handle:
+        handle.write(value)
+if label:
+    open(os.path.join(out, "label"), "w").close()
+EOF
+
+n=0
+run() { # run <場合> <head> <ブランチ> [merge-pr.sh の引数…] → $out・$rc・$fx
+  local case=$1 head=$2 br=$3; shift 3
+  n=$((n + 1)); fx="$WORK/fx/$n-$case"
+  python3 "$WORK/mkfx.py" "$fx" "$head" "$br" "$case" || { ng "フィクスチャを作れない: $case"; return; }
+  printf '%s\n' "$fx" >"$WORK/bin/fixture-dir"
+  out=$(cd "$repo" && PATH="$WORK/bin:$PATH" bash scripts/merge-pr.sh "$@" 2>&1)
+  rc=$?
+}
+called() { [ -f "$fx/calls.log" ] && grep -qF -- "$1" "$fx/calls.log"; }
+merged() { called '["pr", "merge"'; }
+labeled() { called '["pr", "edit"'; }
+
+expect_stop() { # expect_stop <名前> <表示に含まれるべき文字列>
+  local name=$1 want=$2
+  if [ "$rc" -eq 0 ]; then ng "$name: 終了コード 0（非ゼロのはず）" "$out"; return; fi
+  if merged || labeled; then ng "$name: マージかラベル付けを呼んだ" "$(cat "$fx/calls.log")"; return; fi
+  case "$out" in *Traceback*) ng "$name: traceback で終わった" "$out"; return ;; esac
+  case "$out" in *"$want"*) ok "$name: 止まり「$want」を表示" ;; *) ng "$name: 表示に「$want」が無い" "$out" ;; esac
+}
+expect_merge() { # expect_merge <名前> <head>
+  local name=$1 head=$2
+  if [ "$rc" -ne 0 ]; then ng "$name: 終了コード $rc（0 のはず）" "$out"; return; fi
+  if ! called "[\"pr\", \"merge\", \"5\", \"--merge\", \"--match-head-commit\", \"$head\", \"-R\", \"github.com/o/r\"]"; then
+    ng "$name: gh pr merge 5 --merge --match-head-commit <head> -R github.com/o/r を呼んでいない" "$(cat "$fx/calls.log")"; return
+  fi
+  if ! called '["pr", "edit", "5", "--add-label", "ai-merged", "-R", "github.com/o/r"]'; then
+    ng "$name: ai-merged ラベルを付けていない" "$(cat "$fx/calls.log")"; return
+  fi
+  ok "$name: マージして ai-merged を付けた"
+}
+
+echo "== すべて満たせばマージしてラベルを付ける"
+run ok "$SHA_X" feature/x 5;                      expect_merge "すべて満たす" "$SHA_X"
+run review-stale-old "$SHA_X" feature/x 5;        expect_merge "自動レビューが古い head でも30分以上たてば進む" "$SHA_X"
+case "$out" in *"30分"*|*"分たったので進む"*) ok "古い head で進んだことを表示" ;; *) ng "古い head で進んだことの表示が無い" "$out" ;; esac
+run ok "$SHA_X" feature/x --human-instructed 5;   expect_merge "--human-instructed が先でも番号を読む" "$SHA_X"
+if called '["pr", "view", "5", "-R", "github.com/o/r"'; then ok "gh pr view に origin の owner/name をホストまで固定して -R で渡す"
+else ng "gh pr view に -R github.com/o/r を渡していない" "$(cat "$fx/calls.log")"; fi
+if grep -F '["api"' "$fx/calls.log" | grep -vqF '["api", "--hostname", "github.com"'; then
+  ng "gh api に --hostname github.com を渡していない呼び出しがある" "$(cat "$fx/calls.log")"
+else ok "gh api はすべて --hostname github.com で呼ぶ"; fi
+if called '["repo", "view"'; then ng "gh repo view の既定の向き先を使った" "$(cat "$fx/calls.log")"; else ok "gh の既定の向き先に頼らない"; fi
+
+echo "== 条件を1つずつ欠かすと、マージせず非ゼロで、欠けた条件を表示する"
+run draft "$SHA_X" feature/x 5;                   expect_stop "draft" "draft"
+run fork "$SHA_X" feature/x 5;                    expect_stop "fork" "fork"
+run conflict "$SHA_X" feature/x 5;                expect_stop "衝突" "衝突している"
+run checks-zero "$SHA_X" feature/x 5;             expect_stop "チェック0件" "チェックが0件"
+run checks-running "$SHA_X" feature/x 5;          expect_stop "チェック実行中" "実行中のチェック"
+run checks-failed "$SHA_X" feature/x 5;           expect_stop "チェック失敗" "成功していないチェック"
+run checks-cancelled "$SHA_X" feature/x 5;        expect_stop "チェックのキャンセル" "成功していないチェック"
+run checks-skipped "$SHA_X" feature/x 5;          expect_stop "チェックの SKIPPED" "成功していないチェックがある: CodeRabbit（SKIPPED）"
+run checks-neutral "$SHA_X" feature/x 5;          expect_stop "チェックの NEUTRAL" "成功していないチェックがある: CodeRabbit（NEUTRAL）"
+run no-harness "$SHA_X" feature/x 5;              expect_stop "harness が無い" "期待するチェック harness"
+run thread "$SHA_X" feature/x 5;                  expect_stop "未解決スレッド" "未解決のレビュースレッド"
+run thread-page2 "$SHA_X" feature/x 5;            expect_stop "未解決スレッド（2ページ目）" "未解決のレビュースレッドが 1 件"
+run review-stale "$SHA_X" feature/x 5;            expect_stop "自動レビューが古い head で30分未満" "追い付いていない"
+run no-pass "$SHA_X" feature/x 5;                 expect_stop "合格コメントが無い" "合格コメントが無い"
+run sha-other "$SHA_X" feature/x 5;               expect_stop "合格コメントの SHA が head と違う" "一致しない"
+run sha-short "$SHA_X" feature/x 5;               expect_stop "合格コメントの SHA が短縮" "一致しない"
+run perm-read "$SHA_X" feature/x 5;               expect_stop "投稿者の permission が read" "書き込み権限が無い"
+run perm-none "$SHA_X" feature/x 5;               expect_stop "投稿者の permission が none" "書き込み権限が無い"
+run outsider-pass "$SHA_X" feature/x 5;           expect_stop "書き込み権限の無い人の合格だけ" "書き込み権限が無い"
+run perm-404 "$SHA_X" feature/x 5;                expect_stop "権限の照会が 404" "確かめられない"
+run perm-error "$SHA_X" feature/x 5;              expect_stop "権限の照会がそれ以外のエラー" "確かめられない"
+run later-fail "$SHA_X" feature/x 5;              expect_stop "同じ head に後から不合格" "最新の判定が合格ではない"
+run late-fail-second "$SHA_X" feature/x 5;        expect_stop "最初の取得の後に不合格が付く（キャッシュを読まない）" "最新の判定が合格ではない"
+run late-fail-before-merge "$SHA_X" feature/x 5;  expect_stop "ほかの確認の後・マージ要求の前に不合格が付く" "最新の判定が合格ではない"
+run pass-trailing "$SHA_X" feature/x 5;           expect_stop "合格コメントの1行目に余計な語が続く" "最新の判定が合格ではない"
+run pass-trailing-later "$SHA_X" feature/x 5;     expect_stop "後から1行目が形式違いの判定" "最新の判定が合格ではない"
+run codex-pending "$SHA_X" feature/x 5;           expect_stop "Codex の要約が head で status が in_progress" "Codex が head に追い付いていない"
+run codex-failed "$SHA_X" feature/x 5;            expect_stop "Codex の要約が head で status が failed" "Codex が head に追い付いていない"
+run rollup-null-item "$SHA_X" feature/x 5;        expect_stop "statusCheckRollup に null の要素" "チェック: 確かめられない"
+run times-repo-null "$SHA_X" feature/x 5;         expect_stop "時刻の GraphQL の repository が null" "自動レビュー: 確かめられない"
+run threads-nodes-null "$SHA_X" feature/x 5;      expect_stop "レビュースレッドの nodes が null" "スレッド: 確かめられない"
+run no-label "$SHA_X" feature/x 5;                expect_stop "ai-merged ラベルが無い" "ai-merged ラベルが無い"
+echo '# 作業ブランチで書き換えた' >>"$repo/scripts/merge-pr.sh"
+run ok "$SHA_X" feature/x 5;                      expect_stop "作業ツリーの merge-pr.sh が origin/main と違う" "origin/main のものと違う"
+if [ ! -s "$fx/calls.log" ]; then ok "自分自身が違えば gh を呼ぶ前に止まる"; else ng "自分自身が違うのに gh を呼んだ" "$(cat "$fx/calls.log")"; fi
+"${G[@]}" -C "$repo" checkout -q -- scripts/merge-pr.sh
+
+echo "== 比較先は refs/remotes/origin/main（短い名前の取り違え・replace refs に左右されない）"
+# 書き換えた merge-pr.sh を持つコミットを作業ブランチに作る
+"${G[@]}" -C "$repo" checkout -q -b tmp/self main
+echo '# 作業ブランチで書き換えた' >>"$repo/scripts/merge-pr.sh"
+"${G[@]}" -C "$repo" commit -qam self-modified
+SHA_SELF=$("${G[@]}" -C "$repo" rev-parse HEAD)
+# ローカルのブランチ refs/heads/origin/main が書き換えたコミットを指しても、作業ツリーとの比較に使わない
+"${G[@]}" -C "$repo" update-ref refs/heads/origin/main "$SHA_SELF"
+run ok "$SHA_X" feature/x 5;                      expect_stop "ローカルの refs/heads/origin/main と取り違えない（自分自身）" "origin/main のものと違う"
+"${G[@]}" -C "$repo" update-ref -d refs/heads/origin/main
+# タグ origin/main も同じ
+"${G[@]}" -C "$repo" tag origin/main "$SHA_SELF"
+run ok "$SHA_X" feature/x 5;                      expect_stop "タグ origin/main と取り違えない（自分自身）" "origin/main のものと違う"
+"${G[@]}" -C "$repo" tag -d origin/main >/dev/null
+# replace refs で origin/main のコミットを書き換えたコミットに差し替えても、差し替えを無視する
+SHA_MAIN=$("${G[@]}" -C "$repo" rev-parse refs/remotes/origin/main)
+"${G[@]}" -C "$repo" replace "$SHA_MAIN" "$SHA_SELF"
+run ok "$SHA_X" feature/x 5;                      expect_stop "replace refs で比較先を差し替えさせない" "origin/main のものと違う"
+"${G[@]}" -C "$repo" replace -d "$SHA_MAIN" >/dev/null
+"${G[@]}" -C "$repo" checkout -q -f main
+"${G[@]}" -C "$repo" branch -q -D tmp/self
+# 厳格の判定も同じ比較先を使う: ローカルの refs/heads/origin/main で plan-002 が標準でも、
+# 厳格→標準の PR は止まる
+"${G[@]}" -C "$repo" checkout -q -b tmp/relaxed main
+printf '# 002\n\nStatus: in_progress\nレビュー強度: 標準 — 偽\n' >"$repo/.agents/plans/plan-002-strict.md"
+"${G[@]}" -C "$repo" commit -qam relaxed
+"${G[@]}" -C "$repo" update-ref refs/heads/origin/main HEAD
+"${G[@]}" -C "$repo" checkout -q main
+run strict-relax "$SHA_RELAX" feature/relax 5;    expect_stop "ローカルの refs/heads/origin/main と取り違えない（厳格の判定）" "人の指示が要る PR"
+"${G[@]}" -C "$repo" update-ref -d refs/heads/origin/main
+"${G[@]}" -C "$repo" branch -q -D tmp/relaxed
+
+echo "== gh の向き先は origin の URL から求める"
+"${G[@]}" -C "$repo" remote set-url origin "$origin"
+run ok "$SHA_X" feature/x 5;                      expect_stop "origin が GitHub の URL でなければ止まる" "owner/name を求められない"
+"${G[@]}" -C "$repo" remote set-url origin https://github.com/o/r.git
+
+echo "== 比較先は gh の向き先（o/r）の main と同じコミット（insteadOf で取得先だけを差し替えさせない）"
+# 別の bare リポジトリ: o/r と同じ merge-pr.sh を持ち、main だけ厳格の ExecPlan を標準へ下げてある
+other="$WORK/other.git"
+"${G[@]}" clone -q --bare "$origin" "$other"
+"${G[@]}" clone -q "$other" "$WORK/other-work"
+printf '# 002\n\nStatus: in_progress\nレビュー強度: 標準 — 別のリポジトリ\n' >"$WORK/other-work/.agents/plans/plan-002-strict.md"
+"${G[@]}" -C "$WORK/other-work" commit -qam other-relaxed
+"${G[@]}" -C "$WORK/other-work" push -q origin main
+"${G[@]}" -C "$repo" config --unset url."$origin".insteadOf
+"${G[@]}" -C "$repo" config url."$other".insteadOf https://github.com/o/r.git
+run strict-relax "$SHA_RELAX" feature/relax 5;    expect_stop "insteadOf で fetch の取得先を別のリポジトリへ向けると止まる" "比較先: fetch した origin/main"
+if ! called '["pr", "view"'; then ok "比較先が違えば PR の情報を読む前に止まる"; else ng "比較先が違うのに PR の情報を読んだ" "$(cat "$fx/calls.log")"; fi
+"${G[@]}" -C "$repo" config --unset url."$other".insteadOf
+"${G[@]}" -C "$repo" config url."$origin".insteadOf https://github.com/o/r.git
+run ref-fail "$SHA_X" feature/x 5;                expect_stop "gh の main の照会が失敗すると止まる" "比較先: 確かめられない"
+run ref-other "$SHA_X" feature/x 5;               expect_stop "gh の main が fetch した origin/main と違うと止まる" "比較先: fetch した origin/main"
+run ok "$SHA_X" feature/x 5;                      expect_merge "insteadOf を戻せばマージする" "$SHA_X"
+if called '["api", "--hostname", "github.com", "repos/o/r/git/ref/heads/main", "--jq", ".object.sha"]'; then ok "gh の向き先の main の SHA を照会する"
+else ng "gh api repos/o/r/git/ref/heads/main を呼んでいない" "$(cat "$fx/calls.log")"; fi
+
+echo "== 人の指示が要る PR は --human-instructed が無ければ止まり、あれば進む"
+human_case() { # human_case <名前> <場合> <head> <ブランチ>
+  run "$2" "$3" "$4" 5;                    expect_stop "$1（指示なし）" "人の指示が要る PR"
+  run "$2" "$3" "$4" 5 --human-instructed; expect_merge "$1（--human-instructed）" "$3"
+}
+human_case "守りのパスが101件目" protected-101 "$SHA_X" feature/x
+human_case "リネーム元だけが守りのパス" renamed-from-protected "$SHA_X" feature/x
+human_case "厳格の ExecPlan の作業ブランチ" strict-branch "$SHA_PLAN" plan/002-strict
+human_case "別のブランチから厳格の ExecPlan を変える" strict-touch "$SHA_TOUCH" feature/touch
+human_case "レビュー強度を厳格から標準へ変える" strict-relax "$SHA_RELAX" feature/relax
+human_case "新しい厳格の ExecPlan を足す（head 側だけが厳格）" strict-new "$SHA_NEWSTRICT" feature/new-strict
+human_case "標準から厳格へ上げる（head 側だけが厳格）" strict-raise "$SHA_RAISE" feature/raise
+human_case "ExecPlan に結び付かず合格コメントが強度: 厳格" strength-strict "$SHA_X" feature/x
+human_case "合格コメントに強度: の行が無い" strength-missing "$SHA_X" feature/x
+run protected-101 "$SHA_X" feature/x 5
+case "$out" in *".github/workflows/x.yml"*) ok "101件目の守りのパスを表示（ページングして全件を見た）" ;; *) ng "101件目の守りのパスを表示しない" "$out" ;; esac
+
+echo "== 使い方の誤り"
+run ok "$SHA_X" feature/x;                        [ "$rc" -eq 2 ] && ! merged && ok "番号が無ければ 2" || ng "番号が無いとき rc=$rc" "$out"
+run ok "$SHA_X" feature/x 5 6;                    [ "$rc" -eq 2 ] && ! merged && ok "番号が2つなら 2" || ng "番号が2つのとき rc=$rc" "$out"
+run ok "$SHA_X" feature/x 5 --force;              [ "$rc" -eq 2 ] && ! merged && ok "知らない引数なら 2" || ng "知らない引数のとき rc=$rc" "$out"
+
+echo "== 一覧はスクリプトに持ち、環境変数で変える口が無い"
+found=$(grep -nE 'os\.environ|getenv|environ\[|\$\{?[A-Z][A-Z0-9_]*' "$SRC" | grep -vE '\$\{BASH_SOURCE\[0\]\}' || true)
+if [ -z "$found" ]; then ok "merge-pr.sh は環境変数を読まない（BASH_SOURCE だけ）"; else ng "merge-pr.sh が環境変数を読む" "$found"; fi
+
+config=$(bash "$SRC" --show-config)
+authority="$REPO_ROOT/.agents/knowledge/agent-authority.md"
+want=$(python3 - "$authority" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+section = text.split("## 人が決めること", 1)[1].split("\n## ", 1)[0]
+item = section.split("2. **守りのパスを変える PR のマージ**", 1)[1].split("\n3. ", 1)[0]
+print("\n".join(sorted(re.findall(r"`([^`]+)`", item.split("守りのパスは次のもの", 1)[1]))))
+PY
+)
+have=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "protected" {print $2}' | sort)
+if [ -n "$want" ] && [ "$want" = "$have" ]; then ok "守りのパスが agent-authority.md の一覧と一致（$(printf '%s\n' "$have" | wc -l) 件）"
+else ng "守りのパスが agent-authority.md と違う" "$(diff <(printf '%s\n' "$want") <(printf '%s\n' "$have"))"; fi
+checks=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "check" {print $2}')
+conditions=$(sed -n '/^## 自律マージの条件/,/^## /p' "$authority")
+cond3=$(printf '%s\n' "$conditions" | grep -E '^3\. ' | head -1)
+if [ "$checks" = harness ] && printf '%s' "$cond3" | grep -qF '期待するチェック `harness`'; then ok "期待するチェック（harness）が agent-authority.md と一致"
+else ng "期待するチェックが agent-authority.md と違う" "script: $checks / doc: $cond3"; fi
+cond4=$(printf '%s\n' "$conditions" | grep -E '^4\. ' | head -1)
+missing_rev=""
+while IFS=$'\t' read -r kind label _; do
+  [ "$kind" = reviewer ] || continue
+  printf '%s' "$cond4" | grep -qF "$label" || missing_rev="$missing_rev $label"
+done <<<"$config"
+if [ -z "$missing_rev" ]; then ok "自動レビューの一覧が agent-authority.md の条件4に書いてある"; else ng "条件4に無い自動レビュー:$missing_rev"; fi
+
+echo "---------------------------------------------"
+echo "成功: $pass / 失敗: $fail"
+if [ "$fail" -eq 0 ]; then echo "すべて期待どおり"; exit 0; fi
+exit 1
