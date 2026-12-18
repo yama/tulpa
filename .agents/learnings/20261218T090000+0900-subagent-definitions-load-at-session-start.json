@@ -1,0 +1,20 @@
+{
+    "id": "20261218T090000+0900-subagent-definitions-load-at-session-start",
+    "recorded_at": "2026-12-18T09:00:00+09:00",
+    "source": "implementation",
+    "scope": "agent-workflow",
+    "title": "Claude Code のサブエージェント定義はセッション開始時にしか読み込まれない",
+    "observation": "`.claude/agents/*.md` の定義はセッションの開始時に読み込まれる。セッションの途中で作った（または取り込んだ）定義は、同じセッションの Agent ツールから型名で呼ぶと `Agent type '<名前>' not found` で失敗する。",
+    "impact": "サブエージェント定義を追加した同じセッションで、その型名を前提にしたループ（実装役・レビュー役の呼び出しなど）がそのままでは回らない。",
+    "candidate_rule": "セッションの途中で追加したサブエージェント定義を使うときは、型名で呼ばず、汎用のエージェントに定義ファイル（`.claude/agents/<名前>.md`）を読ませて同じ役割・制約で動かす。型名で呼べるのは次のセッションから。",
+    "confidence": "high",
+    "promotion_target": "skill",
+    "status": "captured",
+    "evidence": [
+        "ExecPlan 004 で implementer・reviewer の定義を追加した同じセッションで、型名の呼び出しが `Agent type '<名前>' not found` になった"
+    ],
+    "related_files": [
+        ".claude/agents/explore.md",
+        ".agents/plans/plan-004-m0-execplan-run.md"
+    ]
+}

@@ -139,12 +139,11 @@ ExecPlan の分割案は下の 4.1.1。
 
 2026-12-16 に 005〜011 を一度細かく書いたが、書式と前提が固まる前に4層先まで手順を積んだため、レビューで構造的な問題が多く出た（`.agents/learnings/` と PR #4 の議論）。その版は PR #4（GitHub の PR 画面の Commits から `3d87af5` を開く）の `.agents/plans/` にあり、詳細化の材料に使ってよい。ただし今の `.agents/PLANS.md` と下の条件で見直してから使う。
 
-003（ExecPlan の書式検査・状態集計・ハーネスの CI）と 004（`execplan-run` と検証の入口）はファイルがある。ファイルを作ったら、その ExecPlan の概要をこの節から消す（以後の正本は ExecPlan）。
+003（ExecPlan の書式検査・状態集計・ハーネスの CI）、004（`execplan-run` と検証の入口）、006（Laravel 13 を Sail で導入し、品質ゲートを CI に組み込む。M1、依存は 004）はファイルがある。ファイルを作ったら、その ExecPlan の概要をこの節から消す（以後の正本は ExecPlan）。
 
 | 連番 | Milestone | 題 | 依存（予定） |
 |---|---|---|---|
 | 005 | M0 | ExecPlan から GitHub Issue・子 Issue・Projects への一方向同期 | 003, 004 |
-| 006 | M1 | Laravel 13 を Sail で導入し、品質ゲートを CI に組み込む | 004 |
 | 007 | M1 | 4ロールの認証とロール別のアクセス制御 | 006 |
 | 008 | M1 | 共通レイアウト・UI コンポーネント・ロール別ナビゲーション | 007 |
 | 009 | M1 | エンジニア・見込みエンジニア・スキルシートのモデル | 007 |
@@ -169,22 +168,6 @@ ExecPlan の分割案は下の 4.1.1。
 - ファイルを消してやめた ExecPlan の Issue を閉じる。書式導入前の 001・002 を同期の対象にするかを決める
 - 同期スクリプトの権限を `agent-authority.md` で一意にする（「`.agents/scripts/` のスクリプトは自律実行してよい」と「了承済みに限る」が両方に読める）
 - 最初の単位で、`execplan-run` の通し（1単位の実行、中断、別セッションでの再開）を確かめ、`Artifacts and Notes` に残す（ExecPlan 004 から引き継いだ確認）。そこで見つかったスキルの不具合を直せるよう、Scope に `.agents/skills/execplan-run/` を含める
-
-#### 006 Laravel 基盤と品質ゲート
-
-目的: Docker だけのマシンで `./vendor/bin/sail up -d` から Tulpa の Laravel アプリを開ける。Pint・Larastan・Pest・Pest Browser Testing・生成物の差分検査・MariaDB 10.6 互換が `verify.sh` 経由で CI に入る。
-
-決定済み: E2E は Pest Browser Testing。`public/build` はコミットし、CI で再ビルドとの差分を検査する。Laravel 13・PHP 8.3+・Sail・MySQL 8.0（CI は MariaDB 10.6 も）・Livewire 4・Tailwind CSS・daisyUI。
-
-詳細化のときに満たす条件:
-
-- 新規クローンからの初回導入手順（`vendor/bin/sail` がまだ無い状態で、Composer のコンテナで依存を入れてから Sail を起動する）を書き、Docker だけで通す
-- 生成物の検査は追跡外のファイルも見る（`git diff` だけでは、消えたファイルの復元を見逃す）
-- 件数の検査は `verify.sh` の中で行い、ワークフローに直接書かない。検査系のスイートは検査した対象の数を出す（ExecPlan 004 の契約）
-- Sail を起動しないハーネスだけの作業（005 など）が、ハーネスのスイートだけで `verify.sh` を回せる
-- 並行する PR で `public/build` が必ず衝突する問題と、`main` を取り込んだ後の再ビルドの規則を決める
-- Node の版を固定し、ローカルと CI で生成物が一致する
-- 「一時的に壊して確かめ、戻す」型の受け入れ条件を使わず、フィクスチャのテストにする
 
 #### 007 認証とロール
 

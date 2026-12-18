@@ -11,7 +11,8 @@ STDIN_DATA=$(cat)
 # stdin の JSON から実行コマンドを抽出する
 COMMAND=""
 if command -v python3 &>/dev/null; then
-    COMMAND=$(echo "$STDIN_DATA" | python3 -c "
+    # 隔離モード（-I）: 作業ディレクトリや PYTHONPATH の偽の json.py を読まない
+    COMMAND=$(echo "$STDIN_DATA" | python3 -I -c "
 import sys, json
 try:
     data = json.load(sys.stdin)

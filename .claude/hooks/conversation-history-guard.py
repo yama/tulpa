@@ -13,11 +13,19 @@ shlex はクォートを剥がすため、語の境界だけでは「値の中�
 規則は他のフックと共有する。
 """
 
+import importlib.util
 import json
+import os
 import re
 import sys
 
-import shell_scan
+# **隣の shell_scan.py はパスを組んで読む。** 入口は隔離モード（`python3 -I`）で起動し、
+# -I はスクリプトのディレクトリを sys.path に置かない（作業ディレクトリや PYTHONPATH の
+# 偽のモジュールを読ませないため）。`import shell_scan` は通らない
+_SHELL_SCAN_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shell_scan.py")
+_spec = importlib.util.spec_from_file_location("shell_scan", _SHELL_SCAN_PATH)
+shell_scan = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(shell_scan)
 
 # `.claude/projects/<スラッグ>/<UUID>.jsonl` の形。コンテナなどで CLAUDE_CONFIG_DIR を
 # 設定する環境があるため、その変数経由の書き方も拾う。

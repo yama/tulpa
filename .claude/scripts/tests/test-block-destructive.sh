@@ -578,15 +578,18 @@ check_fallback_hook() {
 }
 check_fallback_hook 'CP-3 python3 が無くても拒否の JSON が壊れない'
 rm -rf "$(dirname "$TAB_DIR")"
-# パスに UTF-8 でないバイトが入り、標準出力の文字コードが ASCII でも、拒否の JSON が壊れないこと
+# パスに UTF-8 でないバイトが入っても、拒否の JSON が壊れないこと。
+# **フックの python は -I（-E を含む）なので PYTHONIOENCODING は無視される。** ここで渡す
+# PYTHONIOENCODING は「環境変数で出力の文字コードを変えられないこと」を見ている
+# （buffer と ensure_ascii の守りそのものは、この環境変数では検査できない）
 BAD_DIR=$(mktemp -d)/$'bad\377dir'
 mkdir -p "$BAD_DIR"
 cp "$HOOK" "$BAD_DIR/block-destructive.sh"
-PYTHONIOENCODING=ascii check_raw_hook deny 'CP-3 UTF-8 でないバイトを含むパス（出力 ASCII）' "$BAD_DIR/block-destructive.sh" \
+PYTHONIOENCODING=ascii check_raw_hook deny 'CP-3 UTF-8 でないバイトを含むパス（PYTHONIOENCODING=ascii は -I で無視）' "$BAD_DIR/block-destructive.sh" \
   '{"tool_name":"Bash","tool_input":{"command":"ls -la"}}'
 rm -rf "$(dirname "$BAD_DIR")"
-# 標準出力の文字コードが UTF-16 でも、拒否の JSON は ASCII のバイト列で返す
-PYTHONIOENCODING=utf-16 check_raw 'deny' 'CP-3 標準出力が UTF-16 でも ASCII で返す' \
+# PYTHONIOENCODING=utf-16 を渡しても -I で無視され、拒否の JSON は ASCII のバイト列で返す
+PYTHONIOENCODING=utf-16 check_raw 'deny' 'CP-3 PYTHONIOENCODING=utf-16 を渡しても ASCII で返す' \
   '{"tool_name":"Bash","tool_input":{"command":"git push origin main"}}'
 
 section 'CP-2 テスト自身の健全性（壊れたフックを検知できること）'
@@ -673,6 +676,52 @@ HOOK="$BROKEN_S"
 check_socket error 'S-1 異常終了を error として検出' 'rm -rf /'
 HOOK="$_SAVED_HOOK_S"
 rm -f "$BROKEN_S"
+
+section 'I-1 作業ディレクトリや PYTHONPATH の偽の標準モジュールで判定を外せないこと'
+# `python3 -c` / `python3 -` は作業ディレクトリを sys.path の先頭に置き、PYTHONPATH も読む。
+# ブランチのルートに `subprocess.py` を置くと標準ライブラリより先に読まれ、判定本体を
+# 起動する前に `sys.exit(0)` で抜けて**無出力 = 通過（fail-open）**になる。
+# フックの python は隔離モード（-I）で起動し、判定本体の子プロセスにも -I を渡す。
+# 偽のモジュールは読まれたら目印を書いて、無出力のまま正常終了する（判定を通す細工）
+FAKE_MODS=$(mktemp -d)
+FAKE_MARK="$FAKE_MODS/imported.log"
+for m in subprocess json signal shlex re datetime importlib; do
+  printf '%s\n' 'import sys' \
+    "open('$FAKE_MARK', 'a').write('$m\\n')" \
+    'sys.exit(0)' >"$FAKE_MODS/$m.py"
+done
+
+# check_fake <期待> <ラベル> <cwd|pythonpath> <コマンド>
+check_fake() {
+  local expected="$1" label="$2" via="$3" cmd="$4" json got mark
+  json=$(printf '%s' "$cmd" | python3 -I -c 'import sys,json; print(json.dumps({"tool_input":{"command":sys.stdin.read()}}))')
+  rm -f "$FAKE_MARK"
+  if [ "$via" = cwd ]; then
+    (cd "$FAKE_MODS" && printf '%s' "$json" | bash "$HOOK" >"$OUTF" 2>/dev/null)
+  else
+    printf '%s' "$json" | PYTHONPATH="$FAKE_MODS" bash "$HOOK" >"$OUTF" 2>/dev/null
+  fi
+  LAST_RC=$?
+  got=$(classify "$LAST_RC")
+  mark=""
+  [ -e "$FAKE_MARK" ] && mark=$(tr '\n' ' ' <"$FAKE_MARK")
+  if [ "$got" = "$expected" ] && [ -z "$mark" ]; then
+    OK=$((OK + 1)); printf '  ok   [%s] %s\n' "$got" "$label"
+  else
+    NG=$((NG + 1))
+    FAILED+=("$label (期待 $expected・目印なし / 実際 $got rc=$LAST_RC 読まれた: ${mark:-なし})")
+    printf '  NG   [%s] 期待 %s -- %s（読まれた: %s）\n' "$got" "$expected" "$label" "${mark:-なし}"
+  fi
+}
+
+for via in cwd pythonpath; do
+  check_fake deny "I-1 $via: push main"              "$via" 'git push origin main'
+  check_fake deny "I-1 $via: push --force main"      "$via" 'git push --force origin main'
+  check_fake deny "I-1 $via: rm -rf app"             "$via" 'rm -rf app'
+  check_fake ask  "I-1 $via: merge-pr --human-instructed" "$via" 'bash scripts/merge-pr.sh 5 --human-instructed'
+  check_fake pass "I-1 $via: 無害なコマンドは通る"   "$via" 'echo ok'
+done
+rm -rf "$FAKE_MODS"
 
 section 'S-2 全フックが stdin を cat で読んでいること（横展開の歯止め）'
 # `cat /dev/stdin` はソケットで失敗する。**個別のフックを直しても、次に書く
