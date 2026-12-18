@@ -224,6 +224,10 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
   Rationale: `Plan of Work` U7（実装の形は Pest の Arch の評価の仕方に合わせて U7 で決める）と、検査を緩めない原則。
   Alternatives: 新しいジョブ `arch` を作る案は期待するチェックの変更が広がるので、`pest` の行列に入れる案は DB の要らない検査を2回回すので採らなかった。規則が捉えない書き方（文字列での `Event::listen('eloquent.*')`、トレイトの `boot<Trait>`・`initialize<Trait>`、`setObservableEvents`）は計画が挙げた形の外として残す（後の単位で要れば足す）。
   Date/Author: 2026-12-19 / AI（execplan-run）
+- Decision: AGENTS.md の規約の Arch の規則は、実行環境（PHP の拡張の有無・autoload・Pest の内部の既定値）に左右されない読み方（PhpToken でソースの字句を読み、名前空間・use 文・完全修飾・相対の名前を解決する）で判定する。Redis の規則・イベントを登録する属性（`ObservedBy`・`Boot`・`Initialize`）・イベントの登録の呼び出し（`whenBooted` を含む）は字句で、トレイトや継承から来る boot の口とイベントのプロパティはプロジェクトのコードだけで決まるリフレクションで見る。宣言の検査は「composer.json の PSR-4 の置き場から決まる名前の宣言がちょうど1つ」にする。捉えない形（コンテナの文字列キー `app('redis')`・設定のドライバ名・文字列や動的なクラス名・Redis を内部で使う Laravel のほかのクラス、実行時の `$this->dispatchesEvents` の代入・`Event::listen('eloquent.*')`・可変メソッド名・トレイトの `boot<Trait>`・`setObservableEvents`・インスタンス経由の登録）は残し、要る単位で足す。
+  Rationale: U7 の独立レビューで、Pest の uses が ext-redis のある Sail で組み込みクラスの `Redis` を外し、エイリアスの `Redis` が素通りすると分かった（環境で結果が割れる）。Decision Log の U7 の決定 (4) の「uses を照合して塞ぐ」は成り立っていなかったので、この項目で改める。
+  Alternatives: Pest の uses の照合を残して字句と併用する案は、環境で結果が割れる照合を残すので採らなかった。ext-redis を Sail から外す案は、検査が実行環境に依存する根を残すので採らなかった。
+  Date/Author: 2026-12-19 / AI（execplan-run）
 ## Outcomes & Retrospective
 
 （完了時に書く。必須にすべき CI のチェック名もここに書く）
