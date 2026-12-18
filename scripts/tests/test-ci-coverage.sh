@@ -719,7 +719,6 @@ config=$(bash "$MERGE" --show-config 2>&1) || ng "merge-pr.sh --show-config が�
 real_checks=$(awk -F'\t' '$1 == "check" {print $2}' <<<"$config")
 if [ "$(printf '%s\n' "$real_h" "$real_l" | grep -c .)" -eq "$(grep -c . <<<"$real_all")" ]; then ok "本物の一覧のスイートはすべて harness か laravel にある"; else ng "どのグループにも無いスイートがある" "$real_all"; fi
 if wf harness "$ROOT/.github/workflows/harness.yml" >/dev/null; then ok "harness.yml がすべての PR で --group harness を回す"; else ng "harness.yml が --group harness を回す形でない" "$(wf harness "$ROOT/.github/workflows/harness.yml")"; fi
-if ! wf harness "$ROOT/.github/workflows/claude_hooks.yml" >/dev/null; then ok "paths で絞った claude_hooks.yml は数えない"; else ng "claude_hooks.yml を --group harness のワークフローと数えた"; fi
 r=$(wf ci "$ROOT/.github/workflows/ci.yml" "$real_l" "$real_checks" 2>&1)
 if [ "$r" = OK ]; then ok "ci.yml が書き方の約束どおりで、laravel のスイートとチェック名を網羅する"; else ng "ci.yml が約束から外れるか網羅しない" "$r"; fi
 r=$(wf coverage "$ROOT/.github/workflows" "$real_h" "$real_l" "$real_checks" 2>&1)

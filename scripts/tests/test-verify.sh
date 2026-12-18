@@ -284,7 +284,7 @@ unregistered_tests() { # unregistered_tests <ルート> <verify.sh> → どの�
   # test_*.py だけ。他の形式（test-*.sh など）はディレクトリを渡しても走らないので、ファイルの一致を要る。
   # SUITES もテストファイルも読めなければ、漏れとして報告する（読めないのを漏れなしにしない）
   local root=$1 vf=$2 tokens files f
-  tokens=$(suite_lines "$vf" | sed 's/^\([^:]*::\)\{5\}//' | tr -s '[:space:]' '\n')
+  tokens=$(suite_cmds "$vf" | tr -s '[:space:]' '\n')
   [ -n "$tokens" ] || { echo "（$vf から SUITES を読めない）"; return; }
   files=$(git -C "$root" ls-files --cached --others --exclude-standard) || { echo "（$root のファイルを列挙できない）"; return; }
   files=$(printf '%s\n' "$files" | grep -E '(^|/)tests/test[-_][^/]*\.(sh|py)$' | sort -u)
@@ -433,12 +433,15 @@ mkdir -p "$lk/a/tests" "$lk/b/tests" "$lk/c/tests" "$lk/d/tests" "$lk/e/tests"
 : >"$lk/a/tests/test-a.sh"; : >"$lk/b/tests/test_b.py"; : >"$lk/c/tests/test-c.sh"; : >"$lk/d/tests/test-d.sh"
 # e: コマンドにはディレクトリだけが現れる。test_e.py はそれで登録済み、test-e.sh はファイルの一致が要るので漏れ
 : >"$lk/e/tests/test_e.py"; : >"$lk/e/tests/test-e.sh"
+# f: 件数の正規表現に : があり、コマンドの最初の語がテストのパス（欄の外し方が崩れると未登録と誤って報告する）
+mkdir -p "$lk/f/tests" && : >"$lk/f/tests/test-f.sh"
 cat >"$lk/verify.sh" <<'FIXTURE'
 read -r -d '' SUITES <<'EOF'
 harness::a::a/tests/test-a.sh::^x ([0-9]+)::::bash a/tests/test-a.sh
 harness::b::b/tests::^x ([0-9]+)::::python3 -I -m unittest discover -s b/tests -v
 harness::d::d/tests/test-d.sh.bak::^x ([0-9]+)::::bash d/tests/test-d.sh.bak
 harness::e::e/tests::^x ([0-9]+)::::run-all e/tests
+harness::f::f/tests/test-f.sh::^ok: ([0-9]+)::::f/tests/test-f.sh
 EOF
 echo after
 FIXTURE

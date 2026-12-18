@@ -349,6 +349,7 @@ U1 で雛形の配置を誤ったら、自分の未コミットの変更を確�
 （必須にすべき CI のチェック名、各スイートの件数、U9 の2つのワークツリーでの同時実行と新規クローンでなぞったコマンド、受け入れ条件の確認で残した Docker のボリュームとディレクトリをここに残す）
 
 - U5（2026-12-18）: PR #18 の head 9cfc515 の CI。ci: https://github.com/yama/tulpa/actions/runs/50295798122 （pint-larastan・pest (mysql-8.0)・pest (mariadb-10.6) が成功。MariaDB の行のログ: `docker pull mariadb:10.6`、`EXPECTED_DB_SERVER: mariadb-10.6`、`PASS  laravel-pest  41 件`）。harness: https://github.com/yama/tulpa/actions/runs/50295797856
+- PR1 の最後の head f532831（PR #18 のマージ前）の CI: ci https://github.com/yama/tulpa/actions/runs/50302576623 、harness https://github.com/yama/tulpa/actions/runs/50302576583 （4つとも成功）
 
 ## Interfaces and Dependencies
 
