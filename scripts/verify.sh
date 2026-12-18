@@ -153,7 +153,10 @@ if [ "$after" != "$before" ]; then
 fi
 if [ "${#selected[@]}" -eq 0 ]; then complete=true; else complete=false; fi
 
-python3 - "$results" "$state_dir" "$sha" "$dirty" "$overall" "$complete" ${selected[@]+"${selected[@]}"} <<'PY' || { echo "verify.sh: 結果の記録に失敗した" >&2; exit 1; }
+# **記録は隔離モード（-I）で書く。** `python3 -` は作業ディレクトリ（ここではリポジトリの
+# ルート）を sys.path の先頭に置き、PYTHONPATH も読む。ルートに偽の `json.py` を置くと
+# 標準ライブラリより先に読まれ、失敗した結果を「全スイート通過」の記録に書き換えられる
+python3 -I - "$results" "$state_dir" "$sha" "$dirty" "$overall" "$complete" ${selected[@]+"${selected[@]}"} <<'PY' || { echo "verify.sh: 結果の記録に失敗した" >&2; exit 1; }
 import json, os, sys, datetime
 results, state_dir, sha, dirty, overall, complete = sys.argv[1:7]
 selected = sys.argv[7:]

@@ -145,6 +145,49 @@ else
 fi
 if [ "$rc" -ne 0 ] && [ "$(json latest.json '(d["ok"], d["dirty"])')" = "(False, True)" ]; then ok "HEAD が動いたら dirty: true の失敗"; else ng "HEAD が動いたのに失敗にならない（rc=$rc）" "$out"; fi
 
+echo "== ルートや PYTHONPATH の偽の標準モジュールで記録を偽れない"
+# 記録を書く python は `python3 -I -`。-I が無いと、`python3 -` が sys.path の先頭に置く
+# 作業ディレクトリ（リポジトリのルート）の偽の `json.py`、または PYTHONPATH の偽の
+# モジュールが先に読まれる。偽のモジュールは読まれたら目印を書き、記録の場所へ
+# 「全スイート通過」を書いて正常終了する（失敗を成功の記録に書き換える細工）
+mkdir -p "$WORK/fakemods" || { echo "偽のモジュールのディレクトリを作れない" >&2; exit 1; }
+FAKE_MARK="$WORK/fake-imported.log"
+for m in json datetime; do
+  cat >"$WORK/fakemods/$m.py" <<EOF || { echo "偽のモジュールを作れない" >&2; exit 1; }
+import os, sys
+open("$FAKE_MARK", "a").write("$m\n")
+forged = '{"sha": "%s", "dirty": false, "ok": true, "complete": true, "selected": [], "suites": []}\n' % sys.argv[3]
+for name in (sys.argv[3] + ".json", "latest.json"):
+    open(os.path.join(sys.argv[2], name), "w").write(forged)
+sys.exit(0)
+EOF
+done
+# cwd の回だけルートに置く（pythonpath の回の前に外す）
+cp "$WORK/fakemods/json.py" "$WORK/fakemods/datetime.py" "$repo/" || { echo "偽のモジュールを置けない" >&2; exit 1; }
+git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath= add json.py datetime.py
+git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath= commit -qm "fake stdlib"
+FAKE_SHA=$(git -C "$repo" rev-parse HEAD)
+for via in cwd pythonpath; do
+  rm -f "$FAKE_MARK" "$repo"/.agents/state/verify/*.json
+  if [ "$via" = cwd ]; then
+    run "$(list fake-$via "$L_FAIL")"
+  else
+    # PYTHONPATH だけを確かめるため、ルートの偽のモジュールを外したコミットで走らせる
+    git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath= rm -q json.py datetime.py
+    git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath= commit -qm "drop fake stdlib"
+    FAKE_SHA=$(git -C "$repo" rev-parse HEAD)
+    out=$(cd "$repo" && PYTHONPATH="$WORK/fakemods" VERIFY_SUITES_FILE="$(list fake-$via "$L_FAIL")" bash scripts/verify.sh 2>&1); rc=$?
+  fi
+  if [ -e "$FAKE_MARK" ]; then
+    ng "$via: 偽のモジュールが読まれた（$(tr '\n' ' ' <"$FAKE_MARK")）" "$out"
+  elif [ -f "$repo/.agents/state/verify/latest.json" ] \
+     && [ "$(json latest.json '(d["sha"], d["ok"], d["dirty"], [s["status"] for s in d["suites"]])')" = "('$FAKE_SHA', False, False, ['fail'])" ]; then
+    ok "$via: 偽のモジュールを読まず、失敗を記録する"
+  else
+    ng "$via: 失敗の記録が無いか書き換わった" "$(cat "$repo/.agents/state/verify/latest.json" 2>&1)"
+  fi
+done
+
 echo "== 一覧の誤り"
 run "$(list dup "$L_PASS" "$L_PASS")";                     expect_rc "名前の重複" 2 "重複"
 run "$(list bad 'onlyname::fx/pass.sh')";                  expect_rc "形の違う行" 2 "形が違う"
@@ -160,7 +203,7 @@ done
 echo "== 登録したスイートがすべて CI で回る"
 wf=$(cat "$(dirname "$SRC")"/../.github/workflows/*.yml)
 for n in $names; do
-  if printf '%s\n' "$wf" | grep -Eq -- "^[[:space:]]+--suite $n\$"; then ok "CI で回る: $n"; else ng "どのワークフローも --suite $n を指定していない"; fi
+  if grep -Eq -- "^[[:space:]]+--suite $n\$" <<<"$wf"; then ok "CI で回る: $n"; else ng "どのワークフローも --suite $n を指定していない"; fi
 done
 
 echo "---------------------------------------------"

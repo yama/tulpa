@@ -308,6 +308,48 @@ printf '%s\n' 'import sys' 'sys.exit("boom")' > "$TMP_HOOKS/conversation-history
 fail_open '判定本体が異常終了'
 rm -rf "$TMP_HOOKS"
 
+section '作業ディレクトリや PYTHONPATH の偽の標準モジュールで判定を外せないこと'
+# 入口は判定本体を `python3 -I` で起動する。-I が無いと PYTHONPATH の偽の `json.py`
+# などが標準ライブラリより先に読まれ、`sys.exit(0)` だけで無出力 = 通過にできる。
+# 偽のモジュールは読まれたら目印を書いて、無出力のまま正常終了する（判定を通す細工）
+FAKE_MODS=$(mktemp -d)
+FAKE_MARK="$FAKE_MODS/imported.log"
+for m in json re importlib subprocess; do
+  printf '%s\n' 'import sys' \
+    "open('$FAKE_MARK', 'a').write('$m\\n')" \
+    'sys.exit(0)' >"$FAKE_MODS/$m.py"
+done
+# check_fake <期待> <ラベル> <cwd|pythonpath> <JSON>
+check_fake() {
+  local expected="$1" label="$2" via="$3" json="$4" out rc got mark
+  rm -f "$FAKE_MARK"
+  if [ "$via" = cwd ]; then
+    out=$(cd "$FAKE_MODS" && printf '%s' "$json" | bash "$HOOK" 2>/dev/null)
+  else
+    out=$(printf '%s' "$json" | PYTHONPATH="$FAKE_MODS" bash "$HOOK" 2>/dev/null)
+  fi
+  rc=$?
+  if [ "$rc" -ne 0 ]; then got=error
+  elif [ -z "$out" ]; then got=pass
+  elif grep -q '"permissionDecision": "deny"' <<<"$out"; then got=deny
+  elif grep -q '"systemMessage"' <<<"$out"; then got=warn
+  else got=unknown; fi
+  mark=""
+  [ -e "$FAKE_MARK" ] && mark=$(tr '\n' ' ' <"$FAKE_MARK")
+  if [ "$got" = "$expected" ] && [ -z "$mark" ]; then
+    OK=$((OK + 1)); printf '  ok   [%s] %s\n' "$got" "$label"
+  else
+    NG=$((NG + 1)); FAILED+=("$label (期待 $expected・目印なし / 実際 $got 読まれた: ${mark:-なし})")
+    printf '  NG   [%s] 期待 %s -- %s（読まれた: %s）\n' "$got" "$expected" "$label" "${mark:-なし}"
+  fi
+}
+for via in cwd pythonpath; do
+  check_fake deny "$via: Read で会話履歴"  "$via" '{"tool_name":"Read","tool_input":{"file_path":"/home/u/.claude/projects/p/x.jsonl"}}'
+  check_fake deny "$via: Bash で会話履歴"  "$via" '{"tool_name":"Bash","tool_input":{"command":"cat ~/.claude/projects/p/x.jsonl"}}'
+  check_fake pass "$via: 無関係の読み取り" "$via" '{"tool_name":"Bash","tool_input":{"command":"cat README.md"}}'
+done
+rm -rf "$FAKE_MODS"
+
 # `/dev/stdin` を使っていないことは **test-block-destructive.sh の S-2 が
 # `.claude/hooks/` 配下全体を機械で見て落とす**。
 # ここには置かない —— 同じ検査を2箇所に持つと、片方だけ直したときに食い違う。

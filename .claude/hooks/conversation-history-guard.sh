@@ -73,7 +73,9 @@ JUDGE="$HOOK_DIR/conversation-history-guard.py"
 [ -f "$JUDGE" ] || warn "判定本体が見つかりません: $JUDGE"
 
 ERR_FILE=$(mktemp) || warn "一時ファイルを作れません"
-VERDICT=$(printf '%s' "$INPUT" | python3 "$JUDGE" 2>"$ERR_FILE")
+# **隔離モード（-I）で起動する。** PYTHONPATH に偽の `json.py` などを置かれると、
+# 標準ライブラリより先に読まれて判定を外せる。隣の shell_scan.py はパスを組んで読む
+VERDICT=$(printf '%s' "$INPUT" | python3 -I "$JUDGE" 2>"$ERR_FILE")
 STATUS=$?
 ERR=$(tail -n 1 "$ERR_FILE" | cut -c1-200)
 rm -f "$ERR_FILE"
