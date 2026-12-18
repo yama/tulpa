@@ -189,6 +189,9 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
 - Decision: 上の「`test-verify.sh` の CI 網羅の検査から `laravel-` を暫定で外す」を撤回する。除外は消し、`.github/workflows/ci.yml` の最小版を U2 に前倒しして、Laravel のスイートを CI で回して検査を通す（ジョブ `laravel-run-self` と、MySQL 8.0 のサービスで `laravel-pest` を回す `pest`。すべての pull_request で走る）。MariaDB の行列・`merge-pr.sh` の期待するチェック・`agent-authority.md`・`ci-coverage` は U5 のまま。CI 網羅の検査は、U5 の書き方の約束（1行の `run: bash scripts/verify.sh --suite …`）も数えるようにした（受け付ける形を1つ足しただけで、前の検査が落としていたもので新しい検査が通すのは1行の run の形だけ）。あわせて `config/queue.php`・`cache.php`・`session.php` の env のフォールバックを `sync`・`file`・`file` にした。
   Rationale: U2 の独立レビュー（修正必須）。検査を緩めて全スイートを通すのは `Design Priority`「検証を通すために検査を緩める方向の判断はしない」と `agent-authority.md`・`AGENTS.md` の品質ゲートの規則に反し、除外を消す仕組みも文だけだった。`ci.yml` は `Scope` の新設ファイルで、前倒しは単位の順の入れ替えにとどまり、受け入れ条件は変えない。フォールバックは `hosting-and-operations-constraints.md` 3.2「既定値は共有ホスティングで動く値」に揃える（レビューの推奨）。
   Date/Author: 2026-12-18 / AI（execplan-run）
+- Decision: U3 の決定。(1) Larastan のレベルは `max`。雛形は max で8件の違反が出たが、すべてコードの直しで0件にした（`ignoreErrors`・ベースライン・インラインの無視は使わない）。(2) PHPStan にはインラインの無視を禁じる設定が無いので、`phpstan.neon` のレベル・includes（Larastan の拡張だけ）・無視の設定の不在と、検査するパスに `@phpstan-ignore` 系が無いことを Pest のテスト（`StaticAnalysisTest`、`laravel-pest` の中）で固定した。(3) スイート `laravel-pint` の件数は `pint --test` の集計行の files、`laravel-larastan` の件数は `phpstan analyse --debug` が出す検査したファイルのパスの行数（件数0なら verify.sh が失敗にする）。(4) CI のジョブ名は `pint-larastan`（DB と .env を置かない）。(5) Pest のテストは `$this->get()` などが max で型を失うので、`Pest\Laravel\get()` などの関数の形で書く。Pest の `extension.neon` は Expectation を型の検査から外す（検査を緩める）ので include しない。
+  Rationale: `Decision Log` の Larastan の方針と `Design Priority`（検査を緩めない）。レベルは AI が決めてよい範囲。崩した `phpstan.neon`（レベル 9・ベースラインの include・`ignoreErrors`・Pest の拡張の include）でテストが落ちることを確かめた。
+  Date/Author: 2026-12-18 / AI（execplan-run）
 
 ## Outcomes & Retrospective
 
