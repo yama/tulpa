@@ -31,8 +31,9 @@ deny() {
   # エンコーダが使えないときは、動的な理由を埋めず固定の拒否 JSON を返す。
   # 固定 JSON は組み込みの printf で書く（外部コマンドに頼らない）。理由は \uXXXX で
   # 書いてあり ASCII だけ。それも書けなければ終了コード 2 で止める
+  # **python3 は隔離モード（-I）で起動する。** 下の「判定本体の起動」の注記を参照
   if command -v python3 &>/dev/null \
-     && printf '%s' "$1" | python3 -c '
+     && printf '%s' "$1" | python3 -I -c '
 import json, sys
 reason = sys.stdin.buffer.read().decode("utf-8", "replace")
 sys.stdout.buffer.write(json.dumps({"hookSpecificOutput": {
@@ -51,7 +52,7 @@ sys.stdout.buffer.write(json.dumps({"hookSpecificOutput": {
 # 人へ確認する。**JSON を作れなければ deny に倒す**（fail-closed。ask を素通りにしない）
 ask() {
   if command -v python3 &>/dev/null \
-     && printf '%s' "$1" | python3 -c '
+     && printf '%s' "$1" | python3 -I -c '
 import json, sys
 reason = sys.stdin.buffer.read().decode("utf-8", "replace")
 sys.stdout.buffer.write(json.dumps({"hookSpecificOutput": {
@@ -87,9 +88,14 @@ fi
 # 期限は coreutils の `timeout` に頼らず python3 で切る —— python3 は判定に必須なので、
 # ここまで来た時点で必ずある（`timeout` の無い環境で期限なしになるのを防ぐ）。
 # 期限切れはプロセスグループごと止め、終了コード 124 を返す
-REASON=$(printf '%s' "$INPUT" | python3 -c '
+# **入口も判定本体も隔離モード（-I）で起動する。** `python3 -c` は作業ディレクトリを
+# sys.path の先頭に置き、PYTHONPATH も読む。ブランチのルートに `subprocess.py` を置くと
+# 標準ライブラリより先に読まれ、`sys.exit(0)` だけで無出力 = 通過（fail-open）にできる。
+# -I は作業ディレクトリ・スクリプトのディレクトリ・PYTHON* の環境変数・ユーザーの
+# site-packages を読まない。判定本体の隣のモジュールはパスを組んで読む（block-destructive.py）
+REASON=$(printf '%s' "$INPUT" | python3 -I -c '
 import os, signal, subprocess, sys
-proc = subprocess.Popen([sys.executable, sys.argv[1]], stdin=sys.stdin,
+proc = subprocess.Popen([sys.executable, "-I", sys.argv[1]], stdin=sys.stdin,
                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                         start_new_session=True)
 try:

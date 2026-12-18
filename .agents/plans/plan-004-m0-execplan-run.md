@@ -173,6 +173,9 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 - Decision: 上の項目のうち「飛ばした単位へ戻ったら止める」を改める。戻ったときは止めず、飛ばす前の境目（後ろの単位が初めて `[x]` になる前の最後の境目。無ければブランチの最初のコミット）から HEAD までを返す（先に進めた単位の差分も入るが、途中の実装は抜けない）。その範囲に `origin/main` のマージがあれば止め、人がレビューの開始コミットを決め、指示を `Decision Log` に結んでその単位に限りその範囲をレビュー役に渡して続ける（`execplan-run` 7a の 2・8 の 3〜4）。判断待ちで飛ばす単位の途中の変更はコミットせず捨てる。前の単位を飛ばした後に後の単位も飛ばす形は git の履歴で見分けられないので、この規則で守る。
   Rationale: 最終の独立レビュー（3095f24）の修正必須。止めるだけでは、止まった後に続ける道が無く、メンテナが決めた判断のまとめ（7a）の流れがコードを変える単位で行き止まりになる。広い範囲は取りこぼさない側。main の変更が混ざる場合だけ人に寄せる。
   Date/Author: 2026-12-18 / AI
+- Decision: 守りに関わる python の呼び出しを隔離モード（`-I`）にする。`block-destructive.sh` の入口の3か所（`deny`・`ask`・判定の起動）と、判定本体の子プロセス（`[sys.executable, "-I", …]`）、`verify.sh` の記録（`python3 -I -`）、`conversation-history-guard.sh` の判定（`python3 -I "$JUDGE"`）、`after-commit.sh`。-I はスクリプトのディレクトリも sys.path に置かないため、`conversation-history-guard.py` は `shell_scan.py` をパスを組んで読む。`merge-pr.sh` の `-I`（`harness/neutral-auto-review-checks` の Decision Log の最後の項目「`merge-pr.sh` の判定の python を隔離モードで動かす」）で残すと書いた呼び出しを塞ぐもので、`merge-pr.sh` には触らない。回帰テストは偽の標準モジュールを作業ディレクトリと PYTHONPATH の両方に置き、判定が変わらないことと偽のモジュールが読まれないことを見る。
+  Rationale: 独立レビューで確かめた穴。`python3 -c`・`python3 -` は作業ディレクトリを sys.path の先頭に置き、PYTHONPATH も読む。重さで2つに分かれる。**fail-open になるもの**: `block-destructive` はブランチのルートに `sys.exit(0)` だけの `subprocess.py` を置くと判定を起動する前に無出力で終わり、`git push origin main` も通る（守りが外れる）。`verify.sh` はルートの偽の `json.py` で、失敗したスイートを「全スイート通過・dirty: false」の記録に書き換えられる（単位の完了の根拠を偽れる）。`conversation-history-guard` は PYTHONPATH だけが効き、会話履歴の読み取りを通せる（キャッシュ効率の保護で、もともと fail-open の設計）。**影響の小さいもの**: `after-commit.sh` はリマインダーを出さなくなるだけ。揃えておかないと、次に書く呼び出しが同じ形を写す。
+  Date/Author: 2026-12-18 / AI
 
 ## Outcomes & Retrospective
 

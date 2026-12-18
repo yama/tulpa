@@ -674,6 +674,52 @@ check_socket error 'S-1 異常終了を error として検出' 'rm -rf /'
 HOOK="$_SAVED_HOOK_S"
 rm -f "$BROKEN_S"
 
+section 'I-1 作業ディレクトリや PYTHONPATH の偽の標準モジュールで判定を外せないこと'
+# `python3 -c` / `python3 -` は作業ディレクトリを sys.path の先頭に置き、PYTHONPATH も読む。
+# ブランチのルートに `subprocess.py` を置くと標準ライブラリより先に読まれ、判定本体を
+# 起動する前に `sys.exit(0)` で抜けて**無出力 = 通過（fail-open）**になる。
+# フックの python は隔離モード（-I）で起動し、判定本体の子プロセスにも -I を渡す。
+# 偽のモジュールは読まれたら目印を書いて、無出力のまま正常終了する（判定を通す細工）
+FAKE_MODS=$(mktemp -d)
+FAKE_MARK="$FAKE_MODS/imported.log"
+for m in subprocess json signal shlex re datetime importlib; do
+  printf '%s\n' 'import sys' \
+    "open('$FAKE_MARK', 'a').write('$m\\n')" \
+    'sys.exit(0)' >"$FAKE_MODS/$m.py"
+done
+
+# check_fake <期待> <ラベル> <cwd|pythonpath> <コマンド>
+check_fake() {
+  local expected="$1" label="$2" via="$3" cmd="$4" json got mark
+  json=$(printf '%s' "$cmd" | python3 -I -c 'import sys,json; print(json.dumps({"tool_input":{"command":sys.stdin.read()}}))')
+  rm -f "$FAKE_MARK"
+  if [ "$via" = cwd ]; then
+    (cd "$FAKE_MODS" && printf '%s' "$json" | bash "$HOOK" >"$OUTF" 2>/dev/null)
+  else
+    printf '%s' "$json" | PYTHONPATH="$FAKE_MODS" bash "$HOOK" >"$OUTF" 2>/dev/null
+  fi
+  LAST_RC=$?
+  got=$(classify "$LAST_RC")
+  mark=""
+  [ -e "$FAKE_MARK" ] && mark=$(tr '\n' ' ' <"$FAKE_MARK")
+  if [ "$got" = "$expected" ] && [ -z "$mark" ]; then
+    OK=$((OK + 1)); printf '  ok   [%s] %s\n' "$got" "$label"
+  else
+    NG=$((NG + 1))
+    FAILED+=("$label (期待 $expected・目印なし / 実際 $got rc=$LAST_RC 読まれた: ${mark:-なし})")
+    printf '  NG   [%s] 期待 %s -- %s（読まれた: %s）\n' "$got" "$expected" "$label" "${mark:-なし}"
+  fi
+}
+
+for via in cwd pythonpath; do
+  check_fake deny "I-1 $via: push main"              "$via" 'git push origin main'
+  check_fake deny "I-1 $via: push --force main"      "$via" 'git push --force origin main'
+  check_fake deny "I-1 $via: rm -rf app"             "$via" 'rm -rf app'
+  check_fake ask  "I-1 $via: merge-pr --human-instructed" "$via" 'bash scripts/merge-pr.sh 5 --human-instructed'
+  check_fake pass "I-1 $via: 無害なコマンドは通る"   "$via" 'echo ok'
+done
+rm -rf "$FAKE_MODS"
+
 section 'S-2 全フックが stdin を cat で読んでいること（横展開の歯止め）'
 # `cat /dev/stdin` はソケットで失敗する。**個別のフックを直しても、次に書く
 # フックで同じことをすれば同じ壊れ方をする。** リポジトリ全体を機械で見る。
