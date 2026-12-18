@@ -159,22 +159,23 @@ suite_lines() { # suite_lines <verify.sh> → SUITES のヒアドキュメント
 
 unregistered_tests() { # unregistered_tests <ルート> <verify.sh> → どのスイートのコマンドからも呼ばれないテストファイル
   # テストファイルは tests/ の下の test-*.sh・test_*.py（未コミットのものも含む）。コマンドにファイルか、
-  # そのディレクトリ（unittest discover -s など）が語として現れれば登録済みと見なす
-  local root=$1 vf=$2 cmds f d
-  cmds=$(suite_lines "$vf" | sed 's/^\([^:]*::\)\{4\}//')
-  [ -n "$cmds" ] || { echo "（$vf から SUITES を読めない）"; return; }
-  git -C "$root" ls-files --cached --others --exclude-standard \
-    | grep -E '(^|/)tests/test[-_][^/]*\.(sh|py)$' | sort -u \
-    | while IFS= read -r f; do
-        d=$(dirname "$f")
-        printf '%s\n' "$cmds" | grep -Eq -- "(^|[[:space:]])($(printf '%s' "$f" | sed 's/[.[\*^$/]/\\&/g')|$(printf '%s' "$d" | sed 's/[.[\*^$/]/\\&/g'))([[:space:]]|\$)" \
-          || echo "$f"
-      done
+  # そのディレクトリ（unittest discover -s など）が語として現れれば登録済みと見なす。
+  # SUITES もテストファイルも読めなければ、漏れとして報告する（読めないのを漏れなしにしない）
+  local root=$1 vf=$2 tokens files f
+  tokens=$(suite_lines "$vf" | sed 's/^\([^:]*::\)\{4\}//' | tr -s '[:space:]' '\n')
+  [ -n "$tokens" ] || { echo "（$vf から SUITES を読めない）"; return; }
+  files=$(git -C "$root" ls-files --cached --others --exclude-standard) || { echo "（$root のファイルを列挙できない）"; return; }
+  files=$(printf '%s\n' "$files" | grep -E '(^|/)tests/test[-_][^/]*\.(sh|py)$' | sort -u)
+  [ -n "$files" ] || { echo "（$root にテストファイルが見つからない）"; return; }
+  while IFS= read -r f; do
+    printf '%s\n' "$tokens" | grep -Fxq -e "$f" -e "$(dirname "$f")" || echo "$f"
+  done <<<"$files"
 }
 
 ci_suites() { # ci_suites <ワークフローのディレクトリ> → 「すべての pull_request で走るワークフロー」が --suite で回すスイート名
   # pull_request に子のキー（paths・paths-ignore・branches・branches-ignore・types など）が1つでもあれば絞り込みありと見なし、数えない。
   # 読めない形の on: も数えない（漏れを通すより、検査を落として書き方を直させる）
+  # ジョブ・ステップの if: は見ない。--suite を回すジョブ・ステップには if: を付けない
   python3 - "$1" <<'PY'
 import os, re, sys
 d = sys.argv[1]
@@ -281,6 +282,10 @@ else
 fi
 printf 'echo 1\n' >"$lk/broken-verify.sh"
 case "$(unregistered_tests "$lk" "$lk/broken-verify.sh")" in *"SUITES を読めない"*) ok "SUITES を読めなければ漏れとして報告する" ;; *) ng "SUITES を読めないのに漏れなしになる" ;; esac
+mkdir -p "$WORK/notgit"
+case "$(unregistered_tests "$WORK/notgit" "$lk/verify.sh" 2>/dev/null)" in *"列挙できない"*) ok "ファイルを列挙できなければ漏れとして報告する" ;; *) ng "git でないディレクトリで漏れなしになる" ;; esac
+mkdir -p "$WORK/notests" && git -C "$WORK/notests" init -q -b main
+case "$(unregistered_tests "$WORK/notests" "$lk/verify.sh")" in *"見つからない"*) ok "テストファイルが0件なら漏れとして報告する" ;; *) ng "テストファイルが0件で漏れなしになる" ;; esac
 
 echo "== 絞り込みのあるワークフローだけで回るスイートを見つける（フィクスチャ）"
 wfd="$WORK/workflows"
