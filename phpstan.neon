@@ -1,0 +1,17 @@
+# Larastan（PHPStan）の設定（ExecPlan 006 U3）。scripts/verify.sh の laravel-larastan が scripts/laravel-run.sh 経由で回す。
+# - レベルは max（雛形のコードが既存の違反を許す一覧なしで通る最も高いレベル。ExecPlan 006 の Decision Log）
+# - 無視の設定を置かない。includes は Larastan の拡張だけにする。コード中のインラインの無視（@phpstan- で始まる
+#   ignore の注釈）も置かない。どちらも tests/Feature/StaticAnalysisTest.php が落とす
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: max
+    paths:
+        - app
+        - bootstrap/app.php
+        - bootstrap/providers.php
+        - config
+        - database
+        - routes
+        - tests

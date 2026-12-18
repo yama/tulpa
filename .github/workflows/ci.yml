@@ -35,6 +35,29 @@ jobs:
       - name: Verify
         run: bash scripts/verify.sh --suite laravel-run-self
 
+  # Pint（書式）と Larastan（静的解析）。DB と .env を使わない
+  pint-larastan:
+    name: pint-larastan
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.3"
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Verify
+        run: bash scripts/verify.sh --suite laravel-pint --suite laravel-larastan
+
   pest:
     name: pest
     timeout-minutes: 20

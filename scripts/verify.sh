@@ -38,6 +38,10 @@ merge-pr::scripts/tests/test-merge-pr.sh::^成功: ([0-9]+) /::::bash scripts/te
 execplan-run-unit-start::.agents/skills/execplan-run/tests/test-unit-start.sh::^成功: ([0-9]+) /::::bash .agents/skills/execplan-run/tests/test-unit-start.sh
 laravel-run-self::scripts/tests/test-laravel-run.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-laravel-run.sh
 laravel-pest::vendor/bin/pest::^[[:space:]]*Tests:[[:space:]].*[^0-9]([0-9]+) passed::^[[:space:]]*Tests:.*[0-9]+ (skipped|incomplete|risky|todos?|warnings?)::bash scripts/laravel-run.sh vendor/bin/pest --colors=never
+laravel-pint::vendor/bin/pint::^[[:space:]]*PASS[[:space:]]+\.+[[:space:]]+([0-9]+) files?[[:space:]]*$::::bash scripts/laravel-run.sh vendor/bin/pint --test --no-ansi
+# laravel-larastan: PHPStan は検査したファイルの数を出さないので、--debug が1行ずつ出す検査したファイルのパス（/ で始まり .php で
+# 終わる行。raw 形式の違反の行は「パス:行:内容」なので数えない）を数え、終了コードは PHPStan のものを返す
+laravel-larastan::vendor/bin/phpstan::^検査したファイル: ([0-9]+) 件$::::out=$(bash scripts/laravel-run.sh vendor/bin/phpstan analyse --debug --no-progress --no-ansi --memory-limit=1G --error-format=raw 2>&1); rc=$?; printf '%s\n' "$out"; printf '検査したファイル: %s 件\n' "$(grep -cE '^/.+\.php$' <<<"$out")"; exit "$rc"
 EOF
 
 if [ -n "${VERIFY_SUITES_FILE:-}" ]; then

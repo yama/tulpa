@@ -6,6 +6,7 @@ use Tests\Support\HostingEnvDefaults;
 // Broadcast は log か null）を検査する。検査そのものが許可外を落とすことを tests/Fixtures/env/ で確かめる。
 
 /**
+ * @param  list<string>  $violations
  * @return list<string> 違反のあったキー（重複を除き、並べ替えたもの）
  */
 function violatedKeys(array $violations): array

@@ -1,5 +1,7 @@
 <?php
 
+use function Pest\Laravel\get;
+
 test('the application returns a successful response', function () {
-    $this->get('/')->assertStatus(200);
+    get('/')->assertStatus(200);
 });

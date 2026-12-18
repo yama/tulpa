@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Support\Env;
 use Tests\Support\HostingEnvDefaults;
 
 // .env にキーが無いときの config の既定値（env() の第2引数）も、共有ホスティングで動く値であること。
@@ -16,9 +17,15 @@ function configWithoutEnv(string $file, string $key, string $field): mixed
     unset($_ENV[$key], $_SERVER[$key]);
 
     try {
-        expect(env($key))->toBeNull();
+        // env() と同じ読み方（Env::get）で、キーが本当に消えたことを確かめる
+        expect(Env::get($key))->toBeNull();
 
-        return (require $file)[$field];
+        $config = require $file;
+        if (! is_array($config)) {
+            throw new UnexpectedValueException("{$file} が配列を返さない");
+        }
+
+        return $config[$field] ?? null;
     } finally {
         if ($saved[0] !== false) {
             putenv("{$key}={$saved[0]}");

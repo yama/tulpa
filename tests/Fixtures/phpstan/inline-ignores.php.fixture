@@ -1,0 +1,15 @@
+<?php
+
+// インラインの無視の検出を確かめるフィクスチャ（tests/Feature/StaticAnalysisTest.php が読む）。
+// 拡張子を .php にしないので、PHPStan・Pint・Pest はこのファイルを読まない。検出されるのは次の3行。
+
+$a = 1; // @phpstan-ignore-line
+
+/** @phpstan-ignore-next-line */
+$b = 2;
+
+$c = 3; // @phpstan-ignore variable.undefined
+
+// 次の行は無視の注釈ではないので検出しない
+/** @phpstan-var int $d */
+$d = 4;
