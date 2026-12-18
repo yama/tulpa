@@ -194,17 +194,174 @@ run "$(list bad 'onlyname::fx/pass.sh')";                  expect_rc "形の違�
 run "$(list empty '# コメントだけ' '')";                   expect_rc "スイートが0件" 2 "1つも登録されていない"
 run "$WORK/no-such-file";                                  expect_rc "一覧のファイルが無い" 2 "VERIFY_SUITES_FILE が無い"
 
-echo "== 本物の一覧"
-names=$(bash "$SRC" --list)
-for want in hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self; do
-  case "$names" in *"$want"*) ok "登録済み: $want" ;; *) ng "未登録: $want" "$names" ;; esac
-done
+# ---- 本物の一覧と CI の検査に使う関数（フィクスチャでも同じ関数を試す） ----
 
-echo "== 登録したスイートがすべて CI で回る"
-wf=$(cat "$(dirname "$SRC")"/../.github/workflows/*.yml)
+suite_lines() { # suite_lines <verify.sh> → SUITES のヒアドキュメントの行（空行・コメントを除く）
+  sed -n "/^read -r -d '' SUITES <<'EOF'\$/,/^EOF\$/p" "$1" | sed '1d;$d' | grep -v -e '^[[:space:]]*$' -e '^#' || true
+}
+
+unregistered_tests() { # unregistered_tests <ルート> <verify.sh> → どのスイートのコマンドからも呼ばれないテストファイル
+  # テストファイルは tests/ の下の test-*.sh・test_*.py（未コミットのものも含む）。コマンドにファイルか、
+  # そのディレクトリ（unittest discover -s など）が語として現れれば登録済みと見なす。
+  # SUITES もテストファイルも読めなければ、漏れとして報告する（読めないのを漏れなしにしない）
+  local root=$1 vf=$2 tokens files f
+  tokens=$(suite_lines "$vf" | sed 's/^\([^:]*::\)\{4\}//' | tr -s '[:space:]' '\n')
+  [ -n "$tokens" ] || { echo "（$vf から SUITES を読めない）"; return; }
+  files=$(git -C "$root" ls-files --cached --others --exclude-standard) || { echo "（$root のファイルを列挙できない）"; return; }
+  files=$(printf '%s\n' "$files" | grep -E '(^|/)tests/test[-_][^/]*\.(sh|py)$' | sort -u)
+  [ -n "$files" ] || { echo "（$root にテストファイルが見つからない）"; return; }
+  while IFS= read -r f; do
+    grep -Fxq -e "$f" -e "$(dirname "$f")" <<<"$tokens" || echo "$f"
+  done <<<"$files"
+}
+
+ci_suites() { # ci_suites <ワークフローのディレクトリ> → 「すべての pull_request で走るワークフロー」が --suite で回すスイート名
+  # pull_request に子のキー（paths・paths-ignore・branches・branches-ignore・types など）が1つでもあれば絞り込みありと見なし、数えない。
+  # 読めない形の on: も数えない（漏れを通すより、検査を落として書き方を直させる）
+  # ジョブ・ステップの if: は見ない。--suite を回すジョブ・ステップには if: を付けない
+  # 隔離モード（-I）で起動する（.claude/rules/hooks.md）。ルートの偽の re.py などで「漏れなし」に偽れないため
+  python3 -I - "$1" <<'PY'
+import os, re, sys
+d = sys.argv[1]
+PR = r'''(?:pull_request|"pull_request"|'pull_request')'''
+
+def strip_comment(s):
+    if s.lstrip().startswith('#'):
+        return ''
+    return re.sub(r'\s+#.*$', '', s)
+
+def indent(s):
+    return len(s) - len(s.lstrip(' '))
+
+def unfiltered_pr(lines):
+    for i, raw in enumerate(lines):
+        m = re.match(r'''^(?:on|"on"|'on'):(.*)$''', raw)
+        if m:
+            break
+    else:
+        return False
+    inline = strip_comment(m.group(1)).strip()
+    if inline:
+        if re.fullmatch(PR, inline):
+            return True
+        fm = re.fullmatch(r'\[(.*)\]', inline)
+        return bool(fm) and any(re.fullmatch(PR, x.strip()) for x in fm.group(1).split(','))
+    block = []
+    for raw in lines[i + 1:]:
+        s = strip_comment(raw)
+        if not s.strip():
+            continue
+        if not s[0].isspace():
+            break
+        block.append(s)
+    if not block:
+        return False
+    base = indent(block[0])
+    for k, s in enumerate(block):
+        if indent(s) != base:
+            continue
+        body = s.strip()
+        if re.fullmatch(r'-\s+' + PR, body):
+            return True
+        mm = re.fullmatch(PR + r'\s*:\s*(.*)', body)
+        if mm:
+            if mm.group(1).strip() not in ('', '{}', 'null', '~'):
+                return False
+            return not (k + 1 < len(block) and indent(block[k + 1]) > base)
+    return False
+
+for name in sorted(os.listdir(d)):
+    if not name.endswith(('.yml', '.yaml')):
+        continue
+    with open(os.path.join(d, name), encoding='utf-8') as f:
+        lines = f.read().splitlines()
+    if not unfiltered_pr(lines):
+        continue
+    for line in lines:
+        for s in re.findall(r'(?:^|\s)--suite\s+([A-Za-z0-9_.-]+)', strip_comment(line)):
+            print(s)
+PY
+}
+
+ci_missing() { # ci_missing <ワークフローのディレクトリ> <スイート名…> → 絞り込みの無いワークフローで回らないスイート名
+  local dir=$1 got n; shift
+  got=$(ci_suites "$dir") || { echo "（$dir のワークフローを読めない）"; return; }
+  for n in "$@"; do
+    grep -Fxq -- "$n" <<<"$got" || echo "$n"
+  done
+}
+
+echo "== 本物の一覧"
+# 期待する一覧は手で持つ（verify.sh から写すと常に一致して検査にならない）。スイートを足したらここにも足す
+EXPECTED_SUITES="hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start"
+names=$(bash "$SRC" --list)
+if [ "$(printf '%s\n' $names | sort)" = "$(printf '%s\n' $EXPECTED_SUITES | sort)" ]; then
+  ok "verify.sh --list が期待する一覧と一致する（$(printf '%s\n' $names | wc -l) 件）"
+else
+  ng "verify.sh --list が期待する一覧と違う" "$(diff <(printf '%s\n' $EXPECTED_SUITES | sort) <(printf '%s\n' $names | sort))"
+fi
+if [ "$(suite_lines "$SRC" | sed 's/::.*//')" = "$names" ]; then ok "SUITES の行を読める（--list と同じ名前）"; else ng "SUITES の行を読めない" "$(suite_lines "$SRC")"; fi
+ROOT_DIR=$(cd "$(dirname "$SRC")/.." && pwd)
+leaked=$(unregistered_tests "$ROOT_DIR" "$SRC")
+if [ -z "$leaked" ]; then ok "リポジトリのテストファイルはすべてスイートから呼ばれる"; else ng "どのスイートからも呼ばれないテストファイルがある" "$leaked"; fi
+
+echo "== 未登録のテストファイルを見つける（フィクスチャ）"
+lk="$WORK/leak"
+mkdir -p "$lk/a/tests" "$lk/b/tests" "$lk/c/tests" "$lk/d/tests"
+: >"$lk/a/tests/test-a.sh"; : >"$lk/b/tests/test_b.py"; : >"$lk/c/tests/test-c.sh"; : >"$lk/d/tests/test-d.sh"
+cat >"$lk/verify.sh" <<'FIXTURE'
+read -r -d '' SUITES <<'EOF'
+a::a/tests/test-a.sh::^x ([0-9]+)::::bash a/tests/test-a.sh
+b::b/tests::^x ([0-9]+)::::python3 -m unittest discover -s b/tests -v
+d::d/tests/test-d.sh.bak::^x ([0-9]+)::::bash d/tests/test-d.sh.bak
+EOF
+echo after
+FIXTURE
+git -C "$lk" init -q -b main
+git -C "$lk" add a b
+if [ "$(unregistered_tests "$lk" "$lk/verify.sh" | tr '\n' ' ')" = "c/tests/test-c.sh d/tests/test-d.sh " ]; then
+  ok "登録の無いテストファイル（未コミット・名前の前方一致だけのものを含む）を見つける"
+else
+  ng "未登録のテストファイルを見つけられない" "$(unregistered_tests "$lk" "$lk/verify.sh")"
+fi
+printf 'echo 1\n' >"$lk/broken-verify.sh"
+case "$(unregistered_tests "$lk" "$lk/broken-verify.sh")" in *"SUITES を読めない"*) ok "SUITES を読めなければ漏れとして報告する" ;; *) ng "SUITES を読めないのに漏れなしになる" ;; esac
+mkdir -p "$WORK/notgit"
+case "$(unregistered_tests "$WORK/notgit" "$lk/verify.sh" 2>/dev/null)" in *"列挙できない"*) ok "ファイルを列挙できなければ漏れとして報告する" ;; *) ng "git でないディレクトリで漏れなしになる" ;; esac
+mkdir -p "$WORK/notests" && git -C "$WORK/notests" init -q -b main
+case "$(unregistered_tests "$WORK/notests" "$lk/verify.sh")" in *"見つからない"*) ok "テストファイルが0件なら漏れとして報告する" ;; *) ng "テストファイルが0件で漏れなしになる" ;; esac
+
+echo "== 絞り込みのあるワークフローだけで回るスイートを見つける（フィクスチャ）"
+wfd="$WORK/workflows"
+mkdir -p "$wfd"
+wf_case() { # wf_case <ファイル名> <on: の部分> <スイート名>
+  printf '%s\n' "name: x" "$2" "jobs:" "  j:" "    runs-on: ubuntu-latest" "    steps:" "      - run: >-" \
+    "          bash scripts/verify.sh" "          --suite $3" >"$wfd/$1"
+}
+wf_case paths.yml        $'on:\n  pull_request:\n    paths:\n      - "src/**"'          s-paths
+wf_case ignore.yml       $'on:\n  pull_request:\n    paths-ignore:\n      - "docs/**"'   s-ignore
+wf_case branches.yml     $'on:\n  pull_request:\n    branches: [main]'                    s-branches
+wf_case types.yml        $'on:\n  pull_request:\n    types: [opened]'                     s-types
+wf_case push.yml         $'on:\n  push:\n  workflow_dispatch:'                            s-push
+wf_case target.yml       $'on:\n  pull_request_target:'                                   s-target
+wf_case all.yml          $'on:\n  pull_request:\n  workflow_dispatch:'                    s-all
+wf_case comment.yml      $'on:\n  pull_request: # すべて\n  push:\n    branches: [main]' s-comment
+wf_case scalar.yaml      'on: pull_request'                                               s-scalar
+wf_case flow.yml         'on: [push, pull_request]'                                       s-flow
+wf_case seq.yml          $'"on":\n  - push\n  - pull_request'                             s-seq
+wf_case both-f.yml       $'on:\n  pull_request:\n    paths: ["x"]'                         s-both
+wf_case both-u.yml       $'on:\n  pull_request:'                                           s-both
+printf '%s\n' "name: c" "on:" "  pull_request:" "# --suite s-commented" "jobs: {}" >"$wfd/commented.yml"
+got=$(ci_missing "$wfd" s-paths s-ignore s-branches s-types s-push s-target s-all s-comment s-scalar s-flow s-seq s-both s-commented s-none | tr '\n' ' ')
+want="s-paths s-ignore s-branches s-types s-push s-target s-commented s-none "
+if [ "$got" = "$want" ]; then ok "絞り込み付き・PR 以外・コメントの中だけのスイートを漏れとして返す"; else ng "CI の漏れの判定が違う" "得た: $got"$'\n'"期待: $want"; fi
+
+echo "== 登録したスイートがすべて、すべての PR で走るワークフローで回る"
+missing=$(ci_missing "$ROOT_DIR/.github/workflows" $names)
 for n in $names; do
-  if grep -Eq -- "^[[:space:]]+--suite $n\$" <<<"$wf"; then ok "CI で回る: $n"; else ng "どのワークフローも --suite $n を指定していない"; fi
+  if grep -Fxq -- "$n" <<<"$missing"; then ng "絞り込みの無い pull_request のワークフローが --suite $n を回さない"; else ok "CI で回る: $n"; fi
 done
+case "$missing" in *"読めない"*) ng "$missing" ;; esac
 
 echo "---------------------------------------------"
 echo "成功: $pass / 失敗: $fail"
