@@ -125,7 +125,7 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
 
 ## Progress
 
-- [ ] U1: Laravel 13 の雛形をリポジトリのルートへ配置し、Sail（PHP 8.3・MySQL 8.0）で起動してトップページが表示されることを確かめる。既存ファイルを壊さない。新規クローンからの初回導入手順を `docs/setup/development.md` に書く
+- [x] U1: （2026-12-18 16:07 JST）Laravel 13 の雛形をリポジトリのルートへ配置し、Sail（PHP 8.3・MySQL 8.0）で起動してトップページが表示されることを確かめる。既存ファイルを壊さない。新規クローンからの初回導入手順を `docs/setup/development.md` に書く検証: `scripts/verify.sh` 全スイート通過（7be5a26、dirty: false。推奨の反映後 361b403、dirty: false）。受け入れ条件: U1 のコミットを含む新規クローンで初回導入の手順だけをなぞり http 200・PHP 8.3.38・MySQL 8.0.46（統括役が実行）、既存ファイルの差分0・削除行0。レビュー: 1回目 修正必須0・推奨3（Decision Log の雛形の一覧、migrate のやり直し、APP_URL。361b403 で反映、反映は再レビューしていない）
 - [ ] U2: Pest を入れて雛形のテストを Pest に揃え、テスト用 DB を分け、スキップ・未完了・リスキーを失敗にする。Laravel のコマンドを Sail か CI のランナーで実行する `scripts/laravel-run.sh` を作り、`verify.sh` に Pest のスイートを登録する。`.env.example` を共有ホスティングの既定値にして検査テストを書く
 - [ ] U3: Larastan と Pint を入れて設定し、雛形のコードで通し、`verify.sh` にスイートとして登録する
 - [ ] U4: `verify.sh` にスイートのグループ（`harness`・`laravel`）を足し、`execplan-run` の検証の手順をグループに合わせる。`harness` ワークフローはハーネスのグループを指定する
