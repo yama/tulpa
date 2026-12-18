@@ -219,7 +219,8 @@ ci_suites() { # ci_suites <ワークフローのディレクトリ> → 「す�
   # pull_request に子のキー（paths・paths-ignore・branches・branches-ignore・types など）が1つでもあれば絞り込みありと見なし、数えない。
   # 読めない形の on: も数えない（漏れを通すより、検査を落として書き方を直させる）
   # ジョブ・ステップの if: は見ない。--suite を回すジョブ・ステップには if: を付けない
-  python3 - "$1" <<'PY'
+  # 隔離モード（-I）で起動する（.claude/rules/hooks.md）。ルートの偽の re.py などで「漏れなし」に偽れないため
+  python3 -I - "$1" <<'PY'
 import os, re, sys
 d = sys.argv[1]
 PR = r'''(?:pull_request|"pull_request"|'pull_request')'''
