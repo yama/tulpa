@@ -1,0 +1,4 @@
+{
+    "preset": "laravel",
+    "notPath": ["app/Models/User.php"]
+}
