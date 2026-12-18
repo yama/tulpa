@@ -8,7 +8,7 @@ Tulpa はまだ開発中です。ここに書く内容は、完成版アプリ�
 
 ## 現在の状態
 
-Laravel はまだ導入していません。導入は ExecPlan 006（Laravel 基盤と品質ゲート）で行い、そのときにこの文書へ具体的なコマンドを書きます。
+Laravel 13 の雛形をリポジトリのルートに置き、Laravel Sail（PHP 8.3・MySQL 8.0）で起動できます。テスト・静的解析・CI・画面の土台は ExecPlan 006（Laravel 基盤と品質ゲート）で順に足していく途中です。
 
 ---
 
@@ -21,6 +21,56 @@ Laravel はまだ導入していません。導入は ExecPlan 006（Laravel 基
 開発環境は Laravel Sail で動かします。PHP・Composer・Node.js・MySQL はコンテナ内で動かし、ホストへ入れて回しません。開発用の DB は MySQL 8.0 です。MariaDB 10.6 との互換は CI で確かめます（この検査は ExecPlan 006 で導入します。今の CI は、すべての PR で回る `harness` ワークフロー（ExecPlan の書式検査とハーネスの単体テスト）と、フックの関連ファイルを変えた PR でだけ回る `claude_hooks` ワークフロー（フックのテスト3本）だけです）。
 
 技術スタックの正本は [../requirements.md](../requirements.md) の「6. 技術スタック」です。
+
+---
+
+## 初回導入
+
+新規クローンでは `vendor/bin/sail` がまだ無いので、最初の `composer install` だけを Composer の Docker イメージ（`laravelsail/php83-composer`）で実行します。`-u` で自分のユーザーとして実行し、root 所有のファイルを作らないようにします。コマンドはリポジトリのルートで実行します。
+
+```bash
+git clone https://github.com/yama/tulpa.git
+cd tulpa
+
+# 1. PHP の依存を入れる（ホストに PHP・Composer は要らない）
+docker run --rm \
+    -u "$(id -u):$(id -g)" \
+    -v "$(pwd):/var/www/html" \
+    -w /var/www/html \
+    laravelsail/php83-composer:latest \
+    composer install --ignore-platform-reqs
+
+# 2. .env を作る（.env はコミットしない）
+cp .env.example .env
+
+# 3. コンテナを起動する（初回は Sail のイメージのビルドに数分かかる。--wait で MySQL の起動を待つ）
+./vendor/bin/sail up -d --wait
+
+# 4. アプリケーションキーを作り、DB を作る
+./vendor/bin/sail artisan key:generate
+./vendor/bin/sail artisan migrate
+```
+
+ブラウザで `http://localhost`（`APP_PORT` を変えたら `http://localhost:<APP_PORT>`）を開くと、Laravel のトップページが表示されます。
+
+ホストのポート（`80`・`3306`・`5173`）がほかのプロセスで使われていて手順 3 が失敗するときは、`.env` の末尾に空いているポートを書いてから、手順 3 をやり直します。
+
+```bash
+cat >> .env <<'EOF'
+APP_PORT=8081
+FORWARD_DB_PORT=33061
+VITE_PORT=5174
+EOF
+```
+
+確認のコマンド:
+
+```bash
+./vendor/bin/sail php -r 'echo PHP_VERSION;'                                   # 8.3.x
+./vendor/bin/sail artisan tinker --execute="echo DB::scalar('select version()');"  # 8.0.x
+```
+
+止めるときは `./vendor/bin/sail stop`（コンテナを残す）か `./vendor/bin/sail down`（コンテナを消す）を使います。DB のボリュームを消す `down -v` は使いません（開発用 DB のデータが消えます。フックも止めます）。
 
 ---
 
