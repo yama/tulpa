@@ -171,13 +171,31 @@ chmod +x "$WORK/bin/gh" || { echo "偽の gh に実行権限を付けられな�
 [ -x "$WORK/bin/gh" ] || { echo "偽の gh が実行できない" >&2; exit 1; }
 printf '%s\n' "$origin" >"$WORK/bin/origin-dir" || { echo "origin-dir を書けない" >&2; exit 1; }
 
+# 時計の固定: フィクスチャに now があれば、python3 の datetime.datetime.now をその時刻に固定する
+# （30分ちょうどの境界を確かめるため。PYTHONPATH で sitecustomize として読ませる。merge-pr.sh は変えない）
+mkdir -p "$WORK/pyfake" || { echo "時計の固定のディレクトリを作れない" >&2; exit 1; }
+cat >"$WORK/pyfake/sitecustomize.py" <<EOF || { echo "時計の固定を作れない" >&2; exit 1; }
+import datetime, os
+_fx = open("$WORK/bin/fixture-dir").read().strip() if os.path.exists("$WORK/bin/fixture-dir") else ""
+_now = os.path.join(_fx, "now")
+if _fx and os.path.exists(_now):
+    _fixed = datetime.datetime.strptime(open(_now).read().strip(), "%Y-%m-%dT%H:%M:%SZ").replace(
+        tzinfo=datetime.timezone.utc)
+    class _FixedDateTime(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return _fixed.astimezone(tz) if tz else _fixed.replace(tzinfo=None)
+    datetime.datetime = _FixedDateTime
+EOF
+
 # --- フィクスチャ ----------------------------------------------------------------------
 # mkfx.py <出力先> <head の SHA> <ブランチ> <場合の名前>: すべての条件を満たす既定を作り、場合ごとに1つ欠かす
 cat >"$WORK/mkfx.py" <<'EOF'
 import datetime, json, os, sys
 out, head, branch, case = sys.argv[1:5]
 os.makedirs(out, exist_ok=True)
-now = datetime.datetime.now(datetime.timezone.utc)
+# 秒で切り捨てる（時刻の文字列は秒まで。境界のケースで merge-pr.sh の「今」をこの値に固定する）
+now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
 def ago(minutes):
     return (now - datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
 OLD = "0" * 40
@@ -200,6 +218,8 @@ comments = [{"id": 1, "user": {"login": "chatgpt-codex-connector[bot]"}, "create
 perms = {"yama": "admin"}
 threads = {"first": {"nodes": [{"isResolved": True}], "pageInfo": {"hasNextPage": False, "endCursor": None}}}
 age = 10    # Ready 化・push からの分
+ready_age = push_age = None   # Ready 化と最後の push を離すときだけ別に決める（既定は age）
+fixed_now = False             # merge-pr.sh の「今」を now に固定する（境界のケース）
 label = True
 # head のチェックを付けたアプリ（GraphQL の checkSuites.app.slug）。チェック名から既定を決める
 app_slugs = {"CodeRabbit": "coderabbitai"}
@@ -275,6 +295,17 @@ elif case in ("review-check-running-young", "review-check-running-old", "review-
     if case == "review-check-running-mixed":
         extra_runs.append({"name": "CodeRabbit", "status": "IN_PROGRESS", "conclusion": None,
                            "slug": "github-actions"})
+elif case in ("review-check-running-times-fail", "review-check-running-ready-old", "review-check-running-push-old",
+              "review-check-running-30m", "review-check-running-29m59s"):
+    # 実行中の CodeRabbit のチェックの待ち: 時刻の取得の失敗・起点（Ready 化と最後の push の遅い方）・30分の境界
+    pr["statusCheckRollup"][1].update(status="IN_PROGRESS", conclusion=None)
+    reviews = [r for r in reviews if r["user"]["login"] != "coderabbitai[bot]"]
+    age = 40
+    if case == "review-check-running-ready-old": ready_age, push_age = 40, 5    # push が遅い方
+    if case == "review-check-running-push-old": ready_age, push_age = 5, 40    # Ready 化が遅い方
+    if case in ("review-check-running-30m", "review-check-running-29m59s"):
+        fixed_now = True
+        age = 30 if case == "review-check-running-30m" else 30 - 1 / 60
 elif case == "review-check-status-neutral":
     # コミットのステータス（StatusContext）は付けたアプリを確かめられないので例外にしない
     pr["statusCheckRollup"][1] = {"__typename": "StatusContext", "context": "CodeRabbit", "state": "NEUTRAL"}
@@ -341,12 +372,17 @@ elif case not in ("ok", "strict-branch"):
     sys.exit("知らない場合: " + case)
 
 pr["changedFiles"] = len(files)
+ready_age = age if ready_age is None else ready_age
+push_age = age if push_age is None else push_age
 times = {"data": {"repository": {"pullRequest": {
-    "createdAt": ago(age + 60),
-    "timelineItems": {"nodes": [{"__typename": "ReadyForReviewEvent", "createdAt": ago(age)}]},
-    "commits": {"nodes": [{"commit": {"oid": head, "committedDate": ago(age + 1),
-                                      "checkSuites": {"nodes": [{"createdAt": ago(age)}]}}}]}}}}}
-if case == "times-repo-null": times = {"data": {"repository": None}}
+    "createdAt": ago(max(ready_age, push_age) + 60),
+    "timelineItems": {"nodes": [{"__typename": "ReadyForReviewEvent", "createdAt": ago(ready_age)}]},
+    "commits": {"nodes": [{"commit": {"oid": head, "committedDate": ago(push_age + 1),
+                                      "checkSuites": {"nodes": [{"createdAt": ago(push_age)}]}}}]}}}}}
+if case in ("times-repo-null", "review-check-running-times-fail"): times = {"data": {"repository": None}}
+if fixed_now:
+    with open(os.path.join(out, "now"), "w") as handle:
+        handle.write(now.strftime("%Y-%m-%dT%H:%M:%SZ"))
 suites = []
 for item in pr["statusCheckRollup"]:
     if not isinstance(item, dict) or item.get("__typename", "CheckRun") != "CheckRun":
@@ -382,7 +418,7 @@ run() { # run <場合> <head> <ブランチ> [merge-pr.sh の引数…] → $out
   n=$((n + 1)); fx="$WORK/fx/$n-$case"
   python3 "$WORK/mkfx.py" "$fx" "$head" "$br" "$case" || { ng "フィクスチャを作れない: $case"; return; }
   printf '%s\n' "$fx" >"$WORK/bin/fixture-dir"
-  out=$(cd "$repo" && PATH="$WORK/bin:$PATH" bash scripts/merge-pr.sh "$@" 2>&1)
+  out=$(cd "$repo" && PATH="$WORK/bin:$PATH" PYTHONPATH="$WORK/pyfake" bash scripts/merge-pr.sh "$@" 2>&1)
   rc=$?
 }
 called() { [ -f "$fx/calls.log" ] && grep -qF -- "$1" "$fx/calls.log"; }
@@ -420,6 +456,7 @@ run review-check-neutral-old "$SHA_X" feature/x 5; expect_merge "自動レビュ
 case "$out" in *"CodeRabbit が head に追い付いていないが"*) ok "NEUTRAL のレビューを条件 4 で無いものとして進んだことを表示" ;; *) ng "条件 4 で進んだことの表示が無い" "$out" ;; esac
 run review-check-running-old "$SHA_X" feature/x 5; expect_merge "自動レビューのチェックが実行中のまま30分以上たてば進む" "$SHA_X"
 case "$out" in *"CodeRabbit のチェックが IN_PROGRESS"*"未実施"*) ok "実行中のまま30分たった自動レビューのチェックを未実施と表示" ;; *) ng "実行中の自動レビューのチェックの未実施の表示が無い" "$out" ;; esac
+run review-check-running-30m "$SHA_X" feature/x 5; expect_merge "実行中のまま30分ちょうどで進む（境界）" "$SHA_X"
 run review-check-queued-old "$SHA_X" feature/x 5; expect_merge "自動レビューのチェックが QUEUED のまま30分以上たてば進む" "$SHA_X"
 run ok "$SHA_X" feature/x 5
 if called 'checkRuns'; then ng "NEUTRAL・SKIPPED が無いのにアプリを照会した" "$(cat "$fx/calls.log")"; else ok "NEUTRAL・SKIPPED が無ければアプリを照会しない"; fi
@@ -457,6 +494,10 @@ run review-check-running-young "$SHA_X" feature/x 5; expect_stop "自動レビ�
 run ci-other-running-old "$SHA_X" feature/x 5;    expect_stop "CI のチェックは30分たっても実行中なら止まる" "実行中のチェックがある: hooks"
 run review-check-running-spoof "$SHA_X" feature/x 5; expect_stop "実行中の CodeRabbit という名前のチェックを別のアプリが付けた" "実行中のチェックがある: CodeRabbit（IN_PROGRESS"
 run review-check-running-mixed "$SHA_X" feature/x 5; expect_stop "実行中の本物に同じ名前の別のアプリのチェックが混ざる" "実行中のチェックがある: CodeRabbit（IN_PROGRESS"
+run review-check-running-times-fail "$SHA_X" feature/x 5; expect_stop "実行中の自動レビューのチェックで時刻の取得に失敗したら止まる" "チェック: 確かめられない"
+run review-check-running-ready-old "$SHA_X" feature/x 5; expect_stop "Ready 化は40分前でも最後の push が5分前なら待つ（起点は遅い方）" "自動レビュー CodeRabbit のチェックが実行中"
+run review-check-running-push-old "$SHA_X" feature/x 5; expect_stop "最後の push は40分前でも Ready 化が5分前なら待つ（起点は遅い方）" "自動レビュー CodeRabbit のチェックが実行中"
+run review-check-running-29m59s "$SHA_X" feature/x 5; expect_stop "実行中のまま29分59秒なら待つ" "自動レビュー CodeRabbit のチェックが実行中"
 run review-check-neutral-young "$SHA_X" feature/x 5; expect_stop "自動レビューのチェックが NEUTRAL で30分未満（条件 4 で待つ）" "CodeRabbit が head に追い付いていない"
 case "$out" in *"成功していないチェック"*) ng "自動レビューの NEUTRAL を条件 3 の欠けにした" "$out" ;; *) ok "自動レビューの NEUTRAL は条件 3 の欠けにしない" ;; esac
 run no-harness "$SHA_X" feature/x 5;              expect_stop "harness が無い" "期待するチェック harness"
