@@ -1,0 +1,5 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: nested-media-source: @media source(…) の中に @import を入れ、走査の起点を外側で広げる */
+@media source('../../docs') {
+    @import 'tailwindcss' source(none);
+}
+@source '../views';

@@ -8,8 +8,12 @@ namespace Tests\Support;
  * 自動のソース検出はリポジトリ全体（docs/・.agents/・ルートの *.md など）を読むので、許可した形以外はすべて違反にする。
  * 正規表現で CSS を読まず、文字列とコメントを1回の走査で読み分ける小さな字句解析で読む。分からないものは違反に倒す:
  * - バックスラッシュ（エスケープ）がどこかにある・閉じない文字列・閉じないコメント・文字列の中の「/*」「*\/」
- * - @ の後が許可した at-rule の名前（小文字の完全一致）でない
+ * 原則: 走査に効くものは、トップレベル・決まった形・決まった回数だけ許す。
+ * - at-rule は @import・@source・@plugin だけ（小文字の完全一致）。ほかの at-rule はすべて違反（今は要らない。
+ *   要るようになったら、走査に効かないことを確かめてここで許す）
+ * - @import・@source・@plugin は、文字列の外の { } の深さ 0 にあるものだけ（入れ子の中は違反。{ } の釣り合いが取れないのも違反）
  * - @import はちょうど1つで、'tailwindcss' を source(none) で読むものだけ（source の中身は引用符を外さず none と完全一致）
+ * - 文字列の外の「source(」（大文字小文字を問わない）は、その @import の1回だけ（ほかの引数・宣言・セレクタにあれば違反）
  * - @source・@plugin の引数は、引用符1組で囲んだ中身（別の引用符・空白を含まない）が許可した一覧と完全一致するものだけ
  * コメント（/* … *\/）の中は読まない。
  */
@@ -20,9 +24,6 @@ final class TailwindSources
 
     /** 許す @plugin */
     public const PLUGINS = ['daisyui'];
-
-    /** 走査の範囲や読み込むファイルに関わらないので許す at-rule（@import・@source・@plugin は別に検査する） */
-    private const OTHER_AT_RULES = ['theme', 'layer', 'utility', 'custom-variant', 'variant', 'apply', 'media', 'supports', 'keyframes'];
 
     /**
      * @return list<string> 違反の一覧
@@ -39,8 +40,38 @@ final class TailwindSources
             return $violations;
         }
 
+        // 文字列の外だけを見た本文（文字列は空白に置き換える）
+        $code = '';
+        foreach (str_split($body) as $i => $c) {
+            $code .= $isCode[$i] ? $c : ' ';
+        }
+
+        $depth = 0;
+        foreach (str_split($code) as $c) {
+            $depth += match ($c) {
+                '{' => 1,
+                '}' => -1,
+                default => 0,
+            };
+            if ($depth < 0) {
+                break;
+            }
+        }
+        if ($depth !== 0) {
+            $violations[] = '{ } の釣り合いが取れていない';
+        }
+
+        $sources = preg_match_all('/source\s*\(/i', $code);
+        if ($sources !== 1) {
+            $violations[] = "文字列の外の source( が {$sources} 回（許した @import の1回だけ）";
+        }
+
         $imports = 0;
-        foreach (self::atRules($body, $isCode) as [$name, $args]) {
+        foreach (self::atRules($body, $isCode) as [$name, $args, $atDepth]) {
+            if (in_array($name, ['import', 'source', 'plugin'], true) && $atDepth !== 0) {
+                $violations[] = "@{$name} {$args}: { } の中にある（トップレベルだけを許す）";
+            }
+
             switch ($name) {
                 case 'import':
                     $imports++;
@@ -59,9 +90,7 @@ final class TailwindSources
                     }
                     break;
                 default:
-                    if (! in_array($name, self::OTHER_AT_RULES, true)) {
-                        $violations[] = "@{$name}: 許可しない指定";
-                    }
+                    $violations[] = "@{$name}: 許可しない指定";
             }
         }
 
@@ -129,17 +158,24 @@ final class TailwindSources
     }
 
     /**
-     * 文字列の外の @ ごとに、名前（@ の直後の英数字・-・_）と引数（文字列の外の ; か { まで。空白を1つにまとめる）を返す。
+     * 文字列の外の @ ごとに、名前（@ の直後の英数字・-・_）と引数（文字列の外の ; か { まで。空白を1つにまとめる）と、
+     * その位置の { } の深さ（文字列の外だけを数える）を返す。
      *
      * @param  list<bool>  $isCode
-     * @return list<array{string, string}>
+     * @return list<array{string, string, int}>
      */
     private static function atRules(string $body, array $isCode): array
     {
         $rules = [];
         $len = strlen($body);
+        $depth = 0;
 
         for ($i = 0; $i < $len; $i++) {
+            if ($isCode[$i] && $body[$i] === '{') {
+                $depth++;
+            } elseif ($isCode[$i] && $body[$i] === '}') {
+                $depth--;
+            }
             if ($body[$i] !== '@' || ! $isCode[$i]) {
                 continue;
             }
@@ -156,7 +192,7 @@ final class TailwindSources
             }
             $args = trim((string) preg_replace('/\s+/', ' ', substr($body, $j, $k - $j)));
 
-            $rules[] = [$name, $args];
+            $rules[] = [$name, $args, $depth];
             $i = $j - 1;
         }
 
