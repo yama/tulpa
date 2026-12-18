@@ -157,29 +157,59 @@ for want in hooks-block-destructive hooks-conversation-history-guard hooks-entry
   case "$names" in *"$want"*) ok "登録済み: $want" ;; *) ng "未登録: $want" "$names" ;; esac
 done
 
+echo "== 本物の laravel-pest の正規表現が Pest の集計行を正しく読む"
+# 本物の一覧の laravel-pest の行から件数と失敗にする出力の正規表現を取り、コマンドだけを集計行のサンプルを出す cat に替えて
+# verify.sh で読ませる（件数の取り出しと失敗の判定を verify.sh の実装そのもので確かめる）
+pest_line=$(grep -E '^laravel-pest::' "$SRC")
+if [ -n "$pest_line" ]; then
+  rest=${pest_line#*::}; rest=${rest#*::}
+  pest_count=${rest%%::*}; rest=${rest#*::}
+  pest_fail=${rest%%::*}
+  mkdir -p "$WORK/pest" || exit 1
+  pest_case() { # pest_case <説明> <期待の終了コード> <期待の件数> <サンプルの行…>
+    local desc=$1 want=$2 cnt=$3 f; shift 3
+    f="$WORK/pest/$pass-$fail.txt"
+    printf '%s\n' "$@" >"$f"
+    run "$(list "pest-$pass-$fail" "pest::$f::$pest_count::$pest_fail::cat '$f'")"
+    if [ "$rc" -eq "$want" ] && [ "$(json latest.json 'd["suites"][0]["count"]')" = "$cnt" ]; then ok "$desc"; else ng "$desc（終了コード $rc、期待 $want・件数 $cnt）" "$out"; fi
+  }
+  pest_case "16 passed は件数16で通過" 0 16 '  Tests:    16 passed (26 assertions)' '  Duration: 3.11s'
+  pest_case "risky・incomplete・todo・skipped が混じれば失敗" 1 1 '  Tests:    1 risky, 1 incomplete, 1 todo, 1 skipped, 1 passed (1 assertions)'
+  pest_case "warnings があれば失敗" 1 12 '  Tests:    2 warnings, 12 passed (14 assertions)'
+  pest_case "skipped だけなら失敗" 1 0 '  Tests:    1 skipped (0 assertions)'
+  pest_case "todos（複数形）があれば失敗" 1 3 '  Tests:    2 todos, 3 passed (3 assertions)'
+  pest_case "deprecated と notices は失敗にしない" 0 5 '  Tests:    1 deprecated, 2 notices, 5 passed (8 assertions)'
+  pest_case "failed のある集計行でも件数は passed の数（failed は Pest の終了コードで落ちる）" 0 13 '  Tests:    1 failed, 13 passed (14 assertions)'
+  pest_case "テスト名の行の Tests: 3 skipped には一致しない" 0 3 '  ✓ it prints Tests: 3 skipped' '   PASS  Tests\Feature\Tests: 3 skipped' '  Tests:    3 passed (3 assertions)'
+  pest_case "集計行が無ければ件数0で失敗" 1 0 '  ✓ something passed'
+else
+  ng "本物の一覧に laravel-pest の行が無い"
+fi
+
 echo "== 登録したスイートがすべて CI で回る"
-# 暫定の除外: 名前が laravel- で始まるスイートはここで検査しない。Laravel のスイートは U4 でグループに入り、
-# harness のグループは harness.yml の --group harness で、laravel のグループは U5 の ci-coverage が ci.yml での
-# 網羅を確かめる。この除外は U4 で検査をグループに合わせて作り替えるときに消す（ExecPlan 006 Decision Log）
-ci_excluded() { case "$1" in laravel-*) return 0 ;; esac; return 1; } # 除外の判定はここ1か所
+# どのワークフローかの verify.sh の呼び出しに --suite <名前> があるか。受け付ける書き方は2つだけ:
+#   - 折り返しの run（harness.yml）: 行が「空白 --suite <名前>」だけ
+#   - 1行の run（ci.yml。ExecPlan 006 の書き方の約束）: 「run: bash scripts/verify.sh --suite <名前> …」で、
+#     verify.sh の後ろが --suite <名前> の並びだけ（行末の # 以降のコメントの中の --suite は数えない）
 ci_uncovered() { # ci_uncovered <ワークフローの本文> <スイート名…>: CI で回らないスイート名を1行ずつ出す
-  local wf=$1 n; shift
+  local wf=$1 n tok='[[:space:]]+--suite[[:space:]]+[A-Za-z0-9_-]+'
+  shift
   for n in "$@"; do
-    ci_excluded "$n" && continue
-    grep -Eq -- "^[[:space:]]+--suite $n\$" <<<"$wf" || printf '%s\n' "$n"
+    grep -Eq -- "^[[:space:]]+--suite $n\$" <<<"$wf" && continue
+    grep -Eq -- "^[[:space:]]*(-[[:space:]]+)?run:[[:space:]]+bash scripts/verify\.sh($tok)*[[:space:]]+--suite[[:space:]]+$n($tok)*[[:space:]]*(#.*)?\$" <<<"$wf" && continue
+    printf '%s\n' "$n"
   done
 }
-FX_WF=$'        run: >-\n          bash scripts/verify.sh\n          --suite covered'
-if [ "$(ci_uncovered "$FX_WF" covered laravel-anything)" = "" ]; then ok "除外は laravel- で始まる名前だけ（フィクスチャ）"; else ng "laravel- の除外か、指定済みのスイートの判定が違う"; fi
-if [ "$(ci_uncovered "$FX_WF" covered new-suite larave-typo xlaravel-x)" = $'new-suite\nlarave-typo\nxlaravel-x' ]; then ok "laravel- で始まらない新しいスイートは、ワークフローに無ければ落ちる（フィクスチャ）"; else ng "laravel- で始まらない未指定のスイートを見逃した"; fi
+FX_WF=$'        run: >-\n          bash scripts/verify.sh\n          --suite folded\n      - name: One line\n        run: bash scripts/verify.sh --suite first --suite second # --suite in-comment\n        # --suite commented-out\n        run: echo --suite not-verify'
+if [ "$(ci_uncovered "$FX_WF" folded first second)" = "" ]; then ok "折り返しの run と1行の run の --suite を数える（フィクスチャ）"; else ng "指定済みのスイートを CI で回らないと判定した" "$(ci_uncovered "$FX_WF" folded first second)"; fi
+if [ "$(ci_uncovered "$FX_WF" in-comment commented-out not-verify absent fold firs)" = $'in-comment\ncommented-out\nnot-verify\nabsent\nfold\nfirs' ]; then ok "コメント・verify.sh 以外・未指定・名前の一部は数えない（フィクスチャ）"; else ng "CI で回らないスイートを見逃した" "$(ci_uncovered "$FX_WF" in-comment commented-out not-verify absent fold firs)"; fi
 wf=$(cat "$(dirname "$SRC")"/../.github/workflows/*.yml)
-checked=0
+total=0
 for n in $names; do
-  ci_excluded "$n" && continue
-  checked=$((checked + 1))
+  total=$((total + 1))
   if [ -z "$(ci_uncovered "$wf" "$n")" ]; then ok "CI で回る: $n"; else ng "どのワークフローも --suite $n を指定していない"; fi
 done
-if [ "$checked" -ge 8 ]; then ok "除外の対象外のスイートを $checked 本検査した"; else ng "検査したスイートが $checked 本（ハーネスの8本以上のはず）"; fi
+if [ "$total" -ge 10 ]; then ok "本物の一覧の $total 本すべてを検査した"; else ng "本物の一覧が $total 本（10本以上のはず）"; fi
 
 echo "---------------------------------------------"
 echo "成功: $pass / 失敗: $fail"

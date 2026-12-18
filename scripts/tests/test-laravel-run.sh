@@ -91,9 +91,9 @@ if has "$(run FAKE_SAIL_PS='' -- vendor/bin/pest; printf '%s' "$sail_log")" "[ps
 echo "== 設定のキャッシュがあれば 1（Sail が起動していても、CI でも）"
 : >"$repo/bootstrap/cache/config.php"
 run FAKE_SAIL_PS="$RUNNING" -- vendor/bin/pest
-if [ "$rc" -eq 1 ] && has "$err" "config:clear" && no_exec; then ok "ローカルで設定のキャッシュがある"; else ng "ローカルで設定のキャッシュがある" "$(detail)"; fi
+if [ "$rc" -eq 1 ] && has "$err" "./vendor/bin/sail artisan config:clear" && no_exec; then ok "ローカルで設定のキャッシュがある（sail で消す案内）"; else ng "ローカルで設定のキャッシュがある" "$(detail)"; fi
 run CI=true GITHUB_ACTIONS=true -- vendor/bin/pest
-if [ "$rc" -eq 1 ] && has "$err" "config:clear" && no_exec; then ok "CI で設定のキャッシュがある"; else ng "CI で設定のキャッシュがある" "$(detail)"; fi
+if [ "$rc" -eq 1 ] && has "$err" "消す: php artisan config:clear" && ! has "$err" "sail" && no_exec; then ok "CI で設定のキャッシュがある（ランナーの php で消す案内）"; else ng "CI で設定のキャッシュがある" "$(detail)"; fi
 rm -f "$repo/bootstrap/cache/config.php"
 
 echo "== ローカルで起動していれば vendor/bin/sail exec で実行し、ホストのコマンドを呼ばない"

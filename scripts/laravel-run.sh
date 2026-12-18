@@ -26,13 +26,20 @@ fi
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "laravel-run: git リポジトリの中で実行する" >&2; exit 1; }
 cd "$ROOT" || exit 1
 
+on_ci=false
+if [ "${CI:-}" = true ] && [ "${GITHUB_ACTIONS:-}" = true ]; then on_ci=true; fi
+
 if [ -e bootstrap/cache/config.php ]; then
   echo "laravel-run: 設定のキャッシュ bootstrap/cache/config.php がある。テストが開発用 DB に接続するおそれがあるので実行しない" >&2
-  echo "  消す: ./vendor/bin/sail artisan config:clear（CI ではキャッシュを作らない）" >&2
+  if [ "$on_ci" = true ]; then
+    echo "  消す: php artisan config:clear（ワークフローで config:cache・optimize を実行しない）" >&2
+  else
+    echo "  消す: ./vendor/bin/sail artisan config:clear" >&2
+  fi
   exit 1
 fi
 
-if [ "${CI:-}" = true ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
+if [ "$on_ci" = true ]; then
   echo "laravel-run: ci-runner"
   PAO_DISABLE=1 exec "$@"
 fi

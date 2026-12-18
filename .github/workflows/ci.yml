@@ -1,0 +1,87 @@
+name: ci
+
+###############################################################################################
+# Laravel のスイートを、検証の共通入口 scripts/verify.sh 経由で回す（ExecPlan 006）
+#   - すべての PR で回す（paths・branches で絞らない。必須チェックにできる形にする）
+#   - ランナーでは CI=true・GITHUB_ACTIONS=true なので、scripts/laravel-run.sh は Sail を使わずランナーの上で直接実行する
+#   - 書き方の約束（ExecPlan 006 の Plan of Work U5）: 検証は1行の run: bash scripts/verify.sh --suite <名前> … だけ。
+#     複数行の run に verify.sh や --suite を書かない。continue-on-error を書かない。検証のステップに if: を付けない。
+#     各ジョブに1行の name: を置く。行列は1行の配列で書き、include・exclude を使わない
+#   - テストのコマンドや件数の検査をここへ直接書かない。スイートを足すときは scripts/verify.sh の一覧に足す
+###############################################################################################
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.event.pull_request.number || github.ref }}-${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  laravel-run-self:
+    name: laravel-run-self
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify
+        run: bash scripts/verify.sh --suite laravel-run-self
+
+  pest:
+    name: pest
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: password
+          MYSQL_DATABASE: testing
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -ppassword"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    # 接続先はランナーから見た MySQL のサービス。DB 名は phpunit.xml が testing に固定する（force）ので、ここでは渡さない
+    env:
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USERNAME: root
+      DB_PASSWORD: password
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.3"
+          extensions: pdo_mysql
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      # アプリケーションキーを作る（.env はコミットしない。設定のキャッシュは作らない）
+      - name: Prepare .env
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Verify
+        run: bash scripts/verify.sh --suite laravel-pest
