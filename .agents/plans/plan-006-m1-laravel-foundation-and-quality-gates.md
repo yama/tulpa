@@ -186,6 +186,9 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
 - Decision: U2 の実装の決定。(1) 雛形の依存の `laravel/pao` は AI エージェントの環境変数（Sail がコンテナへ渡す）を見ると Pest・PHPStan の出力を JSON に替えるので、`laravel-run.sh` がローカル・CI の両方で `PAO_DISABLE=1` を付ける（件数の取り出し方を1通りにする）。(2) Sail での実行は `sail exec -u sail -e PAO_DISABLE=1 <サービス>`（`docker compose exec` への素通し）に揃え、端末でなければ `-T` を付ける。起動の確認は `sail ps --status running --services` の完全一致。(3) 設定のキャッシュの検査は CI でも行う。(4) `laravel-pest` の件数は集計行の `passed`、失敗にする出力は集計行の `skipped`・`incomplete`・`risky`・`todos`・`warnings` の件数だけ。(5) `failOn` は計画の4種と `failOnEmptyTestSuite`。deprecation・notice は失敗にしない。(6) Session・Cache は `file`、Queue は `sync`。(7) `phpunit.xml` の `DB_DATABASE=testing` に `force="true"`（CI の環境変数でも接続先を固定）。(8) スキップなどのフィクスチャは `phpunit.xml` のテストスイートに入れず、パスを指定したときだけ実行する。
   Rationale: `Autonomy and Stop Conditions` の AI が決めてよい範囲（スイートの名前と件数の取り出し方・Session ドライバ）と、実装の方法。pao は雛形の依存で、外すかどうかも AI が決めてよい範囲だが、残して止める方が雛形との差が小さい。
   Date/Author: 2026-12-18 / AI（execplan-run）
+- Decision: 上の「`test-verify.sh` の CI 網羅の検査から `laravel-` を暫定で外す」を撤回する。除外は消し、`.github/workflows/ci.yml` の最小版を U2 に前倒しして、Laravel のスイートを CI で回して検査を通す（ジョブ `laravel-run-self` と、MySQL 8.0 のサービスで `laravel-pest` を回す `pest`。すべての pull_request で走る）。MariaDB の行列・`merge-pr.sh` の期待するチェック・`agent-authority.md`・`ci-coverage` は U5 のまま。CI 網羅の検査は、U5 の書き方の約束（1行の `run: bash scripts/verify.sh --suite …`）も数えるようにした（受け付ける形を1つ足しただけで、前の検査が落としていたもので新しい検査が通すのは1行の run の形だけ）。あわせて `config/queue.php`・`cache.php`・`session.php` の env のフォールバックを `sync`・`file`・`file` にした。
+  Rationale: U2 の独立レビュー（修正必須）。検査を緩めて全スイートを通すのは `Design Priority`「検証を通すために検査を緩める方向の判断はしない」と `agent-authority.md`・`AGENTS.md` の品質ゲートの規則に反し、除外を消す仕組みも文だけだった。`ci.yml` は `Scope` の新設ファイルで、前倒しは単位の順の入れ替えにとどまり、受け入れ条件は変えない。フォールバックは `hosting-and-operations-constraints.md` 3.2「既定値は共有ホスティングで動く値」に揃える（レビューの推奨）。
+  Date/Author: 2026-12-18 / AI（execplan-run）
 
 ## Outcomes & Retrospective
 
