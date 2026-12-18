@@ -216,6 +216,10 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
   Rationale: `Plan of Work` U6 と U5 の決定 (5)、`HARNESS_ONLY` を見直す時期の約束（U4）。
   Alternatives: 再ビルドを無視するディレクトリへ出す案は、作業ツリーにディレクトリが要るので採らなかった。レイアウトを計画の場所に置き Livewire の設定で名前空間を変える案は、設定ファイルの公開が要るので採らなかった。
   Date/Author: 2026-12-19 / AI（execplan-run）
+- Decision: `app.css` の許可リストの検査は、Tailwind の走査に効くもの（`@import`・`@source`・`@plugin` と `source(` の語）を、トップレベル（文字列の外の `{ }` の深さ 0）・決まった形・決まった回数だけ許し、ほかの at-rule は走査に効かないと確かめて足すまで許さない。CSS は文字列とコメントを1回の走査で読み分ける字句解析で読み、分からない入力（バックスラッシュ・閉じない文字列やコメント・文字列の中のコメントの記号・釣り合わない括弧）は違反に倒す。
+  Rationale: U6 の独立レビューで、正規表現で CSS を読む検査が、文字列の中の `/*`・エスケープ・`source('none')`・`@media source(...)` での包み込みを素通りさせると分かった（最後のものは Sail の実ビルドで、範囲の外のクラスが生成物に出ることを確かめた）。この検査は `required-groups.sh` の `HARNESS_ONLY`（`docs/`・`.agents/` は harness だけ）の根拠なので、抜け道を1つずつ塞がず原則で閉じる。
+  Alternatives: 見つかった形を1つずつ違反にする案は、次の形で素通りが続くので採らなかった。`@theme`・`@layer` を今のうちに許す案は、今は使わず走査への影響を確かめていないので採らなかった（ExecPlan 008 などで要るときに確かめて足す）。
+  Date/Author: 2026-12-19 / AI（execplan-run）
 ## Outcomes & Retrospective
 
 （完了時に書く。必須にすべき CI のチェック名もここに書く）
