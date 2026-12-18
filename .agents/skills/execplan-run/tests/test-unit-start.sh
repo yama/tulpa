@@ -7,6 +7,7 @@
 #   bash .agents/skills/execplan-run/tests/test-unit-start.sh
 
 set -uo pipefail
+# pipefail の下では、出力をパイプで grep -q へ渡さない。grep が一致で先に終わると前段が SIGPIPE（141）を受け、判定が反転する。ヒアストリングで渡す
 
 SRC=$(cd "$(dirname "$0")/.." && pwd)/unit-start.sh
 [ -f "$SRC" ] || { echo "unit-start.sh が無い: $SRC" >&2; exit 1; }
@@ -79,7 +80,7 @@ expect_sha() { # expect_sha <説明> <期待する SHA> <単位番号>
 expect_skip_stop() { # expect_skip_stop <説明> <単位番号> [メッセージに含まれるべき文字列…]: 飛ばした単位へ戻る範囲で止まる
   local name=$1 u=$2 want; shift 2
   run "$PLAN" "$u"
-  if ! { [ "$rc" -eq 1 ] && [ -z "$out" ] && printf '%s\n' "$err" | grep -q '飛ばした単位'; }; then ng "$name" "rc=$rc out=$out $err"; return; fi
+  if ! { [ "$rc" -eq 1 ] && [ -z "$out" ] && grep -q -- '飛ばした単位' <<<"$err"; }; then ng "$name" "rc=$rc out=$out $err"; return; fi
   for want in "$@"; do
     case "$err" in *"$want"*) ;; *) ng "$name（メッセージに「$want」が無い）" "$err"; return ;; esac
   done
@@ -117,7 +118,7 @@ sed -i 's/^\(- \[x\] U2: .*\)$/\1。理由を後から書き足した/' "$repo/$
 echo impl >"$repo/src/u3.txt"; commit_all "U3 の実装" >/dev/null
 expect_sha "U3 は U2 を最初に [x] にしたコミット" "$C2" 3
 run "$PLAN" 2
-if [ "$rc" -eq 1 ] && [ -z "$out" ] && printf '%s\n' "$err" | grep -q '既に \[x\]'; then ok "HEAD で [x] の単位（U2）を指定すると終了コード 1"; else ng "[x] の単位で止まらない" "rc=$rc out=$out $err"; fi
+if [ "$rc" -eq 1 ] && [ -z "$out" ] && grep -q -- '既に \[x\]' <<<"$err"; then ok "HEAD で [x] の単位（U2）を指定すると終了コード 1"; else ng "[x] の単位で止まらない" "rc=$rc out=$out $err"; fi
 
 echo "== 境目で origin/main をマージした後の単位（衝突なし）: そのマージコミット"
 new_repo merge
@@ -150,8 +151,8 @@ MC=$(gc rev-parse HEAD)
 echo impl >"$repo/src/u2.txt"; commit_all "U2 の実装" >/dev/null
 expect_sha "U2 は衝突を解いたマージコミット" "$MC" 2
 run --cc "$PLAN" 2
-if [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -q '^diff --cc src/a.txt' && printf '%s\n' "$out" | grep -q 'branch-and-main-resolved' \
-  && printf '%s\n' "$out" | grep -q "^commit $MC"; then
+if [ "$rc" -eq 0 ] && grep -q -- '^diff --cc src/a.txt' <<<"$out" && grep -q -- 'branch-and-main-resolved' <<<"$out" \
+  && grep -q -- "^commit $MC" <<<"$out"; then
   ok "--cc が衝突を解いた箇所（git show --cc）を出す"
 else
   ng "--cc に衝突の解決が出ない" "rc=$rc $out $err"
@@ -180,8 +181,8 @@ for side in ours theirs; do
   cc=$(gc show --cc --format= "$MC")
   case "$cc" in *"diff --cc"*) ng "（前提）$side で解いたのに git show --cc に差分が出た" ;; *) ok "（前提）$side で解くと git show --cc に差分が出ない" ;; esac
   run --cc "$PLAN" 2
-  if [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -q "^commit $MC" && printf '%s\n' "$out" | grep -q 'remerge-diff' \
-    && printf '%s\n' "$out" | grep -q '^diff --git a/src/a.txt' && printf '%s\n' "$out" | grep -q '^-<<<<<<<'; then
+  if [ "$rc" -eq 0 ] && grep -q -- "^commit $MC" <<<"$out" && grep -q -- 'remerge-diff' <<<"$out" \
+    && grep -q -- '^diff --git a/src/a.txt' <<<"$out" && grep -q -- '^-<<<<<<<' <<<"$out"; then
     ok "--cc が $side で解いた衝突を出す"
   else
     ng "--cc に $side で解いた衝突が出ない" "rc=$rc $out $err"
@@ -216,7 +217,7 @@ echo impl >"$repo/src/u2.txt"; commit_all "U2 の実装" >/dev/null
 main_commit src/main-only.txt "main の変更"
 gc merge -q --no-edit origin/main
 run "$PLAN" 2
-if [ "$rc" -eq 1 ] && [ -z "$out" ] && printf '%s\n' "$err" | grep -q '単位の途中'; then ok "実装の後のマージで終了コード 1"; else ng "単位の途中のマージを止めない" "rc=$rc out=$out $err"; fi
+if [ "$rc" -eq 1 ] && [ -z "$out" ] && grep -q -- '単位の途中' <<<"$err"; then ok "実装の後のマージで終了コード 1"; else ng "単位の途中のマージを止めない" "rc=$rc out=$out $err"; fi
 # 中断・再開のように ExecPlan だけを変えたコミットの後のマージは境目として扱う
 new_repo planonly
 gc checkout -q -b plan/009-test
@@ -310,10 +311,12 @@ echo partial >"$repo/src/u2.txt"; commit_all "U2 の途中の実装（この後�
 echo impl >"$repo/src/u3.txt"; commit_all "U3 の実装" >/dev/null
 mark 3; C3=$(commit_all "U3 の Progress")
 echo more >>"$repo/src/u2.txt"; commit_all "U2 の実装（戻った後）" >/dev/null
-if gc diff "$C3..HEAD" -- src/u2.txt | grep -q '^+partial'; then ng "（前提）直前の境目からの差分に途中の実装が入っている"
+diff_out=$(gc diff "$C3..HEAD" -- src/u2.txt) || ng "gc diff "$C3..HEAD" が失敗した"
+if grep -q -- '^+partial' <<<"$diff_out"; then ng "（前提）直前の境目からの差分に途中の実装が入っている"
 else ok "（前提）直前の境目（U3 の Progress）からの差分には途中の実装 partial が入らない"; fi
 expect_sha "途中の実装のある飛ばした U2 へ戻ると飛ばす前の境目（U1 の Progress のコミット）" "$C1" 2
-if gc diff "$C1..HEAD" -- src/u2.txt | grep -q '^+partial'; then ok "返した範囲に途中の実装 partial が入る"
+diff_out=$(gc diff "$C1..HEAD" -- src/u2.txt) || ng "gc diff "$C1..HEAD" が失敗した"
+if grep -q -- '^+partial' <<<"$diff_out"; then ok "返した範囲に途中の実装 partial が入る"
 else ng "返した範囲に途中の実装が無い" "$(gc diff "$C1..HEAD" -- src/u2.txt)"; fi
 run --cc "$PLAN" 2
 if [ "$rc" -eq 0 ] && [ -z "$out" ]; then ok "範囲にマージが無ければ --cc は何も出さない"; else ng "--cc が何か出したか失敗した" "rc=$rc $out $err"; fi
@@ -331,7 +334,8 @@ echo impl >"$repo/src/u2.txt"; commit_all "U2 の実装" >/dev/null
 mark 2; commit_all "U2 の Progress" >/dev/null
 echo more >>"$repo/src/u1.txt"; commit_all "U1 の実装（戻った後）" >/dev/null
 expect_sha "U1 を飛ばして戻ると、ブランチの最初のコミット" "$START" 1
-if gc diff "$START..HEAD" -- src/u1.txt | grep -q '^+partial'; then ok "U1 の途中の実装が範囲に入る"; else ng "U1 の途中の実装が範囲に無い"; fi
+diff_out=$(gc diff "$START..HEAD" -- src/u1.txt) || ng "gc diff "$START..HEAD" が失敗した"
+if grep -q -- '^+partial' <<<"$diff_out"; then ok "U1 の途中の実装が範囲に入る"; else ng "U1 の途中の実装が範囲に無い"; fi
 
 echo "== ExecPlan だけで済む単位を先に進めても、戻った単位は飛ばす前の境目"
 new_repo skipplanonly
@@ -420,7 +424,7 @@ run .agents/plans/plan-999-none.md 1; [ "$rc" -eq 1 ] && [ -z "$out" ] && ok "�
 gc checkout -q main
 run "$PLAN" 1; [ "$rc" -eq 1 ] && [ -z "$out" ] && ok "origin/main に無いコミットが無ければ終了コード 1" || ng "ブランチのコミットが無いのに rc=$rc out=$out"
 gc update-ref -d refs/remotes/origin/main
-run "$PLAN" 1; [ "$rc" -eq 1 ] && printf '%s\n' "$err" | grep -q 'git fetch' && ok "refs/remotes/origin/main が無ければ終了コード 1" || ng "origin/main が無いのに rc=$rc $err"
+run "$PLAN" 1; [ "$rc" -eq 1 ] && grep -q -- 'git fetch' <<<"$err" && ok "refs/remotes/origin/main が無ければ終了コード 1" || ng "origin/main が無いのに rc=$rc $err"
 
 echo "---------------------------------------------"
 echo "成功: $pass / 失敗: $fail"

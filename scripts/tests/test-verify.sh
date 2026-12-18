@@ -168,7 +168,7 @@ unregistered_tests() { # unregistered_tests <ルート> <verify.sh> → どの�
   files=$(printf '%s\n' "$files" | grep -E '(^|/)tests/test[-_][^/]*\.(sh|py)$' | sort -u)
   [ -n "$files" ] || { echo "（$root にテストファイルが見つからない）"; return; }
   while IFS= read -r f; do
-    printf '%s\n' "$tokens" | grep -Fxq -e "$f" -e "$(dirname "$f")" || echo "$f"
+    grep -Fxq -e "$f" -e "$(dirname "$f")" <<<"$tokens" || echo "$f"
   done <<<"$files"
 }
 
@@ -243,7 +243,7 @@ ci_missing() { # ci_missing <ワークフローのディレクトリ> <スイー
   local dir=$1 got n; shift
   got=$(ci_suites "$dir") || { echo "（$dir のワークフローを読めない）"; return; }
   for n in "$@"; do
-    printf '%s\n' "$got" | grep -Fxq -- "$n" || echo "$n"
+    grep -Fxq -- "$n" <<<"$got" || echo "$n"
   done
 }
 
@@ -315,7 +315,7 @@ if [ "$got" = "$want" ]; then ok "絞り込み付き・PR 以外・コメント�
 echo "== 登録したスイートがすべて、すべての PR で走るワークフローで回る"
 missing=$(ci_missing "$ROOT_DIR/.github/workflows" $names)
 for n in $names; do
-  if printf '%s\n' "$missing" | grep -Fxq -- "$n"; then ng "絞り込みの無い pull_request のワークフローが --suite $n を回さない"; else ok "CI で回る: $n"; fi
+  if grep -Fxq -- "$n" <<<"$missing"; then ng "絞り込みの無い pull_request のワークフローが --suite $n を回さない"; else ok "CI で回る: $n"; fi
 done
 case "$missing" in *"読めない"*) ng "$missing" ;; esac
 

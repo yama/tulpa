@@ -334,7 +334,9 @@ case "$out" in *"30分"*|*"分たったので進む"*) ok "古い head で進ん
 run ok "$SHA_X" feature/x --human-instructed 5;   expect_merge "--human-instructed が先でも番号を読む" "$SHA_X"
 if called '["pr", "view", "5", "-R", "github.com/o/r"'; then ok "gh pr view に origin の owner/name をホストまで固定して -R で渡す"
 else ng "gh pr view に -R github.com/o/r を渡していない" "$(cat "$fx/calls.log")"; fi
-if grep -F '["api"' "$fx/calls.log" | grep -vqF '["api", "--hostname", "github.com"'; then
+# パイプで grep -q へ渡さない（pipefail の下で前段が SIGPIPE を受けると判定が反転する）。空ならヒアストリングの空行が -v に一致するので先に除く
+api_calls=$(grep -F '["api"' "$fx/calls.log")
+if [ -n "$api_calls" ] && grep -vqF '["api", "--hostname", "github.com"' <<<"$api_calls"; then
   ng "gh api に --hostname github.com を渡していない呼び出しがある" "$(cat "$fx/calls.log")"
 else ok "gh api はすべて --hostname github.com で呼ぶ"; fi
 if called '["repo", "view"'; then ng "gh repo view の既定の向き先を使った" "$(cat "$fx/calls.log")"; else ok "gh の既定の向き先に頼らない"; fi
@@ -475,14 +477,14 @@ if [ -n "$want" ] && [ "$want" = "$have" ]; then ok "守りのパスが agent-au
 else ng "守りのパスが agent-authority.md と違う" "$(diff <(printf '%s\n' "$want") <(printf '%s\n' "$have"))"; fi
 checks=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "check" {print $2}')
 conditions=$(sed -n '/^## 自律マージの条件/,/^## /p' "$authority")
-cond3=$(printf '%s\n' "$conditions" | grep -E '^3\. ' | head -1)
-if [ "$checks" = harness ] && printf '%s' "$cond3" | grep -qF '期待するチェック `harness`'; then ok "期待するチェック（harness）が agent-authority.md と一致"
+cond3=$(grep -m 1 -E '^3\. ' <<<"$conditions")
+if [ "$checks" = harness ] && grep -qF -- '期待するチェック `harness`' <<<"$cond3"; then ok "期待するチェック（harness）が agent-authority.md と一致"
 else ng "期待するチェックが agent-authority.md と違う" "script: $checks / doc: $cond3"; fi
-cond4=$(printf '%s\n' "$conditions" | grep -E '^4\. ' | head -1)
+cond4=$(grep -m 1 -E '^4\. ' <<<"$conditions")
 missing_rev=""
 while IFS=$'\t' read -r kind label _; do
   [ "$kind" = reviewer ] || continue
-  printf '%s' "$cond4" | grep -qF "$label" || missing_rev="$missing_rev $label"
+  grep -qF -- "$label" <<<"$cond4" || missing_rev="$missing_rev $label"
 done <<<"$config"
 if [ -z "$missing_rev" ]; then ok "自動レビューの一覧が agent-authority.md の条件4に書いてある"; else ng "条件4に無い自動レビュー:$missing_rev"; fi
 
