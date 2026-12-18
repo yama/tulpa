@@ -31,8 +31,8 @@ read -r -d '' SUITES <<'EOF'
 hooks-block-destructive::.claude/scripts/tests/test-block-destructive.sh::^成功: ([0-9]+) /::::bash .claude/scripts/tests/test-block-destructive.sh
 hooks-conversation-history-guard::.claude/scripts/tests/test-conversation-history-guard.sh::^成功: ([0-9]+) /::::bash .claude/scripts/tests/test-conversation-history-guard.sh
 hooks-entry::.claude/scripts/tests/test-hook-entry.sh::^成功: ([0-9]+) /::::bash .claude/scripts/tests/test-hook-entry.sh
-plans-tests::.agents/scripts/tests::^Ran ([0-9]+) tests? in::^(OK|FAILED) \(.*skipped=::python3 -m unittest discover -s .agents/scripts/tests -v
-plans-lint::.agents/scripts/plans.py::^問題なし（([0-9]+) 件の ExecPlan を検査）::::python3 .agents/scripts/plans.py lint
+plans-tests::.agents/scripts/tests::^Ran ([0-9]+) tests? in::^(OK|FAILED) \(.*skipped=::python3 -I -m unittest discover -s .agents/scripts/tests -v
+plans-lint::.agents/scripts/plans.py::^問題なし（([0-9]+) 件の ExecPlan を検査）::::python3 -I .agents/scripts/plans.py lint
 verify-self::scripts/tests/test-verify.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-verify.sh
 merge-pr::scripts/tests/test-merge-pr.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-merge-pr.sh
 execplan-run-unit-start::.agents/skills/execplan-run/tests/test-unit-start.sh::^成功: ([0-9]+) /::::bash .agents/skills/execplan-run/tests/test-unit-start.sh

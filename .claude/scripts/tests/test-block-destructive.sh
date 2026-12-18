@@ -47,7 +47,7 @@ LAST_RC=0
 # （どの期待値にも一致しないので必ず失敗する）
 # 第1引数は期待する permissionDecision（既定 deny）
 is_deny_json() {
-  python3 -c '
+  python3 -I -c '
 import json, sys
 try:
     text = sys.stdin.buffer.read().decode("ascii")   # 非 ASCII・UTF-16 は通さない
@@ -75,7 +75,7 @@ classify() {
 
 # 直前の拒否理由（classify が deny を返した後に読む）
 deny_reason() {
-  python3 -c 'import json, sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"])' <"$OUTF"
+  python3 -I -c 'import json, sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"])' <"$OUTF"
 }
 
 # **フックの終了コードを見る。** 異常終了すると出力が空になり、見ないと `pass` と
@@ -83,7 +83,7 @@ deny_reason() {
 # `exit 0` で返すので、非ゼロは「壊れた」以外に無い。
 judge() {
   local cmd="$1" json out rc
-  json=$(printf '%s' "$cmd" | python3 -c 'import sys,json; print(json.dumps({"tool_input":{"command":sys.stdin.read()}}))')
+  json=$(printf '%s' "$cmd" | python3 -I -c 'import sys,json; print(json.dumps({"tool_input":{"command":sys.stdin.read()}}))')
   printf '%s' "$json" | bash "$HOOK" >"$OUTF" 2>/dev/null
   rc=$?
   LAST_RC=$rc
@@ -643,7 +643,7 @@ else:
 check_socket() {
   local expected="$1" label="$2" cmd="$3" got rcinfo
   rcinfo=$(mktemp)
-  got=$(HOOK_PATH="$HOOK" CMD="$cmd" python3 -c "$SOCKET_PROBE" 2>"$rcinfo")
+  got=$(HOOK_PATH="$HOOK" CMD="$cmd" python3 -I -c "$SOCKET_PROBE" 2>"$rcinfo")
   if [ "$got" = "$expected" ]; then
     OK=$((OK + 1)); printf '  ok   [%s] %s\n' "$got" "$label"
   else
@@ -1179,7 +1179,7 @@ reset_commit() {
 # cwd を載せた JSON を渡す（judge() は cwd を載せない＝判定不能側の形）
 judge_in() {
   local dir="$1" cmd="$2" json out rc
-  json=$(printf '%s' "$cmd" | python3 -c 'import sys, json; print(json.dumps({"session_id":"t","hook_event_name":"PreToolUse","cwd":sys.argv[1],"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' "$dir")
+  json=$(printf '%s' "$cmd" | python3 -I -c 'import sys, json; print(json.dumps({"session_id":"t","hook_event_name":"PreToolUse","cwd":sys.argv[1],"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' "$dir")
   printf '%s' "$json" | bash "$HOOK" >"$OUTF" 2>/dev/null
   rc=$?
   LAST_RC=$rc
@@ -1355,8 +1355,8 @@ git -C "$REL_REPO" init -q
 git -C "$REL_REPO" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
 git -C "$REL_REPO" worktree add -q "$REL_REPO/wt" -b wt >/dev/null 2>&1
 ADMIN="$REL_REPO/.git/worktrees/wt"
-python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$REL_REPO/wt/.git" "$ADMIN" > "$ADMIN/gitdir"
-got=$(BLOCK_DESTRUCTIVE_GIT_COMMON_DIR="$REL_REPO/.git" python3 -c '
+python3 -I -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$REL_REPO/wt/.git" "$ADMIN" > "$ADMIN/gitdir"
+got=$(BLOCK_DESTRUCTIVE_GIT_COMMON_DIR="$REL_REPO/.git" python3 -I -c '
 import sys
 sys.path.insert(0, sys.argv[1])
 import worktree_usage

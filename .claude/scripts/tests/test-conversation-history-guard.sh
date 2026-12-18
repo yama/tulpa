@@ -33,7 +33,7 @@ FAILED=()
 # 見ないと `pass` と区別できない（壊れたフックがテストで緑になる）
 judge() {
   local cmd="$1" json out rc
-  json=$(printf '%s' "$cmd" | python3 -c 'import sys,json; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))')
+  json=$(printf '%s' "$cmd" | python3 -I -c 'import sys,json; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))')
   out=$(printf '%s' "$json" | bash "$HOOK" 2>/dev/null)
   rc=$?
   if [ "$rc" -ne 0 ]; then printf 'error'
@@ -57,7 +57,7 @@ check() {
 # Read ツール（file_path を受ける経路）
 judge_read() {
   local path="$1" json out rc
-  json=$(printf '%s' "$path" | python3 -c 'import sys,json; print(json.dumps({"tool_name":"Read","tool_input":{"file_path":sys.stdin.read()}}))')
+  json=$(printf '%s' "$path" | python3 -I -c 'import sys,json; print(json.dumps({"tool_name":"Read","tool_input":{"file_path":sys.stdin.read()}}))')
   out=$(printf '%s' "$json" | bash "$HOOK" 2>/dev/null)
   rc=$?
   if [ "$rc" -ne 0 ]; then printf 'error'
@@ -260,7 +260,7 @@ else:
 check_socket() {
   local expected="$1" label="$2" cmd="$3" got rcinfo
   rcinfo=$(mktemp)
-  got=$(HOOK_PATH="$HOOK" CMD="$cmd" python3 -c "$SOCKET_PROBE" 2>"$rcinfo")
+  got=$(HOOK_PATH="$HOOK" CMD="$cmd" python3 -I -c "$SOCKET_PROBE" 2>"$rcinfo")
   if [ "$got" = "$expected" ]; then
     OK=$((OK + 1)); printf '  ok   [%s] %s\n' "$got" "$label"
   else
@@ -296,7 +296,7 @@ fail_open() {
   rc=$?
   if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q '"systemMessage"' \
      && ! printf '%s' "$out" | grep -q 'permissionDecision' \
-     && printf '%s' "$out" | python3 -c 'import sys,json; json.load(sys.stdin)' 2>/dev/null; then
+     && printf '%s' "$out" | python3 -I -c 'import sys,json; json.load(sys.stdin)' 2>/dev/null; then
     OK=$((OK + 1)); printf '  ok   [warn] %s\n' "$label"
   else
     NG=$((NG + 1)); FAILED+=("$label (期待 warn / 実際 rc=$rc out=$out)")

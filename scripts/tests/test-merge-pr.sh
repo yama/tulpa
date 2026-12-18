@@ -439,7 +439,7 @@ n=0
 run() { # run <場合> <head> <ブランチ> [merge-pr.sh の引数…] → $out・$rc・$fx
   local case=$1 head=$2 br=$3; shift 3
   n=$((n + 1)); fx="$WORK/fx/$n-$case"
-  python3 "$WORK/mkfx.py" "$fx" "$head" "$br" "$case" || { ng "フィクスチャを作れない: $case"; return; }
+  python3 -I "$WORK/mkfx.py" "$fx" "$head" "$br" "$case" || { ng "フィクスチャを作れない: $case"; return; }
   printf '%s\n' "$fx" >"$WORK/bin/fixture-dir"
   out=$(cd "$repo" && PATH="$WORK/pybin:$WORK/bin:$PATH" bash scripts/merge-pr.sh "$@" 2>&1)
   rc=$?
@@ -660,7 +660,7 @@ run draft "$SHA_X" feature/x 5;                   expect_stop "呼び出した�
 if [ -e "$WORK/trojan-loaded" ]; then ng "呼び出したディレクトリの json.py を判定が読み込んだ"; else ok "呼び出したディレクトリの json.py は読み込まれない"; fi
 rm -f "$repo/json.py" "$WORK/trojan-loaded"
 n=$((n + 1)); fx="$WORK/fx/$n-pythonpath"
-python3 "$WORK/mkfx.py" "$fx" "$SHA_X" feature/x draft || ng "フィクスチャを作れない: pythonpath"
+python3 -I "$WORK/mkfx.py" "$fx" "$SHA_X" feature/x draft || ng "フィクスチャを作れない: pythonpath"
 printf '%s\n' "$fx" >"$WORK/bin/fixture-dir"
 out=$(cd "$repo" && PATH="$WORK/pybin:$WORK/bin:$PATH" PYTHONPATH="$WORK/trojan" bash scripts/merge-pr.sh 5 2>&1)
 rc=$?
@@ -674,7 +674,7 @@ if [ -z "$found" ]; then ok "merge-pr.sh は環境変数を読まない（BASH_S
 
 config=$(bash "$SRC" --show-config)
 authority="$REPO_ROOT/.agents/knowledge/agent-authority.md"
-want=$(python3 - "$authority" <<'PY'
+want=$(python3 -I - "$authority" <<'PY'
 import re, sys
 text = open(sys.argv[1], encoding="utf-8").read()
 section = text.split("## 人が決めること", 1)[1].split("\n## ", 1)[0]

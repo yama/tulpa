@@ -70,7 +70,7 @@ expect_rc() { # expect_rc <名前> <期待> [出力に含まれるべき文字�
   done
   ok "$name"
 }
-json() { python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2]))" "$repo/.agents/state/verify/$1" "$2"; }
+json() { python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2]))" "$repo/.agents/state/verify/$1" "$2"; }
 
 echo "== 失敗・0件・欠落は非ゼロで、原因のスイートを示す"
 run "$(list f "$L_PASS" "$L_FAIL")";        expect_rc "失敗するスイート" 1 "FAIL  broken" "終了コード 1" "PASS  ok"
@@ -312,7 +312,7 @@ mkdir -p "$lk/a/tests" "$lk/b/tests" "$lk/c/tests" "$lk/d/tests"
 cat >"$lk/verify.sh" <<'FIXTURE'
 read -r -d '' SUITES <<'EOF'
 a::a/tests/test-a.sh::^x ([0-9]+)::::bash a/tests/test-a.sh
-b::b/tests::^x ([0-9]+)::::python3 -m unittest discover -s b/tests -v
+b::b/tests::^x ([0-9]+)::::python3 -I -m unittest discover -s b/tests -v
 d::d/tests/test-d.sh.bak::^x ([0-9]+)::::bash d/tests/test-d.sh.bak
 EOF
 echo after
