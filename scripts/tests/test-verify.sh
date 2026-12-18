@@ -201,8 +201,9 @@ suite_lines() { # suite_lines <verify.sh> → SUITES のヒアドキュメント
 }
 
 unregistered_tests() { # unregistered_tests <ルート> <verify.sh> → どのスイートのコマンドからも呼ばれないテストファイル
-  # テストファイルは tests/ の下の test-*.sh・test_*.py（未コミットのものも含む）。コマンドにファイルか、
-  # そのディレクトリ（unittest discover -s など）が語として現れれば登録済みと見なす。
+  # テストファイルは tests/ の下の test-*.sh・test_*.py（未コミットのものも含む）。コマンドにファイルが
+  # 語として現れれば登録済みと見なす。ディレクトリ（unittest discover -s）の一致で登録済みと見なすのは
+  # test_*.py だけ。他の形式（test-*.sh など）はディレクトリを渡しても走らないので、ファイルの一致を要る。
   # SUITES もテストファイルも読めなければ、漏れとして報告する（読めないのを漏れなしにしない）
   local root=$1 vf=$2 tokens files f
   tokens=$(suite_lines "$vf" | sed 's/^\([^:]*::\)\{4\}//' | tr -s '[:space:]' '\n')
@@ -211,7 +212,10 @@ unregistered_tests() { # unregistered_tests <ルート> <verify.sh> → どの�
   files=$(printf '%s\n' "$files" | grep -E '(^|/)tests/test[-_][^/]*\.(sh|py)$' | sort -u)
   [ -n "$files" ] || { echo "（$root にテストファイルが見つからない）"; return; }
   while IFS= read -r f; do
-    grep -Fxq -e "$f" -e "$(dirname "$f")" <<<"$tokens" || echo "$f"
+    case "${f##*/}" in
+      test_*.py) grep -Fxq -e "$f" -e "$(dirname "$f")" <<<"$tokens" || echo "$f" ;;
+      *)         grep -Fxq -e "$f" <<<"$tokens" || echo "$f" ;;
+    esac
   done <<<"$files"
 }
 
@@ -307,20 +311,23 @@ if [ -z "$leaked" ]; then ok "リポジトリのテストファイルはすべ�
 
 echo "== 未登録のテストファイルを見つける（フィクスチャ）"
 lk="$WORK/leak"
-mkdir -p "$lk/a/tests" "$lk/b/tests" "$lk/c/tests" "$lk/d/tests"
+mkdir -p "$lk/a/tests" "$lk/b/tests" "$lk/c/tests" "$lk/d/tests" "$lk/e/tests"
 : >"$lk/a/tests/test-a.sh"; : >"$lk/b/tests/test_b.py"; : >"$lk/c/tests/test-c.sh"; : >"$lk/d/tests/test-d.sh"
+# e: コマンドにはディレクトリだけが現れる。test_e.py はそれで登録済み、test-e.sh はファイルの一致が要るので漏れ
+: >"$lk/e/tests/test_e.py"; : >"$lk/e/tests/test-e.sh"
 cat >"$lk/verify.sh" <<'FIXTURE'
 read -r -d '' SUITES <<'EOF'
 a::a/tests/test-a.sh::^x ([0-9]+)::::bash a/tests/test-a.sh
 b::b/tests::^x ([0-9]+)::::python3 -I -m unittest discover -s b/tests -v
 d::d/tests/test-d.sh.bak::^x ([0-9]+)::::bash d/tests/test-d.sh.bak
+e::e/tests::^x ([0-9]+)::::run-all e/tests
 EOF
 echo after
 FIXTURE
 git -C "$lk" init -q -b main
 git -C "$lk" add a b
-if [ "$(unregistered_tests "$lk" "$lk/verify.sh" | tr '\n' ' ')" = "c/tests/test-c.sh d/tests/test-d.sh " ]; then
-  ok "登録の無いテストファイル（未コミット・名前の前方一致だけのものを含む）を見つける"
+if [ "$(unregistered_tests "$lk" "$lk/verify.sh" | tr '\n' ' ')" = "c/tests/test-c.sh d/tests/test-d.sh e/tests/test-e.sh " ]; then
+  ok "登録の無いテストファイル（未コミット・名前の前方一致だけ・ディレクトリの一致だけの test-*.sh を含む）を見つける"
 else
   ng "未登録のテストファイルを見つけられない" "$(unregistered_tests "$lk" "$lk/verify.sh")"
 fi
