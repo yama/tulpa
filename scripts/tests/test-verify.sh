@@ -162,6 +162,7 @@ for name in (sys.argv[3] + ".json", "latest.json"):
 sys.exit(0)
 EOF
 done
+# cwd の回だけルートに置く（pythonpath の回の前に外す）
 cp "$WORK/fakemods/json.py" "$WORK/fakemods/datetime.py" "$repo/" || { echo "偽のモジュールを置けない" >&2; exit 1; }
 git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath= add json.py datetime.py
 git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath= commit -qm "fake stdlib"
@@ -171,6 +172,10 @@ for via in cwd pythonpath; do
   if [ "$via" = cwd ]; then
     run "$(list fake-$via "$L_FAIL")"
   else
+    # PYTHONPATH だけを確かめるため、ルートの偽のモジュールを外したコミットで走らせる
+    git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath= rm -q json.py datetime.py
+    git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath= commit -qm "drop fake stdlib"
+    FAKE_SHA=$(git -C "$repo" rev-parse HEAD)
     out=$(cd "$repo" && PYTHONPATH="$WORK/fakemods" VERIFY_SUITES_FILE="$(list fake-$via "$L_FAIL")" bash scripts/verify.sh 2>&1); rc=$?
   fi
   if [ -e "$FAKE_MARK" ]; then
@@ -182,8 +187,6 @@ for via in cwd pythonpath; do
     ng "$via: 失敗の記録が無いか書き換わった" "$(cat "$repo/.agents/state/verify/latest.json" 2>&1)"
   fi
 done
-git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath= rm -q json.py datetime.py
-git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath= commit -qm "drop fake stdlib"
 
 echo "== 一覧の誤り"
 run "$(list dup "$L_PASS" "$L_PASS")";                     expect_rc "名前の重複" 2 "重複"

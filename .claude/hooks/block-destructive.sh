@@ -27,7 +27,7 @@ INPUT=$(cat)
 deny() {
   # 理由は JSON エンコーダで埋め、ASCII のバイト列として書き出す（ensure_ascii と
   # stdout.buffer）。パスにタブ・UTF-8 でないバイトが入っても、標準出力の文字コード
-  # （PYTHONIOENCODING）が何でも JSON を壊さない。
+  # （ロケール）が何でも JSON を壊さない。-I なので PYTHONIOENCODING はもともと効かない。
   # エンコーダが使えないときは、動的な理由を埋めず固定の拒否 JSON を返す。
   # 固定 JSON は組み込みの printf で書く（外部コマンドに頼らない）。理由は \uXXXX で
   # 書いてあり ASCII だけ。それも書けなければ終了コード 2 で止める

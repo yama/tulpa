@@ -578,15 +578,18 @@ check_fallback_hook() {
 }
 check_fallback_hook 'CP-3 python3 が無くても拒否の JSON が壊れない'
 rm -rf "$(dirname "$TAB_DIR")"
-# パスに UTF-8 でないバイトが入り、標準出力の文字コードが ASCII でも、拒否の JSON が壊れないこと
+# パスに UTF-8 でないバイトが入っても、拒否の JSON が壊れないこと。
+# **フックの python は -I（-E を含む）なので PYTHONIOENCODING は無視される。** ここで渡す
+# PYTHONIOENCODING は「環境変数で出力の文字コードを変えられないこと」を見ている
+# （buffer と ensure_ascii の守りそのものは、この環境変数では検査できない）
 BAD_DIR=$(mktemp -d)/$'bad\377dir'
 mkdir -p "$BAD_DIR"
 cp "$HOOK" "$BAD_DIR/block-destructive.sh"
-PYTHONIOENCODING=ascii check_raw_hook deny 'CP-3 UTF-8 でないバイトを含むパス（出力 ASCII）' "$BAD_DIR/block-destructive.sh" \
+PYTHONIOENCODING=ascii check_raw_hook deny 'CP-3 UTF-8 でないバイトを含むパス（PYTHONIOENCODING=ascii は -I で無視）' "$BAD_DIR/block-destructive.sh" \
   '{"tool_name":"Bash","tool_input":{"command":"ls -la"}}'
 rm -rf "$(dirname "$BAD_DIR")"
-# 標準出力の文字コードが UTF-16 でも、拒否の JSON は ASCII のバイト列で返す
-PYTHONIOENCODING=utf-16 check_raw 'deny' 'CP-3 標準出力が UTF-16 でも ASCII で返す' \
+# PYTHONIOENCODING=utf-16 を渡しても -I で無視され、拒否の JSON は ASCII のバイト列で返す
+PYTHONIOENCODING=utf-16 check_raw 'deny' 'CP-3 PYTHONIOENCODING=utf-16 を渡しても ASCII で返す' \
   '{"tool_name":"Bash","tool_input":{"command":"git push origin main"}}'
 
 section 'CP-2 テスト自身の健全性（壊れたフックを検知できること）'
