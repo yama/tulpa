@@ -36,7 +36,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 read -r -d '' WF_PY <<'PY'
-import collections, os, re, sys
+import collections, os, re, sys, unicodedata
 
 
 class Bad(Exception):
@@ -54,6 +54,12 @@ HARNESS_RUN = "bash scripts/verify.sh --group harness"
 VERIFY_RUN = re.compile(r"bash scripts/verify\.sh((?: --suite [A-Za-z0-9_-]+)+)")
 HARNESS_BANNED = {"if", "continue-on-error", "shell", "env", "needs", "working-directory"}
 CI_BANNED = {"continue-on-error", "shell", "defaults", "working-directory"}
+# 検査が名前で見るキーと、GitHub Actions の構造のキー。大文字まじりの綴り（If:・Continue-on-error: など）は名前の検査を素通りするので
+# 読まない（DB_HOST などの env の名前はここに無いので当たらない）
+NAMED_KEYS = {"on", "pull_request", "pull_request_target", "push", "workflow_dispatch", "jobs", "name", "steps", "run", "if",
+              "uses", "with", "strategy", "matrix", "include", "exclude", "fail-fast", "max-parallel", "permissions", "contents",
+              "continue-on-error", "shell", "defaults", "working-directory", "env", "needs", "services", "runs-on", "container",
+              "timeout-minutes", "concurrency", "outputs", "secrets", "id", "image"} | HARNESS_BANNED | CI_BANNED
 
 
 def banned_line(keys):
@@ -85,10 +91,17 @@ def is_matrix_path(path):
 def parse(path):
     """(lines, nodes, structural, content) を返す。nodes はキーと要素のスカラー。読めなければ Bad"""
     try:
-        with open(path, encoding="utf-8") as f:
-            lines = f.read().split("\n")
-    except OSError as e:
+        with open(path, encoding="utf-8", newline="") as f:
+            text = f.read()
+    except (OSError, UnicodeDecodeError) as e:
         raise Bad(f"読めない: {e}")
+    # 行の区切りは \n と \r\n だけ。YAML がほかに行の区切りや BOM と見なす文字（NEL・LS・PS・U+FEFF）と、タブ以外の制御文字
+    # （単独の \r を含む）があれば読まない。split("\n") で読むと、その後ろが検査から隠れるため
+    text = text.replace("\r\n", "\n")
+    for k, c in enumerate(text):
+        if c in "\u0085\u2028\u2029\ufeff" or (unicodedata.category(c) == "Cc" and c not in "\n\t"):
+            raise Bad(f"{text.count(chr(10), 0, k) + 1} 行目: 行の区切りか制御文字（U+{ord(c):04X}）がある")
+    lines = text.split("\n")
     if any("\t" in l[: indent(l) + 1] for l in lines):
         raise Bad("字下げにタブがある")
     nodes, structural, content, stack, root_keys = [], [], [], [], set()
@@ -184,6 +197,10 @@ def parse(path):
             raise Bad(f"{i + 1} 行目: 同じキー {key} が2つある")
         keys.add(key)
         node = Entry(col, "key", (owner.path if owner else ()) + (key,), key=key, value=value, line=i)
+        # env・with の下のキーは環境変数や入力の名前なので当てない（DB_HOST・NAME など）
+        if (key not in NAMED_KEYS and key.lower() in NAMED_KEYS
+                and not any(p in ("env", "with") for p in node.path[:-1] if isinstance(p, str))):
+            raise Bad(f"{i + 1} 行目: 検査が名前で見るキー {key.lower()} を大文字まじりで書いている（{key}）")
         check_value(node, raw_value, i)
         stack.append(node)
         nodes.append(node)
@@ -535,6 +552,20 @@ wf_expect "文書の区切り（---）の後の2つ目の文書" harness ng "$(w
 wf_expect "字下げの無いリスト（steps: と同じ位置の -）" harness ng "$(wf_variant indentless "s=s.replace('      - name: Verify\n$RUNLINE','    - name: Verify\n      run: bash scripts/verify.sh --group harness')")" "字下げの無いリスト"
 wf_expect "同じキーの重複（run: を2つ）" harness ng "$(wf_variant dupkey "s=s.replace('$RUNLINE','$RUNLINE\n        run: echo skip')")" "同じキー"
 wf_expect "1行に - が2つ（- - x）" harness ng "$(wf_variant dashdash "s=s.replace('      - name: Verify\n','      - - x\n      - name: Verify\n')")" "- が2つ"
+echo "-- 行の区切りと制御文字・大文字まじりのキー（ExecPlan 006 U5 のレビューの推奨。BOM・単独の \\r・Run: 以外は直す前の読み方では通っていた）"
+wf_expect "\\r\\n の行の区切りは読む" harness ok "$(wf_variant crlf "s=s.replace('\n','\r\n')")"
+for cp in 2028 2029 0085; do
+  wf_expect "U+$cp の後ろに if: false を隠す（- name: Verify<U+$cp>        if: false）" harness ng "$(wf_variant "sep$cp" "s=s.replace('      - name: Verify\n','      - name: Verify\u$cp        if: false\n')")" "U+$cp"
+done
+wf_expect "先頭の BOM（U+FEFF）" harness ng "$(wf_variant bom "s='\ufeff'+s")" "U+FEFF"
+wf_expect "単独の \\r の後ろに if: false を隠す" harness ng "$(wf_variant cr "s=s.replace('      - name: Verify\n','      - name: Verify\r        if: false\n')")" "U+000D"
+wf_expect "垂直タブ（U+000B）" harness ng "$(wf_variant vt "s=s.replace('      - name: Verify\n','      - name: Verify\x0b\n')")" "U+000B"
+wf_expect "NUL（U+0000）" harness ng "$(wf_variant nul "s=s.replace('      - name: Verify\n','      - name: Verify\x00\n')")" "U+0000"
+wf_expect "ステップの If: false（大文字まじり）" harness ng "$(wf_variant capif "s=s.replace('$RUNLINE','        If: false\n$RUNLINE')")" "大文字まじり"
+wf_expect "ステップの Continue-on-error: true（大文字まじり）" harness ng "$(wf_variant capcoe "s=s.replace('$RUNLINE','        Continue-on-error: true\n$RUNLINE')")" "大文字まじり"
+wf_expect "ジョブの ENV:（大文字）" harness ng "$(wf_variant capenv "s=s.replace('    runs-on:','    ENV:\n      FOO: bar\n    runs-on:')")" "大文字まじり"
+wf_expect "Run: の検証（大文字まじり）は数えない" harness ng "$(wf_variant caprun "s=s.replace('        run: bash scripts/verify.sh --group harness','        Run: bash scripts/verify.sh --group harness')")" "大文字まじり"
+wf_expect "with: の下の入力の名前（NAME・If）は大文字まじりでも当てない" harness ok "$(wf_variant capwith "s=s.replace('          python-version: \"3.12\"\n','          python-version: \"3.12\"\n          NAME: x\n          If: y\n')")"
 wf_expect "絞り込みの無いワークフローは trigger を満たす" trigger ok "$WORK/wf/good.yml"
 wf_expect "paths で絞ったワークフローは trigger を満たさない" trigger ng "$WORK/wf/paths.yml" "絞り込み"
 
@@ -570,7 +601,7 @@ jobs:
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping"
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --protocol=tcp -ppassword"
     env:
       EXPECTED_DB_SERVER: ${{ matrix.db }}
     steps:
@@ -641,6 +672,13 @@ ci_expect "ジョブの permissions" ng "$(ci_variant cijobperm "s=s.replace('  
 ci_expect "ci.yml を paths で絞る" ng "$(ci_variant cipaths "s=s.replace('  pull_request:\n','  pull_request:\n    paths:\n      - app/**\n')")" "絞り込み"
 ci_expect "チェック名の重複（2つのジョブが同じ name:）" ng "$(ci_variant cidupname "s=s.replace('  pest:\n','  lint2:\n    name: lint\n    runs-on: ubuntu-latest\n    steps:\n      - name: Verify\n        run: bash scripts/verify.sh --suite lz\n  pest:\n')")" "チェック名が重複している: lint" $'la\nlb\nlc\nlz'
 ci_expect "アンカー（&）とエイリアス（*）で検証のステップを写す" ng "$(ci_variant cialias "s=s.replace('      - name: Verify\n        run: bash scripts/verify.sh --suite la','      - &v\n        name: Verify\n        run: bash scripts/verify.sh --suite la')")" "「&」"
+ci_expect "検証のステップの If:（大文字まじり）" ng "$(ci_variant cicapif "s=s.replace('$VLINE','        If: false\n$VLINE')")" "大文字まじり"
+ci_expect "ジョブの IF:（大文字）" ng "$(ci_variant cicapjobif "s=s.replace('    name: lint\n','    name: lint\n    IF: false\n')")" "大文字まじり"
+ci_expect "Continue-on-error:（大文字まじり）" ng "$(ci_variant cicapcoe "s=s.replace('$VLINE','        Continue-on-error: true\n$VLINE')")" "大文字まじり"
+ci_expect "ジョブの Permissions:（大文字まじり）" ng "$(ci_variant cicapperm "s=s.replace('    name: lint\n','    name: lint\n    Permissions:\n      contents: write\n')")" "大文字まじり"
+ci_expect "Shell:（大文字まじり）" ng "$(ci_variant cicapshell "s=s.replace('$VLINE','        Shell: sh\n$VLINE')")" "大文字まじり"
+ci_expect "env の名前（DB_HOST・NAME・SHELL）は大文字でも当てない" ok "$(ci_variant cienvnames "s=s.replace('      EXPECTED_DB_SERVER:','      DB_HOST: x\n      NAME: y\n      SHELL: z\n      EXPECTED_DB_SERVER:')")"
+ci_expect "U+2028 の後ろに検証のステップの if: false を隠す" ng "$(ci_variant cisep "s=s.replace('      - name: Verify\n        run: bash scripts/verify.sh --suite la','      - name: Verify\u2028        if: false\n        run: bash scripts/verify.sh --suite la')")" "U+2028"
 
 # --- ワークフローのディレクトリ全体の網羅 ------------------------------------------------------------
 echo "== coverage: グループごとに、すべての PR で回るワークフローがある"
