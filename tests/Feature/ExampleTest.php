@@ -2,6 +2,6 @@
 
 use function Pest\Laravel\get;
 
-test('the application returns a successful response', function () {
+test('トップページが 200 を返す', function () {
     get('/')->assertStatus(200);
 });

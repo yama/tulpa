@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 // EXPECTED_DB_SERVER は行列の値（mysql-8.0 か mariadb-10.6）。未設定（ローカルの Sail）なら mysql-8.0 を期待する。
 // 行が誤ったサービスやドライバに向いていれば落ちる（MariaDB の行が MySQL で通ってしまうことを防ぐ）
 
-test('the database driver and server version match EXPECTED_DB_SERVER', function () {
+test('DB のドライバとサーバのバージョンが EXPECTED_DB_SERVER と一致する', function () {
     $raw = getenv('EXPECTED_DB_SERVER');
     $expected = $raw === false ? 'mysql-8.0' : $raw;
 

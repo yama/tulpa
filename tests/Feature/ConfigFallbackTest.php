@@ -43,7 +43,7 @@ function configWithoutEnv(string $file, string $key, string $field): mixed
     }
 }
 
-test('config falls back to shared hosting defaults when the env key is missing', function (string $key, string $file, string $field) {
+test('.env にキーが無いときの config の既定値が共有ホスティングで動く値', function (string $key, string $file, string $field) {
     $path = is_file(config_path($file)) ? config_path($file) : base_path("vendor/laravel/framework/config/{$file}");
 
     expect(configWithoutEnv($path, $key, $field))->toBeIn(HostingEnvDefaults::ALLOWED[$key]);
@@ -54,7 +54,7 @@ test('config falls back to shared hosting defaults when the env key is missing',
     'broadcast' => ['BROADCAST_CONNECTION', 'broadcasting.php', 'default'],
 ]);
 
-test('every key the checker allows has a fallback test', function () {
+test('検査が許可するキーすべてに既定値のテストがある', function () {
     expect(array_keys(HostingEnvDefaults::ALLOWED))
         ->toBe(['QUEUE_CONNECTION', 'CACHE_STORE', 'SESSION_DRIVER', 'BROADCAST_CONNECTION']);
 });

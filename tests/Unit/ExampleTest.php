@@ -1,5 +1,5 @@
 <?php
 
-test('true is true', function () {
+test('true は true', function () {
     expect(true)->toBeTrue();
 });

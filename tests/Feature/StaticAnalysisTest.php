@@ -91,41 +91,41 @@ function inlineIgnores(string $path): array
     return $found;
 }
 
-test('phpstan.neon is exactly the Larastan extension, level max and the analysed paths', function () {
+test('phpstan.neon が Larastan の拡張・level max・読むパスだけ', function () {
     expect(phpstanBody(base_path('phpstan.neon')))->toBe(expectedPhpstanBody());
 });
 
-test('the phpstan.neon check ignores only comments and blank lines', function () {
+test('phpstan.neon の検査はコメントと空行だけを無視する', function () {
     expect(phpstanBody(base_path('tests/Fixtures/phpstan/comments-only.neon.fixture')))->toBe(expectedPhpstanBody());
 });
 
-test('the phpstan.neon check rejects a loosened configuration', function (string $fixture) {
+test('phpstan.neon の検査が緩めた設定を落とす', function (string $fixture) {
     expect(phpstanBody(base_path("tests/Fixtures/phpstan/{$fixture}")))->not->toBe(expectedPhpstanBody());
 })->with([
     'excludePaths' => ['exclude-paths.neon.fixture'],
-    'fewer paths' => ['fewer-paths.neon.fixture'],
+    'paths の削減' => ['fewer-paths.neon.fixture'],
     'checkExplicitMixed: false' => ['check-explicit-mixed-off.neon.fixture'],
     'ignoreErrors' => ['ignore-errors.neon.fixture'],
 ]);
 
-test('pint.json is exactly the Laravel preset', function () {
+test('pint.json が Laravel のプリセットだけ', function () {
     expect(pintConfig(base_path('pint.json')))->toBe(['preset' => 'laravel']);
 });
 
-test('the pint.json check rejects a loosened configuration', function (string $fixture) {
+test('pint.json の検査が緩めた設定を落とす', function (string $fixture) {
     expect(pintConfig(base_path("tests/Fixtures/pint/{$fixture}")))->not->toBe(['preset' => 'laravel']);
 })->with([
-    'a disabled rule' => ['rule-disabled.json.fixture'],
+    '規則の無効化' => ['rule-disabled.json.fixture'],
     'exclude' => ['exclude.json.fixture'],
     'notPath' => ['not-path.json.fixture'],
-    'another preset' => ['other-preset.json.fixture'],
+    '別のプリセット' => ['other-preset.json.fixture'],
 ]);
 
-test('the analysed code has no inline ignores', function (string $path) {
+test('解析対象のコードにインラインの無視が無い', function (string $path) {
     expect(inlineIgnores(base_path($path)))->toBe([]);
 })->with(ANALYSED_PATHS);
 
-test('the inline ignore check finds every form in the fixture', function () {
+test('インラインの無視の検査がフィクスチャのすべての形を見つける', function () {
     $fixture = base_path('tests/Fixtures/phpstan/inline-ignores.php.fixture');
 
     expect(inlineIgnores($fixture))->toBe([

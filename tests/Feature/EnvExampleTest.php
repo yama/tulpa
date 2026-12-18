@@ -20,31 +20,31 @@ function violatedKeys(array $violations): array
     return $keys;
 }
 
-test('.env.example has only allowed shared hosting defaults', function () {
+test('.env.example の既定値が共有ホスティングで許可した値だけ', function () {
     expect(HostingEnvDefaults::violations(base_path('.env.example')))->toBe([]);
 });
 
-test('the checker accepts the other allowed values', function () {
+test('検査が他の許可した値も通す', function () {
     expect(HostingEnvDefaults::violations(base_path('tests/Fixtures/env/allowed-alternatives.env')))->toBe([]);
 });
 
-test('the checker rejects a fixture for every target key', function (string $fixture, array $expectedKeys, int $expectedCount) {
+test('検査が対象のキーごとにフィクスチャの違反を落とす', function (string $fixture, array $expectedKeys, int $expectedCount) {
     $violations = HostingEnvDefaults::violations(base_path("tests/Fixtures/env/{$fixture}"));
 
     expect(violatedKeys($violations))->toBe($expectedKeys)
         ->and($violations)->toHaveCount($expectedCount);
 })->with([
     // 許可外の値（Laravel が知っているドライバ）
-    'disallowed values' => ['disallowed-values.env', ['BROADCAST_CONNECTION', 'CACHE_STORE', 'QUEUE_CONNECTION', 'SESSION_DRIVER'], 4],
+    '許可外の値' => ['disallowed-values.env', ['BROADCAST_CONNECTION', 'CACHE_STORE', 'QUEUE_CONNECTION', 'SESSION_DRIVER'], 4],
     // キーが無い
-    'missing keys' => ['missing-keys.env', ['BROADCAST_CONNECTION', 'CACHE_STORE', 'QUEUE_CONNECTION', 'SESSION_DRIVER'], 4],
+    'キーが無い' => ['missing-keys.env', ['BROADCAST_CONNECTION', 'CACHE_STORE', 'QUEUE_CONNECTION', 'SESSION_DRIVER'], 4],
     // 未知の値・空・大文字小文字の違い・引用符付き
-    'unknown values' => ['unknown-values.env', ['BROADCAST_CONNECTION', 'CACHE_STORE', 'QUEUE_CONNECTION', 'SESSION_DRIVER'], 4],
+    '未知の値' => ['unknown-values.env', ['BROADCAST_CONNECTION', 'CACHE_STORE', 'QUEUE_CONNECTION', 'SESSION_DRIVER'], 4],
     // export・= の前後の空白・行末コメント・2回目の定義・対象外のキーの redis
-    'other forms' => ['other-forms.env', ['APP_MAINTENANCE_STORE', 'BROADCAST_CONNECTION', 'CACHE_STORE', 'QUEUE_CONNECTION', 'SESSION_DRIVER'], 5],
+    'その他の書き方' => ['other-forms.env', ['APP_MAINTENANCE_STORE', 'BROADCAST_CONNECTION', 'CACHE_STORE', 'QUEUE_CONNECTION', 'SESSION_DRIVER'], 5],
 ]);
 
-test('the checker reports each key once per reason', function () {
+test('検査が違反をキーと理由ごとに1回だけ報告する', function () {
     $violations = HostingEnvDefaults::violations(base_path('tests/Fixtures/env/missing-keys.env'));
 
     expect($violations)->toBe([
@@ -55,6 +55,6 @@ test('the checker reports each key once per reason', function () {
     ]);
 });
 
-test('the checker fails on a missing file', function () {
+test('ファイルが無ければ検査が違反にする', function () {
     expect(HostingEnvDefaults::violations(base_path('tests/Fixtures/env/no-such-file.env')))->toHaveCount(1);
 });
