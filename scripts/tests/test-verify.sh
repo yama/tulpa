@@ -305,6 +305,13 @@ else
   ng "verify.sh --list が期待する一覧と違う" "$(diff <(printf '%s\n' $EXPECTED_SUITES | sort) <(printf '%s\n' $names | sort))"
 fi
 if [ "$(suite_lines "$SRC" | sed 's/::.*//')" = "$names" ]; then ok "SUITES の行を読める（--list と同じ名前）"; else ng "SUITES の行を読めない" "$(suite_lines "$SRC")"; fi
+# スイートのコマンドの python は隔離モード（-I）で起動する（.claude/rules/hooks.md）。外しても他のスイートは落ちないので、ここで固定する
+suite_cmds=$(suite_lines "$SRC" | sed 's/^\([^:]*::\)\{4\}//')
+py_cmds=$(grep -E '^python3([[:space:]]|$)' <<<"$suite_cmds" || true)
+py_bad=$(grep -vE '^python3 -I ' <<<"$py_cmds" || true)
+if [ -z "$py_cmds" ]; then ng "SUITES に python3 で始まるコマンドが無い（検査が空振りする）" "$suite_cmds"
+elif [ -n "$py_bad" ]; then ng "SUITES の python3 のコマンドに -I が無い" "$py_bad"
+else ok "SUITES の python3 のコマンドはすべて python3 -I で始まる（$(wc -l <<<"$py_cmds") 件）"; fi
 ROOT_DIR=$(cd "$(dirname "$SRC")/.." && pwd)
 leaked=$(unregistered_tests "$ROOT_DIR" "$SRC")
 if [ -z "$leaked" ]; then ok "リポジトリのテストファイルはすべてスイートから呼ばれる"; else ng "どのスイートからも呼ばれないテストファイルがある" "$leaked"; fi
