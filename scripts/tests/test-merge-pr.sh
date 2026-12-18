@@ -206,6 +206,8 @@ app_slugs = {"CodeRabbit": "coderabbitai"}
 extra_runs = []       # rollup に出ない同じ head のチェック（GraphQL でだけ見える）
 apps_head = head      # GraphQL が返す head
 apps_paged = False    # checkSuites に続きのページがある
+runs_paged = False    # checkRuns に続きのページがある
+hidden_runs = set()   # GraphQL に出さないチェック名
 
 if case == "draft": pr["isDraft"] = True
 elif case == "fork": pr["isCrossRepository"] = True
@@ -225,7 +227,9 @@ elif case in ("ci-other-skipped", "ci-other-neutral"):
                                     "conclusion": "SKIPPED" if case == "ci-other-skipped" else "NEUTRAL"})
 elif case in ("review-check-neutral", "review-check-skipped", "review-check-neutral-young",
               "review-check-neutral-old", "review-check-spoof", "review-check-spoof-mixed",
-              "review-check-head-moved", "review-check-other-app-name", "review-check-paged"):
+              "review-check-head-moved", "review-check-other-app-name", "review-check-paged",
+              "review-check-app-null", "review-check-not-in-graphql", "review-check-runs-paged",
+              "review-check-no-typename"):
     # 自動レビュー（CodeRabbit）のチェックの NEUTRAL・SKIPPED は「未実施」。条件 4 で扱う
     pr["statusCheckRollup"][1]["conclusion"] = "SKIPPED" if case == "review-check-skipped" else "NEUTRAL"
     if case in ("review-check-neutral-young", "review-check-neutral-old"):
@@ -245,6 +249,16 @@ elif case in ("review-check-neutral", "review-check-skipped", "review-check-neut
         app_slugs["CodeRabbit Extra"] = "coderabbitai"
     if case == "review-check-head-moved": apps_head = "1" * 40
     if case == "review-check-paged": apps_paged = True
+    if case == "review-check-runs-paged": runs_paged = True
+    if case == "review-check-app-null":
+        # チェックスイートのアプリが null（付けたアプリを確かめられない）
+        app_slugs["CodeRabbit"] = None
+    if case == "review-check-not-in-graphql":
+        # rollup には CodeRabbit の NEUTRAL があるが、GraphQL の head のチェックには出ない
+        hidden_runs.add("CodeRabbit")
+    if case == "review-check-no-typename":
+        # __typename が無い要素は CheckRun と見なさない（アプリを確かめても本物でも例外にしない）
+        del pr["statusCheckRollup"][1]["__typename"]
 elif case == "review-check-status-neutral":
     # コミットのステータス（StatusContext）は付けたアプリを確かめられないので例外にしない
     pr["statusCheckRollup"][1] = {"__typename": "StatusContext", "context": "CodeRabbit", "state": "NEUTRAL"}
@@ -319,11 +333,14 @@ times = {"data": {"repository": {"pullRequest": {
 if case == "times-repo-null": times = {"data": {"repository": None}}
 suites = []
 for item in pr["statusCheckRollup"]:
-    if not isinstance(item, dict) or item.get("__typename") != "CheckRun":
+    if not isinstance(item, dict) or item.get("__typename", "CheckRun") != "CheckRun":
+        continue
+    if item["name"] in hidden_runs:
         continue
     run = {"name": item["name"], "status": item["status"], "conclusion": item.get("conclusion")}
-    suites.append({"app": {"slug": app_slugs.get(item["name"], "github-actions")},
-                   "checkRuns": {"pageInfo": {"hasNextPage": False}, "nodes": [run]}})
+    slug = app_slugs.get(item["name"], "github-actions")
+    suites.append({"app": None if slug is None else {"slug": slug},
+                   "checkRuns": {"pageInfo": {"hasNextPage": runs_paged}, "nodes": [run]}})
 for run in extra_runs:
     suites.append({"app": {"slug": run.pop("slug")},
                    "checkRuns": {"pageInfo": {"hasNextPage": False}, "nodes": [run]}})
@@ -413,6 +430,10 @@ run review-check-other-app-name "$SHA_X" feature/x 5; expect_stop "自動レビ�
 run review-check-status-neutral "$SHA_X" feature/x 5; expect_stop "コミットのステータスの CodeRabbit は例外にしない" "成功していないチェックがある: CodeRabbit（NEUTRAL）"
 run review-check-head-moved "$SHA_X" feature/x 5; expect_stop "アプリの照会で head が変わっていた" "チェック: 確かめられない"
 run review-check-paged "$SHA_X" feature/x 5;      expect_stop "アプリの照会でチェックスイートに続きがある" "チェック: 確かめられない"
+run review-check-runs-paged "$SHA_X" feature/x 5; expect_stop "アプリの照会でチェックスイートのチェックに続きがある" "チェック: 確かめられない"
+run review-check-app-null "$SHA_X" feature/x 5;   expect_stop "自動レビューのチェックのアプリが null" "成功していないチェックがある: CodeRabbit（NEUTRAL"
+run review-check-not-in-graphql "$SHA_X" feature/x 5; expect_stop "自動レビューのチェックがアプリの照会に出ない" "成功していないチェックがある: CodeRabbit（NEUTRAL"
+run review-check-no-typename "$SHA_X" feature/x 5; expect_stop "__typename の無い要素は例外にしない" "成功していないチェックがある: CodeRabbit（NEUTRAL）"
 run review-check-neutral-young "$SHA_X" feature/x 5; expect_stop "自動レビューのチェックが NEUTRAL で30分未満（条件 4 で待つ）" "CodeRabbit が head に追い付いていない"
 case "$out" in *"成功していないチェック"*) ng "自動レビューの NEUTRAL を条件 3 の欠けにした" "$out" ;; *) ok "自動レビューの NEUTRAL は条件 3 の欠けにしない" ;; esac
 run no-harness "$SHA_X" feature/x 5;              expect_stop "harness が無い" "期待するチェック harness"
