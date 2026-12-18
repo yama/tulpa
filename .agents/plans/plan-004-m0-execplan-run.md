@@ -149,6 +149,9 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 - Decision: `claude_hooks` ワークフローは消さずに残し、`verify.sh --suite hooks-…` 経由にする。同じ3本は `harness` でもすべての PR で回る。
   Rationale: 消すと `.claude/rules/hooks.md` と `docs/setup/development.md` の記述を直す必要があり、どちらも `Scope` の外（厳格の `Scope` を広げるのは人の再了承）。残しても重複して回るだけで害は無く、`Plan of Work` U1 は残す理由を書けば残してよいとしている。消すかどうかは人への依頼のまとめで出す。
   Date/Author: 2026-12-17 / AI
+- Decision: `claude_hooks` ワークフローを消す。上の「消さずに残す」を置き換える。
+  Rationale: メンテナの決定（2026-12-18）。`harness` が `verify.sh` 経由で同じ3本をすべての PR で回すので二重。`.claude/rules/hooks.md`・`docs/setup/development.md` の記述は、004 の後のハーネスの PR（`harness/cleanup-after-004`）で合わせて直した。ブランチ保護の必須チェックは `harness` だけで、変更は要らない。
+  Date/Author: 2026-12-18 / メンテナ決定
 - Decision: `merge-pr.sh` は、自動レビューの「対象コミット」に、レビューの `commit_id` に加えて Codex の要約コメントの `codex-review-state` の `code_review.commit_sha`（status が completed）を数える。「最後の push」の時刻は API から直接取れないので、head のコミット日時・強制 push のイベント・head のチェックスイートの作成時刻のうち最も遅いものを使う（遅めに見積もり、待つ側へ倒す）。
   Rationale: Codex は指摘が無いとレビューを付けず、要約コメントにだけ対象コミットを書く（PR 6〜12 で確かめた）。待つ側へ倒せば、追い付く前にマージする失敗は起きない。
   Date/Author: 2026-12-17 / AI
@@ -197,8 +200,8 @@ AI が仮決めしてよいこと: スキル本文の構成、サブエージェ
 
 **残したこと**
 
-- `claude_hooks.yml` は `harness.yml` と同じフックのテストを二重に回す。メンテナの判断で 004 では残した（2026-12-18）。消すなら `.claude/rules/hooks.md` と `docs/setup/development.md` も直す小さな PR
-- `docs/architecture/mvp-implementation-roadmap.md` 377 行目に `--exclude-in-flight` を未来形で書いた注記が残る（Scope 外）
+- `claude_hooks.yml` は `harness.yml` と同じフックのテストを二重に回す。メンテナの判断で 004 では残した（2026-12-18）。消すなら `.claude/rules/hooks.md` と `docs/setup/development.md` も直す小さな PR（済。`harness/cleanup-after-004` で消した。`Decision Log`）
+- `docs/architecture/mvp-implementation-roadmap.md` 377 行目に `--exclude-in-flight` を未来形で書いた注記が残る（Scope 外。済。`harness/cleanup-after-004` で直した）
 - `execplan-run` 6a: 完了の後に衝突を解いてから単位を足すと、`unit-start.sh` が「単位の途中のマージ」で止まる（止まる側）。扱いは後続の ExecPlan の候補
 
 ## Context and Orientation
