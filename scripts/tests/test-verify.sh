@@ -158,10 +158,28 @@ for want in hooks-block-destructive hooks-conversation-history-guard hooks-entry
 done
 
 echo "== 登録したスイートがすべて CI で回る"
+# 暫定の除外: 名前が laravel- で始まるスイートはここで検査しない。Laravel のスイートは U4 でグループに入り、
+# harness のグループは harness.yml の --group harness で、laravel のグループは U5 の ci-coverage が ci.yml での
+# 網羅を確かめる。この除外は U4 で検査をグループに合わせて作り替えるときに消す（ExecPlan 006 Decision Log）
+ci_excluded() { case "$1" in laravel-*) return 0 ;; esac; return 1; } # 除外の判定はここ1か所
+ci_uncovered() { # ci_uncovered <ワークフローの本文> <スイート名…>: CI で回らないスイート名を1行ずつ出す
+  local wf=$1 n; shift
+  for n in "$@"; do
+    ci_excluded "$n" && continue
+    grep -Eq -- "^[[:space:]]+--suite $n\$" <<<"$wf" || printf '%s\n' "$n"
+  done
+}
+FX_WF=$'        run: >-\n          bash scripts/verify.sh\n          --suite covered'
+if [ "$(ci_uncovered "$FX_WF" covered laravel-anything)" = "" ]; then ok "除外は laravel- で始まる名前だけ（フィクスチャ）"; else ng "laravel- の除外か、指定済みのスイートの判定が違う"; fi
+if [ "$(ci_uncovered "$FX_WF" covered new-suite larave-typo xlaravel-x)" = $'new-suite\nlarave-typo\nxlaravel-x' ]; then ok "laravel- で始まらない新しいスイートは、ワークフローに無ければ落ちる（フィクスチャ）"; else ng "laravel- で始まらない未指定のスイートを見逃した"; fi
 wf=$(cat "$(dirname "$SRC")"/../.github/workflows/*.yml)
+checked=0
 for n in $names; do
-  if printf '%s\n' "$wf" | grep -Eq -- "^[[:space:]]+--suite $n\$"; then ok "CI で回る: $n"; else ng "どのワークフローも --suite $n を指定していない"; fi
+  ci_excluded "$n" && continue
+  checked=$((checked + 1))
+  if [ -z "$(ci_uncovered "$wf" "$n")" ]; then ok "CI で回る: $n"; else ng "どのワークフローも --suite $n を指定していない"; fi
 done
+if [ "$checked" -ge 8 ]; then ok "除外の対象外のスイートを $checked 本検査した"; else ng "検査したスイートが $checked 本（ハーネスの8本以上のはず）"; fi
 
 echo "---------------------------------------------"
 echo "成功: $pass / 失敗: $fail"
