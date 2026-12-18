@@ -47,6 +47,7 @@ harness::merge-pr::scripts/tests/test-merge-pr.sh::^成功: ([0-9]+) /::::bash s
 harness::execplan-run-unit-start::.agents/skills/execplan-run/tests/test-unit-start.sh::^成功: ([0-9]+) /::::bash .agents/skills/execplan-run/tests/test-unit-start.sh
 harness::execplan-run-required-groups::.agents/skills/execplan-run/tests/test-required-groups.sh::^成功: ([0-9]+) /::::bash .agents/skills/execplan-run/tests/test-required-groups.sh
 harness::laravel-run-self::scripts/tests/test-laravel-run.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-laravel-run.sh
+harness::ci-coverage::scripts/tests/test-ci-coverage.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-ci-coverage.sh
 laravel::laravel-pest::vendor/bin/pest::^[[:space:]]*Tests:[[:space:]].*[^0-9]([0-9]+) passed::^[[:space:]]*Tests:.*[0-9]+ (skipped|incomplete|risky|todos?|warnings?)::bash scripts/laravel-run.sh vendor/bin/pest --colors=never
 laravel::laravel-pint::vendor/bin/pint::^[[:space:]]*PASS[[:space:]]+\.+[[:space:]]+([0-9]+) files?[[:space:]]*$::::bash scripts/laravel-run.sh vendor/bin/pint --test --no-ansi
 # laravel-larastan: PHPStan は検査したファイルの数を出さないので、--debug が1行ずつ出す検査したファイルのパス（/ で始まり .php で

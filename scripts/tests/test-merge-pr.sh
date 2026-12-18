@@ -186,7 +186,10 @@ pr = {"number": 5, "state": "OPEN", "isDraft": False, "isCrossRepository": False
       "statusCheckRollup": [
           {"__typename": "CheckRun", "name": "harness", "status": "COMPLETED", "conclusion": "SUCCESS"},
           {"__typename": "CheckRun", "name": "CodeRabbit", "status": "COMPLETED", "conclusion": "SUCCESS"},
-          {"__typename": "StatusContext", "context": "ci/other", "state": "SUCCESS"}]}
+          {"__typename": "StatusContext", "context": "ci/other", "state": "SUCCESS"},
+          {"__typename": "CheckRun", "name": "pint-larastan", "status": "COMPLETED", "conclusion": "SUCCESS"},
+          {"__typename": "CheckRun", "name": "pest (mysql-8.0)", "status": "COMPLETED", "conclusion": "SUCCESS"},
+          {"__typename": "CheckRun", "name": "pest (mariadb-10.6)", "status": "COMPLETED", "conclusion": "SUCCESS"}]}
 files = [{"filename": "docs/a.md"}]
 reviews = [{"user": {"login": "coderabbitai[bot]"}, "commit_id": head, "state": "COMMENTED"},
            {"user": {"login": "someone"}, "commit_id": OLD, "state": "COMMENTED"}]
@@ -213,6 +216,10 @@ elif case in ("checks-skipped", "checks-neutral"):
     # 完了していても SUCCESS 以外は成功に数えない（「すべて完了して成功」）
     pr["statusCheckRollup"][1]["conclusion"] = "SKIPPED" if case == "checks-skipped" else "NEUTRAL"
 elif case == "no-harness": pr["statusCheckRollup"][0]["name"] = "lint"
+elif case == "no-ci":
+    pr["statusCheckRollup"] = [c for c in pr["statusCheckRollup"] if c.get("name") != "pest (mariadb-10.6)"]
+elif case == "ci-failed":
+    [c for c in pr["statusCheckRollup"] if c.get("name") == "pest (mariadb-10.6)"][0]["conclusion"] = "FAILURE"
 elif case == "thread": threads["first"]["nodes"].append({"isResolved": False})
 elif case == "thread-page2":
     threads["first"]["pageInfo"] = {"hasNextPage": True, "endCursor": "c2"}
@@ -350,6 +357,8 @@ run checks-cancelled "$SHA_X" feature/x 5;        expect_stop "チェックの�
 run checks-skipped "$SHA_X" feature/x 5;          expect_stop "チェックの SKIPPED" "成功していないチェックがある: CodeRabbit（SKIPPED）"
 run checks-neutral "$SHA_X" feature/x 5;          expect_stop "チェックの NEUTRAL" "成功していないチェックがある: CodeRabbit（NEUTRAL）"
 run no-harness "$SHA_X" feature/x 5;              expect_stop "harness が無い" "期待するチェック harness"
+run no-ci "$SHA_X" feature/x 5;                   expect_stop "ci のジョブ（pest (mariadb-10.6)）が無い" "期待するチェック pest (mariadb-10.6) が成功の中に無い"
+run ci-failed "$SHA_X" feature/x 5;               expect_stop "ci のジョブ（pest (mariadb-10.6)）が失敗" "成功していないチェックがある: pest (mariadb-10.6)（FAILURE）"
 run thread "$SHA_X" feature/x 5;                  expect_stop "未解決スレッド" "未解決のレビュースレッド"
 run thread-page2 "$SHA_X" feature/x 5;            expect_stop "未解決スレッド（2ページ目）" "未解決のレビュースレッドが 1 件"
 run review-stale "$SHA_X" feature/x 5;            expect_stop "自動レビューが古い head で30分未満" "追い付いていない"
@@ -476,8 +485,13 @@ else ng "守りのパスが agent-authority.md と違う" "$(diff <(printf '%s\n
 checks=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "check" {print $2}')
 conditions=$(sed -n '/^## 自律マージの条件/,/^## /p' "$authority")
 cond3=$(printf '%s\n' "$conditions" | grep -E '^3\. ' | head -1)
-if [ "$checks" = harness ] && printf '%s' "$cond3" | grep -qF '期待するチェック `harness`'; then ok "期待するチェック（harness）が agent-authority.md と一致"
-else ng "期待するチェックが agent-authority.md と違う" "script: $checks / doc: $cond3"; fi
+# 条件3の「期待するチェック（…）」の括弧の中の `名前` を並べたものが、merge-pr.sh の EXPECTED_CHECKS と順序まで一致する
+doc_checks=$(python3 -I -c 'import re, sys
+m = re.search(r"期待するチェック（([^）]*)）", sys.argv[1])
+print("\n".join(re.findall(r"`([^`]+)`", m.group(1))) if m else "")' "$cond3")
+if [ -n "$checks" ] && [ "$checks" = "$doc_checks" ] && grep -Fxq harness <<<"$checks" && [ "$(grep -c . <<<"$checks")" -ge 2 ]; then
+  ok "期待するチェック（$(tr '\n' ' ' <<<"$checks")）が agent-authority.md と一致"
+else ng "期待するチェックが agent-authority.md と違う" "script: $checks / doc: $doc_checks / 条件3: $cond3"; fi
 cond4=$(printf '%s\n' "$conditions" | grep -E '^4\. ' | head -1)
 missing_rev=""
 while IFS=$'\t' read -r kind label _; do

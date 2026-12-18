@@ -7,7 +7,7 @@ name: harness
 #   - 0件のスイート・スキップのあるテスト・登録したのに実行ファイルが無いスイートは verify.sh が失敗にする
 #   - テストのコマンドをここへ直接書かない。スイートを足すときは scripts/verify.sh の一覧に足す
 #   - この形（1行の run・if: / continue-on-error / shell: / env: / needs: / working-directory: を置かない・キーを引用符で
-#     囲まない）は scripts/tests/test-verify.sh が確かめる
+#     囲まない）は scripts/tests/test-ci-coverage.sh が確かめる
 #   - laravel のグループ（Sail か PHP の要るスイート）は ci.yml がスイートの名前で指定する
 ###############################################################################################
 
