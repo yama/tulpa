@@ -212,6 +212,10 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
 - Decision: PR1 の Ready の後、Codex の自動レビューの指摘（P1）で、テストの説明と雛形（Laravel 13 のスケルトン）の英語のコメントを日本語にした（`AGENTS.md`「言語」）。`config/` の枠付きの見出しのコメントは全訳でなく短い要約にした。コメントアウトされたコード・docblock の型の注釈・ライセンスの表示・設定のキー名と一致させる識別子は英語のまま。Laravel の雛形と後で比べるときはコメントの差分が大きく出る。
   Rationale: 雛形から来たものも、このリポジトリで持つファイルは規約の対象。U1 で雛形を置いたときに見落とした。今後 Laravel のパッケージが雛形を足すとき（U6 の Livewire など）も、同じく日本語にする。
   Date/Author: 2026-12-18 / AI（execplan-run）
+- Decision: U6 の決定。(1) レイアウトは計画の `resources/views/components/layouts/app.blade.php` でなく `resources/views/layouts/app.blade.php` に置き、`<x-layouts::app>` で使う。Livewire 4 は既定で `layouts` の名前空間をこのディレクトリに当て、全画面コンポーネントの既定のレイアウトを `layouts::app` にするため（計画の場所だと、全画面コンポーネントを作るときに設定の変更が要る）。どちらも `@source '../views'` の中なので検査の意味は変わらない。(2) `app.css` は `@import 'tailwindcss' source(none)`・`@source '../views'`・daisyUI の `@plugin` だけにし、許可した形以外を拒否する検査を置く。@tailwindcss/vite 4.3.5 のソースと実際のビルドで、`source(none)` のときは `@source` だけを走査することを確かめた（外すと範囲の外のフィクスチャのクラスが生成物に現れた）。そのため `required-groups.sh` の `HARNESS_ONLY` は変えない（`docs/`・`.agents/` は生成物に効かない）。(3) 再ビルドは `laravel-run.sh` の中の1つのシェルで一時ディレクトリへ行い、その場で `compare-build.sh` で比べる（ホストの一時ディレクトリはコンテナから見えず、作業ツリーを汚さないため）。(4) Node の版の正本は `.nvmrc`（メジャー版 24）。Sail の `NODE_VERSION` との一致を Feature のテストで、実行時の版との一致を `laravel-build` で確かめる。マイナー版の差で生成物が変われば CI の `build` が落ちて分かるので、そのときに完全な版で固定する。(5) 雛形の bunny フォントと入口の JS（中身が空の `resources/js/app.js`）を外した（ビルドのたびのネットワーク取得を避け、CSS だけをビルドする決定に合わせる）。(6) ci のジョブ `build` を `EXPECTED_CHECKS` と `agent-authority.md` の条件3に足した（順は harness・pint-larastan・build・pest の2行）。(7) U5 から送った、名前で見るキーの綴りの検査の除外の範囲を、直接の親が env・with の6つの位置だけに絞った（直す前は6本のフィクスチャが素通りすることを確かめた）。
+  Rationale: `Plan of Work` U6 と U5 の決定 (5)、`HARNESS_ONLY` を見直す時期の約束（U4）。
+  Alternatives: 再ビルドを無視するディレクトリへ出す案は、作業ツリーにディレクトリが要るので採らなかった。レイアウトを計画の場所に置き Livewire の設定で名前空間を変える案は、設定ファイルの公開が要るので採らなかった。
+  Date/Author: 2026-12-19 / AI（execplan-run）
 ## Outcomes & Retrospective
 
 （完了時に書く。必須にすべき CI のチェック名もここに書く）
