@@ -83,7 +83,7 @@ description: 了承済みの ExecPlan を単位ごとに自律実行する（選
 
 ### 4. 記録
 
-想定外は `Surprises & Discoveries`、仮決め（実装方法）は `Decision Log` に、その場で書く（書き方は `execplan-update`）。仮決めでは比べた他の案と採らなかった理由を `Alternatives:` に残す。業務ルール（契約・金額・権限・状態遷移）は `Decision Log` で決めない。`.agents/PLANS.md`「書き方の追加ルール」の業務ルールの項に従う。
+想定外は `Surprises & Discoveries`、仮決め（実装方法）は `Decision Log` に、その場で書く（書き方は `execplan-update`）。仮決めでは比べた他の案と採らなかった理由を `Alternatives:` に残す（他の案があるとき。目安は `.agents/PLANS.md`「書き方の追加ルール」）。業務ルール（契約・金額・権限・状態遷移）は `Decision Log` で決めない。`.agents/PLANS.md`「書き方の追加ルール」の業務ルールの項に従う。
 
 ### 5. 同期
 
