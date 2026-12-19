@@ -5,8 +5,8 @@
 --}}
 <x-layouts::app :title="'ログイン - '.config('app.name')">
     <main class="flex min-h-screen items-center justify-center p-6">
-        <div class="w-full max-w-sm">
-            <h1 class="mb-6 text-center text-2xl font-semibold">{{ config('app.name') }}</h1>
+        <div class="flex w-full max-w-sm flex-col gap-6">
+            <h1 class="text-center text-2xl font-semibold">{{ config('app.name') }}</h1>
 
             <form method="POST" action="{{ route('login.store') }}" class="flex flex-col gap-4" novalidate>
                 @csrf
