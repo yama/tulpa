@@ -284,7 +284,7 @@ unregistered_tests() { # unregistered_tests <ルート> <verify.sh> → どの�
   # test_*.py だけ。他の形式（test-*.sh など）はディレクトリを渡しても走らないので、ファイルの一致を要る。
   # SUITES もテストファイルも読めなければ、漏れとして報告する（読めないのを漏れなしにしない）
   local root=$1 vf=$2 tokens files f
-  tokens=$(suite_lines "$vf" | sed 's/^\([^:]*::\)\{5\}//' | tr -s '[:space:]' '\n')
+  tokens=$(suite_cmds "$vf" | tr -s '[:space:]' '\n')
   [ -n "$tokens" ] || { echo "（$vf から SUITES を読めない）"; return; }
   files=$(git -C "$root" ls-files --cached --others --exclude-standard) || { echo "（$root のファイルを列挙できない）"; return; }
   files=$(printf '%s\n' "$files" | grep -E '(^|/)tests/test[-_][^/]*\.(sh|py)$' | sort -u)
@@ -299,7 +299,7 @@ unregistered_tests() { # unregistered_tests <ルート> <verify.sh> → どの�
 
 echo "== 本物の一覧"
 # 期待する一覧は手で持つ（verify.sh から写すと常に一致して検査にならない）。スイートを足したらここにも足す
-EXPECTED_SUITES="hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage laravel-pest laravel-pint laravel-larastan"
+EXPECTED_SUITES="hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage compare-build-self sail-worktree-init-self laravel-pest laravel-arch laravel-pint laravel-larastan laravel-build laravel-browser"
 names=$(bash "$SRC" --list)
 if [ "$(printf '%s\n' $names | sort)" = "$(printf '%s\n' $EXPECTED_SUITES | sort)" ]; then
   ok "verify.sh --list が期待する一覧と一致する（$(printf '%s\n' $names | wc -l) 件）"
@@ -320,10 +320,10 @@ if [ -z "$leaked" ]; then ok "リポジトリのテストファイルはすべ�
 
 real_h=$(bash "$SRC" --list --group harness) || ng "本物の一覧の --list --group harness が失敗した" "$real_h"
 real_l=$(bash "$SRC" --list --group laravel) || ng "本物の一覧の --list --group laravel が失敗した" "$real_l"
-for want in hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage; do
+for want in hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage compare-build-self sail-worktree-init-self; do
   if grep -Fxq -- "$want" <<<"$real_h"; then ok "harness のグループ: $want"; else ng "harness のグループに無い: $want" "$real_h"; fi
 done
-for want in laravel-pest laravel-pint laravel-larastan; do
+for want in laravel-pest laravel-arch laravel-pint laravel-larastan laravel-build laravel-browser; do
   if grep -Fxq -- "$want" <<<"$real_l" && ! grep -Fxq -- "$want" <<<"$real_h"; then ok "laravel のグループだけ: $want"; else ng "laravel のグループに無いか harness にもある: $want"; fi
 done
 
@@ -346,6 +346,7 @@ if [ -n "$pest_line" ]; then
   pest_case "16 passed は件数16で通過" 0 16 '  Tests:    16 passed (26 assertions)' '  Duration: 3.11s'
   pest_case "risky・incomplete・todo・skipped が混じれば失敗" 1 1 '  Tests:    1 risky, 1 incomplete, 1 todo, 1 skipped, 1 passed (1 assertions)'
   pest_case "warnings があれば失敗" 1 12 '  Tests:    2 warnings, 12 passed (14 assertions)'
+  pest_case "warning（単数形）があれば失敗" 1 12 '  Tests:    1 warning, 12 passed (14 assertions)'
   pest_case "skipped だけなら失敗" 1 0 '  Tests:    1 skipped (0 assertions)'
   pest_case "todos（複数形）があれば失敗" 1 3 '  Tests:    2 todos, 3 passed (3 assertions)'
   pest_case "deprecated と notices は失敗にしない" 0 5 '  Tests:    1 deprecated, 2 notices, 5 passed (8 assertions)'
@@ -354,6 +355,37 @@ if [ -n "$pest_line" ]; then
   pest_case "集計行が無ければ件数0で失敗" 1 0 '  ✓ something passed'
 else
   ng "本物の一覧に laravel-pest の行が無い"
+fi
+
+echo "== 本物の laravel-arch が laravel-pest と同じ読み方で、Arch のテストスイートだけを実行する"
+# laravel-arch の件数と失敗にする出力の正規表現は laravel-pest と同じにする（上の laravel-pest のサンプルの検査がそのまま効く）。
+# 片方だけを緩めるとここで落ちる
+arch_line=$(grep -E '^laravel::laravel-arch::' "$SRC")
+if [ -n "$arch_line" ] && [ -n "$pest_line" ]; then
+  arch_rest=${arch_line#*::}; arch_rest=${arch_rest#*::}; arch_rest=${arch_rest#*::}
+  pest_rest=${pest_line#*::}; pest_rest=${pest_rest#*::}; pest_rest=${pest_rest#*::}
+  arch_regexes=${arch_rest%::*}; pest_regexes=${pest_rest%::*}  # 件数と失敗の2欄（コマンドに :: は無い）
+  if [ "$arch_regexes" = "$pest_regexes" ]; then ok "laravel-arch の件数と失敗にする出力の正規表現が laravel-pest と同じ"
+  else ng "laravel-arch の正規表現が laravel-pest と違う" "$arch_regexes"; fi
+  arch_cmd=${arch_line##*::}
+  if [ "$arch_cmd" = "bash scripts/laravel-run.sh vendor/bin/pest --colors=never --testsuite Arch" ]; then ok "laravel-arch のコマンドが laravel-run.sh 経由で Arch のテストスイートを実行する"
+  else ng "laravel-arch のコマンドが期待と違う" "$arch_cmd"; fi
+else
+  ng "本物の一覧に laravel-arch か laravel-pest の行が無い"
+fi
+
+echo "== 本物の laravel-browser が laravel-pest と同じ読み方で、Browser のテストスイートだけを実行する"
+browser_line=$(grep -E '^laravel::laravel-browser::' "$SRC")
+if [ -n "$browser_line" ] && [ -n "$pest_line" ]; then
+  browser_rest=${browser_line#*::}; browser_rest=${browser_rest#*::}; browser_rest=${browser_rest#*::}
+  pest_rest=${pest_line#*::}; pest_rest=${pest_rest#*::}; pest_rest=${pest_rest#*::}
+  if [ "${browser_rest%::*}" = "${pest_rest%::*}" ]; then ok "laravel-browser の件数と失敗にする出力の正規表現が laravel-pest と同じ"
+  else ng "laravel-browser の正規表現が laravel-pest と違う" "${browser_rest%::*}"; fi
+  browser_cmd=${browser_line##*::}
+  if [ "$browser_cmd" = "bash scripts/laravel-run.sh bash -c 'npx --no-install playwright install --only-shell chromium && exec vendor/bin/pest --colors=never --testsuite Browser'" ]; then ok "laravel-browser のコマンドが laravel-run.sh 経由で Chromium を入れて Browser のテストスイートを実行する"
+  else ng "laravel-browser のコマンドが期待と違う" "$browser_cmd"; fi
+else
+  ng "本物の一覧に laravel-browser か laravel-pest の行が無い"
 fi
 
 echo "== 本物の laravel-pint の正規表現が Pint の集計行を正しく読む"
@@ -378,6 +410,28 @@ if [ -n "$pint_line" ]; then
   pint_case "集計行が無ければ件数0で失敗" 1 0 'laravel-run: sail'
 else
   ng "本物の一覧に laravel-pint の行が無い"
+fi
+
+echo "== 本物の laravel-build の正規表現が scripts/compare-build.sh の出力を読む"
+# laravel-pest と同じ形: 本物の行の正規表現を使い、コマンドだけを本物の compare-build.sh でフィクスチャのディレクトリを比べる形に替える
+build_line=$(grep -E '^laravel::laravel-build::' "$SRC")
+COMPARE="$(cd "$(dirname "$SRC")" && pwd)/compare-build.sh"
+if [ -n "$build_line" ] && [ -f "$COMPARE" ]; then
+  rest=${build_line#*::}; rest=${rest#*::}; rest=${rest#*::}  # グループ・名前・パスを飛ばす
+  build_count=${rest%%::*}; rest=${rest#*::}
+  build_fail=${rest%%::*}; build_cmd=${rest#*::}
+  if [[ $build_cmd == *'bash scripts/compare-build.sh public/build "$d"'* ]]; then ok "本物の laravel-build のコマンドが compare-build.sh で public/build と再ビルドを比べる"
+  else ng "本物の laravel-build のコマンドに compare-build.sh public/build \"\$d\" が無い" "$build_cmd"; fi
+  mkdir -p "$WORK/build/a/assets" "$WORK/build/b/assets" || exit 1
+  printf 'x\n' >"$WORK/build/a/manifest.json"; printf 'y\n' >"$WORK/build/a/assets/app.css"
+  cp "$WORK/build/a/manifest.json" "$WORK/build/b/manifest.json"; cp "$WORK/build/a/assets/app.css" "$WORK/build/b/assets/app.css"
+  run "$(list build-same "laravel::build::$COMPARE::$build_count::$build_fail::bash '$COMPARE' '$WORK/build/a' '$WORK/build/b'")"
+  if [ "$rc" -eq 0 ] && [ "$(json latest.json 'd["suites"][0]["count"]')" = 2 ]; then ok "一致すれば比べたファイルの数（2）を件数にして通過"; else ng "一致したのに通過しないか件数が 2 でない（終了コード $rc）" "$out"; fi
+  printf 'z\n' >"$WORK/build/b/assets/app.css"
+  run "$(list build-diff "laravel::build::$COMPARE::$build_count::$build_fail::bash '$COMPARE' '$WORK/build/a' '$WORK/build/b'")"
+  if [ "$rc" -eq 1 ] && [ "$(json latest.json 'd["suites"][0]["count"]')" = 0 ]; then ok "内容が違えば件数0で失敗"; else ng "内容が違うのに失敗しないか件数が0でない（終了コード $rc）" "$out"; fi
+else
+  ng "本物の一覧に laravel-build の行が無いか、scripts/compare-build.sh が無い"
 fi
 
 echo "== 本物の laravel-larastan のコマンドが検査したファイルを数える"
@@ -433,12 +487,15 @@ mkdir -p "$lk/a/tests" "$lk/b/tests" "$lk/c/tests" "$lk/d/tests" "$lk/e/tests"
 : >"$lk/a/tests/test-a.sh"; : >"$lk/b/tests/test_b.py"; : >"$lk/c/tests/test-c.sh"; : >"$lk/d/tests/test-d.sh"
 # e: コマンドにはディレクトリだけが現れる。test_e.py はそれで登録済み、test-e.sh はファイルの一致が要るので漏れ
 : >"$lk/e/tests/test_e.py"; : >"$lk/e/tests/test-e.sh"
+# f: 件数の正規表現に : があり、コマンドの最初の語がテストのパス（欄の外し方が崩れると未登録と誤って報告する）
+mkdir -p "$lk/f/tests" && : >"$lk/f/tests/test-f.sh"
 cat >"$lk/verify.sh" <<'FIXTURE'
 read -r -d '' SUITES <<'EOF'
 harness::a::a/tests/test-a.sh::^x ([0-9]+)::::bash a/tests/test-a.sh
 harness::b::b/tests::^x ([0-9]+)::::python3 -I -m unittest discover -s b/tests -v
 harness::d::d/tests/test-d.sh.bak::^x ([0-9]+)::::bash d/tests/test-d.sh.bak
 harness::e::e/tests::^x ([0-9]+)::::run-all e/tests
+harness::f::f/tests/test-f.sh::^ok: ([0-9]+)::::f/tests/test-f.sh
 EOF
 echo after
 FIXTURE

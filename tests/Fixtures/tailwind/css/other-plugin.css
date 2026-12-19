@@ -1,0 +1,4 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: other-plugin: daisyui 以外の @plugin */
+@import 'tailwindcss' source(none);
+@source '../views';
+@plugin '@tailwindcss/typography';

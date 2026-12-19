@@ -1,0 +1,5 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: supports-source: 引数に source( を持つ別の at-rule */
+@import 'tailwindcss' source(none);
+@source '../views';
+@supports source(x) {
+}

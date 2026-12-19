@@ -1,0 +1,4 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: unclosed-string: 閉じない文字列 */
+@import 'tailwindcss' source(none);
+@source '../views';
+@theme { y: 'abc; }

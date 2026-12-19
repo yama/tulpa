@@ -48,11 +48,27 @@ harness::execplan-run-unit-start::.agents/skills/execplan-run/tests/test-unit-st
 harness::execplan-run-required-groups::.agents/skills/execplan-run/tests/test-required-groups.sh::^成功: ([0-9]+) /::::bash .agents/skills/execplan-run/tests/test-required-groups.sh
 harness::laravel-run-self::scripts/tests/test-laravel-run.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-laravel-run.sh
 harness::ci-coverage::scripts/tests/test-ci-coverage.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-ci-coverage.sh
+harness::compare-build-self::scripts/tests/test-compare-build.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-compare-build.sh
+harness::sail-worktree-init-self::scripts/tests/test-sail-worktree-init.sh::^成功: ([0-9]+) /::::bash scripts/tests/test-sail-worktree-init.sh
 laravel::laravel-pest::vendor/bin/pest::^[[:space:]]*Tests:[[:space:]].*[^0-9]([0-9]+) passed::^[[:space:]]*Tests:.*[0-9]+ (skipped|incomplete|risky|todos?|warnings?)::bash scripts/laravel-run.sh vendor/bin/pest --colors=never
+# laravel-arch: Pest Architecture Testing（tests/Arch。phpunit.xml の Arch のテストスイート。既定の実行の Unit・Feature には
+# 含めない）。件数と失敗にする出力は laravel-pest と同じ（scripts/tests/test-verify.sh が一致を確かめる）
+laravel::laravel-arch::tests/Arch::^[[:space:]]*Tests:[[:space:]].*[^0-9]([0-9]+) passed::^[[:space:]]*Tests:.*[0-9]+ (skipped|incomplete|risky|todos?|warnings?)::bash scripts/laravel-run.sh vendor/bin/pest --colors=never --testsuite Arch
 laravel::laravel-pint::vendor/bin/pint::^[[:space:]]*PASS[[:space:]]+\.+[[:space:]]+([0-9]+) files?[[:space:]]*$::::bash scripts/laravel-run.sh vendor/bin/pint --test --no-ansi
 # laravel-larastan: PHPStan は検査したファイルの数を出さないので、--debug が1行ずつ出す検査したファイルのパス（/ で始まり .php で
 # 終わる行。raw 形式の違反の行は「パス:行:内容」なので数えない）を数え、終了コードは PHPStan のものを返す
 laravel::laravel-larastan::vendor/bin/phpstan::^検査したファイル: ([0-9]+) 件$::::out=$(bash scripts/laravel-run.sh vendor/bin/phpstan analyse --debug --no-progress --no-ansi --memory-limit=1G --error-format=raw 2>&1); rc=$?; printf '%s\n' "$out"; printf '検査したファイル: %s 件\n' "$(grep -cE '^/.+\.php$' <<<"$out")"; exit "$rc"
+# laravel-build: 生成物 public/build がソースからの再ビルドと一致するか。Node のメジャー版が .nvmrc と同じことを確かめ、
+# npm ci の後に一時ディレクトリへ再ビルドし（マニフェストの中身は出力先で変わらない）、scripts/compare-build.sh で比べる。
+# 件数は比べたファイルの数。Sail の中（ローカル）かランナーの上（CI）で、ビルドから比較までを1つのシェルで行う
+laravel::laravel-build::package-lock.json::^比べたファイル: ([0-9]+) 件$::::bash scripts/laravel-run.sh bash -c 'set -uo pipefail; want=$(cat .nvmrc) || exit 1; got=$(node -p process.versions.node) || exit 1; [ "${got%%.*}" = "$want" ] || { echo "Node のメジャー版 ${got%%.*} が .nvmrc の $want と違う"; exit 1; }; npm ci --no-audit --no-fund || exit 1; d=$(mktemp -d) || exit 1; trap "rm -rf \"\$d\"" EXIT; npm run build -- --outDir "$d" --emptyOutDir || exit 1; bash scripts/compare-build.sh public/build "$d"'
+# laravel-browser: Pest Browser Testing（tests/Browser。phpunit.xml の Browser のテストスイート）。件数と失敗にする出力は
+# laravel-pest と同じ。先に、package-lock.json の Playwright に合う Chromium（画面なしの版）を入れる（入っていれば何もしない）。
+# 入れる先は、ローカルでは Sail のコンテナから見た作業ツリーの .playwright-browsers（compose.yaml の
+# PLAYWRIGHT_BROWSERS_PATH。.gitignore の対象）、CI ではランナーの既定の場所。ホストでは実行しない。
+# package.json の playwright は ~1.65 に留める: 1.66.0 から run-server が標準入力を読み始め、閉じた標準入力で起動する
+# pest-plugin-browser 4.3.1 からだと起動の直後に終了する（5 系は PHP 8.4 以上が要る）
+laravel::laravel-browser::tests/Browser::^[[:space:]]*Tests:[[:space:]].*[^0-9]([0-9]+) passed::^[[:space:]]*Tests:.*[0-9]+ (skipped|incomplete|risky|todos?|warnings?)::bash scripts/laravel-run.sh bash -c 'npx --no-install playwright install --only-shell chromium && exec vendor/bin/pest --colors=never --testsuite Browser'
 EOF
 
 if [ -n "${VERIFY_SUITES_FILE:-}" ]; then

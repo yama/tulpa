@@ -33,6 +33,15 @@ set -uo pipefail
 # 読まれるので、docs/ を許可しても *.php は harness にしない（ドットのディレクトリの下も、狭い側に倒して all）
 # 見直す時期: laravel のグループにスイートを足す単位（と、既存の laravel のスイートが読むパスを広げる単位）で、
 # そのスイートがこの一覧のパスを読まないかを確かめ、読むならここから外すか除外を足す
+# 見直しの記録: ExecPlan 006 U6（laravel-build）。Tailwind の自動のソース検出は Vite のルート以下（docs/・.agents/・
+# ルートの *.md を含む）を読むが、resources/css/app.css の source(none) で止め、@source は resources/views だけ
+# （tests/Feature/FrontendBuildTest.php が許可リストで固定）。ビルドが読むのは resources/・vite.config.js・package*.json・
+# .nvmrc・.npmrc と scripts/compare-build.sh・scripts/laravel-run.sh で、どれもこの一覧に無いので変えない
+# 見直しの記録: ExecPlan 006 U7（laravel-arch と、laravel-pest の用語の検査）。Arch が読むのは composer.json の autoload の
+# 名前空間（app/・database/factories/・database/seeders/・tests/）と phpunit.xml・composer.json・vendor/、用語の検査が読むのは
+# AGENTS.md（上のとおり一覧に入れない）と app/・config/・database/・resources/・routes/・tests/ で、どれもこの一覧に無いので変えない
+# 見直しの記録: ExecPlan 006 U8（laravel-browser）。ブラウザテストが読むのは tests/・phpunit.xml・package*.json・compose.yaml・
+# vendor/ と、トップページが使う Laravel のファイル（app/・config/・resources/・routes/・public/）で、どれもこの一覧に無いので変えない
 HARNESS_ONLY=(
   .agents/
   .claude/

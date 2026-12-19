@@ -6,6 +6,9 @@
 *.md diff=markdown
 *.php diff=php
 
+# 生成物（npm run build の出力。コミットし、CI で再ビルドとの一致を確かめる）。PR の差分の表示で畳む
+public/build/** linguist-generated=true
+
 /.github export-ignore
 CHANGELOG.md export-ignore
 .styleci.yml export-ignore

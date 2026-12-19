@@ -1,0 +1,6 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: other-at-rule: 許していない at-rule（@theme） */
+@import 'tailwindcss' source(none);
+@source '../views';
+@theme {
+    --font-sans: ui-sans-serif;
+}

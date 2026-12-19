@@ -1,0 +1,4 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: source-not: @source not */
+@import 'tailwindcss' source(none);
+@source '../views';
+@source not '../views/x';

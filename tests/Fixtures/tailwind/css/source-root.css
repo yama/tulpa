@@ -1,0 +1,3 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: source-root: source(…) に走査の起点を渡す */
+@import 'tailwindcss' source('../../');
+@source '../views';
