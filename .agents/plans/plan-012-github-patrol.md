@@ -101,6 +101,9 @@ Phase 2/3 へ送るものは無い（業務機能を含まない）。
 8. 人の判断・迷うものの保留の仕方（公開の PR に印のコメントが増える）
    - 選択肢: A スレッドに1行の保留の印（結果 `hold`。AI の印と「人の判断を待つ」旨と、そのキーの印）を書き、resolve しない（次の巡回は印を見て仕分け直さない。`Decision Log` の原則 D）/ B 書き込まず、巡回の手元のファイルに保留のキーを残して仕分け直しを避ける
    - 推奨: A — 保留が GitHub の上の証拠になるので、別のセッション・再起動でも仕分け直さず、1回でも「AI が対応」に倒れて resolve する事故が起きない。人にも PR の上で保留が見える。B は手元の状態が消えると仕分け直しに戻り、原則「手元に状態を持たない」と合わない。A のノイズは、人の判断を待つ指摘1件につき1行。B を選ぶ場合は、了承の前に状態の表の `hold` の行と受け入れ条件を直す
+9. `Status: done` の `plan/` の PR に巡回が対応してよいか（Ready 化の後も `execplan-run` の同じ会話がレビュー指摘を直している PR と重なりうる）
+   - 選択肢: A 計画どおり、PR の head の ExecPlan の `Status` と `.claude/hooks/worktree_usage.py` の判定で決める（`done` で、ブランチのワークツリーを別のセッションが使っていなければ対応する）。別のホストのセッションとの重なりは受け入れた限界として書く / B `plan/` の PR は `Status` によらず `report` だけにする
+   - 推奨: A — メンテナ1人・1台の今は、`execplan-run` のセッションは同じホストにあり、ワークツリーの判定で重なりを避けられる。別のホストと重なっても、書き込みは原則 D の上限（push は1回の巡回で1件、同じキーの巡回の push は2件、PR ごとの巡回の push は5件）と、同じ世代に同じ結果の印は1つ（書き込みの直前に状態を読み直す）で抑えられ、マージは人か `merge-pr.sh` の条件を通る。B は重なりが無くなるが、今の PR のほとんどは `plan/` のブランチなので、巡回が対応できる PR がほとんど無くなる。B を選ぶ場合は、了承の前に状態の表と U2 の規則（`plan/` の PR は `report` だけ）と、その受け入れ条件を直す
 
 ## 将来の検討（この ExecPlan の外）
 
@@ -222,7 +225,7 @@ AI が決めてよいこと（`Decision Log` に書く）: スクリプトのサ
 - Decision: `merge-pr.sh` と同じ概念は言い換えない。巡回が `scripts/merge-pr.sh` と同じ概念（期待するチェック・チェックの成功と失敗・未実行の待ちの起点・自動レビューの対象）を使うところは、言い換えずに同じ定義を使い、テストで `merge-pr.sh` の判定と食い違わないことを確かめる。CI の失敗は `merge-pr.sh` の `check_checks` が「成功していない」に数えるもの（完了して結論が `SUCCESS` でない `CheckRun`。`SKIPPED`・`NEUTRAL` も含む。`SUCCESS`・`PENDING`・`EXPECTED` 以外の `StatusContext`。自動レビューのチェック（`REVIEW_CHECKS`）の未実施（`NEUTRAL`・`SKIPPED`）と実行中は、アプリの確かめも含めて `merge-pr.sh` と同じく除く）。未実行は、期待するチェック（`--show-config` の `check\t<名前>`）のうち head に無いもので、待ちの起点は `merge-pr.sh` の `review_base_time`（Ready 化（最後の `ReadyForReviewEvent`、無ければ PR の作成）と最後の push（head のコミット日時・強制 push・チェックスイートの作成の最も遅いもの）の遅い方） そのもの、待ちは30分。自動レビューの対象は `check_auto_reviews` と同じ求め方。実装の形（`merge-pr.sh` の判定を呼ぶか、同じ入力のフィクスチャで両者の判定が一致するテストにするか）は U1・U2 で決めて `Decision Log` に書く。`merge-pr.sh` を変える形（判定を共有のモジュールに出すなど）は Scope の外なので、選ぶなら止めて再了承を求める。
   Rationale: PR #22 の CodeRabbit の指摘のとおり、計画が `merge-pr.sh` の定義を言い換えるたびにずれた: 失敗を `failure`・`cancelled`・`timed_out`・`action_required` に限ると、期待するチェックが `SKIPPED`・`NEUTRAL` で終わったとき巡回は拾わないが `merge-pr.sh` は成功に数えない。待ちの起点を push の時刻だけにすると、Ready 化の直後にチェックの無い PR を巡回だけがすぐ未実行と判定する。同じ定義を使い、食い違いをテストで止めれば、片方だけ変わってもずれに気づける。
   Date/Author: 2026-12-19 / 統括役（AI）の判断。PR #22 の CodeRabbit の指摘による
-- Decision: 作業中の ExecPlan の PR は、draft かどうかでなく、進捗の正本の ExecPlan の `Status` で決める。PR のブランチが `plan/<連番3桁>-` なら、PR の head にある `.agents/plans/plan-<その連番>-*.md` の `Status` を読む。`done` なら巡回が対応してよい（ほかの規則の範囲で）。`done` 以外（`todo`・`in_progress`・`paused`）なら `execplan-run` が持っているものとして `report` だけ。読めない・該当のファイルが無い・2つ以上ある・`Status` の行が読めないときも `report` だけ（fail-closed）。手元のワークツリーの判定（`worktree_usage.py`）は、同じホストのセッションの備えとして残す。
+- Decision: 作業中の ExecPlan の PR は、draft かどうかでなく、進捗の正本の ExecPlan の `Status` で決める。PR のブランチが `plan/<連番3桁>-` なら、PR の head にある `.agents/plans/plan-<その連番>-*.md` の `Status` を読む。`done` なら巡回が対応してよい（ほかの規則の範囲で）。`done` 以外（`todo`・`in_progress`・`paused`）なら `execplan-run` が持っているものとして `report` だけ。読めない・該当のファイルが無い・2つ以上ある・`Status` の行が読めないときも `report` だけ（fail-closed）。手元のワークツリーの判定（`worktree_usage.py`）は、同じホストのセッションの備えとして残す。この決定は、了承のときの判断 9 が A の前提（B なら `plan/` の PR は `Status` によらず `report` だけにする）。
   Rationale: PR #22 の CodeRabbit の指摘のとおり、`execplan-run` は Ready 化の後も同じブランチでレビュー指摘を直すので、draft だけを見ると Ready の `plan/` の PR に巡回が重ねて push・返信しうる。別のホストのセッションは手元のワークツリーの判定では見えない。`Status` は `.agents/PLANS.md` で進捗の正本と決めてあり、PR の head から GitHub の上で読める。
   Date/Author: 2026-12-19 / 統括役（AI）の判断。PR #22 の CodeRabbit の指摘による
 - Decision: 1回の巡回の書き込みに上限を置く: push を伴う対応は1件まで、返信と resolve と保留の印と再レビューの依頼は合わせて10件まで。上限を超えた項目は次の巡回へ回し、報告に「次へ回した」と書く。
