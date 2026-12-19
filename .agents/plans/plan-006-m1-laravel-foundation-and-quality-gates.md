@@ -140,6 +140,12 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
 - 観察: U7 で、`.env` の無い状態の Arch のテストが `Tests: 82 warnings` を出しても、Pest の終了コードは 0 だった。確かめた範囲は「phpdotenv の `@file_get_contents` が出した、`phpunit.xml` の `<source>`（`app` だけ）の外の警告では、`failOnWarning="true"` があっても終了コードが 0」まで（一般に PHP の警告に効かないかは確かめていない）。
   根拠: PR #21 の head 245e7d1 の CI（https://github.com/yama/tulpa/actions/runs/50353930106 ）の `pint-larastan` で、落としたのは `verify.sh` の集計行の `warnings` を失敗にする正規表現だけだった。`.env` の無い写しで再現した。
   影響: この形の失敗を止めているのは `verify.sh` の正規表現（laravel-pest・laravel-arch で同じ）だけで、`phpunit.xml` の設定と二重に止まっていない。`failOnWarning` が効かない理由と、警告のフィクスチャ（`tests/Feature/StrictnessTest.php` は今スキップ・未完了・todo・リスキーの4つだけ）は U8 で扱う（Decision Log）。
+- 観察: U8 で、上の `failOnWarning` が効かない条件を特定した。`<source>` の外かどうかではなく、`@` で抑えた警告だけを PHPUnit が数えない（集計行を出す Collision は数える）。
+  根拠: 警告のフィクスチャ4本（PHP の警告・`trigger_error` の2種を、`@` の有無で）で、直す前は `@` 付きの2本だけが終了コード 0 だった。
+  影響: `phpunit.xml` の `<source>` に `ignoreSuppressionOfPhpWarnings`・`ignoreSuppressionOfWarnings` を足し、4本とも終了コードが非ゼロになった。集計行の正規表現と二重に止まる。
+- 観察: `playwright` 1.66.0 以上は、`pestphp/pest-plugin-browser` 4.3.1 から起動すると直後に終了コード 0 で終わる。
+  根拠: 1.66.0 から `run-server` が標準入力を読む（`process.stdin.resume()`）。プラグインは標準入力を閉じて起動する。1.59.1〜1.66.1 の9版のソースを比べて確かめた。
+  影響: `~1.65.2` に固定した。上げられるのは、プラグインの 4 系が対応するか、PHP 8.4 以上（プラグイン 5 系の条件）へ移った後。
 
 ## Decision Log
 
@@ -237,6 +243,10 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
 - Decision: 「集計行の語を `phpunit.xml` の設定と二重に止める」（`Plan of Work` の `laravel-pest` の登録）が警告（warnings）では成り立っていないので、U8 で `tests/Feature/StrictnessTest.php` に警告のフィクスチャを足し、`failOnWarning` で止まらない形があるなら `verify.sh` の正規表現だけで止まることをテストで固定する（止める仕組みを足すか、理由を書く）。
   Rationale: U7 の CI の失敗で見つけた（Surprises）。今は `verify.sh` の正規表現で止まっていて検査は緩んでいないが、二重の約束の片方が欠けたまま担当の単位が無かった（U7 の再レビューの推奨）。U8 は Pest の設定とテストの実行に触れる単位なので、そこで扱う。
   Alternatives: U7 の中で足す案は、合格したレビューの範囲を広げるので採らなかった。U9 で扱う案は、U9 が文書と並行のワークツリーの単位なので採らなかった。
+  Date/Author: 2026-12-19 / AI（execplan-run）
+- Decision: U8 の決定。(1) Sail の Dockerfile は公開しない。Sail 8.3 のランタイムは `playwright install-deps` を実行済みで、足りないのはブラウザ本体だけなので、`PLAYWRIGHT_BROWSERS_PATH` を作業ツリーの無視するディレクトリ（`.playwright-browsers/`）に向ける。既定の `node_modules` の中は `laravel-build` の `npm ci` で消える。(2) Chromium を入れる手順は `verify.sh` の `laravel-browser` の1か所に置き、`laravel-run.sh` 経由で lock の版に合うものを入れる（ローカルの Sail と CI で同じ）。CI のジョブが別に入れるのは OS のパッケージだけ。(3) ci のジョブ `browser` を `EXPECTED_CHECKS` と `agent-authority.md` の条件3の末尾に足した。(4) 警告は `phpunit.xml` の `<source>` の属性で止める仕組みを足した（Surprises）。`required-groups.sh` の `HARNESS_ONLY` は変えない。
+  Rationale: `Plan of Work` U8 と、警告を二重に止める決定。
+  Alternatives: Dockerfile に焼き込む案は、Playwright の版が lock と二重管理になるので採らなかった。名前付きボリュームに置く案は、所有者が root になり sail ユーザーが書けない見込み（未検証）なので採らなかった。
   Date/Author: 2026-12-19 / AI（execplan-run）
 ## Outcomes & Retrospective
 
