@@ -1,0 +1,595 @@
+"""github_patrol.py が GitHub と git から事実を正しく読むことを確かめる。
+
+本物の gh は呼ばない。応答は respond() が作り、github_patrol.py には関数として、merge-pr.sh には
+PATH の先頭に置いた偽の gh として、同じ応答を渡す。git は一時リポジトリで本物を使う。
+"""
+
+from __future__ import annotations
+
+import concurrent.futures
+import contextlib
+import copy
+import datetime
+import functools
+import inspect
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+import github_patrol as patrol  # noqa: E402
+
+CODEX, CODERABBIT = "chatgpt-codex-connector", "coderabbitai"
+OLD = "0" * 40
+
+
+def respond(args, fx):
+    """偽の gh。(終了コード, 標準出力, 標準エラー) を返す。読み取りの呼び出しだけを知っている。"""
+    pr = fx["pr"]
+    if args[:2] == ["pr", "view"]:
+        assert args[3:5] == ["-R", "github.com/o/r"], args
+        return 0, json.dumps(pr["view"]), ""
+    assert args[:3] == ["api", "--hostname", "github.com"], args
+    rest = args[3:]
+    if rest[0] == "graphql":
+        query = next(a for a in rest if a.startswith("query="))
+        cursor = next((a[len("cursor="):] for a in rest if a.startswith("cursor=")), "first")
+        kinds = (("node(id", "thread_comments"), ("reviewThreads", "threads"), ("checkRuns", "apps"), ("timelineItems", "times"))
+        data = pr[next(name for word, name in kinds if word in query)]
+        return 0, json.dumps({"data": data.get(cursor, data)}), ""
+    path = rest[-1].split("?")[0]
+    if rest[0] == "repos/o/r/git/ref/heads/main":
+        return 0, fx["main"], ""
+    if path.endswith("/permission"):
+        login = path.split("/")[4]
+        if login in fx["permissions"]:
+            return 0, json.dumps({"permission": fx["permissions"][login]}), ""
+        return 1, '{"status": "404"}', "gh: %s is not a user (HTTP 404)" % login
+    pages = {"repos/o/r/pulls": fx["open"], "repos/o/r/issues/5/comments": pr["comments"],
+             "repos/o/r/pulls/5/reviews": pr["reviews"]}.get(path)
+    if pages is None:
+        return 1, "", "gh: Not Found (HTTP 404)"
+    if "--paginate" not in rest:
+        pages = pages[:1]
+    return 0, "".join(json.dumps(page) for page in pages), ""
+
+
+# --- 一時リポジトリ ------------------------------------------------------------------
+
+
+def git(cwd, *args):
+    config = ["user.name=t", "user.email=t@example.invalid", "commit.gpgsign=false", "core.hooksPath=", "init.defaultBranch=main"]
+    command = ["git", *(arg for value in config for arg in ("-c", value)), *args]
+    return subprocess.run(command, cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def thread_key(origin, thread="PRRT_1"):
+    return patrol.make_key("thread", thread, origin)
+
+
+def setUpModule():
+    global WORK, REPO, BIN, SHA
+    temporary = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(temporary.cleanup)
+    WORK = Path(temporary.name).resolve()
+    REPO, BIN, SHA = WORK / "repo", WORK / "bin", {}
+    git(WORK, "init", "-q", "--bare", "origin.git")
+    git(WORK, "init", "-q", "repo")
+    (REPO / "scripts").mkdir()
+    shutil.copy(REPO_ROOT / "scripts/merge-pr.sh", REPO / "scripts")
+    (REPO / ".agents/plans").mkdir(parents=True)
+    for number, status in (("001", "done"), ("002", "in_progress"), ("003", "done"), ("003", "in_progress")):
+        (REPO / f".agents/plans/plan-{number}-{status.replace('_', '-')}.md").write_text(f"# 題\n\nStatus: {status}\n")
+    git(REPO, "add", "-A")
+    check = patrol.make_key("pr-check", 5, "pest (mysql-8.0)", OLD)
+    git(REPO, "commit", "-qm", f"main に入っている修正\n\nPatrol-Item: {check}")
+    git(REPO, "remote", "add", "origin", "https://github.com/o/r.git")
+    git(REPO, "config", f"url.{WORK}/origin.git.insteadOf", "https://github.com/o/r.git")
+    branches = {
+        "feature/x": ["人の変更"],
+        "feature/fixed": [f"直す\n\nPatrol-Item: {thread_key('PRRC_1')}", f"直す\n\nPatrol-Item: {check}\nPatrol-Item: {check}",
+                          f"もう一度\n\nPatrol-Item: {check}",
+                          f"人の変更。文の中の Patrol-Item: {check} は数えない\n\n> Patrol-Item: {check}"],
+        "feature/capped": [f"直す {i}\n\nPatrol-Item: {patrol.make_key('pr-check', 5, 'other', OLD)}" for i in range(5)],
+        "plan/001-done": ["完了"], "plan/002-active": ["作業中"], "plan/003-two": ["2つある"], "plan/004-none": ["無い"],
+    }
+    for branch, messages in branches.items():
+        git(REPO, "checkout", "-q", "-b", branch, "main")
+        for message in messages:
+            git(REPO, "commit", "-q", "--allow-empty", "-m", message)
+        SHA[branch] = git(REPO, "rev-parse", "HEAD")
+    git(REPO, "checkout", "-q", "main")
+    git(REPO, "push", "-q", "origin", "--all")
+    SHA["main"] = git(REPO, "rev-parse", "HEAD")
+    BIN.mkdir()
+    (BIN / "gh").write_text(
+        f"#!{sys.executable} -IS\nimport json, os, sys\n{inspect.getsource(respond)}\n"
+        "code, out, err = respond(sys.argv[1:], json.load(open(os.environ['FAKE_GH'])))\n"
+        "sys.stdout.write(out)\nsys.stderr.write(err)\nsys.exit(code)\n")
+    (BIN / "gh").chmod(0o755)
+    # 使用中の判定は、このプロセスだけがいる /proc で行う
+    fake_proc("proc", {})
+    environ = mock.patch.dict(os.environ, {"BLOCK_DESTRUCTIVE_PROC_ROOT": str(WORK / "proc")})
+    environ.start()
+    unittest.addModuleCleanup(environ.stop)
+
+
+def fake_proc(name, others):
+    """pid 100 が自分、others は {pid: cwd} の、偽の /proc。"""
+    root = WORK / name
+    for pid, cwd in {"100": REPO, **others}.items():
+        (root / pid).mkdir(parents=True)
+        (root / pid / "stat").write_text(f"{pid} (x) S 1 " + "0 " * 30)
+        (root / pid / "cwd").symlink_to(cwd)
+    (root / "self").symlink_to("100")
+    return str(root)
+
+
+# --- 応答 ------------------------------------------------------------------------------
+
+
+def ago(minutes):
+    return (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def check_run(name, conclusion="SUCCESS", status="COMPLETED"):
+    return {"__typename": "CheckRun", "name": name, "status": status, "conclusion": conclusion,
+            "detailsUrl": "https://github.com/o/r/actions/runs/1"}
+
+
+EXPECTED = ["harness", "pint-larastan", "build", "pest (mysql-8.0)", "pest (mariadb-10.6)", "browser"]
+LAST_PAGE = {"hasNextPage": False, "endCursor": None}
+
+
+def user(login):
+    """GraphQL の author の形。レビューボットは型が Bot で、名前に [bot] が付かない。"""
+    return {"__typename": "Bot" if login in (CODEX, CODERABBIT) else "User", "login": login}
+
+
+def review_comment(number, login, body="指摘", state="SUBMITTED"):
+    return {"id": f"PRRC_{number}", "url": f"https://github.com/o/r/pull/5#discussion_r{number}", "state": state,
+            "body": body, "author": user(login) if login else None}
+
+
+def review_thread(*comments, closed_by=None, resolved=None, page=LAST_PAGE):
+    """resolvedBy は、ボットでも型が User で、名前に [bot] が付く。"""
+    return {"id": "PRRT_1", "isResolved": bool(closed_by) if resolved is None else resolved, "path": "a.php", "line": None,
+            "resolvedBy": {"__typename": "User", "login": closed_by} if closed_by else None,
+            "comments": {"pageInfo": page, "nodes": list(comments)}}
+
+
+def threads_page(*threads, page=LAST_PAGE):
+    return {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": page, "nodes": list(threads)}}}}
+
+
+def pr_comment(login, body):
+    """REST の user の形。"""
+    return {"id": 1, "created_at": ago(60), "body": body,
+            "user": {"login": login, "type": "Bot" if login.endswith("[bot]") else "User"}}
+
+
+def fixture(branch="feature/x"):
+    """すべてのチェックが成功し、Codex が追い付き、スレッドの無い PR。"""
+    head = SHA[branch]
+
+    def commit(**fields):
+        return {"repository": {"pullRequest": {"createdAt": ago(90), "timelineItems": {"nodes": []},
+                                               "commits": {"nodes": [{"commit": {"oid": head, **fields}}]}}}}
+
+    suites = [{"app": {"slug": CODERABBIT}, "checkRuns": {"pageInfo": LAST_PAGE, "nodes": [{"name": "CodeRabbit"}]}}]
+    return {
+        "main": SHA["main"], "permissions": {"maintainer": "admin", "writer": "write", "outsider": "read"}, "open": [[{"number": 5}]],
+        "pr": {
+            "view": {"number": 5, "state": "OPEN", "isDraft": False, "isCrossRepository": False, "mergeable": "MERGEABLE",
+                     "headRefName": branch, "headRefOid": head, "baseRefName": "main", "changedFiles": 0,
+                     "statusCheckRollup": [check_run(name) for name in [*EXPECTED, "CodeRabbit"]]},
+            "threads": threads_page(),
+            "thread_comments": {},
+            "comments": [[]],
+            "reviews": [[{"user": {"login": f"{CODEX}[bot]", "type": "Bot"}, "commit_id": head}]],
+            "apps": commit(checkSuites={"pageInfo": LAST_PAGE, "nodes": suites}),
+            "times": commit(committedDate=ago(90), checkSuites={"nodes": [{"createdAt": ago(90)}]}),
+        },
+    }
+
+
+@functools.cache
+def show_config(command, changed):
+    """merge-pr.sh の一覧。ファイルが変わらない間は1回だけ走らせる。"""
+    proc = subprocess.run(command, capture_output=True, text=True)
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def collect(fx, *options, fake=respond, environ=None):
+    """(終了コード, 標準出力, 標準エラー)。gh だけを偽物にし、git と --show-config は一時リポジトリで本物を使う。"""
+    real = patrol.run
+
+    def run(cmd):
+        if cmd[0] == "bash":
+            return show_config(tuple(cmd), Path(cmd[1]).stat().st_mtime_ns)
+        return fake(cmd[1:], fx) if cmd[0] == "gh" else real(cmd)
+
+    out = io.StringIO()
+    with mock.patch.multiple(patrol, ROOT=REPO, run=run), mock.patch.dict(os.environ, environ or {}), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()) as err:
+        code = patrol.main(["collect", *(options or ("--json", "--all"))])
+    return code, out.getvalue(), err.getvalue()
+
+
+class 収集(unittest.TestCase):
+    maxDiff = None
+
+    def items(self, fx, *options, **kwargs):
+        code, out, err = collect(fx, *options, **kwargs)
+        self.assertEqual(code, 0, err)
+        return json.loads(out)
+
+    def item(self, fx, **kwargs):
+        items = self.items(fx, **kwargs)
+        self.assertEqual(len(items), 1, items)
+        return items[0]
+
+    def thread(self, *comments, branch="feature/x", **kwargs):
+        fx = fixture(branch)
+        fx["pr"]["threads"] = threads_page(review_thread(*comments, **kwargs))
+        return self.item(fx)
+
+
+def ai(outcome="noop", key=None, before="返信\n\n"):
+    return f"（AI〔巡回〕が作成したコメントです）\n{before}<!-- github-patrol key={key or thread_key('PRRC_1')} outcome={outcome} -->"
+
+
+class 印の読み方(収集):
+    def assert_states(self, cases, expected):
+        """形ごとに1つのスレッドを作り、1回で集める。"""
+        fx = fixture()
+        fx["pr"]["threads"] = threads_page(*(
+            {**review_thread(review_comment(1, CODEX), review_comment(2, login, body.replace("PRRT_1", f"PRRT_1{i}"))),
+             "id": f"PRRT_1{i}"} for i, (_, login, body) in enumerate(cases)))
+        states = [item["state"] for item in self.items(fx)]
+        self.assertEqual(dict(zip((name for name, _, _ in cases), states, strict=True)), {name: expected for name, _, _ in cases})
+
+    def test_印として読む形(self):
+        self.assert_states([
+            ("write の権限", "writer", ai()),
+            ("CRLF と末尾の空行", "maintainer", ai().replace("\n", "\r\n") + "\r\n\r\n"),
+            ("引用の中の別の印は読まない", "maintainer", ai(before="> <!-- github-patrol key=x outcome=hold -->\n\n")),
+            ("コードブロックの中の別の印は読まない", "maintainer", ai(before="```\n<!-- github-patrol key=x outcome=hold -->\n```\n")),
+        ], "replied")
+        self.assert_states([("保留", "maintainer", ai("hold"))], "hold")
+
+    def test_印として読まない形(self):
+        mark = ai().splitlines()[-1]
+        self.assert_states([
+            ("引用の中", "maintainer", ai(before="").replace("<!--", "> <!--")),
+            ("コードブロックの中", "maintainer", ai(before="```\n") + "\n```"),
+            ("閉じていないコードブロックの中", "maintainer", ai(before="```\n")),
+            ("字下げのコードブロックの中", "maintainer", ai(before="\n    ")),
+            ("2つある", "maintainer", ai(before=mark + "\n")),
+            ("末尾に無い", "maintainer", ai() + "\n続き"),
+            ("行の途中", "maintainer", ai(before="文 ")),
+            ("別のスレッドのキー", "maintainer", ai(key=thread_key("PRRC_1", "PRRT_2"))),
+            ("別の起点のキー", "maintainer", ai(key=thread_key("PRRC_9"))),
+            ("知らない結果", "maintainer", ai("done")),
+            ("権限の無い書き手", "outsider", ai()),
+            ("存在しない書き手", "ghost-user", ai()),
+            ("レビューボット", CODERABBIT, ai()),
+        ], "open")
+
+    def test_AIの印で始まらない本文は人の書き込み(self):
+        item = self.thread(review_comment(1, CODEX), review_comment(2, "maintainer", ai().split("\n", 1)[1]))
+        self.assertEqual((item["state"], item["key"]), ("open", thread_key("PRRC_2")))
+
+    def test_PRの会話の印(self):
+        fx = fixture()
+        fx["pr"]["view"]["statusCheckRollup"][0] = check_run("harness", "FAILURE")
+        fx["pr"]["reviews"] = [[]]
+        head = SHA["feature/x"]
+        check, stale = patrol.make_key("pr-check", 5, "harness", head), patrol.make_key("review-stale", 5, head)
+        self.assertEqual([i["key"] for i in self.items(fx)], [check, stale])
+        for login, old, expected in (("maintainer", False, ["hold", "requested"]), ("outsider", False, ["open", "open"]),
+                                     ("maintainer", True, ["open", "open"])):  # 前の head の印
+            keys = [key.replace(head, OLD) if old else key for key in (check, stale)]
+            fx["pr"]["comments"] = [[pr_comment(login, ai("hold", keys[0]))], [pr_comment(login, ai("requested", keys[1]))]]
+            self.assertEqual([i["state"] for i in self.items(fx)], expected)
+
+
+class スレッドの読み方(収集):
+    def test_閉じた人(self):
+        for closed_by, expected in (("maintainer", ("done", "maintainer")), (f"{CODERABBIT}[bot]", ("done", "bot")),
+                                    (f"{CODEX}[bot]", ("done", "bot")), ("outsider", ("closed", "other")),
+                                    ("github-actions[bot]", ("closed", "other")), (CODERABBIT, ("closed", "other"))):
+            with self.subTest(closed_by):
+                item = self.thread(review_comment(1, CODERABBIT), closed_by=closed_by)
+                self.assertEqual((item["state"], item["evidence"]["closed_by"]), expected)
+        item = self.thread(review_comment(1, CODERABBIT), resolved=True)  # 消えたアカウント
+        self.assertEqual((item["state"], item["evidence"]["closed_by"]), ("closed", "other"))
+
+    def test_書き手と抜粋(self):
+        item = self.thread(review_comment(1, CODEX, "あ" * (patrol.EXCERPT_CHARS + 1)), review_comment(2, "outsider"),
+                           review_comment(3, None), review_comment(4, "maintainer", "直して"), review_comment(5, CODERABBIT))
+        self.assertEqual([e["role"] for e in item["excerpt"]], ["bot", "other", "other", "maintainer", "bot"])
+        self.assertEqual([e["truncated"] for e in item["excerpt"]], [True, False, False, False, False])
+        self.assertTrue(all(e["untrusted"] is True for e in item["excerpt"]))
+        self.assertEqual((item["key"], item["url"], item["ops"]),
+                         (thread_key("PRRC_4"), "https://github.com/o/r/pull/5#discussion_r4", ["fix", "hold", "noop"]))
+
+    def test_未送信の下書きは読まない(self):
+        draft = review_comment(2, "maintainer", "書きかけ", state="PENDING")
+        self.assertEqual(self.thread(review_comment(1, CODEX), draft)["key"], thread_key("PRRC_1"))
+        fx = fixture()
+        fx["pr"]["threads"] = threads_page(review_thread(draft))
+        self.assertEqual(self.items(fx), [])
+
+    def test_ページの続きを読む(self):
+        more = {"hasNextPage": True, "endCursor": "next"}
+        fx = fixture()
+        fx["pr"]["threads"] = {"first": threads_page(review_thread(review_comment(1, CODEX), page=more), page=more),
+                               "next": threads_page({**review_thread(review_comment(8, CODEX)), "id": "PRRT_2"})}
+        fx["pr"]["thread_comments"] = {"next": {"node": {"comments": {
+            "pageInfo": LAST_PAGE, "nodes": [review_comment(2, "maintainer")]}}}}
+        self.assertEqual([i["key"] for i in self.items(fx)], [thread_key("PRRC_2"), thread_key("PRRC_8", "PRRT_2")])
+
+    def test_既定はdoneを出さない(self):
+        fx = fixture()
+        fx["pr"]["threads"] = threads_page(review_thread(review_comment(1, CODEX), closed_by="maintainer"))
+        self.assertEqual(self.items(fx, "--json"), [])
+        self.assertEqual(len(self.items(fx, "--json", "--all")), 1)
+
+
+class コミットとPRの条件(収集):
+    def failing(self, branch):
+        fx = fixture(branch)
+        fx["pr"]["view"]["statusCheckRollup"][3] = check_run("pest (mysql-8.0)", "FAILURE")
+        return fx
+
+    def test_PatrolItemはbaseからheadまでを数える(self):
+        item = self.item(self.failing("feature/fixed"))
+        self.assertEqual((item["evidence"]["check_fixes"], item["evidence"]["pr_fixes"], item["state"]), (2, 3, "exhausted"))
+        item = self.item(self.failing("feature/x"))
+        self.assertEqual((item["evidence"]["check_fixes"], item["evidence"]["pr_fixes"], item["state"]), (0, 0, "open"))
+        self.assertEqual(self.thread(review_comment(1, CODEX), branch="feature/fixed")["state"], "pushed")
+        self.assertEqual(self.thread(review_comment(2, CODEX), branch="feature/fixed")["state"], "open")
+
+    def test_PRの修正の上限(self):
+        item = self.item(self.failing("feature/capped"))
+        self.assertEqual((item["evidence"]["gate"], item["ops"]), ("capped", ["hold"]))
+
+    def test_再レビューの依頼は巡回のheadだけ(self):
+        for branch, ops in (("feature/capped", ["request-review"]), ("feature/fixed", []), ("feature/x", [])):
+            fx = fixture(branch)
+            fx["pr"]["reviews"] = [[]]
+            self.assertEqual(self.item(fx)["ops"], ops, branch)
+        fx["pr"]["view"]["isDraft"] = True
+        self.assertEqual(self.items(fx), [])
+
+    def test_衝突(self):
+        for mergeable, state in (("CONFLICTING", "conflicting"), ("UNKNOWN", "conflicting"), ("MERGEABLE", "open")):
+            fx = self.failing("feature/x")
+            fx["pr"]["view"]["mergeable"] = mergeable
+            self.assertEqual(self.item(fx)["state"], state)
+
+    def test_報告だけにするPR(self):
+        for branch, reasons in (("feature/x", 0), ("plan/001-done", 0), ("plan/002-active", 1), ("plan/003-two", 1), ("plan/004-none", 1)):
+            with self.subTest(branch):
+                item = self.item(self.failing(branch))
+                self.assertEqual(len(item["evidence"]["report_only"]), reasons)
+                self.assertEqual(item["ops"], [] if reasons else ["fix", "hold"])
+        fx = self.failing("feature/fixed")
+        fx["pr"]["view"]["isCrossRepository"] = True
+        item = self.item(fx)
+        self.assertEqual((item["evidence"]["gate"], item["evidence"]["pr_fixes"]), ("report-only", 0))  # fork のコミットは読まない
+
+    def test_別のセッションが使うワークツリー(self):
+        tree = WORK / "tree"
+        git(REPO, "worktree", "add", "-q", str(tree), "feature/x")
+        self.addCleanup(git, REPO, "worktree", "remove", "--force", str(tree))
+        (tree / "docs").mkdir()
+        for name, others, gate in (("proc-none", {}, "full"), ("proc-used", {"200": tree / "docs"}, "report-only"),
+                                   ("proc-elsewhere", {"200": REPO}, "full")):
+            with self.subTest(name):
+                item = self.item(self.failing("feature/x"), environ={"BLOCK_DESTRUCTIVE_PROC_ROOT": fake_proc(name, others)})
+                self.assertEqual(item["evidence"]["gate"], gate)
+        item = self.item(self.failing("feature/x"), environ={"BLOCK_DESTRUCTIVE_PROC_ROOT": str(WORK / "無い")})
+        self.assertEqual(item["evidence"]["gate"], "report-only")  # 判定できない
+
+    def test_もう開いていないPRは項目にしない(self):
+        fx = self.failing("feature/x")
+        fx["pr"]["view"]["state"] = "MERGED"
+        self.assertEqual(self.items(fx), [])
+
+
+# --- merge-pr.sh との一致 ---------------------------------------------------------------
+
+
+def scenarios():
+    """名前 → 応答。待つかどうかが merge-pr.sh の出力に出るように、時刻の場面では Codex を遅れさせる。"""
+    cases = {}
+
+    def case(name, *, rollup=None, replace=None, codex=True, minutes=90, times=None, app=None, **view):
+        fx = fixture()
+        pr = fx["pr"]
+        checks = pr["view"]["statusCheckRollup"]
+        if rollup is not None:
+            checks[:] = rollup
+        for old, new in (replace or {}).items():
+            checks[[c.get("name") for c in checks].index(old)] = new
+        pr["view"].update(view)
+        if not codex:
+            pr["reviews"] = [[{"user": {"login": f"{CODEX}[bot]", "type": "Bot"}, "commit_id": OLD}]]
+        node = pr["times"]["repository"]["pullRequest"]
+        node["commits"]["nodes"][0]["commit"]["checkSuites"]["nodes"][0]["createdAt"] = ago(minutes)
+        for kind, age in (times or {}).items():
+            node["timelineItems"]["nodes"].append({"__typename": kind, "createdAt": ago(age)})
+        if app:
+            suites = pr["apps"]["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]["checkSuites"]["nodes"]
+            suites += [{"app": slug and {"slug": slug}, "checkRuns": {"pageInfo": LAST_PAGE, "nodes": [{"name": "CodeRabbit"}]}}
+                       for slug in app]
+        cases[name] = fx
+        return fx
+
+    case("すべて成功")
+    case("結論の種類", rollup=[check_run(name, conclusion) for name, conclusion in zip(
+        [*EXPECTED, "lint"], ("FAILURE", "SKIPPED", "NEUTRAL", "CANCELLED", "SUCCESS", "TIMED_OUT", "SKIPPED"))])
+    case("実行中", replace={"harness": check_run("harness", None, "IN_PROGRESS"), "build": check_run("build", None, "QUEUED")})
+    case("ステータス", rollup=[*map(check_run, EXPECTED), *(
+        {"__typename": "StatusContext", "context": f"ci/{state}", "state": state, "targetUrl": ""}
+        for state in ("SUCCESS", "PENDING", "EXPECTED", "FAILURE", "ERROR"))])
+    for conclusion in ("NEUTRAL", "SKIPPED", "FAILURE"):
+        case(f"自動レビューのチェックが {conclusion}", replace={"CodeRabbit": check_run("CodeRabbit", conclusion)})
+    case("自動レビューを真似たチェック", replace={"CodeRabbit": check_run("CodeRabbit", "NEUTRAL")}, app=["github-actions"])
+    case("アプリの分からないチェック", replace={"CodeRabbit": check_run("CodeRabbit", "NEUTRAL")}, app=[None])
+    case("型の無いチェック", replace={"CodeRabbit": {"name": "CodeRabbit", "status": "COMPLETED", "conclusion": "NEUTRAL"}})
+    case("自動レビューのチェックが実行中", replace={"CodeRabbit": check_run("CodeRabbit", None, "IN_PROGRESS")})
+    case("Ready 化の直後でチェックが無い", rollup=[], codex=False, times={"ReadyForReviewEvent": 1})
+    case("チェックが無いまま30分", rollup=[], codex=False)
+    missing = [check_run(name) for name in EXPECTED[1:]]
+    case("足りないまま29分", rollup=missing, codex=False, minutes=29)
+    case("足りないまま31分", rollup=missing, codex=False, minutes=31)
+    case("強制 push の直後", rollup=missing, codex=False, times={"HeadRefForcePushedEvent": 1})
+    case("作った直後", rollup=missing, codex=False)["pr"]["times"]["repository"]["pullRequest"]["createdAt"] = ago(1)
+    def summary(head, status):
+        return '要約 <!-- codex-review-state:v1 {"code_review":{"commit_sha":"%s","status":"%s"}} -->' % (head, status)
+
+    head, codex = SHA["feature/x"], f"{CODEX}[bot]"
+    case("Codex の要約", codex=False)["pr"]["comments"] = [[], [pr_comment(codex, summary(head, "completed"))]]
+    case("数えない要約", codex=False)["pr"]["comments"] = [[
+        pr_comment(codex, summary(head, "in_progress")), pr_comment(codex, summary(OLD, "completed")),
+        pr_comment("outsider", summary(head, "completed")), pr_comment(codex, "<!-- codex-review-state:v1 {壊れた} -->")]]
+    return cases
+
+
+def merge_pr(fx, work):
+    """merge-pr.sh が、成功していないとするチェックの名前・追い付いていない自動レビューの名前・待つか。"""
+    shutil.copytree(REPO, work / "repo", symlinks=True)
+    (work / "fx.json").write_text(json.dumps(fx))
+    environ = {**os.environ, "PATH": f"{BIN}:{os.environ['PATH']}", "FAKE_GH": str(work / "fx.json")}
+    out = subprocess.run(["bash", "repo/scripts/merge-pr.sh", "5"], cwd=work, env=environ, capture_output=True, text=True).stdout
+
+    def names(pattern):
+        return {re.sub(r"（.*", "", name) for found in re.findall(pattern, out, re.MULTILINE) for name in found.split("、")}
+
+    failed = names(r"^- チェック: 成功していないチェックがある: (.*)$")
+    absent = names(r"^- チェック: 期待するチェック (.*) が成功の中に無い$") - names(r"^- チェック: 実行中のチェックがある: (.*)$")
+    if "- チェック: head に付いたチェックが0件" in out:
+        absent = set(EXPECTED)
+    behind = re.search(r"自動レビュー: (\S+) が head に追い付いていない(が、)?", out)
+    waiting = bool(behind and not behind.group(2))
+    return out, failed | (set() if waiting else absent), bool(behind and "Codex" in behind.group(1).split("・")), waiting
+
+
+class マージの条件との一致(収集):
+    def test_同じ応答から同じ事実を読む(self):
+        cases = scenarios()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            for name in cases:
+                (WORK / "merge" / name).mkdir(parents=True)
+            merged = dict(zip(cases, pool.map(lambda n: merge_pr(cases[n], WORK / "merge" / n), cases)))
+        seen = set()
+        for name, fx in cases.items():
+            with self.subTest(name):
+                out, failed, stale, waiting = merged[name]
+                self.assertIn("欠けた条件", out)
+                for part in ("自分自身:", "比較先:", "PR の情報:", "チェック: 確かめられない", "- 自動レビュー: 確かめられない"):
+                    self.assertNotIn(part, out)
+                items = self.items(fx)
+                self.assertEqual({i["evidence"]["check"] for i in items if i["kind"] == "pr-check-failure"}, failed, out)
+                self.assertEqual(any(i["kind"] == "auto-review-stale" for i in items), stale, out)
+                seen.add((bool(failed), stale, waiting))
+        # 空振りしていない: 失敗の有無・追い付いたか・待つか、のどちらの側も通っている
+        self.assertEqual([len(set(side)) for side in zip(*seen)], [2, 2, 2])
+
+    def test_一覧はmerge_prと同じ(self):
+        config = subprocess.run(["bash", str(REPO_ROOT / "scripts/merge-pr.sh"), "--show-config"], capture_output=True, text=True).stdout
+        self.assertEqual([line.split("\t")[1] for line in config.splitlines() if line.startswith("check\t")], EXPECTED)
+
+
+class 読み取りの失敗(収集):
+    def assert_fails(self, fx, reason, **kwargs):
+        code, out, err = collect(fx, **kwargs)
+        self.assertEqual((code, out), (1, ""), err)
+        self.assertIn(reason, err)
+
+    def busy(self):
+        """すべての読み取りを通る応答。"""
+        fx = fixture()
+        more = {"hasNextPage": True, "endCursor": "next"}
+        fx["pr"]["threads"] = threads_page(review_thread(review_comment(1, "maintainer"), page=more))
+        fx["pr"]["thread_comments"] = {"node": {"comments": {"pageInfo": LAST_PAGE, "nodes": []}}}
+        fx["pr"]["view"]["statusCheckRollup"] = [check_run("CodeRabbit", "NEUTRAL")]
+        return fx
+
+    def test_どの呼び出しが失敗しても_何も出さない(self):
+        calls = []
+        collect(self.busy(), fake=lambda args, fx: calls.append(args) or respond(args, fx))
+        self.assertEqual(len(calls), 9, calls)  # 一覧・PR・会話・スレッド・その続き・権限・アプリ・時刻・レビュー
+        for index, call in enumerate(calls):
+            for name, broken, reason in (("非ゼロ", (1, "", "gh: Server Error (HTTP 502)"), "HTTP 502"),
+                                         ("壊れた JSON", (0, '[{"a": ', ""), "JSONDecodeError"),
+                                         ("空", (0, "", ""), "空"), ("形の違う JSON", (0, '"x"', ""), "失敗")):
+                count = iter(range(len(calls)))
+                with self.subTest(name, call=call[3:5]):
+                    self.assert_fails(self.busy(), reason, fake=lambda a, fx: broken if next(count) == index else respond(a, fx))
+
+    def test_GraphQLのエラー(self):
+        def fake(args, fx):
+            code, out, err = respond(args, fx)
+            return code, out[:-1] + ', "errors": [{"message": "x"}]}' if "graphql" in args else out, err
+
+        self.assert_fails(fixture(), "GraphQL", fake=fake)
+
+    def test_取り切れないページング(self):
+        for cursor in (None, "same"):
+            page = {"hasNextPage": True, "endCursor": cursor}
+            fx = fixture()
+            fx["pr"]["threads"] = threads_page(page=page)
+            self.assert_fails(fx, "ページの続き")
+            fx = self.busy()
+            fx["pr"]["threads"] = threads_page(review_thread(review_comment(1, CODEX), page=page))
+            fx["pr"]["thread_comments"]["node"]["comments"]["pageInfo"] = page
+            self.assert_fails(fx, "ページの続き")
+        fx = fixture()
+        fx["pr"]["view"]["statusCheckRollup"] = [check_run(f"c{i}") for i in range(100)]
+        self.assert_fails(fx, "多すぎ")
+        for part in ("suites", "runs"):
+            fx = self.busy()
+            suites = fx["pr"]["apps"]["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]["checkSuites"]
+            (suites if part == "suites" else suites["nodes"][0]["checkRuns"])["pageInfo"] = {"hasNextPage": True}
+            self.assert_fails(fx, "多すぎ")
+
+    def test_headが確認中に変わった(self):
+        fx = self.busy()
+        fx["pr"]["times"] = copy.deepcopy(fx["pr"]["times"])
+        fx["pr"]["times"]["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]["oid"] = OLD
+        self.assert_fails(fx, "確認中に変わった")
+
+    def test_知らない権限の値(self):
+        fx = self.busy()
+        fx["permissions"]["maintainer"] = "owner"
+        self.assert_fails(fx, "想定外")
+
+    def test_gitの失敗(self):
+        fx = fixture()
+        fx["pr"]["view"]["headRefName"] = "feature/消えた"
+        self.assert_fails(fx, "git")
+
+    def test_期待するチェックが0件(self):
+        script = REPO / "scripts/merge-pr.sh"
+        original = script.read_text()
+        self.addCleanup(script.write_text, original)
+        script.write_text(re.sub(r"^EXPECTED_CHECKS = .*$", "EXPECTED_CHECKS = []", original, flags=re.MULTILINE))
+        self.assert_fails(fixture(), "期待するチェック")
+
+
+if __name__ == "__main__":
+    unittest.main()
