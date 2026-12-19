@@ -1,6 +1,6 @@
 # 4ロールがログインし、ロールの範囲の画面だけを開けるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/`（`Enums/UserRole.php`・`Models/User.php`・`Http/`・`Actions/`・`Console/Commands/`・`Providers/AppServiceProvider.php`）・`bootstrap/app.php`・`config/app.php`（ロケールだけ）・`config/filesystems.php`（`serve` だけ）・`.env.example`（ロケールの行だけ）・`lang/ja/`・`lang/ja.json`・`database/`（`users.role` のマイグレーション・Factory・Seeder）・`routes/web.php`・`resources/views/`・`public/build`・`tests/`・`.github/workflows/ci.yml`（`browser` のジョブに DB を足すだけ）・`docs/setup/development.md`（開発用ユーザー）・`docs/setup/installation.md`（最初のオーナーの作り方）
 Excluded: `Scope Boundary` の「やらないこと」、`docs/` の設計書と要件（触るのは作成と了承の PR だけで、実行中は触らない）、`AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`scripts/`
@@ -8,7 +8,7 @@ Excluded: `Scope Boundary` の「やらないこと」、`docs/` の設計書と
 Milestone: M1
 Depends On: 006
 Approved: 2026-12-20 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -165,7 +165,24 @@ AI が決めてよいこと: 名前、画面の文言、テストの分け方、
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+達成（全単位の受け入れ条件を満たした。各単位の検証とレビューは `Progress`）:
+- 4ロール（オーナー・エージェント・エンジニア・クライアント担当者）が同じ `/login` からログインし、自分の入口（`/agent`・`/engineer`・`/client`）へ着く。範囲外は 403、未ログインはログイン画面。ブラウザテストで4ロールを通し、CI の `browser` も MySQL 8.0 で動く。
+- 全ルートの「誰が開けるか」を `tests/Support/RouteAccess.php` の表で持ち、表に無いルートや制限の違うルートはテストが落ちる。
+- ログインは5回目の失敗から1分待たせる。メールアドレスは 0x21〜0x7E に限る。
+- 最初のオーナーは `tulpa:create-owner`（パスワードは表示しない入力で2回、12文字以上・72バイト以下、トレースとログに残さない）。開発用の4人は `DevelopmentUserSeeder`（`local`・`testing` だけ）。
+- 訳の書き漏れは本番以外で例外になる。
+
+残課題（後の ExecPlan と設計書へ）:
+- 停止したクライアント担当者のログインを拒む規則（ExecPlan 010）。セッションの寿命と端末を失くしたときの扱い（M2）。ログインの失敗を数える期間（今は60秒。設計書 6.6 が期間を決めていない）。
+- 同時に `tulpa:create-owner` を2回実行するとオーナーが2人できうる（Decision Log。AI の判断）。
+- NUL を含むパスワードは日本語の理由でなく例外で断る。M3 の画面では 500 になるので、そこで `Password::defaults()` に拒否を足すか決める。
+- 訳の書き漏れの例外は、同じプロセスで1回投げた後は止まる（M2 の長く動くワーカーで効く）。`pagination.*`・Livewire の `#[Validate(as: …)]` を使うときは訳を足す。
+- 見送った推奨: U5（既存の行の上書きを守るテスト、`email_verified_at`）、U6（`forgetMemory()` の効きを確かめる対照、`SessionClient` との重複）。
+
+学び:
+- 受け入れ条件に無い仕組み（U4 の `GET_LOCK`）は、例外の経路と検査を増やし、レビューの指摘を呼んだ。消すと半分になり、指摘も止まった。直しを継ぎ足す前に、受け入れ条件から作りを見直す（Decision Log のメンテナの指示）。
+- Sail の php.ini は例外の引数をトレースに残さないので、共有ホスティングの既定で起きる漏れがテストで見えなかった。秘密の値を扱う所は `ini_set` で既定に戻して確かめる。
+- Pest のブラウザ用サーバはテストと同じプロセスで動き、ログインの状態がメモリで運ばれる。段階の間でガードとセッションを捨てないと、クッキーを確かめたことにならない。
 
 ## Context and Orientation
 
