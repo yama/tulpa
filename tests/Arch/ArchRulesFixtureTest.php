@@ -1,8 +1,9 @@
 <?php
 
-use Illuminate\Contracts\Process\ProcessResult;
 use Tests\Support\ArchRules;
 use Tests\Support\PestFixture;
+use Tests\Support\PestFixtureResult;
+use Tests\Support\RepositoryFiles;
 
 // tests/Support/ArchRules.php の規則が、tests/Fixtures/Arch/ の違反のクラスで規則ごとに落ちることを確かめる（ExecPlan 006 U7）。
 // 規則と名前空間を環境変数で渡し、tests/Fixtures/Arch/RuleTest.php を本番と同じ phpunit.xml の別プロセスの Pest で実行する。
@@ -45,10 +46,10 @@ const ARCH_VIOLATIONS = [
 ];
 
 /** 規則を1つ、フィクスチャの名前空間に適用する */
-function runArchFixture(string $rule, string $fixture): ProcessResult
+function runArchFixture(string $rule, string $fixture): PestFixtureResult
 {
     // 名前空間の綴りの誤りで、規則が何も読まずに通ることが無いよう、ディレクトリに PHP のファイルがあることを先に確かめる
-    $directory = base_path("tests/Fixtures/Arch/{$fixture}");
+    $directory = RepositoryFiles::path("tests/Fixtures/Arch/{$fixture}");
     expect(glob("{$directory}/*/*.php"))->not->toBe([], "{$directory} に PHP のファイルが無い");
 
     return PestFixture::run(ARCH_FIXTURE_TEST, [

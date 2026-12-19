@@ -1,8 +1,8 @@
 <?php
 
-use Illuminate\Support\Facades\File;
 use Pest\Preset;
 use Tests\Support\ArchRules;
+use Tests\Support\RepositoryFiles;
 
 // 設計の制約を Pest Architecture Testing で確かめる（ExecPlan 006 U7。scripts/verify.sh の laravel-arch）。
 // - Pest のプリセット（php・security・laravel）: 対象は Pest が composer.json の autoload から決める名前空間
@@ -58,9 +58,9 @@ test('Arch の検査を外す注釈が、Arch の読むディレクトリに無�
     $marker = '@'.'pest-arch-ignore';
     $found = [];
     foreach (['app', 'database', 'tests'] as $directory) {
-        foreach (File::allFiles(base_path($directory)) as $file) {
-            if (str_contains($file->getContents(), $marker)) {
-                $found[] = $file->getRelativePathname();
+        foreach (RepositoryFiles::files($directory) as $file) {
+            if (str_contains(RepositoryFiles::contents($file), $marker)) {
+                $found[] = $file;
             }
         }
     }
@@ -73,7 +73,7 @@ test('Arch の検査を外す注釈が、Arch の読むディレクトリに無�
  */
 function archAutoloadPsr4(): array
 {
-    $composer = json_decode((string) file_get_contents(base_path('composer.json')), true, flags: JSON_THROW_ON_ERROR);
+    $composer = json_decode(RepositoryFiles::contents('composer.json'), true, flags: JSON_THROW_ON_ERROR);
     $psr4 = is_array($composer) && is_array($composer['autoload'] ?? null) && is_array($composer['autoload']['psr-4'] ?? null)
         ? $composer['autoload']['psr-4']
         : throw new RuntimeException('composer.json に autoload.psr-4 が無い');
@@ -95,16 +95,17 @@ test('Arch の読む PHP ファイルは、どれも置き場から決まる名�
     $offending = [];
     $count = 0;
     foreach ($psr4 as $prefix => $directory) {
-        foreach (File::allFiles(base_path($directory)) as $file) {
-            if ($file->getExtension() !== 'php') {
+        $base = rtrim($directory, '/').'/';
+        foreach (RepositoryFiles::files($directory) as $file) {
+            if (! str_ends_with($file, '.php')) {
                 continue;
             }
             $count++;
-            $relative = substr($file->getRelativePathname(), 0, -strlen('.php'));
+            $relative = substr($file, strlen($base), -strlen('.php'));
             $expected = rtrim($prefix, '\\').'\\'.str_replace('/', '\\', $relative);
-            $declarations = ArchRules::declarations($file->getContents());
+            $declarations = ArchRules::declarations(RepositoryFiles::contents($file));
             if ($declarations !== [$expected]) {
-                $offending[] = $directory.$file->getRelativePathname().': '.(implode(', ', $declarations) ?: '宣言なし')." （期待: {$expected}）";
+                $offending[] = $file.': '.(implode(', ', $declarations) ?: '宣言なし')." （期待: {$expected}）";
             }
         }
     }
