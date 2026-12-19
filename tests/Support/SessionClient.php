@@ -40,7 +40,7 @@ final class SessionClient
     }
 
     /**
-     * @param  array<string, string>  $data
+     * @param  array<string, string|list<string>>  $data
      * @return TestResponse<Response>
      */
     public function post(string $uri, array $data = []): TestResponse
