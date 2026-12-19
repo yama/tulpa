@@ -123,11 +123,18 @@ class スレッドの定義(unittest.TestCase):
                 self.assertEqual(rules.thread_state(after), rules.thread_state(thread), path)
                 self.assertEqual(rules.thread_ops(after, FULL), rules.thread_ops(thread, FULL), path)
 
-    def test_信じない人が閉じても増えるのは開き直しだけ(self):
+    def test_信じない人が閉じたら_取り下げと対応済みのほかは開き直す(self):
         for thread, path in self.threads.items():
-            if thread.closed_by is None:
-                for role in (BOT, OTHER):
-                    self.assertLessEqual(rules.thread_ops(replace(thread, closed_by=role), FULL), {"reopen"}, path)
+            start = rules.origin(thread)
+            if thread.closed_by or start.role not in (MAINTAINER, BOT):
+                continue
+            results = [c.mark[1] for c in thread.comments if c.mark and c.mark[0] == start.id]
+            answered = bool(results) and results[-1] in END
+            for role in (BOT, OTHER):
+                withdrawn = role == BOT and start.role == BOT and not results  # ボットが自分の指摘を取り下げた
+                closed = replace(thread, closed_by=role)
+                self.assertEqual(rules.thread_state(closed), "done" if answered or withdrawn else "closed", path)
+                self.assertEqual(rules.thread_ops(closed, FULL), set() if answered or withdrawn else {"reopen"}, path)
 
     def test_人が何もしなければ書き込みは止まる(self):
         def longest(thread):
