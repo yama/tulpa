@@ -91,10 +91,11 @@ AI が決めてよいこと: 名前、画面の文言、テストの分け方、
 - [x] U3: （2026-12-20 03:20 JST）ログイン・ログアウトと、ロールの入口への振り分けを作った。メールアドレスは 0x21〜0x7E だけを通し（タブの拒否も確かめた）、5回目の失敗から1分待たせ、訳の書き漏れを本番以外で例外にした。検証: `scripts/verify.sh` 全スイート通過（33c15c3、dirty: false）。レビュー: 1回目 不合格（修正必須1: 待ちの起点）、2回目 不合格（修正必須1: `lang/ja.json` が Scope の外 → 再了承）、3回目 合格（修正必須0・推奨2）。
 - [x] U4: （2026-12-20 04:37 JST）最初のオーナーを作る `tulpa:create-owner` を作った。パスワードは表示しない入力で2回聞き、`Password::defaults()`（12文字以上・72バイト以下）で検査し、ハッシュにしてから保存する。`handle()` のパスワードの引数は `#[SensitiveParameter]`。同時実行のロックは持たない（Decision Log）。`installation.md` に本番の `APP_ENV`・`APP_DEBUG`、`db:seed` を実行しないこと、パイプで渡さないことを書いた。検証: `scripts/verify.sh` 全スイート通過（c6546ae、dirty: false）。レビュー: 1回目 不合格（修正必須1: 例外のトレースにパスワード。推奨4）、2回目 不合格（修正必須1: `setAttribute` の枠に平文。推奨2）、3回目 合格（修正必須0・推奨0）。
 - [x] U5: （2026-12-20 04:56 JST）`DevelopmentUserSeeder` を作った。`tulpa.test` の4人（パスワードは `password`）を `firstOrNew` で作り、ロールは属性へ代入する。`local`・`testing` 以外では何も作る前に例外。`development.md` に4人の表とログインの方法を書き、表と Seeder の定数の食い違いをテストで止める。検証: `scripts/verify.sh` 全スイート通過（9c41762、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2: 既存の行の上書きを守るテストが無い、`email_verified_at` は受け入れ条件に無い。どちらも開発用のデータの細部で、受け入れ条件に関わらないので見送った）。
-- [ ] U6: 4ロールのログインから拒否・ログアウトまでを、ブラウザテストと CI で確かめる
+- [x] U6: （2026-12-20 05:21 JST）4ロールの通し（ログイン → 自分の入口 → 範囲外の入口で 403 の画面 → ログアウト → 入口でログイン画面）を `tests/Browser/RoleJourneyTest.php` にし、各画面で `PageSmoke::assertClean()` を通した。CI の `browser` のジョブに MySQL 8.0 を足した。検証: `scripts/verify.sh` 全スイート通過（56d2387、dirty: false）。PR の CI は6チェックすべて成功。レビュー: 1回目 合格（修正必須0・推奨2: `forgetMemory()` が効かなくなっても通る、同じ2行が `SessionClient` と重複。どちらも受け入れ条件の外なので見送った）。
 
 ## Surprises & Discoveries
 
+- 「未確認」の答え: Pest のブラウザ用サーバはテストと同じプロセスで同じカーネルを使う。`RefreshDatabase` のトランザクションの中のユーザーでログインでき、`array` のセッションも通信をまたいで残る。ただし認証のガードとセッションのオブジェクトもメモリのまま持ち越されるので、そのままではクッキーが壊れていても通る。段階の間で `forgetGuards()` と `session.store` の `flush()` を呼んで、クッキーで運ばれることを確かめる（U6。レビューの探針で2行とも要ると確認）。
 - `db:seed`（テストの `$this->seed()` も）は Seeder を `Model::unguarded()` の中で実行するので、Seeder の中では `create(['role' => …])` が通る。U5 の Seeder はロールを Factory の状態か属性への代入で付け、レビューで確かめる（U1 のレビュー）。
 
 ## Decision Log
