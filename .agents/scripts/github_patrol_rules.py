@@ -21,13 +21,6 @@ HOLD = "hold"
 # PR の条件。REPORT_ONLY は書き込まない。CAPPED は新しい修正を push しない
 REPORT_ONLY, CAPPED, FULL = "report-only", "capped", "full"
 
-# 操作の後になるはずの状態。apply が書いた後に確かめる。push を見たボットがすぐ閉じると、fix の後は done になる。
-# チェックの fix は head が変わるので、項目が消える
-THREAD_AFTER = {"reopen": {"open", "pushed", "hold"}, "fix": {"pushed", "done"}, "hold": {"hold"},
-                "fixed": {"done"}, "wontfix": {"done"}, "noop": {"done"}}
-CHECK_AFTER = {"fix": set(), "hold": {"hold"}}
-STALE_REVIEW_AFTER = {"request-review": {"requested"}}
-
 MAX_FIXES_PER_PR = 5
 MAX_FIXES_PER_CHECK = 2
 

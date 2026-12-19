@@ -73,23 +73,15 @@ class スレッドの定義(unittest.TestCase):
         self.assertEqual(states, {"done", "external", "closed", "hold", "replied", "pushed", "open"})
 
     def test_操作の後は決めた状態になる(self):
+        after = {"reopen": {"open", "pushed", "hold"}, "fix": {"pushed"}, HOLD: {HOLD}, **{op: {"done"} for op in END}}
         for thread, path in self.threads.items():
             for op in rules.thread_ops(thread, FULL):
-                if op == "fix":
-                    closed = replace(patrol(thread, op), closed_by=BOT)  # push を見たボットがすぐ閉じる
-                    expected = rules.THREAD_AFTER[op] if rules.origin(thread).role == BOT else {"closed"}
-                    self.assertIn(rules.thread_state(closed), expected, path)
-                self.assertIn(rules.thread_state(patrol(thread, op)), rules.THREAD_AFTER[op], (path, op))
+                self.assertIn(rules.thread_state(patrol(thread, op)), after[op], (path, op))
 
     def test_閉じたスレッドには開き直すことしかしない(self):
         for thread, path in self.threads.items():
             if thread.closed_by:
                 self.assertLessEqual(rules.thread_ops(thread, FULL), {"reopen"}, path)
-
-    def test_返信の後は終わり_保留の後は保留になる(self):
-        for op, states in rules.THREAD_AFTER.items():
-            if op in END | {HOLD}:
-                self.assertEqual(states, {HOLD if op == HOLD else "done"})
 
     def test_人が閉じたスレッドは開き直さない(self):
         for thread, path in self.threads.items():
@@ -197,10 +189,11 @@ class チェックと自動レビューの定義(unittest.TestCase):
                 expected = not requested and patrol_head and enabled and gate != REPORT_ONLY
                 self.assertEqual(ops, {"request-review"} if expected else set())
 
-    def test_操作の後の状態が決まっている(self):
-        self.assertEqual(rules.CHECK_AFTER["hold"], {rules.check_state(held=True, fixes=0, conflicting=False)})
-        self.assertEqual(set(rules.CHECK_AFTER), rules.check_ops("open", FULL))
-        self.assertEqual(rules.STALE_REVIEW_AFTER, {"request-review": {rules.stale_review_state(requested=True)}})
+    def test_保留と依頼は繰り返さない(self):
+        held = rules.check_state(held=True, fixes=0, conflicting=False)
+        self.assertEqual(rules.check_ops(held, FULL), set())
+        requested = rules.stale_review_state(requested=True)
+        self.assertEqual(rules.stale_review_ops(requested, head_is_patrol=True, request_enabled=True, gate=FULL), set())
 
     def test_PRの上限に達したら修正を止める(self):
         limit = rules.MAX_FIXES_PER_PR

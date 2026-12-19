@@ -56,7 +56,7 @@ Phase 2/3 へ送るものは無い（業務機能を含まない）。
 
 ## 人が決めること（了承のときに）
 
-推奨のままなら「推奨のまま了承」で足りる。ほかの設計の判断は AI が決めて `Decision Log` に書いた。範囲を広げたいときも、了承のときに言えばよい。
+2026-12-19 に 1・2 とも A に決まった（`Decision Log`）。ほかの設計の判断は AI が決めて `Decision Log` に書いた。
 
 1. Codex に再レビューを依頼するか（メンテナの Codex の利用枠を使う）
    - A: 巡回が push した head に Codex のレビューが追い付いていなければ、その head に1回だけ `@codex review` と書く / B: 依頼せず、報告だけにする
@@ -127,6 +127,9 @@ AI が決めてよいこと（`Decision Log` に書く）: サブコマンドと
 
 ## Decision Log
 
+- Decision: 書いた後に「なるはずの状態」の表（`*_AFTER`）を消し、`apply` は自分が書いた物だけを確かめる。Codex のレビューがまだ無い PR も `auto-review-stale` の対象にする。
+  Rationale: 表は、直後にボットが閉じる場合を取りこぼし、成功した書き込みを失敗と見なした。「レビューが1件以上ある」の条件は、了承された案 A（追い付いていなければ依頼する）より狭かった。状態と許される操作は変えていない。
+  Date/Author: 2026-12-19 / AI（PR #22 の CodeRabbit の指摘による）
 - Decision: メンテナがこの ExecPlan の着手を了承した。「人が決めること」は 1・2 とも推奨の A、`Interfaces and Dependencies` の「受け入れた限界」は受け入れて後で直す、に決まった。
   Rationale: メンテナの指示（統括役のセッションでの選択で「推奨のまま了承」を選んだ）。AI は転記だけをした。
   Date/Author: 2026-12-19 / yamamoto（AI が転記）
@@ -276,13 +279,13 @@ push した後に問題が見つかったら、force push をせずに直すコ�
 |---|---|---|
 | `review-thread` | スレッドごとに1つ | `thread:<スレッドの ID>:<起点のコメントの ID>` |
 | `pr-check-failure` | head で、`merge-pr.sh` の `check_checks` が「成功していない」とするチェック（実行中は含めない）。head に無い期待するチェックは、`review_base_time` から30分を過ぎたもの | `pr-check:<PR 番号>:<チェック名>:<head の SHA>` |
-| `auto-review-stale` | Codex のレビューか要約コメントが1件以上あり（読み方は `merge-pr.sh` の `check_auto_reviews` と同じ）、どれも対象が head と違う Ready の PR の head | `review-stale:<PR 番号>:<head の SHA>` |
+| `auto-review-stale` | Codex のレビューか要約コメント（読み方は `merge-pr.sh` の `check_auto_reviews` と同じ。実行中も含む）に、対象が head のものが無い Ready の PR の head | `review-stale:<PR 番号>:<head の SHA>` |
 
 キーの中の値は、英数字と `.`・`_`・`~` 以外をパーセントエンコードする。`pr-check-failure` と `auto-review-stale` の印は PR の会話に書く。元の事実が無くなれば、項目は消える。
 
 **報告だけにする PR。** fork の PR、`plan/<連番>-` のブランチで head の ExecPlan の `Status` が `done` でないもの、ブランチのワークツリーを別のセッションが使っているもの。読めない・判定できないときも報告だけにする。
 
-**書き込みの手順。** `apply` は、(1) GitHub を読み直してその項目を作り直し、(2) 同じキーの項目があり、`--op` が今の `ops` に入っていることを確かめ（違えば終了コード 3）、(3) 書き、(4) もう一度読んで、`github_patrol_rules.py` の `*_AFTER` の状態になったことを確かめる。`fix` は、そのキーの `Patrol-Item:` を持つコミットを force なしで push する。`fixed`・`wontfix`・`noop` は、返信に続けて resolve する。印は `apply` が付ける。
+**書き込みの手順。** `apply` は、(1) GitHub を読み直してその項目を作り直し、(2) 同じキーの項目があり、`--op` が今の `ops` に入っていることを確かめ（違えば終了コード 3）、(3) 書き、(4) 自分が書いた物があることを確かめる（返信は印、`fix` は push した head、resolve と開き直しは GitHub の応答）。項目の状態では確かめない。書いた直後にボットや人が動けば変わるからで、その変化は次の巡回が扱う。`fix` は、そのキーの `Patrol-Item:` を持つコミットを force なしで push する。`fixed`・`wontfix`・`noop` は、返信に続けて resolve する。印は `apply` が付ける。
 
 **受け入れた限界。** ボットが保留中のスレッドを閉じると、次の巡回が開き直すまで、`merge-pr.sh` からは未解決に見えない。巡回が止まっていれば、ずっと見えない。その間の歯止めは、マージの前の独立レビューに閉じたスレッドを渡すこと（`agent-authority.md`「自律マージの条件」5・6）だけになる。
 
