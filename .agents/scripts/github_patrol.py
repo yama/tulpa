@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
-"""GitHub の巡回（ExecPlan 012）。open な PR の、対応を待つ項目を集める。
+"""GitHub の巡回（ExecPlan 012）。open な PR の、対応を待つ項目を集め、対応を書く。
 
   python3 .agents/scripts/github_patrol.py collect [--json] [--all]
+  python3 .agents/scripts/github_patrol.py apply --key <キー> --op <操作> [--body-file <本文>] [--worktree <パス>]
 
 GitHub と git から事実を読み、状態と許される操作は github_patrol_rules.py に決めさせる。ここでは決めない。
-読み取りが1つでも失敗したら、一覧を出さずに終了コード 1 で終わる（「項目が無い」と取り違えないため）。
-標準ライブラリと、認証済みの gh だけを使う。collect は GitHub に何も書かない。
+標準ライブラリと、認証済みの gh だけを使う。
+
+collect は何も書かない。読み取りが1つでも失敗したら、一覧を出さずに終了コード 1 で終わる
+（「項目が無い」と取り違えないため）。
+
+apply は、GitHub を読み直して項目を作り直し、その操作が今も許されるときだけ書き、書いた物があることを確かめる。
+終了コード: 0 書いて確かめた / 1 失敗（書いた後のこともある。次の collect が今の状態を返す） /
+            2 使い方の誤り / 3 今は許されない操作。2 と 3 では何も書いていない
 
 チェックと自動レビューの読み方は scripts/merge-pr.sh と同じ定義を使う。一覧は --show-config から取り、
 取れない判定は、同じ応答を両方に渡すテスト（tests/test_github_patrol.py）で一致を確かめる。
@@ -16,6 +23,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import os
 import re
 import subprocess
 import sys
@@ -30,13 +38,19 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / ".claude/hooks"))
 import worktree_usage  # noqa: E402
 
+# git と gh の向き先を変える環境変数。merge-pr.sh と同じものを外す
+REDIRECTS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+             "GIT_NAMESPACE", "GIT_COMMON_DIR", "GIT_CONFIG", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_COUNT",
+             "GIT_CONFIG_PARAMETERS", "GH_REPO", "GH_HOST")
 GH_HOSTNAME = "github.com"
 TIMEOUT_SECONDS = 120
 EXCERPT_CHARS = 4000
 
 # 巡回が push した head へ、Codex の再レビューを依頼するか（ExecPlan 012「人が決めること」1 の A）
 REQUEST_CODEX_REVIEW = True
-REQUESTED = "requested"  # 依頼の印の結果
+# 依頼の本文。merge-pr.sh も同じ本文で依頼し、どちらも全文の一致を「依頼済み」と読む（二重に依頼しないため）。
+# %s は head の SHA
+REVIEW_REQUEST = "（AI〔merge-pr.sh〕が作成したコメントです）\n\n%s の再レビューをお願いします。\n@codex review"
 
 # merge-pr.sh の同じ名前の定数と同じ値（--show-config に出ないもの）
 REVIEW_WAIT = datetime.timedelta(minutes=30)
@@ -44,14 +58,25 @@ UNPERFORMED = ("NEUTRAL", "SKIPPED")
 CHECKS_LIMIT = 100
 CODEX_STATE = re.compile(r"<!--\s*codex-review-state:v1\s*(\{.*?\})\s*-->", re.DOTALL)
 
+AI_LINE = "（AI〔巡回〕が作成したコメントです）"
 AI_TEXT = re.compile(r"（AI〔[^〕\n]*〕が作成した")
 MARK_START = re.compile(r"<!--\s*github-patrol\b")
 MARK = re.compile(r"<!-- github-patrol key=(\S+) outcome=(\S+) -->")
 PATROL_ITEM = re.compile(r"^Patrol-Item: (\S+)$", re.MULTILINE)
+KEY = re.compile(r"thread:\S+|(?:pr-check|review-stale):([1-9][0-9]*):\S+")
+BOT_MENTION = re.compile(r"@(?:codex|chatgpt-codex|coderabbit)", re.IGNORECASE)
+
+REPLY_OPS = rules.END | {rules.HOLD}  # 本文を書く操作
+OPS = sorted(REPLY_OPS | {"fix", "reopen", "request-review"})
+PROTECTED_BRANCHES = ("main", "master")
 
 
 class ReadError(Exception):
-    """事実を読めなかった。"""
+    """外部コマンドが失敗したか、応答から確かめられなかった。"""
+
+
+class Refused(Exception):
+    """今は許されない操作。何も書いていない。"""
 
 
 # --- 外部コマンド ---------------------------------------------------------------
@@ -59,7 +84,7 @@ class ReadError(Exception):
 
 def run(cmd: list[str]) -> tuple[int, str, str]:
     try:
-        proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=TIMEOUT_SECONDS)
+        proc = subprocess.run(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT_SECONDS)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ReadError(f"{cmd[0]} を実行できない: {exc}") from exc
     return proc.returncode, proc.stdout.decode("utf-8", "replace"), proc.stderr.decode("utf-8", "replace").strip()
@@ -74,6 +99,21 @@ def output(cmd: list[str]) -> str:
 
 def git(*args: str) -> str:
     return output(["git", *args])
+
+
+def fetch(*branches: str) -> None:
+    """ブランチを origin/<名前> へ取ってくる。"""
+    git("fetch", "--quiet", "--no-write-fetch-head", "origin", *(f"+refs/heads/{b}:refs/remotes/origin/{b}" for b in branches))
+
+
+def patrol_items(commits: str) -> list[list[str]]:
+    """範囲のコミットごとの Patrol-Item のキー（新しい順）。"""
+    return [PATROL_ITEM.findall(message) for message in git("log", "-z", "--format=%B", commits).split("\0")[:-1]]
+
+
+def is_ancestor(old: str, new: str) -> bool:
+    """new が old を含むか。手元に無いコミットは、含まないとみなす。"""
+    return run(["git", "merge-base", "--is-ancestor", old, new])[0] == 0
 
 
 def gh_api(*args: str) -> list[str]:
@@ -126,7 +166,7 @@ def make_key(kind: str, *values: str | int) -> str:
 
 
 def read_mark(body: str) -> tuple[str, str] | None:
-    """本文の印の (キー, 結果)。書き手の権限と AI の印は、呼ぶ側が role で確かめる。"""
+    """本文の印の (キー, 結果)。書き手の権限と AI の印は Repo.mark が確かめる。"""
     lines = plans.split_lines(body.rstrip())
     in_code, _ = plans.code_block_lines(lines)
     plain = [line for line, code in zip(lines, in_code) if not code and not re.match(r" {0,3}>| {4}|\t", line)]
@@ -170,6 +210,11 @@ class Repo:
         is_user = typename == "User" and login and not login.endswith("[bot]")
         return rules.role(typename=typename, login=login, permission=self.permission(login) if is_user else None,
                           ai_text=bool(AI_TEXT.match(body)))
+
+    def mark(self, actor: dict | None, body: str) -> tuple[str, str] | None:
+        """巡回が書いた印の (キー, 結果)。"""
+        mark = read_mark(body)
+        return mark if mark and self.role(actor, body) == rules.AI else None
 
 
 def load_repo() -> Repo:
@@ -218,14 +263,12 @@ def load_pr(repo: Repo, number: int) -> PullRequest | None:
         report_only, commits = ["fork の PR"], []
     else:
         base = f"refs/remotes/origin/{info['baseRefName']}"
-        git("fetch", "--quiet", "--no-write-fetch-head", "origin",
-            f"+refs/heads/{info['baseRefName']}:{base}", f"refs/heads/{info['headRefName']}")
-        log = git("log", "-z", "--format=%B", f"{base}..{info['headRefOid']}")
-        commits = [PATROL_ITEM.findall(message) for message in log.split("\0")[:-1]]
+        fetch(info["baseRefName"], info["headRefName"])
+        commits = patrol_items(f"{base}..{info['headRefOid']}")
         reasons = [plan_in_progress(info["headRefName"], info["headRefOid"]), worktree_in_use(info["headRefName"])]
         report_only = [reason for reason in reasons if reason]
     comments = rest_list(f"repos/{repo.name}/issues/{number}/comments?per_page=100")
-    marks = {mark for c in comments if (mark := read_mark(c["body"] or "")) and repo.role(c["user"], c["body"]) == rules.AI}
+    marks = {mark for c in comments if (mark := repo.mark(c["user"], c["body"] or ""))}
     return PullRequest(number, info, report_only, commits, marks, comments)
 
 
@@ -330,12 +373,9 @@ def thread_items(repo: Repo, pr: PullRequest) -> list[dict]:
         prefix = make_key("thread", node["id"]) + ":"
         facts = []
         for c in comments:
-            role, mark = repo.role(c["author"], c["body"]), None
-            if role == rules.AI and (found := read_mark(c["body"])):
-                key, result = found
-                if key.startswith(prefix) and result in rules.END | {rules.HOLD}:
-                    mark = (unquote(key.removeprefix(prefix)), result)
-            facts.append(rules.Comment(c["id"], role, mark))
+            key, result = repo.mark(c["author"], c["body"]) or ("", "")
+            mark = (unquote(key.removeprefix(prefix)), result) if key.startswith(prefix) and result in REPLY_OPS else None
+            facts.append(rules.Comment(c["id"], repo.role(c["author"], c["body"]), mark))
         thread = rules.Thread(
             comments=tuple(facts),
             closed_by=repo.role(node["resolvedBy"]) if node["isResolved"] else None,
@@ -463,7 +503,7 @@ def check_items(repo: Repo, pr: PullRequest) -> list[dict]:
         # 衝突の有無がまだ分からないとき（UNKNOWN）も、直しに入らない
         state = rules.check_state(held=(key, rules.HOLD) in pr.marks, fixes=fixes,
                                   conflicting=pr.info["mergeable"] != "MERGEABLE")
-        items.append(make_item(pr, "pr-check-failure", key, url=results[0]["url"], state=state,
+        items.append(make_item(pr, "pr-check-failure", key, state=state,
                                ops=rules.check_ops(state, pr.gate),
                                evidence={"check": name, "results": results, "check_fixes": fixes,
                                          "mergeable": pr.info["mergeable"]}))
@@ -492,12 +532,18 @@ def codex_caught_up(repo: Repo, pr: PullRequest) -> bool:
     return pr.head in reviewed
 
 
+def is_review_request(repo: Repo, comment: dict, head: str) -> bool:
+    """head の再レビューの依頼か。"""
+    body = (comment["body"] or "").replace("\r\n", "\n").strip()
+    return body == REVIEW_REQUEST % head and repo.role(comment["user"], body) == rules.AI
+
+
 def stale_review_items(repo: Repo, pr: PullRequest) -> list[dict]:
     if pr.info["isDraft"] or codex_caught_up(repo, pr):
         return []
     key = make_key("review-stale", pr.number, pr.head)
     head_is_patrol = bool(pr.commits and pr.commits[0])
-    state = rules.stale_review_state(requested=(key, REQUESTED) in pr.marks)
+    state = rules.stale_review_state(requested=any(is_review_request(repo, c, pr.head) for c in pr.comments))
     ops = rules.stale_review_ops(state, head_is_patrol=head_is_patrol, request_enabled=REQUEST_CODEX_REVIEW, gate=pr.gate)
     return [make_item(pr, "auto-review-stale", key, state=state, ops=ops, evidence={"head_is_patrol": head_is_patrol})]
 
@@ -507,8 +553,9 @@ def stale_review_items(repo: Repo, pr: PullRequest) -> list[dict]:
 
 def make_item(pr: PullRequest, kind: str, key: str, *, state: str, ops: set[str], evidence: dict,
               url: str | None = None, excerpt: list[dict] | None = None) -> dict:
+    # ブランチ・ファイル・チェックの名前と URL も、外の人が決められる
     return {"kind": kind, "key": key, "url": url, "pr": pr.number, "state": state, "ops": sorted(ops),
-            "evidence": {"branch": pr.info["headRefName"], "base": pr.info["baseRefName"], "head": pr.head,
+            "evidence": {"untrusted": True, "branch": pr.info["headRefName"], "base": pr.info["baseRefName"], "head": pr.head,
                          "gate": pr.gate, "report_only": pr.report_only, "pr_fixes": pr.fixes, **evidence},
             "excerpt": excerpt or []}
 
@@ -529,13 +576,105 @@ def collect(repo: Repo) -> list[dict]:
     return [item for number in sorted(numbers) for item in pr_items(repo, number)]
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="GitHub の巡回")
-    commands = parser.add_subparsers(dest="command", required=True)
-    command = commands.add_parser("collect", help="対応を待つ項目を集める（何も書かない）")
-    command.add_argument("--json", action="store_true", help="JSON の配列で出す（既定は、状態とキーの一覧）")
-    command.add_argument("--all", action="store_true", help="done の項目も出す")
-    args = parser.parse_args(argv)
+# --- 書き込み ---------------------------------------------------------------------------
+
+THREAD_PR_QUERY = "query($thread: ID!) { node(id: $thread) { ... on PullRequestReviewThread { pullRequest { number } } } }"
+
+REPLY_MUTATION = """
+mutation($thread: ID!, $body: String!) {
+  addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $thread, body: $body}) {
+    comment { url state body author { __typename login } }
+  }
+}
+"""
+
+RESOLVE_MUTATION = "mutation($thread: ID!) { %s(input: {threadId: $thread}) { thread { isResolved } } }"
+
+
+def compose(key: str, op: str, text: str) -> str:
+    """AI の印と巡回の印を付けた本文。書けない本文なら ValueError。"""
+    if not text.strip():
+        raise ValueError("本文が空")
+    if MARK_START.search(text):
+        raise ValueError("本文に巡回の印がある（印は apply が付ける）")
+    if BOT_MENTION.search(text):
+        raise ValueError("本文にレビューボットへのメンションがある")
+    body = f"{AI_LINE}\n\n{text.strip()}\n\n<!-- github-patrol key={key} outcome={op} -->"
+    if read_mark(body) != (key, op):
+        raise ValueError("本文の形のせいで、付けた印を読み戻せない（閉じていないコードブロックか、箇条書きの行で始まるコードブロック）")
+    return body
+
+
+def confirm(written: bool, what: str) -> None:
+    if not written:
+        raise ReadError(f"書いた後の確かめで、{what}")
+
+
+def apply(repo: Repo, key: str, op: str, body: str | None, worktree: Path | None) -> str:
+    """操作を1つ書いて確かめ、書いた物（URL かコミット）を返す。"""
+    thread = unquote(key.split(":")[1]) if key.startswith("thread:") else None
+    number = graphql(THREAD_PR_QUERY, thread=thread)["node"]["pullRequest"]["number"] if thread else int(KEY.fullmatch(key)[1])
+    item = next((item for item in pr_items(repo, number) if item["key"] == key), None)
+    if item is None:
+        raise Refused("この項目はもう無い")
+    if op not in item["ops"]:
+        raise Refused(f"今の状態は {item['state']} で、できる操作は {item['ops']}")
+    if op == "fix":
+        return push_fix(key, item["evidence"]["branch"], item["evidence"]["head"], worktree)
+    if op == "reopen":
+        set_resolved(thread, False)
+        return item["url"]
+    if op == "request-review":
+        head = item["evidence"]["head"]
+        comment = post_comment(repo, number, REVIEW_REQUEST % head)
+        confirm(is_review_request(repo, comment, head), "依頼を読み戻せない")
+        return comment["html_url"]
+    if not thread:
+        comment = post_comment(repo, number, body)
+        confirm(repo.mark(comment["user"], comment["body"]) == (key, op), "印を読み戻せない")
+        return comment["html_url"]
+    comment = graphql(REPLY_MUTATION, thread=thread, body=body)["addPullRequestReviewThreadReply"]["comment"]
+    # 書きかけのレビューがあると、返信はその下書き（PENDING）に入り、ほかの人に見えない
+    confirm(comment["state"] != "PENDING" and repo.mark(comment["author"], comment["body"]) == (key, op), "印を読み戻せない")
+    if op in rules.END:
+        set_resolved(thread, True)
+    return comment["url"]
+
+
+def post_comment(repo: Repo, number: int, body: str) -> dict:
+    endpoint = f"repos/{repo.name}/issues/{number}/comments"
+    return json_values(output(gh_api("--method", "POST", endpoint, "-f", f"body={body}")))[0]
+
+
+def set_resolved(thread: str, resolved: bool) -> None:
+    name = "resolveReviewThread" if resolved else "unresolveReviewThread"
+    data = graphql(RESOLVE_MUTATION % name, thread=thread)
+    confirm(data[name]["thread"]["isResolved"] is resolved, "スレッドの開閉が変わっていない")
+
+
+def push_fix(key: str, branch: str, head: str, worktree: Path) -> str:
+    """ワークツリーの、このキーを直したコミットだけを、PR のブランチへ push する。"""
+    if branch in PROTECTED_BRANCHES:
+        raise Refused(f"{branch} へは push しない")
+    if git("-C", str(worktree), "status", "--porcelain", "--untracked-files=normal"):
+        raise Refused("ワークツリーに未コミットの変更がある")
+    commit = git("-C", str(worktree), "rev-parse", "HEAD").strip()
+    if not is_ancestor(head, commit):
+        raise Refused(f"ワークツリーのコミットが PR の head（{head}）の続きではない")
+    # head より前は見ない（ほかの人のコミットがありうる）
+    items = patrol_items(f"{head}..{commit}")
+    if not items or any(set(keys) != {key} for keys in items):
+        raise Refused(f"未 push のコミットが無いか、`Patrol-Item: {key}` だけを持たないコミットがある")
+    git("push", "--quiet", "--no-follow-tags", "origin", f"{commit}:refs/heads/{branch}")
+    fetch(branch)
+    confirm(is_ancestor(commit, f"refs/remotes/origin/{branch}"), f"{branch} にコミット {commit} が無い")
+    return commit
+
+
+# --- コマンド ----------------------------------------------------------------------------
+
+
+def run_collect(args: argparse.Namespace) -> int:
     try:
         items = [item for item in collect(load_repo()) if args.all or item["state"] != "done"]
     except Exception as exc:  # 想定外の形の応答も、読み取りの失敗として扱う
@@ -547,6 +686,50 @@ def main(argv: list[str] | None = None) -> int:
         for item in items:
             print(item["state"], ",".join(item["ops"]) or "-", item["key"], item["url"], sep="\t")
     return 0
+
+
+def run_apply(args: argparse.Namespace) -> int:
+    body = None
+    try:
+        if not KEY.fullmatch(args.key):
+            raise ValueError(f"キーの形ではない: {args.key}")
+        if (args.op in REPLY_OPS) != (args.body_file is not None):
+            raise ValueError(f"--body-file は {sorted(REPLY_OPS)} で必須で、ほかでは渡さない")
+        if (args.op == "fix") != (args.worktree is not None):
+            raise ValueError("--worktree は fix で必須で、ほかでは渡さない")
+        if args.body_file:
+            body = compose(args.key, args.op, args.body_file.read_text(encoding="utf-8"))
+    except (ValueError, OSError) as exc:
+        print(f"github_patrol.py: 使い方の誤り: {exc}", file=sys.stderr)
+        return 2
+    try:
+        print(apply(load_repo(), args.key, args.op, body, args.worktree and args.worktree.resolve()))
+    except Refused as exc:
+        print(f"github_patrol.py: 今は許されない操作（何も書いていない）: {exc}", file=sys.stderr)
+        return 3
+    except Exception as exc:
+        print(f"github_patrol.py: 失敗した（書いた後のこともある。collect で確かめる）（{type(exc).__name__}: {exc}）", file=sys.stderr)
+        return 1
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="GitHub の巡回")
+    commands = parser.add_subparsers(required=True)
+    command = commands.add_parser("collect", help="対応を待つ項目を集める（何も書かない）")
+    command.set_defaults(run=run_collect)
+    command.add_argument("--json", action="store_true", help="JSON の配列で出す（既定は、状態とキーの一覧）")
+    command.add_argument("--all", action="store_true", help="done の項目も出す")
+    command = commands.add_parser("apply", help="項目1つに、許される操作を1つ書く")
+    command.set_defaults(run=run_apply)
+    command.add_argument("--key", required=True, help="collect の key")
+    command.add_argument("--op", required=True, choices=OPS, help="collect の ops の1つ")
+    command.add_argument("--body-file", type=Path, help=f"返信の本文（{'・'.join(sorted(REPLY_OPS))} で必須。印は付けない）")
+    command.add_argument("--worktree", type=Path, help="直したコミットのあるワークツリー（fix で必須）")
+    args = parser.parse_args(argv)
+    for name in REDIRECTS:
+        os.environ.pop(name, None)
+    return args.run(args)
 
 
 if __name__ == "__main__":
