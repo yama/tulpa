@@ -786,6 +786,13 @@ auto_run post-fail completed "$SEEN_OLD" 90 null 90; expect_stop "依頼の投�
 auto_run ok completed "$SEEN_OLD" 90 null 90;     expect_stop "差分が変わっていれば依頼する" "再レビューを依頼した"
 out=$(cd "$repo" && PATH="$WORK/pybin:$WORK/bin:$PATH" bash scripts/merge-pr.sh 5 2>&1); rc=$?
 expect_stop "依頼した後の再実行は、書いたコメントを見つけて待つ" "再レビューの依頼から 0 分"; expect_posts "再実行しても" 1
+# git の環境変数で判定を変えさせない: 前後の行を出さない設定でも、前後の行だけの違いを「同じ差分」と見なさない
+IFS=$'\t' read -r _ seen tip topic _ < <(grep '^main が変更のそばの字下げを変えた' "$pairs")
+AUTO='{"codex":["completed","'$seen'",90],"asked":null,"ready":90}'
+export GIT_DIFF_OPTS=--unified=0 GIT_DIR=/nonexistent
+run ok "$tip" "$topic" 5
+unset GIT_DIFF_OPTS GIT_DIR AUTO
+expect_stop "GIT_DIFF_OPTS・GIT_DIR があっても判定が変わらない" "再レビューを依頼した"
 
 echo "== 比較先は refs/remotes/origin/main（短い名前の取り違え・replace refs に左右されない）"
 # 書き換えた merge-pr.sh を持つコミットを作業ブランチに作る

@@ -30,10 +30,9 @@
 
 set -uo pipefail
 
-# git と gh の向き先を環境変数で変えさせない（比較先は常にこのリポジトリの origin/main）
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
-  GIT_NAMESPACE GIT_COMMON_DIR GIT_CONFIG GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM GIT_CONFIG_COUNT \
-  GIT_CONFIG_PARAMETERS GH_REPO GH_HOST
+# git と gh の向き先と、git の出力の形を環境変数で変えさせない（比較先は常にこのリポジトリの origin/main）。
+# 名前を並べると漏れる（GIT_DIFF_OPTS は差分の前後の行を変え、判定を変える）ので、GIT_ で始まるものをすべて外す
+unset "${!GIT_@}" GH_REPO GH_HOST
 
 command -v python3 >/dev/null 2>&1 || { echo "merge-pr.sh: python3 が要る" >&2; exit 2; }
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || exit 2
