@@ -17,7 +17,8 @@ pass=0 fail=0
 ok() { pass=$((pass + 1)); echo "  ok   $1"; }
 ng() { fail=$((fail + 1)); echo "  NG   $1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/       | /'; }
 
-WORK=$(cd "$(mktemp -d)" && pwd -P) || exit 1
+WORK=$(mktemp -d) && [ -d "$WORK" ] || exit 1
+WORK=$(cd "$WORK" && pwd -P) || exit 1
 listener=""
 trap '[ -n "$listener" ] && kill "$listener" 2>/dev/null; rm -rf "$WORK"' EXIT
 G=(git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath= -c init.defaultBranch=main)
@@ -28,10 +29,11 @@ cp "$TOP/scripts/sail-worktree-init.sh" "$main/scripts/" && cp "$TOP/compose.yam
 printf '.env\n' >"$main/.gitignore"
 cat >"$WORK/bin/docker" <<'SH' || exit 1
 #!/usr/bin/env bash
-case "$1" in
-  ps) [ "${FAKE_DOCKER_RC:-0}" -eq 0 ] || { echo "Cannot connect to the Docker daemon" >&2; exit 1; }
+format='[{{json .HostConfig.PortBindings}},{{json .Config.Labels}}]'
+case "$1 $2 ${3:-}" in
+  "ps -aq ") [ "${FAKE_DOCKER_RC:-0}" -eq 0 ] || { echo "Cannot connect to the Docker daemon" >&2; exit 1; }
       [ -z "${FAKE_INSPECT:-}" ] || echo c1 ;;
-  inspect) printf '%s\n' "$FAKE_INSPECT" ;;
+  "inspect --format $format") printf '%s\n' "$FAKE_INSPECT" ;;
   *) echo "偽の docker: 知らない引数 $*" >&2; exit 9 ;;
 esac
 SH
@@ -97,6 +99,18 @@ for _ in $(seq 50); do [ -s "$WORK/ready" ] && break; sleep 0.1; done
 again
 if grep -q ready "$WORK/ready" && [ "$rc" -eq 0 ] && [ "$(value "$b" APP_PORT)" != "$first" ]; then ok "ホストのプロセスが使っているポート"; else ng "ホストのプロセス" "$(detail)"; fi
 kill "$listener" 2>/dev/null; wait "$listener" 2>/dev/null; listener=""
+
+echo "== 同じリポジトリで同時に実行したら、順番を待つ"
+rm -f "$b/.env"
+python3 -I -c 'import fcntl,os,sys,time
+fcntl.flock(os.open(sys.argv[1],os.O_RDONLY),fcntl.LOCK_EX); print("ready",flush=True); time.sleep(60)' "$main/.git" >"$WORK/locked" 2>&1 &
+listener=$!
+for _ in $(seq 50); do [ -s "$WORK/locked" ] && break; sleep 0.1; done
+out=$(cd "$b" && PATH="$WORK/bin:$PATH" timeout 2 bash scripts/sail-worktree-init.sh 2>&1 </dev/null); rc=$?
+if grep -q ready "$WORK/locked" && [ "$rc" -eq 124 ] && [ ! -e "$b/.env" ]; then ok "ほかの実行が終わるまで .env を作らない"; else ng "同時の実行" "$(detail)"; fi
+kill "$listener" 2>/dev/null; wait "$listener" 2>/dev/null; listener=""
+again
+if [ "$rc" -eq 0 ] && [ -s "$b/.env" ]; then ok "ほかの実行が終われば作る"; else ng "同時の実行の後" "$(detail)"; fi
 
 echo "== 確かめられないときは作らない"
 again FAKE_INSPECT='[{"80/tcp":[{"HostIp":"","HostPort":"20000-32767"}]},{}]'; refused "空いている枠が無い" "$b" "空いているポートの枠が無い"

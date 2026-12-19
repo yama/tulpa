@@ -28,7 +28,7 @@ PHP・Composer・Node.js・MySQL・テスト用のブラウザはコンテナの
 
 新規クローンでは `vendor/bin/sail` がまだ無いので、最初の `composer install` だけを Composer の Docker イメージ（`laravelsail/php83-composer`）で実行します。`-u` で自分のユーザーとして実行し、root 所有のファイルを作らないようにします。コマンドはリポジトリのルートで実行します。
 
-Docker のコンテナと DB のボリュームの名前は、クローンしたディレクトリの名前から決まります。2つ目のクローンを作るときは、ディレクトリの名前を変えてください（`git clone <URL> tulpa-2` など）。同じ名前だと、場所が違っても同じ DB を共有します。
+Docker のコンテナと DB のボリュームの名前は、クローンしたディレクトリの名前から決まります。2つ目のクローンを作るときは、ディレクトリの名前を変えてください（`git clone <URL> tulpa-2` など）。同じ名前だと、場所が違っても同じ DB を共有します（相手のコンテナがあれば手順 2 が止めます）。
 
 ```bash
 git clone https://github.com/yama/tulpa.git
@@ -74,9 +74,9 @@ bash scripts/verify.sh                                                         #
 
 `git worktree add` で作ったワークツリーには `vendor/`・`node_modules/`・`.env` がありません。ワークツリーのルートで「初回導入」の手順 1〜5 をそのまま実行します。コンテナと DB はワークツリーごとに分かれ、ほかのワークツリーと同時に起動できます。
 
-`scripts/sail-worktree-init.sh` は、`compose.yaml` が公開するポート（`APP_PORT`・`VITE_PORT`・`FORWARD_DB_PORT`）を 20000 番台から選びます。ほかのワークツリーの `.env`・Docker のコンテナ（停止中を含む）・使用中のポートと重なる値は避けます。`.env` が既にあれば何も変えません。
+`scripts/sail-worktree-init.sh` は、`compose.yaml` が公開するポートを 20000 番以降から選びます。ほかのワークツリーの `.env`・Docker のコンテナ（停止中を含む）・使用中のポートと重なる値は避けます。`.env` が既にあれば何も変えません。
 
-ポートを変えるときは、`.env` の `APP_PORT`（と同じ番号の `APP_URL`）・`VITE_PORT`・`FORWARD_DB_PORT` を書き換えて `./vendor/bin/sail up -d --wait` を実行します。
+ポートを変えるときは、`.env` のポートの行を書き換え（`APP_PORT` は `APP_URL` の番号も合わせる）、「起動と停止」のとおりコンテナを作り直します。
 
 ---
 
