@@ -21,6 +21,14 @@ test('ルートの表に、使わない storage/{path} のルートが無い（l
         ->and(config('filesystems.disks.local.serve'))->toBeFalse();
 });
 
+test('APP_DEBUG が無効なら、表の Livewire のスクリプトは livewire.min.js で、livewire.js は無い', function () {
+    config(['app.debug' => false]);
+    $keys = array_keys(RouteAccess::table());
+
+    expect($keys)->toContain('GET|HEAD '.RouteAccess::LIVEWIRE_PREFIX.'/livewire.min.js')
+        ->and($keys)->not->toContain('GET|HEAD '.RouteAccess::LIVEWIRE_PREFIX.'/livewire.js');
+});
+
 test('Livewire の内部のルートは、接頭辞を揃えた URI で表と照合する', function () {
     $update = Route::getRoutes()->getByName('default-livewire.update') ?? throw new RuntimeException('Livewire の更新のルートが無い');
 

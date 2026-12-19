@@ -92,7 +92,10 @@ final class RouteAccess
         $livewireScript = config('app.debug') === true ? 'livewire.js' : 'livewire.min.js';
 
         return [
-            'GET|HEAD /' => self::public('トップページ。業務のデータを出さない（ExecPlan 007 U3 でログインへの振り分けに変わる）'),
+            'GET|HEAD /' => self::authenticated(),
+            'GET|HEAD /login' => self::guestOnly(),
+            'POST /login' => self::guestOnly(),
+            'POST /logout' => self::authenticated(),
             'GET|HEAD /up' => self::public('ヘルスチェック（Laravel）。死活監視が未ログインで開く。業務のデータを出さない'),
 
             'GET|HEAD /agent' => self::roles(UserRole::Agent, UserRole::Owner),
@@ -160,12 +163,8 @@ final class RouteAccess
 
         $seen = [];
         foreach ($router->getRoutes()->getRoutes() as $route) {
+            // RouteCollection は同じメソッド（| 区切り）とドメインと URI のルートを後のもので上書きするので、キーは重ならない
             $key = self::key($route);
-            if (isset($seen[$key])) {
-                $violations[] = "{$key}: 同じメソッドと URI のルートが2つある";
-
-                continue;
-            }
             $seen[$key] = true;
 
             $middleware = array_values(array_filter($router->gatherRouteMiddleware($route), 'is_string'));
