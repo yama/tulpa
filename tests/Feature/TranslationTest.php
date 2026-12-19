@@ -16,6 +16,9 @@ test('訳の書き漏れは、本番以外では例外になる', function (stri
     'ファイルのキー' => ['auth.no_such_key'],
     '無いファイル' => ['no_such_group.key'],
     '文のキー（lang/ja.json）' => ['No such sentence'],
+    '検査の文の無い規則' => ['validation.no_such_rule'],
+    'custom に似た名前' => ['validation.customx'],
+    'values に似た名前' => ['validation.values_x'],
 ]);
 
 test('検査の規則が任意の上書きを探すキーは、例外にしない', function (string $key) {
@@ -42,6 +45,8 @@ test('本番では、書き漏れを例外にせずキーをそのまま出す',
 });
 
 test('フレームワークのエラーの画面が、日本語の見出しで出る', function (int $status, string $title) {
+    // APP_DEBUG が有効だと、500 などは訳の無いときにも詳しいエラーの画面で同じ文を返しうるので、本番と同じく無効にする
+    config(['app.debug' => false]);
     Route::get('/translation-error-page', fn () => abort($status))->middleware('web');
 
     get('/translation-error-page')->assertStatus($status)->assertSee($title);

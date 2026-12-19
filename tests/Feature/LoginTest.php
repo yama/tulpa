@@ -137,6 +137,23 @@ test('待ちは5回目の失敗の時点から1分。最初の失敗からの1�
     expect($client->isAuthenticated())->toBeTrue();
 });
 
+test('失敗の回数は最初の失敗から1分で消え、61秒後にまた4回失敗しても、正しいパスワードでログインできる', function () {
+    User::factory()->owner()->createOne(['email' => 'owner@example.com']);
+    $client = new SessionClient;
+    for ($i = 0; $i < LoginRequest::MAX_ATTEMPTS - 1; $i++) {
+        $client->post('/login', ['email' => 'owner@example.com', 'password' => 'wrong-password']);
+    }
+
+    travel(61)->seconds();
+    for ($i = 0; $i < LoginRequest::MAX_ATTEMPTS - 1; $i++) {
+        $client->post('/login', ['email' => 'owner@example.com', 'password' => 'wrong-password']);
+        $client->get('/login')->assertSee('メールアドレスかパスワードが正しくありません。');
+    }
+
+    $client->post('/login', ['email' => 'owner@example.com', 'password' => 'password'])->assertRedirect(route('home'));
+    expect($client->isAuthenticated())->toBeTrue();
+});
+
 test('成功すると失敗の回数が消え、ログアウトの後にまた4回失敗しても、正しいパスワードでログインできる', function () {
     User::factory()->owner()->createOne(['email' => 'owner@example.com']);
     $client = new SessionClient;
