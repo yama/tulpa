@@ -5,11 +5,9 @@ use App\Console\Commands\CreateOwnerCommand;
 use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Console\OutputStyle;
-use Illuminate\Database\Connection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\PendingCommand;
@@ -51,18 +49,6 @@ function runCreateOwner(string $name, string $email, string $password, string $c
         ->expectsQuestion('メールアドレス', $email)
         ->expectsQuestion('パスワード（12文字以上。入力は表示しない）', $password)
         ->expectsQuestion('パスワード（確認のため、もう一度）', $confirmation);
-}
-
-/**
- * 同じ DB へ別の接続を開く（別の端末で動くコマンドの代わり。名前付きロックは接続ごとに持つ）
- */
-function otherConnection(): Connection
-{
-    $default = config('database.default');
-    assert(is_string($default));
-    config(['database.connections.create_owner_probe' => config("database.connections.{$default}")]);
-
-    return DB::connection('create_owner_probe');
 }
 
 test('正しい入力で実行すると、終了コード 0 でオーナーができ、そのメールアドレスとパスワードでログインするとオーナーの入口に着く', function (string $environment) {
@@ -225,7 +211,7 @@ test('パスワードは、成功でも失敗でも出力とログに残らな�
     '不一致' => ['correct-horse-battery-x', 1],
 ]);
 
-test('作成の途中でオーナーができていれば（コマンドの事前の確認の後）、何も作らずに失敗する', function () {
+test('コマンドの事前の確認の後にオーナーができていれば、作成の直前の確認で何も作らずに失敗する', function () {
     User::factory()->owner()->createOne();
 
     expect(fn () => app(CreateFirstOwner::class)->handle('二人目', 'second@example.com', OWNER_PASSWORD, OWNER_PASSWORD))
@@ -233,45 +219,44 @@ test('作成の途中でオーナーができていれば（コマンドの事�
     expect(User::query()->count())->toBe(1);
 });
 
-test('別の端末がオーナーの作成のロックを持っているあいだは作らずに失敗し、離した後は作れる。どちらの後もロックは残らない', function () {
-    $other = otherConnection();
-    $lock = CreateFirstOwner::lockName(DB::connection());
-    $action = new CreateFirstOwner(lockTimeoutSeconds: 0);
+test('作成の途中で検査の誤り以外の例外が起きても、例外のスタックトレースとログにパスワードが残らない', function () {
+    // PHP の既定（引数をトレースに残し、文字列は先頭15バイトまで）にする。Sail の php.ini は引数を残さない設定なので、
+    // そのままでは確かめられない（共有ホスティングは既定のままのことがある）
+    $ignoreArgs = ini_set('zend.exception_ignore_args', '0');
+    $maxLength = ini_set('zend.exception_string_param_max_len', '15');
+    $logPath = sys_get_temp_dir().'/tulpa-create-owner-'.getmypid().'.log';
+    config([
+        'logging.default' => 'create_owner_test',
+        'logging.channels.create_owner_test' => ['driver' => 'single', 'path' => $logPath],
+    ]);
+    Event::listen('eloquent.creating: '.User::class, function (): never {
+        throw new RuntimeException('作成の途中の失敗（テスト）');
+    });
 
+    $trace = '';
     try {
-        expect($other->scalar('SELECT GET_LOCK(?, 0)', [$lock]))->toBe(1);
-
-        expect(fn () => $action->handle('オーナー', 'owner@example.com', OWNER_PASSWORD, OWNER_PASSWORD))
-            ->toThrow(ValidationException::class, '別の端末でオーナーを作っている途中です。');
-        expect(User::query()->count())->toBe(0);
+        expect(ini_get('zend.exception_ignore_args'))->toBe('0')
+            ->and(ini_get('zend.exception_string_param_max_len'))->toBe('15');
+        app(CreateFirstOwner::class)->handle('オーナー', 'owner@example.com', OWNER_PASSWORD, OWNER_PASSWORD);
+    } catch (RuntimeException $exception) {
+        $trace = $exception->getTraceAsString();
+        report($exception);
     } finally {
-        $other->select('SELECT RELEASE_LOCK(?)', [$lock]);
-        DB::purge('create_owner_probe');
+        ini_set('zend.exception_ignore_args', $ignoreArgs === false ? '1' : $ignoreArgs);
+        ini_set('zend.exception_string_param_max_len', $maxLength === false ? '15' : $maxLength);
     }
+    $log = is_file($logPath) ? (string) file_get_contents($logPath) : '';
+    @unlink($logPath);
 
-    $action->handle('オーナー', 'owner@example.com', OWNER_PASSWORD, OWNER_PASSWORD);
-
-    expect(User::query()->sole()->role)->toBe(UserRole::Owner)
-        ->and(DB::scalar('SELECT IS_FREE_LOCK(?)', [$lock]))->toBe(1);
-
-    expect(fn () => $action->handle('二人目', 'second@example.com', OWNER_PASSWORD, OWNER_PASSWORD))
-        ->toThrow(ValidationException::class, 'オーナーは既にいます。');
-    expect(DB::scalar('SELECT IS_FREE_LOCK(?)', [$lock]))->toBe(1);
-});
-
-test('ロックの名前は接続先の DB ごとに変わり、GET_LOCK の上限の64文字に収まる', function () {
-    $connection = DB::connection();
-    $name = CreateFirstOwner::lockName($connection);
-    $original = $connection->getDatabaseName();
-    try {
-        $connection->setDatabaseName('another_tulpa');
-        $another = CreateFirstOwner::lockName($connection);
-    } finally {
-        $connection->setDatabaseName($original);
-    }
-
-    expect(strlen($name))->toBeLessThanOrEqual(64)
-        ->and($another)->not->toBe($name);
+    // 引数がトレースに残る設定で動いたこと（メールアドレスは先頭15バイトが残る）と、パスワードの引数が伏せられたことを見る
+    expect($trace)->toContain('CreateFirstOwner->handle(');
+    expect($trace)->toContain("'owner@example.c");
+    expect($trace)->toContain('SensitiveParameterValue');
+    expect($trace)->not->toContain(substr(OWNER_PASSWORD, 0, 15));
+    expect($log)->toContain('作成の途中の失敗（テスト）');
+    expect($log)->toContain('CreateFirstOwner->handle(');
+    expect($log)->not->toContain('correct-horse');
+    expect(User::query()->count())->toBe(0);
 });
 
 test('Password::defaults() は 12 文字以上・72 バイト以下を通し、上限は文字数でなくバイト数で見る', function (string $password, bool $passes) {
