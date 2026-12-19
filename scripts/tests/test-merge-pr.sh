@@ -43,6 +43,54 @@ echo base >"$repo/docs/a.md"
 "${G[@]}" -C "$repo" config url."$origin".insteadOf https://github.com/o/r.git
 "${G[@]}" -C "$repo" push -q origin main
 
+# 差分の同異: Codex が見たコミット C と head の組を作り、same.tsv に「名前・C・head・ブランチ・期待」を書く。
+# 期待は merge（同じ差分なので待たずに進む）か ask（同じと見なさず依頼する）
+pairs="$WORK/pairs.tsv"
+g() { "${G[@]}" -C "$repo" "$@"; }
+commit() { g add -A && g commit -qm "$1" && g rev-parse HEAD; }
+pair() { # pair <名前> <C> <期待>: 今のブランチの HEAD を head として push し、main へ戻る
+  g push -q -f origin HEAD
+  printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$(g rev-parse HEAD)" "$(g branch --show-current)" "$3" >>"$pairs"
+  g checkout -q main
+}
+block=$'start\n  a\n  b\n  c\nend'
+printf '%s\n' "$block" "$block" "$block" {1..20} >"$repo/docs/long.md"
+printf 'a\0b' >"$repo/docs/bin"
+commit long >/dev/null; fork=$(g rev-parse HEAD)
+topic() { # topic <ブランチ>: main が進む前の地点から切り、PR の変更を1つ積む
+  g checkout -q -b "$1" "$fork"
+  sed -i '0,/  c/s//  c\n  added/' "$repo/docs/long.md"
+  printf 'a\0c' >"$repo/docs/bin"
+  commit "$1"
+}
+# main を進める: PR と同じファイルの離れた箇所（行番号がずれる）と、別のファイル
+sed -i '1i top' "$repo/docs/long.md"; sed -i 's/^20$/twenty/' "$repo/docs/long.md"
+echo other >"$repo/docs/b.md"
+commit advance >/dev/null; g push -q origin main
+sync() { g merge -q --no-edit main >/dev/null; }
+early=$(topic pair/merge); echo more >"$repo/docs/c.md"; C=$(commit more); sync; pair "main の取り込みだけ" "$C" merge
+SHA_SYNCED=$(tail -1 "$pairs" | cut -f3) SEEN_SAME=$C SEEN_OLD=$early
+C=$(topic pair/rebase); g rebase -q main; pair "main の上への積み直しだけ" "$C" merge
+C=$(topic pair/revert); echo x >"$repo/docs/c.md"; commit x >/dev/null; g revert --no-edit HEAD >/dev/null; pair "足した変更を打ち消した" "$C" merge
+C=$(topic pair/more); sync; echo x >>"$repo/docs/b.md"; commit x >/dev/null; pair "取り込みの後に変更を足した" "$C" ask
+C=$(topic pair/space); sync; sed -i 's/^  added$/   added/' "$repo/docs/long.md"; commit x >/dev/null; pair "空白だけの違い" "$C" ask
+C=$(topic pair/eol); sync; sed -i 's/^  added$/  added /' "$repo/docs/long.md"; commit x >/dev/null; pair "行末の空白だけの違い" "$C" ask
+C=$(topic pair/binary); sync; printf 'a\0d' >"$repo/docs/bin"; commit x >/dev/null; pair "バイナリの中身の違い" "$C" ask
+C=$(topic pair/mode); sync; chmod +x "$repo/docs/long.md"; commit x >/dev/null; pair "実行権限の違い" "$C" ask
+C=$(topic pair/moved); sync
+python3 -I - "$repo/docs/long.md" <<'PY'
+import sys
+text = open(sys.argv[1]).read().replace("  added\n", "")
+at = text.index("  c\n", text.index("  c\n") + 4) + 4   # 2つ目のブロック（1つ目と前後3行が同じ）
+open(sys.argv[1], "w").write(text[:at] + "  added\n" + text[at:])
+PY
+commit x >/dev/null; pair "同じ変更を、前後の行が同じ別の箇所へ移した" "$C" ask
+topic pair/unknown >/dev/null; pair "C が手元に無い" "$(printf '1%.0s' {1..40})" ask
+# main に PR の変更の一部（バイナリ）だけが先に入った: 取り込みだけでも PR の差分は変わる
+C=$(topic pair/part)
+g checkout -q main; printf 'a\0c' >"$repo/docs/bin"; commit part >/dev/null; g push -q origin main
+g checkout -q pair/part; sync; pair "main に PR の変更の一部が先に入った" "$C" ask
+
 branch() { # branch <名前> <ファイル> <内容> → SHA
   "${G[@]}" -C "$repo" checkout -q -b "$1" main
   printf '%s\n' "$3" >"$repo/$2"
@@ -148,6 +196,19 @@ if args[:1] == ["api"]:
             print('{"message": "error"}')
             fail("gh: error (HTTP %s)" % body)
         print(json.dumps({"permission": body, "role_name": "custom-" + body})); sys.exit(0)
+    if path == "repos/o/r/issues/5/comments" and rest[1:3] == ["--method", "POST"]:
+        # 書いたコメントは次の読み取りから見える
+        if os.path.exists(os.path.join(fx, "post-fail")):
+            fail("gh: Forbidden (HTTP 403)")
+        if len(rest) != 5 or rest[3] != "-f" or not rest[4].startswith("body="):
+            fail("偽の gh: コメントの引数が違う")
+        comments = load("comments.json")
+        comments.append({"id": 99, "user": {"login": "yama"}, "created_at": load("stamp.json"), "body": rest[4][5:]})
+        with open(os.path.join(fx, "comments.json"), "w") as handle:
+            json.dump(comments, handle)
+        print("{}"); sys.exit(0)
+    if "--method" in rest:
+        fail("偽の gh: 知らない書き込み: %s" % " ".join(args))
     if path.endswith("/comments"):
         # comments-late.json があれば、後から判定が付いた形を返す:
         # late-from（N 回目の取得から）か、late-after-label（ラベルの確認＝最後の確認の後から）
@@ -175,7 +236,7 @@ printf '%s\n' "$origin" >"$WORK/bin/origin-dir" || { echo "origin-dir を書け�
 # 判定のコードを渡したときだけ、フィクスチャに now があれば、datetime.datetime.now をその時刻に固定する
 # コードを先頭に足して本物の python3 へ渡し、固定したら目印（clock-fixed）を書く。
 # 環境変数（PYTHONPATH の sitecustomize など）に頼らない（merge-pr.sh は -I で読まない）。
-# 境界のケースは目印を確かめる（固定が外れても経過時間の偶然で通らないため）
+# 総当たりのケースは目印を確かめる（固定が外れても経過時間の偶然で通らないため）
 REAL_PYTHON=$(command -v python3) || { echo "python3 が無い" >&2; exit 1; }
 mkdir -p "$WORK/pybin" || { echo "python3 の shim のディレクトリを作れない" >&2; exit 1; }
 cat >"$WORK/clock.py" <<'EOF' || { echo "時計の固定を作れない" >&2; exit 1; }
@@ -196,7 +257,7 @@ def _fix_clock(fx):
 EOF
 cat >"$WORK/pybin/python3" <<EOF || { echo "python3 の shim を作れない" >&2; exit 1; }
 #!/usr/bin/env bash
-fx=\$(cat "$WORK/bin/fixture-dir" 2>/dev/null)
+fx=\$(cat "\$(dirname "\$0")/../bin/fixture-dir" 2>/dev/null)
 if [ "\$1" = -I ] && [ "\$2" = - ] && [ -n "\$fx" ] && [ -f "\$fx/now" ]; then
   shift 2
   { cat "$WORK/clock.py"; printf '_fix_clock(%s)\n' "\$("$REAL_PYTHON" -I -c 'import json, sys; print(json.dumps(sys.argv[1]))' "\$fx")"; cat; } \
@@ -208,14 +269,18 @@ EOF
 chmod +x "$WORK/pybin/python3" || { echo "python3 の shim に実行権限を付けられない" >&2; exit 1; }
 
 # --- フィクスチャ ----------------------------------------------------------------------
-# mkfx.py <出力先> <head の SHA> <ブランチ> <場合の名前>: すべての条件を満たす既定を作り、場合ごとに1つ欠かす
+# mkfx.py <出力先> <head の SHA> <ブランチ> <場合の名前> [<自動レビューの JSON>]:
+#   すべての条件を満たす既定を作り、場合ごとに1つ欠かす。JSON は自動レビューの状態を決め、「今」を固定する:
+#   codex（[種類, コミット] の並び。種類は review か要約コメントの status）・asked（依頼のコメントの並び）・
+#   ready と pushed（Ready 化と最後の push からの分）
 cat >"$WORK/mkfx.py" <<'EOF'
 import datetime, json, os, sys
 out, head, branch, case = sys.argv[1:5]
+auto = json.loads(sys.argv[5]) if len(sys.argv) > 5 else None
 os.makedirs(out, exist_ok=True)
-# 秒で切り捨てる（時刻の文字列は秒まで。境界のケースで merge-pr.sh の「今」をこの値に固定する）
+# 秒で切り捨てる（時刻の文字列は秒まで。自動レビューのケースで merge-pr.sh の「今」をこの値に固定する）
 now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
-def ago(minutes):
+def ago(minutes):   # 分の端数は秒へ丸める
     return (now - datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
 OLD = "0" * 40
 PREFIX = "（AI〔独立レビュー〕が作成したコメントです）判定: "
@@ -243,7 +308,6 @@ perms = {"yama": "admin"}
 threads = {"first": {"nodes": [{"isResolved": True}], "pageInfo": {"hasNextPage": False, "endCursor": None}}}
 age = 10    # Ready 化・push からの分
 ready_age = push_age = None   # Ready 化と最後の push を離すときだけ別に決める（既定は age）
-fixed_now = False             # merge-pr.sh の「今」を now に固定する（境界のケース）
 label = True
 # head のチェックを付けたアプリ（GraphQL の checkSuites.app.slug）。チェック名から既定を決める
 app_slugs = {"CodeRabbit": "coderabbitai"}
@@ -269,17 +333,12 @@ elif case in ("ci-other-skipped", "ci-other-neutral"):
     # harness 以外の CI のチェックも同じ
     pr["statusCheckRollup"].append({"__typename": "CheckRun", "name": "hooks", "status": "COMPLETED",
                                     "conclusion": "SKIPPED" if case == "ci-other-skipped" else "NEUTRAL"})
-elif case in ("review-check-neutral", "review-check-skipped", "review-check-neutral-young",
-              "review-check-neutral-old", "review-check-spoof", "review-check-spoof-mixed",
+elif case in ("review-check-neutral", "review-check-skipped", "review-check-spoof", "review-check-spoof-mixed",
               "review-check-head-moved", "review-check-other-app-name", "review-check-paged",
               "review-check-app-null", "review-check-not-in-graphql", "review-check-runs-paged",
               "review-check-no-typename"):
-    # 自動レビュー（CodeRabbit）のチェックの NEUTRAL・SKIPPED は「未実施」。条件 4 で扱う
+    # 自動レビュー（CodeRabbit）のチェックの NEUTRAL・SKIPPED は「未実施」。待たずに進む
     pr["statusCheckRollup"][1]["conclusion"] = "SKIPPED" if case == "review-check-skipped" else "NEUTRAL"
-    if case in ("review-check-neutral-young", "review-check-neutral-old"):
-        # CodeRabbit は head をレビューしていない（利用上限）
-        reviews = [r for r in reviews if r["user"]["login"] != "coderabbitai[bot]"]
-        age = 5 if case == "review-check-neutral-young" else 40
     if case == "review-check-spoof":
         # 同じ名前のチェックを GitHub Actions のジョブが付けた（名前だけの偽装）
         app_slugs["CodeRabbit"] = "github-actions"
@@ -303,36 +362,20 @@ elif case in ("review-check-neutral", "review-check-skipped", "review-check-neut
     if case == "review-check-no-typename":
         # __typename が無い要素は CheckRun と見なさない（アプリを確かめても本物でも例外にしない）
         del pr["statusCheckRollup"][1]["__typename"]
-elif case in ("review-check-running-young", "review-check-running-old", "review-check-queued-old",
-              "review-check-running-spoof", "review-check-running-mixed", "ci-other-running-old"):
-    # 自動レビュー（CodeRabbit）のチェックが実行中のまま残る（利用上限など）。30分待てば未実施として条件 4 で扱う
-    age = 5 if case == "review-check-running-young" else 40
-    if case == "ci-other-running-old":
-        # CI のチェックは30分たっても実行中なら止まる
-        pr["statusCheckRollup"].append({"__typename": "CheckRun", "name": "hooks", "status": "IN_PROGRESS",
-                                        "conclusion": None})
-    else:
-        pr["statusCheckRollup"][1].update(status="QUEUED" if case == "review-check-queued-old" else "IN_PROGRESS",
-                                          conclusion=None)
-        reviews = [r for r in reviews if r["user"]["login"] != "coderabbitai[bot]"]
+elif case in ("review-check-running", "review-check-queued", "review-check-running-spoof", "review-check-running-mixed"):
+    # 自動レビュー（CodeRabbit）のチェックが実行中。本物なら待たずに進む
+    pr["statusCheckRollup"][1].update(status="QUEUED" if case == "review-check-queued" else "IN_PROGRESS",
+                                      conclusion=None)
     if case == "review-check-running-spoof": app_slugs["CodeRabbit"] = "github-actions"
     if case == "review-check-running-mixed":
         extra_runs.append({"name": "CodeRabbit", "status": "IN_PROGRESS", "conclusion": None,
                            "slug": "github-actions"})
-elif case in ("review-check-running-times-fail", "review-check-running-ready-old", "review-check-running-push-old",
-              "review-check-running-30m", "review-check-running-29m59s"):
-    # 実行中の CodeRabbit のチェックの待ち: 時刻の取得の失敗・起点（Ready 化と最後の push の遅い方）・30分の境界
-    pr["statusCheckRollup"][1].update(status="IN_PROGRESS", conclusion=None)
-    reviews = [r for r in reviews if r["user"]["login"] != "coderabbitai[bot]"]
-    age = 40
-    if case == "review-check-running-ready-old": ready_age, push_age = 40, 5    # push が遅い方
-    if case == "review-check-running-push-old": ready_age, push_age = 5, 40    # Ready 化が遅い方
-    if case in ("review-check-running-30m", "review-check-running-29m59s"):
-        fixed_now = True
-        age = 30 if case == "review-check-running-30m" else 30 - 1 / 60
+elif case == "checks-running-and-failed":
+    pr["statusCheckRollup"][0].update(status="IN_PROGRESS", conclusion=None)
+    pr["statusCheckRollup"][2]["state"] = "FAILURE"
+elif case == "mergeable-unknown": pr["mergeable"] = "UNKNOWN"
 elif case == "review-check-failure":
     # 自動レビューのチェックの FAILURE は未実施ではない（例外は NEUTRAL・SKIPPED と実行中だけ）。
-    # CodeRabbit のレビューは head にあるので、FAILURE を未実施に数えるとマージまで進んでしまう
     pr["statusCheckRollup"][1]["conclusion"] = "FAILURE"
 elif case == "review-check-status-neutral":
     # コミットのステータス（StatusContext）は付けたアプリを確かめられないので例外にしない
@@ -354,10 +397,6 @@ elif case == "thread": threads["first"]["nodes"].append({"isResolved": False})
 elif case == "thread-page2":
     threads["first"]["pageInfo"] = {"hasNextPage": True, "endCursor": "c2"}
     threads["c2"] = {"nodes": [{"isResolved": False}], "pageInfo": {"hasNextPage": False, "endCursor": None}}
-elif case in ("review-stale", "review-stale-old"):
-    reviews[0]["commit_id"] = OLD
-    comments[0]["body"] = codex % OLD
-    age = 5 if case == "review-stale" else 40
 elif case == "no-pass": comments = comments[:1]
 elif case == "sha-other": comments[1]["body"] = judge("合格", "1" * 40)
 elif case == "sha-short": comments[1]["body"] = judge("合格", head[:7])
@@ -389,11 +428,6 @@ elif case in ("strict-touch", "strict-relax"):
     files = [{"filename": ".agents/plans/plan-002-strict.md"}]
 elif case == "strict-new": files = [{"filename": ".agents/plans/plan-003-new.md", "status": "added"}]
 elif case == "strict-raise": files = [{"filename": ".agents/plans/plan-001-standard.md"}]
-elif case in ("codex-pending", "codex-failed"):
-    # CodeRabbit は head を見たが、Codex の要約コメントは head でも completed ではない
-    status = "in_progress" if case == "codex-pending" else "failed"
-    comments[0]["body"] = (codex % head).replace('"status":"completed"', '"status":"%s"' % status)
-    age = 5
 elif case == "pass-trailing":
     # 1行目に余計な語が続く（「合格 <head> ではない」）。判定として読まない
     comments[1]["body"] = PREFIX + "合格 %s ではない\n強度: 標準" % head
@@ -401,16 +435,29 @@ elif case == "pass-trailing-later":
     comments.append({"id": 3, "user": {"login": "yama"}, "created_at": ago(5),
                      "body": PREFIX + "合格 %s ではない\n強度: 標準" % head})
 elif case == "rollup-null-item": pr["statusCheckRollup"].append(None)
-elif case == "times-repo-null":
-    reviews[0]["commit_id"] = OLD
-    comments[0]["body"] = codex % OLD
 elif case == "threads-nodes-null": threads["first"]["nodes"] = None
 elif case == "strength-strict": comments[1]["body"] = judge("合格", head, "強度: 厳格")
 elif case == "strength-missing": comments[1]["body"] = judge("合格", head, "範囲の説明だけ")
-elif case in ("ref-fail", "ref-other"): open(os.path.join(out, case), "w").close()
-elif case not in ("ok", "strict-branch"):
+elif case in ("ref-fail", "ref-other", "post-fail"): open(os.path.join(out, case), "w").close()
+elif case not in ("ok", "strict-branch", "times-repo-null"):
     sys.exit("知らない場合: " + case)
 
+if auto:
+    # 依頼のコメントの形は、merge-pr.sh の定数を読まずに書き下す
+    ask = "（AI〔merge-pr.sh〕が作成したコメントです）\n\n%s の再レビューをお願いします。\n@codex review"
+    bot = {"login": "chatgpt-codex-connector[bot]"}
+    comments = comments[1:]
+    for kind, sha in auto["codex"]:
+        if kind == "review":
+            reviews.append({"user": bot, "commit_id": sha, "state": "COMMENTED"})
+        else:
+            comments.append({"id": 10, "user": bot, "created_at": ago(50),
+                             "body": (codex % sha).replace('"completed"', '"%s"' % kind)})
+    for i, a in enumerate(auto["asked"]):
+        perms[a.get("login", "yama")] = a.get("perm", "admin")
+        comments.append({"id": 20 + i, "user": {"login": a.get("login", "yama")}, "created_at": ago(a["age"]),
+                         "body": a.get("body", "%s") % (ask % a.get("sha", head))})
+    ready_age, push_age = auto["ready"], auto["pushed"]
 pr["changedFiles"] = len(files)
 ready_age = age if ready_age is None else ready_age
 push_age = age if push_age is None else push_age
@@ -419,8 +466,8 @@ times = {"data": {"repository": {"pullRequest": {
     "timelineItems": {"nodes": [{"__typename": "ReadyForReviewEvent", "createdAt": ago(ready_age)}]},
     "commits": {"nodes": [{"commit": {"oid": head, "committedDate": ago(push_age + 1),
                                       "checkSuites": {"nodes": [{"createdAt": ago(push_age)}]}}}]}}}}}
-if case in ("times-repo-null", "review-check-running-times-fail"): times = {"data": {"repository": None}}
-if fixed_now:
+if case == "times-repo-null": times = {"data": {"repository": None}}
+if auto:
     with open(os.path.join(out, "now"), "w") as handle:
         handle.write(now.strftime("%Y-%m-%dT%H:%M:%SZ"))
 suites = []
@@ -441,7 +488,7 @@ check_apps = {"data": {"repository": {"pullRequest": {"commits": {"nodes": [{"co
 def dump(name, value):
     with open(os.path.join(out, name), "w") as handle:
         json.dump(value, handle, ensure_ascii=False)
-dump("pr.json", pr); dump("files.json", files); dump("reviews.json", reviews)
+dump("stamp.json", ago(0)); dump("pr.json", pr); dump("files.json", files); dump("reviews.json", reviews)
 dump("comments.json", comments); dump("times.json", times); dump("check-apps.json", check_apps)
 for key, value in threads.items():
     dump("threads-%s.json" % key, {"data": {"repository": {"pullRequest": {"reviewThreads": value}}}})
@@ -456,7 +503,7 @@ n=0
 run() { # run <場合> <head> <ブランチ> [merge-pr.sh の引数…] → $out・$rc・$fx
   local case=$1 head=$2 br=$3; shift 3
   n=$((n + 1)); fx="$WORK/fx/$n-$case"
-  python3 -I "$WORK/mkfx.py" "$fx" "$head" "$br" "$case" || { ng "フィクスチャを作れない: $case"; return; }
+  python3 -I "$WORK/mkfx.py" "$fx" "$head" "$br" "$case" ${AUTO:+"$AUTO"} || { ng "フィクスチャを作れない: $case"; return; }
   printf '%s\n' "$fx" >"$WORK/bin/fixture-dir"
   out=$(cd "$repo" && PATH="$WORK/pybin:$WORK/bin:$PATH" bash scripts/merge-pr.sh "$@" 2>&1)
   rc=$?
@@ -472,10 +519,6 @@ expect_stop() { # expect_stop <名前> <表示に含まれるべき文字列>
   case "$out" in *Traceback*) ng "$name: traceback で終わった" "$out"; return ;; esac
   case "$out" in *"$want"*) ok "$name: 止まり「$want」を表示" ;; *) ng "$name: 表示に「$want」が無い" "$out" ;; esac
 }
-expect_clock() { # expect_clock <名前>: 境界のケースで時計の固定が効いた（目印がある）
-  if [ -f "$fx/clock-fixed" ]; then ok "$1: merge-pr.sh の時計をフィクスチャの時刻に固定した"
-  else ng "$1: 時計の固定が効いていない（境界を確かめていない）"; fi
-}
 expect_merge() { # expect_merge <名前> <head>
   local name=$1 head=$2
   if [ "$rc" -ne 0 ]; then ng "$name: 終了コード $rc（0 のはず）" "$out"; return; fi
@@ -490,19 +533,13 @@ expect_merge() { # expect_merge <名前> <head>
 
 echo "== すべて満たせばマージしてラベルを付ける"
 run ok "$SHA_X" feature/x 5;                      expect_merge "すべて満たす" "$SHA_X"
-run review-stale-old "$SHA_X" feature/x 5;        expect_merge "自動レビューが古い head でも30分以上たてば進む" "$SHA_X"
-case "$out" in *"30分"*|*"分たったので進む"*) ok "古い head で進んだことを表示" ;; *) ng "古い head で進んだことの表示が無い" "$out" ;; esac
-run review-check-neutral "$SHA_X" feature/x 5;    expect_merge "自動レビューのチェックが NEUTRAL でもレビューが head にあれば進む" "$SHA_X"
-case "$out" in *"CodeRabbit"*"未実施"*) ok "自動レビューのチェックの未実施を表示" ;; *) ng "自動レビューのチェックの未実施の表示が無い" "$out" ;; esac
+run review-check-neutral "$SHA_X" feature/x 5;    expect_merge "自動レビューのチェックが NEUTRAL でも進む" "$SHA_X"
+case "$out" in *"CodeRabbit は NEUTRAL"*"待たずに進む"*) ok "自動レビューのチェックの未実施を表示" ;; *) ng "自動レビューのチェックの未実施の表示が無い" "$out" ;; esac
 if called 'checkRuns'; then ok "自動レビューのチェックを付けたアプリを照会する"; else ng "アプリを照会していない" "$(cat "$fx/calls.log")"; fi
 run review-check-skipped "$SHA_X" feature/x 5;    expect_merge "自動レビューのチェックが SKIPPED でも進む" "$SHA_X"
-run review-check-neutral-old "$SHA_X" feature/x 5; expect_merge "自動レビューのチェックが NEUTRAL でレビューが無くても30分以上たてば進む" "$SHA_X"
-case "$out" in *"CodeRabbit が head に追い付いていないが"*) ok "NEUTRAL のレビューを条件 4 で無いものとして進んだことを表示" ;; *) ng "条件 4 で進んだことの表示が無い" "$out" ;; esac
-run review-check-running-old "$SHA_X" feature/x 5; expect_merge "自動レビューのチェックが実行中のまま30分以上たてば進む" "$SHA_X"
-case "$out" in *"CodeRabbit のチェックが IN_PROGRESS"*"未実施"*) ok "実行中のまま30分たった自動レビューのチェックを未実施と表示" ;; *) ng "実行中の自動レビューのチェックの未実施の表示が無い" "$out" ;; esac
-run review-check-running-30m "$SHA_X" feature/x 5; expect_merge "実行中のまま30分ちょうどで進む（境界）" "$SHA_X"
-expect_clock "30分ちょうど"
-run review-check-queued-old "$SHA_X" feature/x 5; expect_merge "自動レビューのチェックが QUEUED のまま30分以上たてば進む" "$SHA_X"
+run review-check-running "$SHA_X" feature/x 5;    expect_merge "自動レビューのチェックが実行中でも待たずに進む" "$SHA_X"
+case "$out" in *"CodeRabbit は IN_PROGRESS"*"待たずに進む"*) ok "実行中の自動レビューのチェックを待たないことを表示" ;; *) ng "実行中の自動レビューのチェックの表示が無い" "$out" ;; esac
+run review-check-queued "$SHA_X" feature/x 5;     expect_merge "自動レビューのチェックが QUEUED でも待たずに進む" "$SHA_X"
 run ok "$SHA_X" feature/x 5
 if called 'checkRuns'; then ng "NEUTRAL・SKIPPED が無いのにアプリを照会した" "$(cat "$fx/calls.log")"; else ok "NEUTRAL・SKIPPED が無ければアプリを照会しない"; fi
 run ok "$SHA_X" feature/x --human-instructed 5;   expect_merge "--human-instructed が先でも番号を読む" "$SHA_X"
@@ -538,17 +575,8 @@ run review-check-runs-paged "$SHA_X" feature/x 5; expect_stop "アプリの照�
 run review-check-app-null "$SHA_X" feature/x 5;   expect_stop "自動レビューのチェックのアプリが null" "成功していないチェックがある: CodeRabbit（NEUTRAL"
 run review-check-not-in-graphql "$SHA_X" feature/x 5; expect_stop "自動レビューのチェックがアプリの照会に出ない" "成功していないチェックがある: CodeRabbit（NEUTRAL"
 run review-check-no-typename "$SHA_X" feature/x 5; expect_stop "__typename の無い要素は例外にしない" "成功していないチェックがある: CodeRabbit（NEUTRAL）"
-run review-check-running-young "$SHA_X" feature/x 5; expect_stop "自動レビューのチェックが実行中で30分未満" "自動レビュー CodeRabbit のチェックが実行中"
-run ci-other-running-old "$SHA_X" feature/x 5;    expect_stop "CI のチェックは30分たっても実行中なら止まる" "実行中のチェックがある: hooks"
 run review-check-running-spoof "$SHA_X" feature/x 5; expect_stop "実行中の CodeRabbit という名前のチェックを別のアプリが付けた" "実行中のチェックがある: CodeRabbit（IN_PROGRESS"
 run review-check-running-mixed "$SHA_X" feature/x 5; expect_stop "実行中の本物に同じ名前の別のアプリのチェックが混ざる" "実行中のチェックがある: CodeRabbit（IN_PROGRESS"
-run review-check-running-times-fail "$SHA_X" feature/x 5; expect_stop "実行中の自動レビューのチェックで時刻の取得に失敗したら止まる" "チェック: 確かめられない"
-run review-check-running-ready-old "$SHA_X" feature/x 5; expect_stop "Ready 化は40分前でも最後の push が5分前なら待つ（起点は遅い方）" "自動レビュー CodeRabbit のチェックが実行中"
-run review-check-running-push-old "$SHA_X" feature/x 5; expect_stop "最後の push は40分前でも Ready 化が5分前なら待つ（起点は遅い方）" "自動レビュー CodeRabbit のチェックが実行中"
-run review-check-running-29m59s "$SHA_X" feature/x 5; expect_stop "実行中のまま29分59秒なら待つ" "自動レビュー CodeRabbit のチェックが実行中"
-expect_clock "29分59秒"
-run review-check-neutral-young "$SHA_X" feature/x 5; expect_stop "自動レビューのチェックが NEUTRAL で30分未満（条件 4 で待つ）" "CodeRabbit が head に追い付いていない"
-case "$out" in *"成功していないチェック"*) ng "自動レビューの NEUTRAL を条件 3 の欠けにした" "$out" ;; *) ok "自動レビューの NEUTRAL は条件 3 の欠けにしない" ;; esac
 run no-harness "$SHA_X" feature/x 5;              expect_stop "harness が無い" "期待するチェック harness"
 run no-ci "$SHA_X" feature/x 5;                   expect_stop "ci のジョブ（pest (mariadb-10.6)）が無い" "期待するチェック pest (mariadb-10.6) が成功の中に無い"
 run ci-failed "$SHA_X" feature/x 5;               expect_stop "ci のジョブ（pest (mariadb-10.6)）が失敗" "成功していないチェックがある: pest (mariadb-10.6)（FAILURE）"
@@ -558,7 +586,6 @@ run no-browser "$SHA_X" feature/x 5;              expect_stop "ci のブラウ�
 run browser-failed "$SHA_X" feature/x 5;          expect_stop "ci のブラウザテストのジョブ（browser）が失敗" "成功していないチェックがある: browser（FAILURE）"
 run thread "$SHA_X" feature/x 5;                  expect_stop "未解決スレッド" "未解決のレビュースレッド"
 run thread-page2 "$SHA_X" feature/x 5;            expect_stop "未解決スレッド（2ページ目）" "未解決のレビュースレッドが 1 件"
-run review-stale "$SHA_X" feature/x 5;            expect_stop "自動レビューが古い head で30分未満" "追い付いていない"
 run no-pass "$SHA_X" feature/x 5;                 expect_stop "合格コメントが無い" "合格コメントが無い"
 run sha-other "$SHA_X" feature/x 5;               expect_stop "合格コメントの SHA が head と違う" "一致しない"
 run sha-short "$SHA_X" feature/x 5;               expect_stop "合格コメントの SHA が短縮" "一致しない"
@@ -572,16 +599,137 @@ run late-fail-second "$SHA_X" feature/x 5;        expect_stop "最初の取得�
 run late-fail-before-merge "$SHA_X" feature/x 5;  expect_stop "ほかの確認の後・マージ要求の前に不合格が付く" "最新の判定が合格ではない"
 run pass-trailing "$SHA_X" feature/x 5;           expect_stop "合格コメントの1行目に余計な語が続く" "最新の判定が合格ではない"
 run pass-trailing-later "$SHA_X" feature/x 5;     expect_stop "後から1行目が形式違いの判定" "最新の判定が合格ではない"
-run codex-pending "$SHA_X" feature/x 5;           expect_stop "Codex の要約が head で status が in_progress" "Codex が head に追い付いていない"
-run codex-failed "$SHA_X" feature/x 5;            expect_stop "Codex の要約が head で status が failed" "Codex が head に追い付いていない"
 run rollup-null-item "$SHA_X" feature/x 5;        expect_stop "statusCheckRollup に null の要素" "チェック: 確かめられない"
-run times-repo-null "$SHA_X" feature/x 5;         expect_stop "時刻の GraphQL の repository が null" "自動レビュー: 確かめられない"
 run threads-nodes-null "$SHA_X" feature/x 5;      expect_stop "レビュースレッドの nodes が null" "スレッド: 確かめられない"
 run no-label "$SHA_X" feature/x 5;                expect_stop "ai-merged ラベルが無い" "ai-merged ラベルが無い"
 echo '# 作業ブランチで書き換えた' >>"$repo/scripts/merge-pr.sh"
 run ok "$SHA_X" feature/x 5;                      expect_stop "作業ツリーの merge-pr.sh が origin/main と違う" "origin/main のものと違う"
 if [ ! -s "$fx/calls.log" ]; then ok "自分自身が違えば gh を呼ぶ前に止まる"; else ng "自分自身が違うのに gh を呼んだ" "$(cat "$fx/calls.log")"; fi
 "${G[@]}" -C "$repo" checkout -q -- scripts/merge-pr.sh
+
+echo "== 自動レビュー: Codex の状態 × 依頼 × 経過時間 × ほかの条件"
+# 期待は merge-pr.sh と別に書き下す。1ケースごとに偽の gh とリポジトリの写しを持ち、並列に走らせる。
+# 結果: merge 待たずに進む / late 上限を過ぎたので注を出して進む / wait 待つ / ask 依頼して止まる / hold 依頼せずに止まる
+cat >"$WORK/auto.py" <<'EOF'
+import concurrent.futures, json, os, shutil, subprocess, sys
+work, head, seen_same, seen_old, pairs = sys.argv[1:6]
+YOUNG, OLD = 30 - 1 / 60, 30      # 29分59秒は待ち、30分ちょうどで進む
+ASK = "（AI〔merge-pr.sh〕が作成したコメントです）\n\n%s の再レビューをお願いします。\n@codex review"
+cases = []
+
+def case(group, name, want, codex, asked=(), age=OLD, other="ok", flags=(), head=head, branch="pair/merge", **times):
+    auto = {"codex": codex, "asked": list(asked), "ready": age, "pushed": age, **times}
+    cases.append((group, name, want, auto, other, list(flags), head, branch))
+
+# 列: 依頼なし（起点から 29:59・30:00）、29:59 前に依頼（起点から同）、30:00 前に依頼（起点から同）
+TABLE = {
+    "一度も現れていない": ([], "wait late wait wait late late"),
+    "head を完了（要約）": ([("completed", head)], "merge merge merge merge merge merge"),
+    "head を完了（レビュー）": ([("review", head)], "merge merge merge merge merge merge"),
+    "同じ差分を完了（要約）": ([("completed", seen_same)], "merge merge merge merge merge merge"),
+    "同じ差分を完了（レビュー）": ([("review", seen_same), ("completed", seen_old)], "merge merge merge merge merge merge"),
+    "違う差分を完了": ([("review", seen_old), ("completed", seen_old)], "ask ask wait wait late late"),
+    "head を実行中": ([("review", seen_old), ("running", head)], "wait late wait wait late late"),
+    "head を実行中（初回）": ([("running", head)], "wait late wait wait late late"),
+    "同じ差分を実行中": ([("running", seen_same)], "wait late wait wait late late"),
+    "違う差分を実行中": ([("running", seen_old)], "ask ask wait wait late late"),
+    "head で失敗": ([("failed", head)], "ask ask wait wait late late"),
+    "違う差分で失敗": ([("failed", seen_old)], "ask ask wait wait late late"),
+}
+COLUMNS = [(asked, age) for asked in (None, YOUNG, OLD) for age in (YOUNG, OLD)]
+for state, (codex, wants) in TABLE.items():
+    for (asked, age), want in zip(COLUMNS, wants.split(), strict=True):
+        for other in ("ok", "checks-running", "thread"):
+            # ほかが欠けていればマージしない。依頼は、欠けが実行中のチェックだけなら書く
+            expected = want if other == "ok" or (want, other) == ("ask", "checks-running") else "hold"
+            case(state, "依頼 %s・起点 %s・%s" % (asked, age, other), expected, codex,
+                 [{"age": asked}] if asked else [], age, other)
+
+CHANGED = [("completed", seen_old)]
+for other in ("draft", "fork", "conflict", "mergeable-unknown", "checks-zero", "checks-failed", "no-harness",
+              "checks-running-and-failed", "review-check-failure", "review-check-spoof", "thread", "no-pass",
+              "later-fail", "protected-101", "strength-strict", "no-label"):
+    case("ほかの条件が欠けていれば依頼しない", other, "hold", CHANGED, other=other)
+for other in ("review-check-running", "review-check-neutral"):
+    case("CodeRabbit は依頼を妨げない", other, "ask", CHANGED, other=other)
+human = ["--human-instructed"]
+for codex, asked, want in ((CHANGED, [], "ask"), (CHANGED, [{"age": YOUNG}], "wait"), (CHANGED, [{"age": OLD}], "late"),
+                           ([], [], "late"), ([("completed", seen_same)], [], "merge")):
+    case("--human-instructed でも条件 4 は外れない", want, want, codex, asked, other="protected-101", flags=human)
+case("--human-instructed でも条件 4 は外れない", "起点から 29:59", "wait", [], age=YOUNG, other="protected-101", flags=human)
+
+marks = "依頼の印は、権限のあるアカウントの、この head の、全文が一致するコメントだけ"
+for perm, want in (("read", "ask"), ("none", "ask"), ("write", "wait"), ("admin", "wait")):
+    case(marks, "権限 " + perm, want, CHANGED, [{"age": YOUNG, "login": "other", "perm": perm}])
+case(marks, "別の head", "ask", CHANGED, [{"age": YOUNG, "sha": seen_same}])
+case(marks, "引用", "ask", CHANGED, [{"age": YOUNG, "body": "> %s"}])
+case(marks, "後ろに続きがある", "ask", CHANGED, [{"age": YOUNG, "body": "%s\n続き"}])
+case(marks, "新しい方から数える", "wait", CHANGED, [{"age": YOUNG}, {"age": 90}])
+case(marks, "権限の無い新しい印は起点にしない", "late", CHANGED, [{"age": OLD}, {"age": 1, "login": "other", "perm": "read"}])
+for perm in ("404", "500"):
+    case(marks, "権限の照会が " + perm, "stop:自動レビュー: 確かめられない", CHANGED, [{"age": OLD, "login": "other", "perm": perm}])
+
+case("起点は Ready 化と最後の push の遅い方", "push が遅い", "wait", [], ready=90, pushed=YOUNG)
+case("起点は Ready 化と最後の push の遅い方", "Ready 化が遅い", "wait", [], ready=YOUNG, pushed=90)
+broken = "読み書きに失敗したら止まる"
+case(broken, "時刻の照会", "stop:自動レビュー: 確かめられない", [], other="times-repo-null")
+case(broken, "依頼の投稿", "stop:再レビューの依頼: 確かめられない", CHANGED, other="post-fail")
+with open(pairs) as handle:
+    for line in handle:
+        name, seen, tip, branch, want = line.rstrip("\n").split("\t")
+        for kind in ("completed", "review"):
+            case("差分の同異: " + name, kind, want, [(kind, seen)], head=tip, branch=branch)
+
+SAY = {"merge": "", "late": "分たったので進む", "wait": "Codex のレビューを待っている", "ask": "再レビューを依頼した", "hold": ""}
+
+def check(index):
+    group, name, want, auto, other, flags, tip, branch = cases[index]
+    home = os.path.join(work, "auto", str(index))
+    fx = os.path.join(home, "fx")
+    for part in ("bin", "pybin", "repo"):
+        shutil.copytree(os.path.join(work, part), os.path.join(home, part))
+    with open(os.path.join(home, "bin", "fixture-dir"), "w") as handle:
+        handle.write(fx)
+    subprocess.run([sys.executable, "-I", os.path.join(work, "mkfx.py"), fx, tip, branch, other, json.dumps(auto)], check=True)
+    env = dict(os.environ, PATH="%s/pybin:%s/bin:%s" % (home, home, os.environ["PATH"]))
+    done = subprocess.run(["bash", "scripts/merge-pr.sh", "5"] + flags, cwd=os.path.join(home, "repo"), env=env,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    with open(os.path.join(fx, "calls.log")) as handle:
+        calls = [json.loads(line) for line in handle]
+    merged = any(c[:2] == ["pr", "merge"] for c in calls)
+    posts = [c for c in calls if "POST" in c]
+    want, _, say = want.partition(":")
+    problems = []
+    if merged != (want in ("merge", "late")) or (done.returncode == 0) != merged:
+        problems.append("マージしたか: %s（終了コード %d）" % (merged, done.returncode))
+    post = ["api", "--hostname", "github.com", "repos/o/r/issues/5/comments", "--method", "POST", "-f", "body=" + ASK % tip]
+    if other != "post-fail" and posts != ([post] if want == "ask" else []):
+        problems.append("書いたコメント: %s" % posts)
+    if (say or SAY[want]) not in done.stdout or "Traceback" in done.stdout:
+        problems.append("表示が違う")
+    if (want != "late") and SAY["late"] in done.stdout and want != "hold":
+        problems.append("上限を過ぎたと表示した")
+    if not os.path.exists(os.path.join(fx, "clock-fixed")):
+        problems.append("時計の固定が効いていない")
+    shutil.rmtree(home)
+    return "%s（期待 %s）: %s\n%s" % (name, want, "、".join(problems), done.stdout) if problems else None
+
+with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+    results = list(pool.map(check, range(len(cases))))
+for group in dict.fromkeys(c[0] for c in cases):
+    mine = [r for c, r in zip(cases, results) if c[0] == group]
+    bad = [r for r in mine if r]
+    print("%s\t%s（%d 通り）\t%s" % ("NG" if bad else "ok", group, len(mine), json.dumps("\n".join(bad), ensure_ascii=False)))
+EOF
+auto=$(python3 -I "$WORK/auto.py" "$WORK" "$SHA_SYNCED" "$SEEN_SAME" "$SEEN_OLD" "$pairs") || ng "総当たりが途中で終わった" "$auto"
+while IFS=$'\t' read -r result name detail; do
+  if [ "$result" = ok ]; then ok "$name"; else ng "$name" "$(printf '%b' "$detail")"; fi
+done <<<"$auto"
+changed=$(printf '{"codex":[["completed","%s"]],"asked":[],"ready":90,"pushed":90}' "$SEEN_OLD")
+AUTO=$changed run ok "$SHA_SYNCED" pair/merge 5;  expect_stop "差分が変わっていれば依頼する" "再レビューを依頼した"
+out=$(cd "$repo" && PATH="$WORK/pybin:$WORK/bin:$PATH" bash scripts/merge-pr.sh 5 2>&1); rc=$?
+expect_stop "依頼した後の再実行は、書いたコメントを見つけて待つ" "再レビューの依頼から 0 分"
+if [ "$(grep -c '"POST"' "$fx/calls.log")" -eq 1 ]; then ok "依頼は head ごとに1回"; else ng "依頼を2回書いた" "$(cat "$fx/calls.log")"; fi
 
 echo "== 比較先は refs/remotes/origin/main（短い名前の取り違え・replace refs に左右されない）"
 # 書き換えた merge-pr.sh を持つコミットを作業ブランチに作る
@@ -725,20 +873,18 @@ while IFS=$'\t' read -r kind label _; do
   grep -qF -- "$label" <<<"$cond4" || missing_rev="$missing_rev $label"
 done <<<"$config"
 if [ -z "$missing_rev" ]; then ok "自動レビューの一覧が agent-authority.md の条件4に書いてある"; else ng "条件4に無い自動レビュー:$missing_rev"; fi
-# 自動レビューのチェック（チェック名・アプリの slug・自動レビューの名前）: 実物は PR #12 の rollup と checkSuites.app
-review_checks=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "review-check" {print $2 "\t" $3 "\t" $4}')
-if [ "$review_checks" = $'CodeRabbit\tcoderabbitai\tCodeRabbit' ]; then ok "自動レビューのチェックは CodeRabbit（アプリ coderabbitai）だけ"
+# 自動レビューのチェック（チェック名・アプリの slug）: 実物は PR #12 の rollup と checkSuites.app
+review_checks=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "review-check" {print $2 "\t" $3}')
+if [ "$review_checks" = $'CodeRabbit\tcoderabbitai' ]; then ok "自動レビューのチェックは CodeRabbit（アプリ coderabbitai）だけ"
 else ng "自動レビューのチェックの一覧が想定と違う" "$review_checks"; fi
 bad_rc=""
-reviewer_labels=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "reviewer" {print $2}')
-while IFS=$'\t' read -r cname slug rlabel; do
+while IFS=$'\t' read -r cname slug; do
   [ -n "$cname" ] || continue
-  printf '%s\n' "$reviewer_labels" | grep -qxF "$rlabel" || bad_rc="$bad_rc 自動レビューの一覧に無い:$rlabel"
   printf '%s\n' "$checks" | grep -qxF "$cname" && bad_rc="$bad_rc 期待するチェックと重なる:$cname"
   printf '%s' "$cond3" | grep -qF "\`$cname\`" || bad_rc="$bad_rc 条件3にチェック名が無い:$cname"
   printf '%s' "$cond3" | grep -qF "\`$slug\`" || bad_rc="$bad_rc 条件3にアプリが無い:$slug"
 done <<<"$review_checks"
-if [ -z "$bad_rc" ]; then ok "自動レビューのチェックが自動レビューの一覧・agent-authority.md の条件3と合う"; else ng "自動レビューのチェックの不整合:$bad_rc"; fi
+if [ -z "$bad_rc" ]; then ok "自動レビューのチェックが agent-authority.md の条件3と合う"; else ng "自動レビューのチェックの不整合:$bad_rc"; fi
 
 echo "---------------------------------------------"
 echo "成功: $pass / 失敗: $fail"
