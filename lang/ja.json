@@ -1,0 +1,13 @@
+{
+    "(and :count more error)": "（ほかに :count 件の誤り）",
+    "(and :count more errors)": "（ほかに :count 件の誤り）",
+    "The given data was invalid.": "入力に誤りがあります。",
+    "Unauthorized": "ログインが必要です",
+    "Payment Required": "支払いが必要です",
+    "Forbidden": "このページは開けません",
+    "Not Found": "ページが見つかりません",
+    "Page Expired": "ページの有効期限が切れました",
+    "Too Many Requests": "アクセスが多すぎます",
+    "Server Error": "サーバーのエラー",
+    "Service Unavailable": "ただいま利用できません"
+}

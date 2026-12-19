@@ -24,10 +24,9 @@ final class LoginController extends Controller
 
     public function store(LoginRequest $request): RedirectResponse
     {
+        // ログインの前のセッション ID は使い続けない（セッションの固定を防ぐ）。SessionGuard::login() が
+        // セッションを作り直すので、ここで regenerate() は呼ばない（tests/Feature/LoginTest.php が ID の変化を確かめる）
         $request->authenticate();
-
-        // セッションの固定を防ぐため、ログインの前のセッション ID を使い続けない
-        $request->session()->regenerate();
 
         return redirect()->route('home');
     }

@@ -1,6 +1,6 @@
 <?php
 
-// 入力の検査の文言（ExecPlan 007 U3）。使う規則だけを書く。規則を足したら、ここにも足す
+// 入力の検査の文言（ExecPlan 007 U3）。使う規則だけを書く（書き漏れは本番以外で例外になる。AppServiceProvider）
 return [
     'email' => ':attributeの形が正しくありません。',
     'max' => [

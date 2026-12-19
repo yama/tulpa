@@ -116,6 +116,50 @@ test('5回失敗すると、正しいパスワードでも待つように日本�
     expect($client->isAuthenticated())->toBeTrue();
 });
 
+test('待ちは5回目の失敗の時点から1分。最初の失敗からの1分ではない', function () {
+    User::factory()->owner()->createOne(['email' => 'owner@example.com']);
+    $client = new SessionClient;
+    for ($i = 0; $i < LoginRequest::MAX_ATTEMPTS - 1; $i++) {
+        $client->post('/login', ['email' => 'owner@example.com', 'password' => 'wrong-password']);
+    }
+
+    travel(50)->seconds();
+    $client->post('/login', ['email' => 'owner@example.com', 'password' => 'wrong-password']);
+    travel(59)->seconds();
+
+    $client->post('/login', ['email' => 'owner@example.com', 'password' => 'password'])->assertRedirect(route('login'));
+    $client->get('/login')->assertSee('ログインの失敗が続いたため、しばらくログインできません。');
+    expect($client->isAuthenticated())->toBeFalse();
+
+    travel(1)->seconds();
+
+    $client->post('/login', ['email' => 'owner@example.com', 'password' => 'password'])->assertRedirect(route('home'));
+    expect($client->isAuthenticated())->toBeTrue();
+});
+
+test('成功すると失敗の回数が消え、ログアウトの後にまた4回失敗しても、正しいパスワードでログインできる', function () {
+    User::factory()->owner()->createOne(['email' => 'owner@example.com']);
+    $client = new SessionClient;
+
+    foreach ([1, 2] as $round) {
+        for ($i = 0; $i < LoginRequest::MAX_ATTEMPTS - 1; $i++) {
+            $client->post('/login', ['email' => 'owner@example.com', 'password' => 'wrong-password']);
+        }
+        $client->post('/login', ['email' => 'owner@example.com', 'password' => 'password'])->assertRedirect(route('home'));
+        expect($client->isAuthenticated())->toBeTrue("{$round} 回目のログイン");
+        $client->post('/logout')->assertRedirect(route('login'));
+    }
+});
+
+test('メールアドレスとパスワードを空で送ると、どちらの文も日本語で出る', function () {
+    $client = new SessionClient;
+
+    $client->post('/login', ['email' => '', 'password' => ''])->assertRedirect(route('login'));
+
+    $client->get('/login')->assertSee('メールアドレスを入力してください。')->assertSee('パスワードを入力してください。');
+    expect($client->isAuthenticated())->toBeFalse();
+});
+
 test('4回の失敗までなら、正しいパスワードでログインできる（回数の境目）', function () {
     User::factory()->owner()->createOne(['email' => 'owner@example.com']);
     $client = new SessionClient;

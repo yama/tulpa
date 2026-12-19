@@ -12,7 +12,10 @@ use Illuminate\Validation\ValidationException;
  * ログインの入力の検査と照合（ExecPlan 007 U3。access-control-and-roles.md「6.6」）
  *
  * - メールアドレスは User::emailRules() で検査し、通らない入力は照合の前に拒否する（照合順序が同一視する綴りを通さない）
- * - 失敗は、小文字に揃えたメールアドレスと IP の組で数え、MAX_ATTEMPTS 回で DECAY_SECONDS 秒待たせる
+ * - 失敗は、小文字に揃えたメールアドレスと IP の組で数え、MAX_ATTEMPTS 回目の失敗の時点から DECAY_SECONDS 秒待たせる。
+ *   待ちは回数とは別のキー（…|lock）で持つ。RateLimiter::hit() のタイマーは最初の失敗で置かれるので、回数のキーで
+ *   待たせると「最初の失敗から1分の残り」しか待たせられないため。回数は最初の失敗から DECAY_SECONDS 秒で消える
+ * - 成功したら回数を消す
  * - 登録の有無で、文言と回数を変えない（どちらも auth.failed で、同じく1回に数える）
  * - 照合に渡すのはメールアドレスとパスワードだけ（role などの入力は使わない）。パスワードは old input に残らない
  *   （Laravel の例外の処理が password を flash しない）
@@ -54,10 +57,11 @@ final class LoginRequest extends FormRequest
     public function authenticate(): void
     {
         $key = $this->throttleKey();
+        $lockKey = $key.'|lock';
 
-        if (RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS)) {
+        if (RateLimiter::tooManyAttempts($lockKey, 1)) {
             throw ValidationException::withMessages([
-                'email' => __('auth.throttle', ['seconds' => RateLimiter::availableIn($key)]),
+                'email' => __('auth.throttle', ['seconds' => RateLimiter::availableIn($lockKey)]),
             ])->redirectTo(route('login'));
         }
 
@@ -68,6 +72,10 @@ final class LoginRequest extends FormRequest
 
         if (! Auth::attempt($credentials)) {
             RateLimiter::hit($key, self::DECAY_SECONDS);
+            if (RateLimiter::attempts($key) >= self::MAX_ATTEMPTS) {
+                RateLimiter::clear($key);
+                RateLimiter::hit($lockKey, self::DECAY_SECONDS);
+            }
 
             throw ValidationException::withMessages([
                 'email' => __('auth.failed'),
