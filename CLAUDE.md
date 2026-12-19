@@ -76,6 +76,7 @@ bash scripts/verify.sh --suite plans-lint # 一部のスイートだけ（複数
 bash scripts/merge-pr.sh <番号>           # 自律マージ（条件は .agents/knowledge/agent-authority.md。gh pr merge を直接使わない）
 bash .agents/skills/execplan-run/unit-start.sh <ExecPlan のパス> <単位番号>  # 単位の開始コミット
 bash .agents/skills/execplan-run/required-groups.sh <開始コミット>..HEAD     # 単位の完了に要る検証のグループ（harness / all）
+python3 .agents/scripts/github_patrol.py collect    # 巡回の項目の一覧（何も書かない。書くのはスキル github-patrol から）
 python3 -m unittest discover -s .agents/scripts/tests -v
 bash .claude/scripts/tests/test-block-destructive.sh
 bash .claude/scripts/tests/test-conversation-history-guard.sh
@@ -104,6 +105,7 @@ bash .claude/scripts/tests/test-hook-entry.sh
 
 - スキルの正本は `.agents/skills/`。`.claude/skills` はそこへのシンボリックリンク
 - ExecPlan は `execplan-create` で作り、`execplan-update` で記録し、了承済みなら `execplan-run` で自律実行する（実装役 `implementer`・レビュー役 `reviewer` は `.claude/agents/`）
+- PR のレビューの指摘と CI の失敗への対応は `github-patrol`（定期実行は `/loop 10m /github-patrol`）
 - 進捗と依存関係の正本は ExecPlan（`Depends On`）。マイルストーンの範囲と分割案は `docs/architecture/mvp-implementation-roadmap.md`
 - 広い範囲の探索は `explore` サブエージェント（`.claude/agents/explore.md`、読み取り専用）へ任せる
 
