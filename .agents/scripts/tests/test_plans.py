@@ -1341,6 +1341,60 @@ class TodoRevisionsTest(RepoTestCase):
         self.revise()
         self.assert_count(1)
 
+    def edit(self, *pairs: tuple[str, str]) -> None:
+        """今の版の一部だけを置き換えてコミットする。"""
+        path = self.root / plans.PLANS_DIR / self.NAME
+        text = path.read_text(encoding="utf-8")
+        for old, new in pairs:
+            self.assertEqual(text.count(old), 1, old)
+            text = text.replace(old, new)
+        path.write_text(text, encoding="utf-8")
+        self.commit_all()
+
+    APPROVE = (("Approved: 未", "Approved: 2026-12-16 AI（独立レビュー合格）"), ("Next Actor: human — 着手の了承", "Next Actor: AI"))
+    UNAPPROVE = tuple((new, old) for old, new in APPROVE)
+
+    def test_state_record_only_commits_are_not_counted(self) -> None:
+        self.revise()
+        self.edit(*self.APPROVE)
+        self.edit(("GitHub: 未同期", "GitHub: Issue #12"))
+        self.edit(("Status: todo", "Status: paused"))
+        self.edit(("Status: paused", "Status: todo"))
+        self.assert_count(0)
+
+    def test_state_record_with_any_other_line_is_counted(self) -> None:
+        others = {
+            "本文": ("埋め草 1\n", "直した 1\n"),
+            "Scope": ("Scope: テスト", "Scope: 広げた"),
+            "Excluded": ("Excluded: なし", "Excluded: あり"),
+            "レビュー強度": ("標準 — テスト用", "標準 — 別の理由"),
+            "行の追加": ("GitHub: 未同期\n", "GitHub: 未同期\nStatus: todo\n"),
+        }
+        for name, other in others.items():
+            for with_state in (True, False):
+                with self.subTest(name=name, with_state=with_state):
+                    self.git("checkout", "-q", "-B", "topic", plans.REVISION_BASE_REF)
+                    (self.root / plans.PLANS_DIR).mkdir(exist_ok=True, parents=True)
+                    self.revise()
+                    self.edit(other, *(self.APPROVE if with_state else ()))
+                    self.assert_count(1)
+
+    def test_state_like_line_in_body_is_counted(self) -> None:
+        self.body.append("Approved: 例")
+        self.revise()
+        self.edit(("Approved: 例", "Approved: 別の例"))
+        self.assert_count(1)
+
+    def test_standard_approval_cycle_passes(self) -> None:
+        # execplan-create の手順 10: 了承・戻して直し・了承・戻して直し・了承（独立レビュー3回）
+        self.revise()
+        self.edit(*self.APPROVE)
+        for i in (1, 2):
+            self.edit(*self.UNAPPROVE, (f"埋め草 {i}\n", f"直した {i}\n"))
+            self.edit(*self.APPROVE)
+        self.assert_count(2)
+        self.assert_lint_passes()
+
     def test_rename_keeps_the_count(self) -> None:
         for new in ("plan-003-b.md", "plan-005-a.md"):  # 連番が同じ改名と、連番ごと変えた改名
             with self.subTest(new=new):

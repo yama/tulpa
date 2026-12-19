@@ -48,6 +48,8 @@ RULE_DRIFT = "PLANS.md「更新のタイミング」"
 TODO_MAX_BYTES = 40_000  # ファイルの大きさ（バイト）
 TODO_MAX_REVISIONS = 4  # 直しのコミットの数。数え方は count_revisions
 REVISION_BASE_REF = "origin/main"  # この参照に無いコミットを数える
+# 了承の記録と同期で変わる状態行。これだけを変えるコミットは中身の直しではないので数えない
+STATE_RECORD_KEYS = ("Status", "Approved", "Next Actor", "GitHub")
 
 # --exclude-in-flight で open PR を取る上限。取得件数がこれに達したら、取りこぼしの恐れがあるので止める
 GH_PR_LIMIT = 1000
@@ -722,7 +724,7 @@ def plan_key(path: str) -> str:
 
 
 def count_revisions(root: Path, path: str, changes: list[Change]) -> int:
-    """path の ExecPlan を変えたコミットの数。初めて足したコミットは数えず、作り直しの記録を新しく足したコミットで 0 に戻す。"""
+    """path の ExecPlan を変えたコミットの数。初めて足したコミットと状態行だけを変えたコミットは数えず、作り直しの記録を新しく足したコミットで 0 に戻す。"""
     keys = {plan_key(path)}
     while True:  # 連番ごと変えた改名も、Git が改名と見分けたものは前の連番へたどる
         older = {plan_key(c.old_path) for c in changes if c.old_path and c.new_path and plan_key(c.new_path) in keys}
@@ -737,12 +739,30 @@ def count_revisions(root: Path, path: str, changes: list[Change]) -> int:
     count = 0
     most = 0  # これまでの版にあった記録の数の最大。消して足し直した・書き換えただけの記録では数え直さない
     for i, group in enumerate(by_commit.values()):
+        if len(group) == 1 and only_state_record(root, group[0]):
+            continue
         most = max([most, *(remake_records(root, c.old_blob) for c in group if c.old_blob)])
         now = max((remake_records(root, c.new_blob) for c in group if c.new_blob), default=0)
         first_add = i == 0 and all(c.old_path is None for c in group)
         count = 0 if first_add or now > most else count + 1
         most = max(most, now)
     return count
+
+
+def only_state_record(root: Path, change: Change) -> bool:
+    """冒頭の決まった位置にある STATE_RECORD_KEYS の行の値だけを変えたか（改名・追加・削除・ほかの行や改行の変更があれば偽）。"""
+    if change.old_path != change.new_path or change.old_blob == change.new_blob:
+        return False
+    versions = []
+    for blob in (change.old_blob, change.new_blob):
+        lines = git(root, "cat-file", "blob", blob).split(b"\n")
+        for key in STATE_RECORD_KEYS:
+            idx = HEADER_KEYS.index(key) + 2  # 状態行は3行目から（parse_plan と同じ位置）
+            prefix = f"{key}: ".encode()
+            if idx < len(lines) and lines[idx].startswith(prefix):
+                lines[idx] = prefix
+        versions.append(lines)
+    return versions[0] == versions[1]
 
 
 def remake_records(root: Path, blob: str) -> int:
