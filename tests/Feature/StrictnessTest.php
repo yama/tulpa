@@ -2,8 +2,9 @@
 
 use Tests\Support\PestFixture;
 
-// phpunit.xml の failOn* で、スキップ・未完了・todo・リスキーが Pest の終了コードを非ゼロにすることを、
+// phpunit.xml の failOn* で、スキップ・未完了・todo・リスキー・警告が Pest の終了コードを非ゼロにすることを、
 // tests/Fixtures/Strictness/ を本番と同じ phpunit.xml の別プロセスで実行して確かめる。
+// 警告は @ で抑えたものも落とす（phpunit.xml の source の ignoreSuppressionOf*）。
 // 対照として、同じコマンドで通るフィクスチャが 0 で終わることも確かめる（別の理由の失敗で通らないため）。
 
 test('同じ設定で、通るフィクスチャが 0 で終わる', function () {
@@ -23,4 +24,8 @@ test('通らないフィクスチャが非ゼロで終わる', function (string 
     '未完了' => ['IncompleteTest.php', '1 incomplete'],
     '書きかけ（todo）' => ['TodoTest.php', '1 todo'],
     'リスキー' => ['RiskyTest.php', '1 risky'],
+    '警告（E_USER_WARNING）' => ['WarningTest.php', '1 warning'],
+    '@ で抑えた警告（E_USER_WARNING）' => ['SuppressedWarningTest.php', '1 warning'],
+    'PHP の警告（E_WARNING）' => ['PhpWarningTest.php', '1 warning'],
+    '@ で抑えた PHP の警告（E_WARNING）' => ['SuppressedPhpWarningTest.php', '1 warning'],
 ]);

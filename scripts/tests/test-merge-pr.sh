@@ -229,7 +229,8 @@ pr = {"number": 5, "state": "OPEN", "isDraft": False, "isCrossRepository": False
           {"__typename": "CheckRun", "name": "pint-larastan", "status": "COMPLETED", "conclusion": "SUCCESS"},
           {"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS"},
           {"__typename": "CheckRun", "name": "pest (mysql-8.0)", "status": "COMPLETED", "conclusion": "SUCCESS"},
-          {"__typename": "CheckRun", "name": "pest (mariadb-10.6)", "status": "COMPLETED", "conclusion": "SUCCESS"}]}
+          {"__typename": "CheckRun", "name": "pest (mariadb-10.6)", "status": "COMPLETED", "conclusion": "SUCCESS"},
+          {"__typename": "CheckRun", "name": "browser", "status": "COMPLETED", "conclusion": "SUCCESS"}]}
 files = [{"filename": "docs/a.md"}]
 reviews = [{"user": {"login": "coderabbitai[bot]"}, "commit_id": head, "state": "COMMENTED"},
            {"user": {"login": "someone"}, "commit_id": OLD, "state": "COMMENTED"}]
@@ -345,6 +346,10 @@ elif case == "no-build":
     pr["statusCheckRollup"] = [c for c in pr["statusCheckRollup"] if c.get("name") != "build"]
 elif case == "build-failed":
     [c for c in pr["statusCheckRollup"] if c.get("name") == "build"][0]["conclusion"] = "FAILURE"
+elif case == "no-browser":
+    pr["statusCheckRollup"] = [c for c in pr["statusCheckRollup"] if c.get("name") != "browser"]
+elif case == "browser-failed":
+    [c for c in pr["statusCheckRollup"] if c.get("name") == "browser"][0]["conclusion"] = "FAILURE"
 elif case == "thread": threads["first"]["nodes"].append({"isResolved": False})
 elif case == "thread-page2":
     threads["first"]["pageInfo"] = {"hasNextPage": True, "endCursor": "c2"}
@@ -549,6 +554,8 @@ run no-ci "$SHA_X" feature/x 5;                   expect_stop "ci のジョブ�
 run ci-failed "$SHA_X" feature/x 5;               expect_stop "ci のジョブ（pest (mariadb-10.6)）が失敗" "成功していないチェックがある: pest (mariadb-10.6)（FAILURE）"
 run no-build "$SHA_X" feature/x 5;                expect_stop "ci の生成物のジョブ（build）が無い" "期待するチェック build が成功の中に無い"
 run build-failed "$SHA_X" feature/x 5;            expect_stop "ci の生成物のジョブ（build）が失敗" "成功していないチェックがある: build（FAILURE）"
+run no-browser "$SHA_X" feature/x 5;              expect_stop "ci のブラウザテストのジョブ（browser）が無い" "期待するチェック browser が成功の中に無い"
+run browser-failed "$SHA_X" feature/x 5;          expect_stop "ci のブラウザテストのジョブ（browser）が失敗" "成功していないチェックがある: browser（FAILURE）"
 run thread "$SHA_X" feature/x 5;                  expect_stop "未解決スレッド" "未解決のレビュースレッド"
 run thread-page2 "$SHA_X" feature/x 5;            expect_stop "未解決スレッド（2ページ目）" "未解決のレビュースレッドが 1 件"
 run review-stale "$SHA_X" feature/x 5;            expect_stop "自動レビューが古い head で30分未満" "追い付いていない"

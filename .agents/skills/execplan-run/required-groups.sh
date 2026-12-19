@@ -40,6 +40,8 @@ set -uo pipefail
 # 見直しの記録: ExecPlan 006 U7（laravel-arch と、laravel-pest の用語の検査）。Arch が読むのは composer.json の autoload の
 # 名前空間（app/・database/factories/・database/seeders/・tests/）と phpunit.xml・composer.json・vendor/、用語の検査が読むのは
 # AGENTS.md（上のとおり一覧に入れない）と app/・config/・database/・resources/・routes/・tests/ で、どれもこの一覧に無いので変えない
+# 見直しの記録: ExecPlan 006 U8（laravel-browser）。ブラウザテストが読むのは tests/・phpunit.xml・package*.json・compose.yaml・
+# vendor/ と、トップページが使う Laravel のファイル（app/・config/・resources/・routes/・public/）で、どれもこの一覧に無いので変えない
 HARNESS_ONLY=(
   .agents/
   .claude/

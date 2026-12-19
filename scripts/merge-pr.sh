@@ -75,7 +75,7 @@ PROTECTED_PATHS = [
 
 # 期待するチェック（agent-authority.md「自律マージの条件」3）
 # harness は harness.yml、ほかは ci.yml のジョブ（行列は「name (値)」）。ci.yml との一致は scripts/tests/test-ci-coverage.sh が確かめる
-EXPECTED_CHECKS = ["harness", "pint-larastan", "build", "pest (mysql-8.0)", "pest (mariadb-10.6)"]
+EXPECTED_CHECKS = ["harness", "pint-larastan", "build", "pest (mysql-8.0)", "pest (mariadb-10.6)", "browser"]
 
 # 期待する自動レビュー（agent-authority.md「自律マージの条件」4）。リポジトリに入っていないものは外す
 EXPECTED_REVIEWERS = [

@@ -110,6 +110,11 @@ for arch_input in AGENTS.md phpunit.xml composer.json tests/Arch/ArchitectureTes
                   tests/Fixtures/Arch/Clean/Models/Post.php config/app.php routes/web.php; do
   case_range "Arch と用語の検査が読むパス（$arch_input）だけの変更は all" all c_arch_input
 done
+# ブラウザテスト（laravel-browser）が読むパス。U8 で HARNESS_ONLY を見直したときの確認を固定する
+c_browser_input() { put "$browser_input" y; }
+for browser_input in package.json tests/Browser/x.txt tests/Fixtures/Browser/x.txt public/index.html .gitignore; do
+  case_range "ブラウザテストが読むパス（$browser_input）だけの変更は all" all c_browser_input
+done
 c_space() { put "docs/名前 に空白.md"; }
 case_range "空白や日本語を含むハーネスのパスは harness" harness c_space
 

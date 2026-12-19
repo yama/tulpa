@@ -133,3 +133,50 @@ jobs:
 
       - name: Verify
         run: bash scripts/verify.sh --suite laravel-pest
+
+  # Pest Browser Testing（laravel-browser。トップページを Playwright の Chromium で開く）。DB は使わない。
+  # ここで入れるのは Chromium が要る OS のパッケージだけで、Chromium 自体は verify.sh の laravel-browser が
+  # package-lock.json の Playwright に合う版を入れる（ローカルの Sail と同じ手順）
+  browser:
+    name: browser
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        # actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        # shivammathur/setup-php 2.41.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a
+        with:
+          php-version: "8.3"
+          extensions: sockets
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Setup Node
+        # actions/setup-node v7.2.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install npm dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Install OS packages for Chromium
+        run: npx --no-install playwright install-deps chromium
+
+      # アプリケーションキーを作る（.env はコミットしない。設定のキャッシュは作らない）
+      - name: Prepare .env
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Verify
+        run: bash scripts/verify.sh --suite laravel-browser

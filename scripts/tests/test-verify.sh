@@ -299,7 +299,7 @@ unregistered_tests() { # unregistered_tests <ルート> <verify.sh> → どの�
 
 echo "== 本物の一覧"
 # 期待する一覧は手で持つ（verify.sh から写すと常に一致して検査にならない）。スイートを足したらここにも足す
-EXPECTED_SUITES="hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage compare-build-self laravel-pest laravel-arch laravel-pint laravel-larastan laravel-build"
+EXPECTED_SUITES="hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage compare-build-self laravel-pest laravel-arch laravel-pint laravel-larastan laravel-build laravel-browser"
 names=$(bash "$SRC" --list)
 if [ "$(printf '%s\n' $names | sort)" = "$(printf '%s\n' $EXPECTED_SUITES | sort)" ]; then
   ok "verify.sh --list が期待する一覧と一致する（$(printf '%s\n' $names | wc -l) 件）"
@@ -323,7 +323,7 @@ real_l=$(bash "$SRC" --list --group laravel) || ng "本物の一覧の --list --
 for want in hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage compare-build-self; do
   if grep -Fxq -- "$want" <<<"$real_h"; then ok "harness のグループ: $want"; else ng "harness のグループに無い: $want" "$real_h"; fi
 done
-for want in laravel-pest laravel-arch laravel-pint laravel-larastan laravel-build; do
+for want in laravel-pest laravel-arch laravel-pint laravel-larastan laravel-build laravel-browser; do
   if grep -Fxq -- "$want" <<<"$real_l" && ! grep -Fxq -- "$want" <<<"$real_h"; then ok "laravel のグループだけ: $want"; else ng "laravel のグループに無いか harness にもある: $want"; fi
 done
 
@@ -346,6 +346,7 @@ if [ -n "$pest_line" ]; then
   pest_case "16 passed は件数16で通過" 0 16 '  Tests:    16 passed (26 assertions)' '  Duration: 3.11s'
   pest_case "risky・incomplete・todo・skipped が混じれば失敗" 1 1 '  Tests:    1 risky, 1 incomplete, 1 todo, 1 skipped, 1 passed (1 assertions)'
   pest_case "warnings があれば失敗" 1 12 '  Tests:    2 warnings, 12 passed (14 assertions)'
+  pest_case "warning（単数形）があれば失敗" 1 12 '  Tests:    1 warning, 12 passed (14 assertions)'
   pest_case "skipped だけなら失敗" 1 0 '  Tests:    1 skipped (0 assertions)'
   pest_case "todos（複数形）があれば失敗" 1 3 '  Tests:    2 todos, 3 passed (3 assertions)'
   pest_case "deprecated と notices は失敗にしない" 0 5 '  Tests:    1 deprecated, 2 notices, 5 passed (8 assertions)'
@@ -371,6 +372,20 @@ if [ -n "$arch_line" ] && [ -n "$pest_line" ]; then
   else ng "laravel-arch のコマンドが期待と違う" "$arch_cmd"; fi
 else
   ng "本物の一覧に laravel-arch か laravel-pest の行が無い"
+fi
+
+echo "== 本物の laravel-browser が laravel-pest と同じ読み方で、Browser のテストスイートだけを実行する"
+browser_line=$(grep -E '^laravel::laravel-browser::' "$SRC")
+if [ -n "$browser_line" ] && [ -n "$pest_line" ]; then
+  browser_rest=${browser_line#*::}; browser_rest=${browser_rest#*::}; browser_rest=${browser_rest#*::}
+  pest_rest=${pest_line#*::}; pest_rest=${pest_rest#*::}; pest_rest=${pest_rest#*::}
+  if [ "${browser_rest%::*}" = "${pest_rest%::*}" ]; then ok "laravel-browser の件数と失敗にする出力の正規表現が laravel-pest と同じ"
+  else ng "laravel-browser の正規表現が laravel-pest と違う" "${browser_rest%::*}"; fi
+  browser_cmd=${browser_line##*::}
+  if [ "$browser_cmd" = "bash scripts/laravel-run.sh bash -c 'npx --no-install playwright install --only-shell chromium && exec vendor/bin/pest --colors=never --testsuite Browser'" ]; then ok "laravel-browser のコマンドが laravel-run.sh 経由で Chromium を入れて Browser のテストスイートを実行する"
+  else ng "laravel-browser のコマンドが期待と違う" "$browser_cmd"; fi
+else
+  ng "本物の一覧に laravel-browser か laravel-pest の行が無い"
 fi
 
 echo "== 本物の laravel-pint の正規表現が Pint の集計行を正しく読む"
