@@ -3,7 +3,7 @@
 #
 #   bash scripts/merge-pr.sh <番号>                      # 条件をすべて満たせばマージする
 #   bash scripts/merge-pr.sh <番号> --human-instructed   # メンテナが「マージして」と指示した PR
-#   bash scripts/merge-pr.sh --show-config               # 守りのパス・期待するチェック・自動レビュー（とそのチェック）の一覧
+#   bash scripts/merge-pr.sh --show-config               # 守りのパス・期待するチェック・自動レビューの一覧と依頼の本文
 #
 # `.agents/knowledge/agent-authority.md`「自律マージの条件」を上から順に `gh` で確かめ、すべて満たしたときだけ、
 # 確かめた head の SHA を `gh pr merge <番号> --merge --match-head-commit <SHA>` に渡してマージし、
@@ -15,9 +15,11 @@
 # - 比較先: fetch した `origin/main` が、gh の向き先（origin の URL から求めた owner/name）の main と
 #   同じコミットでなければ止まる（insteadOf で fetch の取得先だけを別のリポジトリへ向けさせないため）
 # - `--human-instructed` は「人が決めること」1・2 の判定だけを外す。条件 2〜6 は確かめる
-# - 守りのパスの一覧・期待するチェック名・自動レビューの一覧・自動レビューのチェック（名前とアプリ）はこのファイルに持つ。
+# - 守りのパスの一覧・期待するチェック名・自動レビューはこのファイルに持つ。
 #   **環境変数で変える口は作らない**（比較先や一覧を差し替えて自分を通せないため）。
 #   `agent-authority.md` の一覧と一致することは scripts/tests/test-merge-pr.sh が確かめる
+# - Codex は push では見直さない。PR の差分が前回のレビューから変わっていれば、このスクリプトが head ごとに
+#   1回だけ `@codex review` を書き、終了コード 1 で終わる（待つのは呼び出し側。30分たてば進む）
 # - フック block-destructive は `gh pr merge` を止めてここへ誘導し、`--human-instructed` 付きの呼び出しは
 #   人へ確認する（ask）
 #
@@ -28,10 +30,9 @@
 
 set -uo pipefail
 
-# git と gh の向き先を環境変数で変えさせない（比較先は常にこのリポジトリの origin/main）
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
-  GIT_NAMESPACE GIT_COMMON_DIR GIT_CONFIG GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM GIT_CONFIG_COUNT \
-  GIT_CONFIG_PARAMETERS GH_REPO GH_HOST
+# git と gh の向き先と、git の出力の形を環境変数で変えさせない（比較先は常にこのリポジトリの origin/main）。
+# 名前を並べると漏れる（GIT_DIFF_OPTS は差分の前後の行を変え、判定を変える）ので、GIT_ で始まるものをすべて外す
+unset "${!GIT_@}" GH_REPO GH_HOST
 
 command -v python3 >/dev/null 2>&1 || { echo "merge-pr.sh: python3 が要る" >&2; exit 2; }
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || exit 2
@@ -43,6 +44,7 @@ root=$(git -C "$here" rev-parse --show-toplevel 2>/dev/null) || { echo "merge-pr
 # 条件を飛ばさせないため）
 exec python3 -I - "$self" "$root" "$@" <<'PY'
 import datetime
+import functools
 import json
 import re
 import subprocess
@@ -77,26 +79,21 @@ PROTECTED_PATHS = [
 # harness は harness.yml、ほかは ci.yml のジョブ（行列は「name (値)」）。ci.yml との一致は scripts/tests/test-ci-coverage.sh が確かめる
 EXPECTED_CHECKS = ["harness", "pint-larastan", "build", "pest (mysql-8.0)", "pest (mariadb-10.6)", "browser"]
 
-# 期待する自動レビュー（agent-authority.md「自律マージの条件」4）。リポジトリに入っていないものは外す
-EXPECTED_REVIEWERS = [
-    ("CodeRabbit", "coderabbitai[bot]"),
-    ("Codex", "chatgpt-codex-connector[bot]"),
-]
+# 待つ自動レビューは Codex だけ（agent-authority.md「自律マージの条件」4）
+CODEX_LOGIN = "chatgpt-codex-connector[bot]"
 REVIEW_WAIT = datetime.timedelta(minutes=30)
+# Codex への再レビューの依頼。投稿する形であり、依頼済みの印でもある（全文が一致するコメントだけを数える）。
+# AI の明記・head の SHA・最後の行の `@codex review` という並びは、Codex が応じた実績のある形（PR #5・#6・#7）
+REVIEW_REQUEST = "（AI〔merge-pr.sh〕が作成したコメントです）\n\n%s の再レビューをお願いします。\n@codex review"
 
-# 自動レビューが付けるチェック（agent-authority.md「自律マージの条件」3 の例外）: (チェック名, アプリの slug, 自動レビューの名前)。
-# 結論が UNPERFORMED（利用上限などで未実施）なら条件 3 の欠けにせず、そのレビューは条件 4 で扱う。
-# 実行中（status が COMPLETED 以外）のまま残ったものは、条件 4 と同じ待ち（REVIEW_WAIT）を過ぎるまで止め、
-# 過ぎたら未実施として条件 4 で扱う。
+# 待たない自動レビューのチェック（agent-authority.md「自律マージの条件」3 の例外）: チェック名 → アプリの slug。
+# 未実施（UNPERFORMED）と実行中を条件 3 の欠けにしない。失敗は CI のチェックと同じく止める。
 # 名前だけでは GitHub Actions のジョブ名などで偽装できるので、head の同じ名前のチェックを付けたアプリが
 # すべてこの slug であることを GraphQL（checkSuites.app.slug）で確かめる。コミットのステータス
 # （StatusContext）は付けたアプリを確かめられないので例外にしない。実物は PR #12（name: CodeRabbit、app: coderabbitai）
-REVIEW_CHECKS = [
-    ("CodeRabbit", "coderabbitai", "CodeRabbit"),
-]
+REVIEW_CHECKS = {"CodeRabbit": "coderabbitai"}
 UNPERFORMED = ("NEUTRAL", "SKIPPED")
-assert {label for _, _, label in REVIEW_CHECKS} <= {label for label, _ in EXPECTED_REVIEWERS}
-assert not {name for name, _, _ in REVIEW_CHECKS} & set(EXPECTED_CHECKS)
+assert not set(REVIEW_CHECKS) & set(EXPECTED_CHECKS)
 
 # 比較先は完全な ref 名で持つ。`origin/main` と短く書くと、ローカルの `refs/heads/origin/main` や
 # タグ `origin/main` が優先される（git の ref の解決順）
@@ -143,10 +140,10 @@ if args == ["--show-config"]:
         print("protected\t" + path)
     for name in EXPECTED_CHECKS:
         print("check\t" + name)
-    for label, login in EXPECTED_REVIEWERS:
-        print("reviewer\t%s\t%s" % (label, login))
-    for check, slug, label in REVIEW_CHECKS:
-        print("review-check\t%s\t%s\t%s" % (check, slug, label))
+    print("reviewer\tCodex\t" + CODEX_LOGIN)
+    for check, slug in REVIEW_CHECKS.items():
+        print("review-check\t%s\t%s" % (check, slug))
+    print("review-request\t" + json.dumps(REVIEW_REQUEST))   # JSON の文字列。%s は head の40桁の SHA
     sys.exit(0)
 human = HUMAN_FLAG in args
 rest = [a for a in args if a != HUMAN_FLAG]
@@ -157,8 +154,8 @@ NUMBER = rest[0]
 
 # --- 外部コマンド -----------------------------------------------------------
 
-def run(cmd, binary=False):
-    proc = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+def run(cmd, binary=False, stdin=b""):
+    proc = subprocess.run(cmd, cwd=ROOT, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     out = proc.stdout if binary else proc.stdout.decode("utf-8", "replace")
     return proc.returncode, out, proc.stderr.decode("utf-8", "replace").strip()
 
@@ -167,8 +164,8 @@ def run(cmd, binary=False):
 GIT = ["git", "--no-replace-objects"]
 
 
-def git(*cmd, binary=False):
-    rc, out, err = run(GIT + list(cmd), binary)
+def git(*cmd, binary=False, stdin=b""):
+    rc, out, err = run(GIT + list(cmd), binary, stdin)
     if rc != 0:
         raise Stop("git %s が失敗した: %s" % (" ".join(cmd), err))
     return out
@@ -241,6 +238,7 @@ def parse_time(text):
 
 
 missing = []      # 欠けた条件（表示して非ゼロで終わる）
+waits = []        # missing のうち、head を変えずに満たせる待ち（実行中のチェック・人の指示）
 notes = []        # 満たしたが知らせること
 
 
@@ -344,6 +342,12 @@ OWNER, NAME = REPO.split("/", 1)
 HEAD = PR["headRefOid"]
 
 
+def wait_for(text):
+    """欠けた条件のうち、head を変えずに満たせるもの。再レビューの依頼を妨げない"""
+    missing.append(text)
+    waits.append(text)
+
+
 def attempt(label, func):
     """1つの条件を確かめる。gh / git の失敗はその条件の欠けとして表示する"""
     try:
@@ -386,9 +390,7 @@ def check_checks():
         missing.append("チェック: head に付いたチェックが0件")
         return
     pending, failed, succeeded = [], [], set()
-    unperformed = {}   # 自動レビューのチェック名 → 未実施の結論（アプリを確かめるまでは保留）
-    running = {}       # 自動レビューのチェック名 → 実行中の status（アプリを確かめるまでは保留）
-    review_checks = {check: (slug, label) for check, slug, label in REVIEW_CHECKS}
+    review_checks = []   # 未実施か実行中の自動レビューのチェック: (名前, 状態, 偽物のときの行き先)
     for item in rollup:
         if item.get("__typename") == "StatusContext":
             name, state = item.get("context"), item.get("state")
@@ -400,71 +402,36 @@ def check_checks():
                 failed.append("%s（%s）" % (name, state))
             continue
         name = item.get("name")
-        review_check = item.get("__typename") == "CheckRun" and name in review_checks
+        review_check = item.get("__typename") == "CheckRun" and name in REVIEW_CHECKS
         if item.get("status") != "COMPLETED":
             if review_check:
-                # 自動レビューのチェックの実行中。下でアプリと待ち時間を確かめる
-                running.setdefault(name, []).append(str(item.get("status")))
+                review_checks.append((name, item.get("status"), pending))
             else:
                 pending.append(name)
         elif item.get("conclusion") == "SUCCESS":
             succeeded.add(name)
         elif review_check and item.get("conclusion") in UNPERFORMED:
-            # 自動レビューのチェックの未実施。下でアプリを確かめてから条件 4 へ回す
-            unperformed.setdefault(name, []).append(item.get("conclusion"))
+            review_checks.append((name, item.get("conclusion"), failed))
         else:
             # 「すべて完了して成功」（agent-authority.md「自律マージの条件」3）。CI のチェックは SKIPPED・NEUTRAL も
             # 成功に数えない。__typename が CheckRun でも StatusContext でもないものもここで不成立にする
             failed.append("%s（%s）" % (name, item.get("conclusion")))
-    if pending:
-        missing.append("チェック: 実行中のチェックがある: " + "、".join(map(str, pending)))
-    for name in EXPECTED_CHECKS:
-        if name not in succeeded:
-            missing.append("チェック: 期待するチェック %s が成功の中に無い" % name)
-    if failed:
-        missing.append("チェック: 成功していないチェックがある: " + "、".join(map(str, failed)))
-    if not unperformed and not running:
-        return
-    # 照会に失敗したら Stop（条件 3 の欠け）。ほかの欠けは上で記録済み
-    apps = check_run_apps(set(unperformed) | set(running))
-
-    def genuine(name, states, spoofed):
-        """head の同じ名前のチェックを付けたアプリがすべて自動レビューのアプリか。違えば spoofed に足す"""
-        slug, label = review_checks[name]
-        others = sorted({str(app) for app in apps.get(name, []) if app != slug})
-        if others or slug not in apps.get(name, []):
-            spoofed.append("%s（%s。自動レビュー %s のアプリ %s が付けたチェックと確かめられない: %s）"
-                           % (name, "・".join(states), label, slug,
-                              "、".join(others) if others else "アプリのチェックが無い"))
-            return False
-        return True
-
-    spoofed = []
-    for name, conclusions in sorted(unperformed.items()):
-        if genuine(name, conclusions, spoofed):
-            notes.append("チェック: 自動レビュー %s のチェックが %s（未実施）。条件 4 で扱う"
-                         % (review_checks[name][1], "・".join(conclusions)))
-    if spoofed:
-        missing.append("チェック: 成功していないチェックがある: " + "、".join(spoofed))
-    spoofed, waiting = [], []
-    for name, states in sorted(running.items()):
-        if genuine(name, states, spoofed):
-            waiting.append((name, states))
-    if spoofed:
-        missing.append("チェック: 実行中のチェックがある: " + "、".join(spoofed))
-    if not waiting:
-        return
-    # 待ちの起点は条件 4 と同じ（Ready 化と最後の push の遅い方）
-    elapsed = datetime.datetime.now(datetime.timezone.utc) - review_base_time()
-    minutes = int(elapsed.total_seconds() // 60)
-    for name, states in waiting:
-        label = review_checks[name][1]
-        if elapsed >= REVIEW_WAIT:
-            notes.append("チェック: 自動レビュー %s のチェックが %s のまま Ready 化か最後の push から %d 分たった"
-                         "（未実施）。条件 4 で扱う" % (label, "・".join(states), minutes))
-        else:
-            missing.append("チェック: 自動レビュー %s のチェックが実行中（%s。Ready 化か最後の push から %d 分。"
-                           "30分まで待つ）" % (label, "・".join(states), minutes))
+    try:
+        # 照会に失敗したら Stop（条件 3 の欠け）。ほかの欠けは finally で記録する
+        apps = check_run_apps({name for name, _, _ in review_checks}) if review_checks else {}
+        for name, state, otherwise in review_checks:
+            if set(apps.get(name, [])) == {REVIEW_CHECKS[name]}:
+                notes.append("チェック: 自動レビューの %s は %s。待たずに進む" % (name, state))
+            else:
+                otherwise.append("%s（%s。アプリ %s が付けたチェックと確かめられない）" % (name, state, REVIEW_CHECKS[name]))
+    finally:
+        if pending:
+            wait_for("チェック: 実行中のチェックがある: " + "、".join(map(str, pending)))
+        for name in EXPECTED_CHECKS:
+            if name not in succeeded and name not in pending:
+                missing.append("チェック: 期待するチェック %s が成功の中に無い" % name)
+        if failed:
+            missing.append("チェック: 成功していないチェックがある: " + "、".join(map(str, failed)))
 
 
 CHECK_APPS_QUERY = """
@@ -545,37 +512,103 @@ def review_base_time():
 CODEX_STATE = re.compile(r"<!--\s*codex-review-state:v1\s*(\{.*?\})\s*-->", re.DOTALL)
 
 
-def check_auto_reviews():
+def codex_commits():
+    """Codex の完了したレビューの対象コミットと、実行中のレビューの対象コミット → 始まった時刻。
+    Codex は指摘が無いとレビューを付けず、要約コメントにレビューしたコミットと状態（running・completed・failed）を書く。
+    どちらも無ければ None（まだ一度も現れていない）"""
+    by_codex = lambda item: (item.get("user") or {}).get("login") == CODEX_LOGIN
     reviews = paged_list("repos/%s/pulls/%s/reviews?per_page=100" % (REPO, NUMBER), "レビュー")
-    comments = issue_comments()
-    behind = []
-    for label, login in EXPECTED_REVIEWERS:
-        reviewed = {r.get("commit_id") for r in reviews if (r.get("user") or {}).get("login") == login}
-        # Codex は指摘が無いとレビューを付けず、要約コメントにレビューしたコミットを書く
-        for c in comments:
-            if (c.get("user") or {}).get("login") != login:
-                continue
-            match = CODEX_STATE.search(c.get("body") or "")
-            if not match:
-                continue
+    found = [("completed", r.get("commit_id"), None) for r in reviews if by_codex(r)]
+    for comment in filter(by_codex, issue_comments()):
+        match = CODEX_STATE.search(comment.get("body") or "")
+        if match:
             try:
                 state = json.loads(match.group(1)).get("code_review") or {}
             except ValueError:
-                continue
-            if state.get("status") == "completed":
-                reviewed.add(state.get("commit_sha"))
-        if HEAD not in reviewed:
-            behind.append(label)
-    if not behind:
+                raise Stop("Codex の要約コメントの状態を読めない")
+            found.append((state.get("status"), state.get("commit_sha"), comment["updated_at"]))
+    if not found:
+        return None
+    found = [f for f in found if FULL_SHA.match(str(f[1]))]
+    return ({sha for status, sha, _ in found if status == "completed"},
+            {sha: parse_time(at) for status, sha, at in found if status == "running"})
+
+
+@functools.lru_cache(maxsize=None)
+def fetch_head():
+    """head のコミットを origin から手元に取る"""
+    git("fetch", "--quiet", "origin", "refs/heads/" + PR["headRefName"])
+    if git("rev-parse", "FETCH_HEAD").strip() != HEAD:
+        raise Stop("fetch した head が PR の head と違う（確認中に push された）")
+
+
+def patch_id(base, commit):
+    """base からの差分の ID。行番号だけを無視し、空白も前後の行も区別する。バイナリは blob の ID で見分ける"""
+    patch = git("diff-tree", "-r", "-p", "--full-index", "--no-ext-diff", base, commit, binary=True)
+    return git("patch-id", "--verbatim", stdin=patch)
+
+
+def same_change(commit):
+    """commit と head で、main との merge-base からの差分が同じか（main の取り込みだけなら同じになる）。
+    差分の ID は変更の位置を区別しないので、commit の差分を head の merge-base に当てると head の中身に
+    なることも確かめる。commit が手元に無い・求められないなら、同じと見なさない"""
+    if commit == HEAD:
+        return True
+    fetch_head()
+    try:
+        old, new = [git("merge-base", COMPARE_REF, c).strip() for c in (commit, HEAD)]
+        merged = git("merge-tree", "--write-tree", "--merge-base=" + old, new, commit).strip()
+        return merged == git("rev-parse", HEAD + "^{tree}").strip() and patch_id(old, commit) == patch_id(new, HEAD)
+    except Stop:
+        return False
+
+
+def review_requested_at():
+    """この head の再レビューを依頼した時刻（書き込み権限のあるアカウントの依頼だけを数える）。無ければ None。
+    古いコメントを依頼の本文に書き換えても古い依頼にならないよう、更新の時刻で見る"""
+    found = [c for c in issue_comments()
+             if (c.get("body") or "").replace("\r\n", "\n").strip() == REVIEW_REQUEST % HEAD]
+    writers = {login for login in {c["user"]["login"] for c in found} if permission(login) in WRITE_PERMISSIONS}
+    return max((parse_time(c["updated_at"]) for c in found if c["user"]["login"] in writers), default=None)
+
+
+def check_auto_reviews():
+    """Codex が今の差分を見たか。見ていなければ、依頼が要る（UNSEEN）か、来るはずのレビューを30分まで待つ。
+    一度も現れていなければ依頼せずに待つ（Ready 化で始まる自動レビューと重なるため）"""
+    commits = codex_commits()
+    completed, in_progress = commits or (set(), {})
+    seen = next(filter(same_change, sorted(completed, key=lambda c: (c != HEAD, c))), None)
+    if seen:
+        if seen != HEAD:
+            notes.append("自動レビュー: Codex がレビューした %s から PR の差分が変わっていないので進む" % seen)
         return
-    elapsed = datetime.datetime.now(datetime.timezone.utc) - review_base_time()
+    requested = review_requested_at()
+    started = max((at for commit, at in in_progress.items() if same_change(commit)), default=None)
+    if commits and not requested and not started:
+        missing.append(UNSEEN)
+        return
+    # 待つ起点は最も遅いもの。push より前に書かれた依頼や、手書きの依頼で始まったレビューの最中に進まないため
+    start, origin = max((at, what) for at, what in (
+        (review_base_time(), "Ready 化か最後の push"), (requested, "再レビューの依頼"), (started, "レビューの開始")) if at)
+    elapsed = datetime.datetime.now(datetime.timezone.utc) - start
     minutes = int(elapsed.total_seconds() // 60)
     if elapsed >= REVIEW_WAIT:
-        notes.append("自動レビュー: %s が head に追い付いていないが、Ready 化か最後の push から %d 分たったので進む"
-                     % ("・".join(behind), minutes))
+        notes.append("自動レビュー: Codex が今の差分を見ていないが、%sから %d 分たったので進む" % (origin, minutes))
     else:
-        missing.append("自動レビュー: %s が head に追い付いていない（Ready 化か最後の push から %d 分。30分まで待つ）"
-                       % ("・".join(behind), minutes))
+        missing.append("自動レビュー: Codex のレビューを待っている（%sから %d 分。30分まで待つ）" % (origin, minutes))
+
+
+UNSEEN = "自動レビュー: Codex が今の差分を見ていない（ほかの条件がそろえば、再レビューを依頼する）"
+
+
+def request_review():
+    """ほかに欠けた条件が無い（waits を除く）ときだけ依頼する。
+    head がこの後に変わると分かっているのに、Codex の利用枠を使わないため"""
+    if UNSEEN not in missing or set(missing) - set(waits) != {UNSEEN}:
+        return
+    gh("api", "repos/%s/issues/%s/comments" % (REPO, NUMBER), "--method", "POST", "-f", "body=" + REVIEW_REQUEST % HEAD)
+    missing[missing.index(UNSEEN)] = ("自動レビュー: Codex が今の差分を見ていないので、再レビューを依頼した"
+                                      "（返るか30分たったら再実行する）")
 
 
 # --- 5. スレッド -----------------------------------------------------------------
@@ -712,10 +745,7 @@ def check_human_needed():
     if guarded:
         reasons.append("守りのパスを変える（%s）" % "、".join(guarded))
 
-    # head のコミットを手元に取る（ExecPlan の head 側の版を読むため）
-    git("fetch", "--quiet", "origin", "refs/heads/" + PR["headRefName"])
-    if git("rev-parse", "FETCH_HEAD").strip() != HEAD:
-        raise Stop("fetch した head が PR の head と違う（確認中に push された）")
+    fetch_head()
     plans = {p for p in paths if PLAN_FILE.match(p)}
     branch = PLAN_BRANCH.match(PR["headRefName"])
     if branch:
@@ -739,7 +769,7 @@ def check_human_needed():
     if human:
         notes.append("人の指示が要る PR（%s）。--human-instructed で進む" % "／".join(reasons))
     else:
-        missing.append("人の指示が要る PR: %s（メンテナの指示があれば --human-instructed）" % "／".join(reasons))
+        wait_for("人の指示が要る PR: %s（メンテナの指示があれば --human-instructed）" % "／".join(reasons))
 
 
 # --- ラベル ----------------------------------------------------------------------
@@ -753,7 +783,8 @@ def check_label():
 
 # --- 結果 ------------------------------------------------------------------------
 
-# agent-authority.md「自律マージの条件」の順。1 は 6 の合格コメントの「強度:」を使うので 6 の後に見る
+# agent-authority.md「自律マージの条件」の順。1 は 6 の合格コメントの「強度:」を使うので 6 の後に見る。
+# 再レビューの依頼は、ほかの条件をすべて見た後に決める
 for label, func in (
     ("PR の形", check_shape),
     ("チェック", check_checks),
@@ -762,6 +793,7 @@ for label, func in (
     ("独立レビュー", check_independent_review),
     ("人の指示が要る PR の判定", check_human_needed),
     ("ラベル", check_label),
+    ("再レビューの依頼", request_review),
 ):
     attempt(label, func)
 
