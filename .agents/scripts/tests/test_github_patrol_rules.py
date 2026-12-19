@@ -14,10 +14,8 @@ import github_patrol_rules as rules  # noqa: E402
 from github_patrol_rules import AI, BOT, CAPPED, END, FULL, HOLD, MAINTAINER, OTHER, REPORT_ONLY, Comment, Thread  # noqa: E402
 
 DEPTH = 6
-AFTER = {"reopen": {"open", "pushed", "hold"}, "fix": {"pushed"}, "hold": {"hold"},
-         "fixed": {"done"}, "wontfix": {"done"}, "noop": {"done"}}
 OUTSIDE = ["maintainer:comment", "maintainer:close", "maintainer:reopen",
-           "bot:comment", "bot:close", "other:comment", "other:close"]
+           "bot:comment", "bot:close", "bot:reopen", "other:comment", "other:close"]
 
 
 def add(thread, role, mark=None):
@@ -77,12 +75,23 @@ class スレッドの定義(unittest.TestCase):
     def test_操作の後は決めた状態になる(self):
         for thread, path in self.threads.items():
             for op in rules.thread_ops(thread, FULL):
-                self.assertIn(rules.thread_state(patrol(thread, op)), AFTER[op], (path, op))
+                self.assertIn(rules.thread_state(patrol(thread, op)), rules.THREAD_AFTER[op], (path, op))
 
     def test_閉じたスレッドには開き直すことしかしない(self):
         for thread, path in self.threads.items():
             if thread.closed_by:
                 self.assertLessEqual(rules.thread_ops(thread, FULL), {"reopen"}, path)
+
+    def test_人が閉じたスレッドは開き直さない(self):
+        for thread, path in self.threads.items():
+            marks = [c.mark[1] for c in thread.comments if c.mark]
+            if thread.closed_by == MAINTAINER and (not marks or marks[-1] == HOLD):
+                self.assertEqual(rules.thread_state(thread), "done", path)
+
+    def test_返信の後に開いているスレッドは閉じ直さない(self):
+        for thread, path in self.threads.items():
+            if rules.thread_state(thread) == "replied":
+                self.assertEqual(rules.thread_ops(thread, FULL), set(), path)
 
     def test_人の判断待ちを閉じられるのはメンテナだけ(self):
         for thread, path in self.threads.items():
@@ -139,6 +148,29 @@ class スレッドの定義(unittest.TestCase):
                 rules.thread_state(thread)
 
 
+class 書き手の分類(unittest.TestCase):
+    def test_GitHubが返す形ごとの分類(self):
+        cases = [
+            # 型, 名前, 権限, AI の印, 分類
+            ("Bot", "coderabbitai", None, False, BOT),  # GraphQL の author
+            ("User", "coderabbitai[bot]", "none", False, BOT),  # GraphQL の resolvedBy
+            ("Bot", "chatgpt-codex-connector[bot]", None, False, BOT),  # REST の user
+            ("User", "coderabbitai", "read", False, OTHER),  # 同じ名前のユーザー
+            ("Bot", "github-actions", None, False, OTHER),
+            ("User", "dependabot[bot]", "write", False, OTHER),
+            ("User", "someone", "admin", False, MAINTAINER),
+            ("User", "someone", "write", True, AI),
+            ("User", "someone", "read", True, OTHER),  # 印を真似た外部の人
+            ("User", "someone", None, False, OTHER),  # 権限の問い合わせが 404
+            (None, None, None, False, OTHER),  # 削除されたアカウント
+            ("Organization", "someone", "admin", False, OTHER),
+        ]
+        for typename, login, permission, ai_text, expected in cases:
+            with self.subTest(typename=typename, login=login, permission=permission):
+                actual = rules.role(typename=typename, login=login, permission=permission, ai_text=ai_text)
+                self.assertEqual(actual, expected)
+
+
 class チェックと自動レビューの定義(unittest.TestCase):
     def test_チェックを直すのは上限まで(self):
         for held, fixes, conflicting in itertools.product((False, True), range(4), (False, True)):
@@ -151,9 +183,15 @@ class チェックと自動レビューの定義(unittest.TestCase):
     def test_再レビューの依頼は巡回がpushしたheadに1回だけ(self):
         for requested, patrol_head, enabled in itertools.product((False, True), repeat=3):
             for gate in (FULL, CAPPED, REPORT_ONLY):
-                ops = rules.stale_review_ops(requested=requested, head_is_patrol=patrol_head, request_enabled=enabled, gate=gate)
+                state = rules.stale_review_state(requested=requested)
+                ops = rules.stale_review_ops(state, head_is_patrol=patrol_head, request_enabled=enabled, gate=gate)
                 expected = not requested and patrol_head and enabled and gate != REPORT_ONLY
                 self.assertEqual(ops, {"request-review"} if expected else set())
+
+    def test_操作の後の状態が決まっている(self):
+        self.assertEqual(rules.CHECK_AFTER["hold"], {rules.check_state(held=True, fixes=0, conflicting=False)})
+        self.assertEqual(set(rules.CHECK_AFTER), rules.check_ops("open", FULL))
+        self.assertEqual(rules.STALE_REVIEW_AFTER, {"request-review": {rules.stale_review_state(requested=True)}})
 
     def test_PRの上限に達したら修正を止める(self):
         limit = rules.MAX_FIXES_PER_PR
