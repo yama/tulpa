@@ -75,12 +75,21 @@ class スレッドの定義(unittest.TestCase):
     def test_操作の後は決めた状態になる(self):
         for thread, path in self.threads.items():
             for op in rules.thread_ops(thread, FULL):
+                if op == "fix":
+                    closed = replace(patrol(thread, op), closed_by=BOT)  # push を見たボットがすぐ閉じる
+                    expected = rules.THREAD_AFTER[op] if rules.origin(thread).role == BOT else {"closed"}
+                    self.assertIn(rules.thread_state(closed), expected, path)
                 self.assertIn(rules.thread_state(patrol(thread, op)), rules.THREAD_AFTER[op], (path, op))
 
     def test_閉じたスレッドには開き直すことしかしない(self):
         for thread, path in self.threads.items():
             if thread.closed_by:
                 self.assertLessEqual(rules.thread_ops(thread, FULL), {"reopen"}, path)
+
+    def test_返信の後は終わり_保留の後は保留になる(self):
+        for op, states in rules.THREAD_AFTER.items():
+            if op in END | {HOLD}:
+                self.assertEqual(states, {HOLD if op == HOLD else "done"})
 
     def test_人が閉じたスレッドは開き直さない(self):
         for thread, path in self.threads.items():
