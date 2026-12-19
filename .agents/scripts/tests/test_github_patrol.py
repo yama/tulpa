@@ -127,6 +127,10 @@ def setUpModule():
     git(REPO, "add", "-A")
     check = patrol.make_key("pr-check", 5, "pest (mysql-8.0)", OLD)
     git(REPO, "commit", "-qm", f"main に入っている修正\n\nPatrol-Item: {check}")
+    fork = git(REPO, "rev-parse", "HEAD")
+    (REPO / "main.txt").write_text("main\n")
+    git(REPO, "add", "-A")
+    git(REPO, "commit", "-qm", "main が進んだ")
     # origin の URL は本物の形のままにし、ssh の代わりのスクリプトが一時リポジトリへつなぐ。
     # 同じ URL への insteadOf・pushInsteadOf は、手元の git の設定で別の URL に変えられないため（最も長い一致が勝つ）
     git(REPO, "remote", "add", "origin", ORIGIN)
@@ -134,9 +138,8 @@ def setUpModule():
     git(REPO, "config", f"url.{ORIGIN}.pushInsteadOf", ORIGIN)
     (WORK / "ssh").write_text(f"#!/bin/sh\n[ \"$1\" = git@github.com ] && cd '{WORK}' && eval \"git ${{2#git-}}\"\n")
     (WORK / "ssh").chmod(0o755)
-    ssh = mock.patch.dict(os.environ, {"GIT_SSH_COMMAND": str(WORK / "ssh"), "GIT_SSH_VARIANT": "simple"})
-    ssh.start()
-    unittest.addModuleCleanup(ssh.stop)
+    git(REPO, "config", "core.sshCommand", str(WORK / "ssh"))
+    git(REPO, "config", "ssh.variant", "simple")
     branches = {
         "feature/x": ["人の変更"],
         "feature/fixed": [f"直す\n\nPatrol-Item: {thread_key('PRRC_1')}", f"直す\n\nPatrol-Item: {check}\nPatrol-Item: {check}",
@@ -150,6 +153,15 @@ def setUpModule():
         for message in messages:
             git(REPO, "commit", "-q", "--allow-empty", "-m", message)
         SHA[branch] = git(REPO, "rev-parse", "HEAD")
+    # 変更を2つ積んだ後に、main を取り込んだだけの、巡回の head
+    git(REPO, "checkout", "-q", "-b", "feature/synced", fork)
+    for name in ("early", "same"):
+        (REPO / f"{name}.txt").write_text("変更\n")
+        git(REPO, "add", "-A")
+        git(REPO, "commit", "-qm", name)
+        SHA[name] = git(REPO, "rev-parse", "HEAD")
+    git(REPO, "merge", "-q", "-m", f"取り込む\n\nPatrol-Item: {check}", "main")
+    SHA["feature/synced"] = git(REPO, "rev-parse", "HEAD")
     git(REPO, "checkout", "-q", "main")
     git(REPO, "push", "-q", "origin", "--all")
     SHA["main"] = git(REPO, "rev-parse", "HEAD")
@@ -215,9 +227,9 @@ def threads_page(*threads, page=LAST_PAGE):
     return {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": page, "nodes": list(threads)}}}}
 
 
-def pr_comment(login, body):
+def pr_comment(login, body, minutes=60):
     """REST の user の形。"""
-    return {"id": 1, "created_at": ago(60), "body": body,
+    return {"id": 1, "created_at": ago(minutes), "updated_at": ago(minutes), "body": body,
             "user": {"login": login, "type": "Bot" if login.endswith("[bot]") else "User"}}
 
 
@@ -259,10 +271,10 @@ def patrol_main(argv, fx, *, fake=respond, environ=None, root=None):
     """(終了コード, 標準出力, 標準エラー)。gh だけを偽物にし、git と --show-config は一時リポジトリで本物を使う。"""
     real = patrol.run
 
-    def run(cmd):
+    def run(cmd, *options, **more):
         if cmd[0] == "bash":
             return show_config(tuple(cmd), Path(cmd[1]).stat().st_mtime_ns)
-        return fake(cmd[1:], fx) if cmd[0] == "gh" else real(cmd)
+        return fake(cmd[1:], fx) if cmd[0] == "gh" else real(cmd, *options, **more)
 
     out = io.StringIO()
     with mock.patch.multiple(patrol, ROOT=root or PATROL, run=run), mock.patch.dict(os.environ, environ or {}), \
@@ -475,12 +487,10 @@ class コミットとPRの条件(収集):
             self.assertTrue(item["url"].startswith("https://github.com/o/r/pull/5"), item["url"])
 
     def test_向き先を変える環境変数を外す(self):
-        unset = re.search(r"^unset ((?:.*\\\n)*.*)$", (REPO_ROOT / "scripts/merge-pr.sh").read_text(), re.MULTILINE)[1]
-        names = unset.replace("\\\n", " ").split()
-        self.assertIn("GH_HOST", names)
+        names = ["GIT_DIR", "GIT_CONFIG_COUNT", "GIT_SSH_COMMAND", "GIT_DIFF_OPTS", "GIT_まだ無い名前", "GH_REPO", "GH_HOST"]
 
         def fake(args, fx):
-            self.assertEqual(set(names) & set(os.environ), set())
+            self.assertEqual([name for name in os.environ if name.startswith("GIT_") or name in names], [])
             return respond(args, fx)
 
         self.item(self.failing("feature/x"), fake=fake, environ=dict.fromkeys(names, "/無い"))
@@ -495,7 +505,7 @@ class コミットとPRの条件(収集):
 
 
 def scenarios():
-    """名前 → 応答。待つかどうかが merge-pr.sh の出力に出るように、時刻の場面では Codex を遅れさせる。"""
+    """名前 → 応答。待つかどうかが merge-pr.sh の出力に出るように、時刻の場面では Codex がまだ現れていない。"""
     cases = {}
 
     def case(name, *, rollup=None, replace=None, codex=True, minutes=90, times=None, app=None, committed=90, **view):
@@ -508,7 +518,7 @@ def scenarios():
             checks[[c.get("name") for c in checks].index(old)] = new
         pr["view"].update(view)
         if not codex:
-            pr["reviews"] = [[{"user": {"login": f"{CODEX}[bot]", "type": "Bot"}, "commit_id": OLD}]]
+            pr["reviews"] = [[]]
         node = pr["times"]["repository"]["pullRequest"]
         commit = node["commits"]["nodes"][0]["commit"]
         commit["committedDate"], commit["checkSuites"]["nodes"][0]["createdAt"] = ago(committed), ago(minutes)
@@ -542,19 +552,11 @@ def scenarios():
     case("コミット日時だけが新しい", rollup=missing, codex=False, committed=1)
     case("強制 push の直後", rollup=missing, codex=False, times={"HeadRefForcePushedEvent": 1})
     case("作った直後", rollup=missing, codex=False)["pr"]["times"]["repository"]["pullRequest"]["createdAt"] = ago(1)
-    def summary(head, status):
-        return '要約 <!-- codex-review-state:v1 {"code_review":{"commit_sha":"%s","status":"%s"}} -->' % (head, status)
-
-    head, codex = SHA["feature/x"], f"{CODEX}[bot]"
-    case("Codex の要約", codex=False)["pr"]["comments"] = [[], [pr_comment(codex, summary(head, "completed"))]]
-    case("数えない要約", codex=False)["pr"]["comments"] = [[
-        pr_comment(codex, summary(head, "in_progress")), pr_comment(codex, summary(OLD, "completed")),
-        pr_comment("outsider", summary(head, "completed")), pr_comment(codex, "<!-- codex-review-state:v1 {壊れた} -->")]]
     return cases
 
 
 def merge_pr(fx, work):
-    """merge-pr.sh が、成功していないとするチェックの名前・追い付いていない自動レビューの名前・待つか。"""
+    """merge-pr.sh の出力と、成功していないとするチェックの名前・Codex の判定・Ready 化か最後の push から待つか。"""
     shutil.copytree(REPO, work / "repo", symlinks=True)
     (work / "fx.json").write_text(json.dumps(fx))
     environ = {**os.environ, "PATH": f"{BIN}:{os.environ['PATH']}", "FAKE_GH": str(work / "fx.json")}
@@ -567,46 +569,102 @@ def merge_pr(fx, work):
     absent = names(r"^- チェック: 期待するチェック (.*) が成功の中に無い$") - names(r"^- チェック: 実行中のチェックがある: (.*)$")
     if "- チェック: head に付いたチェックが0件" in out:
         absent = set(EXPECTED)
-    behind = re.search(r"自動レビュー: (\S+) が head に追い付いていない(が、)?", out)
-    waiting = bool(behind and not behind.group(2))
-    return out, failed | (set() if waiting else absent), bool(behind and "Codex" in behind.group(1).split("・")), waiting
+    says = {"unseen": "Codex が今の差分を見ていない（", "wait": "Codex のレビューを待っている", "late": "分たったので進む"}
+    codex = next((kind for kind, text in says.items() if f"自動レビュー: {text}" in out or kind == "late" and text in out), "seen")
+    waiting = "Codex のレビューを待っている（Ready 化か最後の pushから" in out
+    return out, failed | (set() if waiting else absent), codex, waiting
+
+
+def merge_all(cases, name):
+    for case in cases:
+        (WORK / name / case).mkdir(parents=True)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        return dict(zip(cases, pool.map(lambda case: merge_pr(cases[case], WORK / name / case), cases)))
 
 
 class マージの条件との一致(収集):
     def test_同じ応答から同じ事実を読む(self):
         cases = scenarios()
-        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-            for name in cases:
-                (WORK / "merge" / name).mkdir(parents=True)
-            merged = dict(zip(cases, pool.map(lambda n: merge_pr(cases[n], WORK / "merge" / n), cases)))
+        merged = merge_all(cases, "merge")
         seen = set()
         for name, fx in cases.items():
             with self.subTest(name):
-                out, failed, stale, waiting = merged[name]
+                out, failed, codex, waiting = merged[name]
                 self.assertIn("欠けた条件", out)
                 for part in ("自分自身:", "比較先:", "PR の情報:", "チェック: 確かめられない", "- 自動レビュー: 確かめられない"):
                     self.assertNotIn(part, out)
                 items = self.items(fx)
                 self.assertEqual({i["evidence"]["check"] for i in items if i["kind"] == "pr-check-failure"}, failed, out)
-                self.assertEqual(any(i["kind"] == "auto-review-stale" for i in items), stale, out)
-                seen.add((bool(failed), stale, waiting))
+                self.assertEqual(any(i["kind"] == "auto-review-stale" for i in items), codex != "seen", out)
+                seen.add((bool(failed), codex != "seen", waiting))
         # 空振りしていない: 失敗の有無・追い付いたか・待つか、のどちらの側も通っている
         self.assertEqual([len(set(side)) for side in zip(*seen)], [2, 2, 2])
+
+    def test_Codexの判定(self):
+        """巡回の head での (merge-pr.sh の判定, 巡回の操作)。None は、追い付いていて項目が無い。"""
+        ask, codex = ["request-review"], f"{CODEX}[bot]"
+        head, same, early = SHA["feature/synced"], SHA["same"], SHA["early"]
+
+        def summary(commit, status, minutes=60):
+            return pr_comment(codex, '<!-- codex-review-state:v1 {"code_review":{"commit_sha":"%s","status":"%s"}} -->'
+                              % (commit, status), minutes)
+
+        def request(minutes, login="maintainer"):
+            return pr_comment(login, REQUEST % head, minutes)
+
+        table = {  # 名前: レビューしたコミット, 会話, push からの分, merge-pr.sh の判定, 巡回の操作
+            "head を見た": ([head], [], 90, "seen", None),
+            "head を見た（要約）": ([], [summary(head, "completed")], 90, "seen", None),
+            "main を取り込んだだけ": ([same], [], 90, "seen", None),
+            "main を取り込んだだけ（要約）": ([], [summary(same, "completed")], 90, "seen", None),
+            "差分が変わった": ([early], [], 90, "unseen", ask),
+            "差分が変わった直後": ([early], [], 1, "unseen", ask),
+            "手元に無いコミットを見た": ([OLD], [], 90, "unseen", ask),
+            "head で失敗": ([], [summary(head, "failed")], 90, "unseen", ask),
+            "ほかの人の要約": ([early], [pr_comment("outsider", summary(head, "completed")["body"])], 90, "unseen", ask),
+            "head を見ている": ([early], [summary(head, "running", 5)], 90, "wait", []),
+            "head を見始めて30分を過ぎた": ([early], [summary(head, "running", 40)], 90, "late", []),
+            "同じ差分を見ている": ([], [summary(same, "running", 5)], 90, "wait", []),
+            "違う差分を見ている": ([], [summary(early, "running", 5)], 90, "unseen", ask),
+            "依頼した": ([early], [request(5)], 90, "wait", []),
+            "依頼が push より古い": ([early], [request(60)], 5, "wait", []),
+            "依頼から30分を過ぎた": ([early], [request(40)], 90, "late", []),
+            "権限の無い人の依頼": ([early], [request(5, "outsider")], 90, "unseen", ask),
+            "一度も現れていない": ([], [], 25, "wait", []),
+            # 役割の違い: merge-pr.sh は依頼せずに進み、巡回は依頼する
+            "一度も現れないまま30分を過ぎた": ([], [], 35, "late", ask),
+        }
+        cases = {}
+        for name, (reviewed, comments, minutes, _, _) in table.items():
+            cases[name] = fx = fixture("feature/synced")
+            fx["pr"]["reviews"] = [[{"user": {"login": codex, "type": "Bot"}, "commit_id": commit} for commit in reviewed]]
+            fx["pr"]["comments"] = [comments]
+            fx["pr"]["times"]["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]["committedDate"] = ago(minutes)
+        merged = merge_all(cases, "codex")
+        for name, (_, _, _, codex_says, ops) in table.items():
+            with self.subTest(name):
+                self.assertEqual(merged[name][2], codex_says, merged[name][0])
+                items = self.items(cases[name])
+                self.assertEqual(items[0]["ops"] if items else None, ops)
 
     def test_待つのは30分ちょうどまで(self):
         fx = fixture()
         del fx["pr"]["view"]["statusCheckRollup"][0]
-        times = fx["pr"]["times"]["repository"]["pullRequest"]
-        commit = times["commits"]["nodes"][0]["commit"]
-        times["createdAt"] = commit["committedDate"] = commit["checkSuites"]["nodes"][0]["createdAt"] = "2026-01-01T00:00:00Z"
+        absent = fixture("feature/synced")  # Codex が一度も現れていない
+        absent["pr"]["reviews"] = [[]]
+        for times in (fx["pr"]["times"]["repository"]["pullRequest"], absent["pr"]["times"]["repository"]["pullRequest"]):
+            commit = times["commits"]["nodes"][0]["commit"]
+            times["createdAt"] = commit["committedDate"] = commit["checkSuites"]["nodes"][0]["createdAt"] = "2026-01-01T00:00:00Z"
         for clock, count in (((0, 29, 59), 0), ((0, 30, 0), 1)):
             now = datetime.datetime(2026, 1, 1, *clock, tzinfo=datetime.timezone.utc)
             stopped = type("Stopped", (datetime.datetime,), {"now": classmethod(lambda cls, tz, now=now: now)})
             with mock.patch.object(patrol.datetime, "datetime", stopped):
                 self.assertEqual(len(self.items(fx)), count, clock)
+                self.assertEqual(self.item(absent)["ops"], ["request-review"] * count, clock)
 
-    def test_一覧はmerge_prと同じ(self):
+    def test_一覧と依頼の本文はmerge_prと同じ(self):
         config = subprocess.run(["bash", str(REPO_ROOT / "scripts/merge-pr.sh"), "--show-config"], capture_output=True, text=True).stdout
+        self.assertEqual([json.loads(line.split("\t")[1]) for line in config.splitlines() if line.startswith("review-request\t")], [REQUEST])
         self.assertEqual([line.split("\t")[1] for line in config.splitlines() if line.startswith("check\t")], EXPECTED)
 
 
@@ -661,7 +719,12 @@ class 読み取りの失敗(収集):
             fx = self.busy()
             suites = fx["pr"]["apps"]["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]["checkSuites"]
             (suites if part == "suites" else suites["nodes"][0]["checkRuns"])["pageInfo"] = {"hasNextPage": True}
-            self.assert_fails(fx, "多すぎ")
+            self.assert_fails(fx, "全件を確かめられない")
+
+    def test_Codexの要約が壊れている(self):
+        fx = fixture()
+        fx["pr"]["comments"] = [[pr_comment(f"{CODEX}[bot]", "<!-- codex-review-state:v1 {壊れた} -->")]]
+        self.assert_fails(fx, "Codex の要約コメント")
 
     def test_headが確認中に変わった(self):
         fx = self.busy()
@@ -712,7 +775,11 @@ class 書き込み(収集):
         return self.fx["pr"]["threads"]["repository"]["pullRequest"]["reviewThreads"]["nodes"][0]["comments"]["nodes"]
 
     def commit(self, *keys, tree=None):
-        git(tree or self.tree, "commit", "-q", "--allow-empty", "-m", "直す\n\n" + "\n".join(f"Patrol-Item: {key}" for key in keys))
+        tree = tree or self.tree
+        with (tree / "fix.txt").open("a") as file:  # 差分が変わらなければ、再レビューは要らない
+            file.write("直した\n")
+        git(tree, "add", "fix.txt")
+        git(tree, "commit", "-q", "-m", "直す\n\n" + "\n".join(f"Patrol-Item: {key}" for key in keys))
 
     def remote(self):
         return git(WORK / "o/r.git", "for-each-ref", "--format=%(refname) %(objectname)")

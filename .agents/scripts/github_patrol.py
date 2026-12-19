@@ -17,13 +17,15 @@ apply は、GitHub を読み直して項目を作り直し、その操作が今�
 どちらも、このスクリプトのワークツリーを別のセッションが使っていれば、何もせずに終わる
 （collect は 1、apply は 3）。apply は、メインの作業ツリーからは動かない。
 
-チェックと自動レビューの読み方は scripts/merge-pr.sh と同じ定義を使う。一覧は --show-config から取り、
-取れない判定は、同じ応答を両方に渡すテスト（tests/test_github_patrol.py）で一致を確かめる。
+チェックと自動レビューの読み方は scripts/merge-pr.sh と同じ定義を使う。一覧と依頼の本文は --show-config から取り、
+自動レビューと待ちの起点の判定は、merge-pr.sh の関数をそのまま呼ぶ（merge_rules）。残りは、同じ応答を両方に渡すテスト
+（tests/test_github_patrol.py）で一致を確かめる。
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import datetime
 import json
 import os
@@ -32,6 +34,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import CodeType, SimpleNamespace
 from urllib.parse import quote, unquote
 
 import github_patrol_rules as rules
@@ -41,25 +44,12 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / ".claude/hooks"))
 import worktree_usage  # noqa: E402
 
-# git と gh の向き先を変える環境変数。merge-pr.sh と同じものを外す
-REDIRECTS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-             "GIT_NAMESPACE", "GIT_COMMON_DIR", "GIT_CONFIG", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_COUNT",
-             "GIT_CONFIG_PARAMETERS", "GH_REPO", "GH_HOST")
 GH_HOSTNAME = "github.com"
 TIMEOUT_SECONDS = 120
 EXCERPT_CHARS = 4000
 
 # 巡回が push した head へ、Codex の再レビューを依頼するか（ExecPlan 012「人が決めること」1 の A）
 REQUEST_CODEX_REVIEW = True
-# 依頼の本文。merge-pr.sh も同じ本文で依頼し、どちらも全文の一致を「依頼済み」と読む（二重に依頼しないため）。
-# %s は head の SHA
-REVIEW_REQUEST = "（AI〔merge-pr.sh〕が作成したコメントです）\n\n%s の再レビューをお願いします。\n@codex review"
-
-# merge-pr.sh の同じ名前の定数と同じ値（--show-config に出ないもの）
-REVIEW_WAIT = datetime.timedelta(minutes=30)
-UNPERFORMED = ("NEUTRAL", "SKIPPED")
-CHECKS_LIMIT = 100
-CODEX_STATE = re.compile(r"<!--\s*codex-review-state:v1\s*(\{.*?\})\s*-->", re.DOTALL)
 
 AI_LINE = "（AI〔巡回〕が作成したコメントです）"
 AI_TEXT = re.compile(r"（AI〔[^〕\n]*〕が作成した")
@@ -85,12 +75,14 @@ class Refused(Exception):
 # --- 外部コマンド ---------------------------------------------------------------
 
 
-def run(cmd: list[str]) -> tuple[int, str, str]:
+def run(cmd: list[str], binary: bool = False, stdin: bytes = b"") -> tuple[int, str | bytes, str]:
+    """(終了コード, 標準出力, 標準エラー)。binary なら標準出力をバイト列で返す（merge-pr.sh の run と同じ形）。"""
     try:
-        proc = subprocess.run(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT_SECONDS)
+        proc = subprocess.run(cmd, cwd=ROOT, input=stdin, capture_output=True, timeout=TIMEOUT_SECONDS)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ReadError(f"{cmd[0]} を実行できない: {exc}") from exc
-    return proc.returncode, proc.stdout.decode("utf-8", "replace"), proc.stderr.decode("utf-8", "replace").strip()
+    out = proc.stdout if binary else proc.stdout.decode("utf-8", "replace")
+    return proc.returncode, out, proc.stderr.decode("utf-8", "replace").strip()
 
 
 def output(cmd: list[str]) -> str:
@@ -188,8 +180,9 @@ class Repo:
 
     name: str
     checks: list[str]
-    reviewers: dict[str, str]  # 自動レビューの名前 → REST のログイン
     review_checks: dict[str, str]  # 自動レビューのチェック名 → 付けるアプリ
+    review_request: str  # 再レビューの依頼の本文。%s は head の SHA
+    merge_code: CodeType  # merge-pr.sh の関数と定数の定義
     permissions: dict[str, str | None] = field(default_factory=dict)
 
     def permission(self, login: str) -> str | None:
@@ -221,14 +214,28 @@ class Repo:
 
 
 def load_repo() -> Repo:
-    rows = [line.split("\t") for line in output(["bash", str(ROOT / "scripts/merge-pr.sh"), "--show-config"]).splitlines()]
-    repo = Repo(name=plans.origin_repo(ROOT),
-                checks=[row[1] for row in rows if row[0] == "check"],
-                reviewers={row[1]: row[2] for row in rows if row[0] == "reviewer"},
-                review_checks={row[1]: row[2] for row in rows if row[0] == "review-check"})
-    if not repo.checks or "Codex" not in repo.reviewers:
-        raise ReadError("merge-pr.sh --show-config に、期待するチェックか Codex が無い")
-    return repo
+    script = ROOT / "scripts/merge-pr.sh"
+    rows = [line.split("\t") for line in output(["bash", str(script), "--show-config"]).splitlines()]
+    requests = [json.loads(row[1]) for row in rows if row[0] == "review-request"]
+    checks = [row[1] for row in rows if row[0] == "check"]
+    if not checks or len(requests) != 1:
+        raise ReadError("merge-pr.sh --show-config に、期待するチェックか依頼の本文が無い")
+    return Repo(name=plans.origin_repo(ROOT), checks=checks, review_request=requests[0],
+                review_checks={row[1]: row[2] for row in rows if row[0] == "review-check"},
+                merge_code=merge_definitions(script.read_text(encoding="utf-8")))
+
+
+def merge_definitions(script: str) -> CodeType:
+    """merge-pr.sh の判定のコードから、import・関数・クラスと、大文字の定数だけを取り出す（確認とマージの流れは実行しない）。"""
+    code = script.split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+
+    def is_definition(node: ast.stmt) -> bool:
+        if isinstance(node, ast.Assign):
+            names = [target.id for target in node.targets if isinstance(target, ast.Name)]
+            return len(names) == len(node.targets) and all(n.isupper() and n not in ("NUMBER", "HEAD") for n in names)
+        return isinstance(node, (ast.Import, ast.FunctionDef, ast.ClassDef))
+
+    return compile(ast.Module([node for node in ast.parse(code).body if is_definition(node)], []), "merge-pr.sh", "exec")
 
 
 # --- PR -----------------------------------------------------------------------------
@@ -273,6 +280,20 @@ def load_pr(repo: Repo, number: int) -> PullRequest | None:
     comments = rest_list(f"repos/{repo.name}/issues/{number}/comments?per_page=100")
     marks = {mark for c in comments if (mark := repo.mark(c["user"], c["body"] or ""))}
     return PullRequest(number, info, report_only, commits, marks, comments)
+
+
+def merge_rules(repo: Repo, pr: PullRequest) -> SimpleNamespace:
+    """この PR を見る merge-pr.sh の関数。判定は merge-pr.sh のもの、読み取りは巡回のものを使う。"""
+    owner, name = repo.name.split("/")
+    scope: dict = {}
+    exec(repo.merge_code, scope)
+    scope.update(
+        REPO=repo.name, OWNER=owner, NAME=name, NUMBER=str(pr.number), HEAD=pr.head, run=run,
+        COMPARE_REF=f"refs/remotes/origin/{pr.info['baseRefName']}",
+        fetch_head=lambda: None,  # load_pr が取った。fork の head は取らないので、同じ差分と見なさない
+        paged_list=lambda endpoint, what: rest_list(endpoint), graphql=lambda query, what, **fields: graphql(query, **fields),
+        issue_comments=lambda: pr.comments, permission=repo.permission)
+    return SimpleNamespace(**scope)
 
 
 def plan_in_progress(branch: str, head: str) -> str | None:
@@ -417,81 +438,18 @@ def thread_items(repo: Repo, pr: PullRequest) -> list[dict]:
     return items
 
 
-# --- チェック（merge-pr.sh の check_checks・check_run_apps・review_base_time と同じ読み方） --------------
-
-CHECK_APPS_QUERY = """
-query($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) {
-      commits(last: 1) {
-        nodes { commit { oid checkSuites(first: 100) {
-          pageInfo { hasNextPage }
-          nodes { app { slug } checkRuns(first: 100) { pageInfo { hasNextPage } nodes { name } } }
-        } } }
-      }
-    }
-  }
-}
-"""
-
-TIMES_QUERY = """
-query($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) {
-      createdAt
-      timelineItems(last: 100, itemTypes: [READY_FOR_REVIEW_EVENT, HEAD_REF_FORCE_PUSHED_EVENT]) {
-        nodes { __typename ... on ReadyForReviewEvent { createdAt } ... on HeadRefForcePushedEvent { createdAt } }
-      }
-      commits(last: 1) {
-        nodes { commit { oid committedDate checkSuites(first: 100) { nodes { createdAt } } } }
-      }
-    }
-  }
-}
-"""
+# --- チェック（merge-pr.sh の check_checks と同じ読み方） ----------------------------------------------
 
 
-def query_head(repo: Repo, pr: PullRequest, query: str) -> tuple[dict, dict]:
-    """PR と、その head のコミット。"""
-    owner, name = repo.name.split("/")
-    data = graphql(query, owner=owner, name=name, number=pr.number)["repository"]["pullRequest"]
-    commit = data["commits"]["nodes"][0]["commit"]
-    if commit["oid"] != pr.head:
-        raise ReadError(f"#{pr.number} の head が確認中に変わった")
-    return data, commit
-
-
-def check_apps(repo: Repo, pr: PullRequest) -> dict[str, set[str | None]]:
-    """head のチェックの名前 → 付けたアプリ。"""
-    suites = query_head(repo, pr, CHECK_APPS_QUERY)[1]["checkSuites"]
-    if any(page["pageInfo"]["hasNextPage"] for page in [suites, *(suite["checkRuns"] for suite in suites["nodes"])]):
-        raise ReadError(f"#{pr.number} のチェックが多すぎて、全件を確かめられない")
-    apps: dict[str, set[str | None]] = {}
-    for suite in suites["nodes"]:
-        for check in suite["checkRuns"]["nodes"]:
-            apps.setdefault(check["name"], set()).add((suite["app"] or {}).get("slug"))
-    return apps
-
-
-def parse_time(text: str) -> datetime.datetime:
-    return datetime.datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
-
-
-def waited(repo: Repo, pr: PullRequest) -> bool:
+def waited(merge: SimpleNamespace) -> bool:
     """Ready 化と最後の push の遅い方から、待ち時間が過ぎたか。"""
-    data, commit = query_head(repo, pr, TIMES_QUERY)
-    events = {"ReadyForReviewEvent": [], "HeadRefForcePushedEvent": []}
-    for node in data["timelineItems"]["nodes"]:
-        events[node["__typename"]].append(node["createdAt"])
-    times = [*(events["ReadyForReviewEvent"] or [data["createdAt"]]), *events["HeadRefForcePushedEvent"],
-             commit["committedDate"], *(suite["createdAt"] for suite in commit["checkSuites"]["nodes"])]
-    return datetime.datetime.now(datetime.timezone.utc) - max(map(parse_time, times)) >= REVIEW_WAIT
+    return datetime.datetime.now(datetime.timezone.utc) - merge.review_base_time() >= merge.REVIEW_WAIT
 
 
 def failing_checks(repo: Repo, pr: PullRequest) -> dict[str, list[dict]]:
     """head で成功していないチェックの名前 → 結論と URL。実行中のものは含めない。"""
-    rollup = pr.info["statusCheckRollup"] or []
-    if len(rollup) >= CHECKS_LIMIT:
+    rollup, merge = pr.info["statusCheckRollup"] or [], merge_rules(repo, pr)
+    if len(rollup) >= merge.CHECKS_LIMIT:
         raise ReadError(f"#{pr.number} のチェックが多すぎて、全件を確かめられない")
     present, failed, unperformed = set(), {}, {}
     for item in rollup:
@@ -504,16 +462,16 @@ def failing_checks(repo: Repo, pr: PullRequest) -> dict[str, list[dict]]:
         present.add(name)
         if ignored:
             continue
-        is_review = item.get("__typename") == "CheckRun" and name in repo.review_checks and result in UNPERFORMED
+        is_review = item.get("__typename") == "CheckRun" and name in repo.review_checks and result in merge.UNPERFORMED
         (unperformed if is_review else failed).setdefault(name, []).append({"result": result, "url": url})
     if unperformed:
         # 自動レビューの未実施は失敗に数えない。名前だけを真似たチェックは数える
-        apps = check_apps(repo, pr)
+        apps = merge.check_run_apps(set(unperformed))
         for name, results in unperformed.items():
-            if apps.get(name) != {repo.review_checks[name]}:
+            if set(apps.get(name, [])) != {repo.review_checks[name]}:
                 failed.setdefault(name, []).extend(results)
     absent = [name for name in repo.checks if name not in present]
-    if absent and waited(repo, pr):
+    if absent and waited(merge):
         failed.update({name: [{"result": "未実行", "url": None}] for name in absent})
     return failed
 
@@ -534,42 +492,25 @@ def check_items(repo: Repo, pr: PullRequest) -> list[dict]:
     return items
 
 
-# --- 自動レビュー（merge-pr.sh の check_auto_reviews と同じ読み方） --------------------------------
-
-
-def codex_caught_up(repo: Repo, pr: PullRequest) -> bool:
-    """Codex のレビューが head に追い付いているか。"""
-    login = repo.reviewers["Codex"]
-    reviews = rest_list(f"repos/{repo.name}/pulls/{pr.number}/reviews?per_page=100")
-    reviewed = {r["commit_id"] for r in reviews if (r["user"] or {}).get("login") == login}
-    # 指摘が無いとレビューを付けず、要約コメントにレビューしたコミットを書く
-    for c in pr.comments:
-        match = CODEX_STATE.search(c["body"] or "") if (c["user"] or {}).get("login") == login else None
-        if not match:
-            continue
-        try:
-            review = json.loads(match.group(1)).get("code_review") or {}
-        except ValueError:
-            continue
-        if review.get("status") == "completed":
-            reviewed.add(review.get("commit_sha"))
-    return pr.head in reviewed
-
-
-def is_review_request(repo: Repo, comment: dict, head: str) -> bool:
-    """head の再レビューの依頼か。"""
-    body = (comment["body"] or "").replace("\r\n", "\n").strip()
-    return body == REVIEW_REQUEST % head and repo.role(comment["user"], body) == rules.AI
+# --- 自動レビュー（判定は merge-pr.sh の関数） --------------------------------------------------
 
 
 def stale_review_items(repo: Repo, pr: PullRequest) -> list[dict]:
-    if pr.info["isDraft"] or codex_caught_up(repo, pr):
+    if pr.info["isDraft"]:
         return []
-    key = make_key("review-stale", pr.number, pr.head)
+    merge = merge_rules(repo, pr)
+    commits = merge.codex_commits()
+    completed, in_progress = commits or ((), ())
+    if any(map(merge.same_change, completed)):
+        return []
+    # 来るはずのレビューがあれば依頼しない。一度も現れていない PR は、merge-pr.sh は待った後に依頼せず進むが、
+    # 巡回は依頼する（Ready 化の自動レビューは、始まらないことがある）
+    due = not any(map(merge.same_change, in_progress)) if commits else waited(merge)
     head_is_patrol = bool(pr.commits and pr.commits[0])
-    state = rules.stale_review_state(requested=any(is_review_request(repo, c, pr.head) for c in pr.comments))
-    ops = rules.stale_review_ops(state, head_is_patrol=head_is_patrol, request_enabled=REQUEST_CODEX_REVIEW, gate=pr.gate)
-    return [make_item(pr, "auto-review-stale", key, state=state, ops=ops, evidence={"head_is_patrol": head_is_patrol})]
+    state = rules.stale_review_state(requested=merge.review_requested_at() is not None)
+    ops = rules.stale_review_ops(state, head_is_patrol=head_is_patrol, request_enabled=REQUEST_CODEX_REVIEW and due, gate=pr.gate)
+    return [make_item(pr, "auto-review-stale", make_key("review-stale", pr.number, pr.head), state=state, ops=ops,
+                      evidence={"head_is_patrol": head_is_patrol, "expected": not due})]
 
 
 # --- 項目 -----------------------------------------------------------------------------
@@ -657,8 +598,10 @@ def apply(repo: Repo, key: str, op: str, body: str | None, worktree: Path | None
         return item["url"]
     if op == "request-review":
         head = item["evidence"]["head"]
-        comment = post_comment(repo, number, REVIEW_REQUEST % head)
-        confirm(is_review_request(repo, comment, head), "依頼を読み戻せない")
+        request = repo.review_request % head
+        comment = post_comment(repo, number, request)
+        confirm(comment["body"].replace("\r\n", "\n").strip() == request and repo.role(comment["user"], request) == rules.AI,
+                "依頼を読み戻せない")
         return comment["html_url"]
     if not thread:
         comment = post_comment(repo, number, body)
@@ -773,8 +716,9 @@ def main(argv: list[str] | None = None) -> int:
     command.add_argument("--body-file", type=Path, help=f"返信の本文（{'・'.join(sorted(REPLY_OPS))} で必須。印は付けない）")
     command.add_argument("--worktree", type=Path, help="直したコミットのあるワークツリー（fix で必須）")
     args = parser.parse_args(argv)
-    for name in REDIRECTS:
-        os.environ.pop(name, None)
+    # git と gh の向き先と、git の出力の形を環境変数で変えさせない（merge-pr.sh と同じ）
+    for name in [name for name in os.environ if name.startswith("GIT_") or name in ("GH_REPO", "GH_HOST")]:
+        del os.environ[name]
     return args.run(args)
 
 
