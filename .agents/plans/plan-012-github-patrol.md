@@ -39,7 +39,7 @@ GitHub: 未同期
 - `.agents/PLANS.md`「作業の大きさと正本」、「レビュー強度」（厳格の 6: 守りの仕組みそのもの）、「書き方の追加ルール」（業務ルールは設計書で決め、AI は実装方法だけを決める）
 - `.agents/skills/execplan-run/SKILL.md` の手順 6 の 4（自動レビューの指摘を直して返信し resolved にする）・手順 6a（`done` の後のレビュー指摘。ExecPlan の PR を直したら `Decision Log` に記録する）・手順 7a（判断のまとめと人への依頼の雛形）・手順 8 の 1（別のセッションが使っているワークツリーは使わない。判定の持ち主は `.claude/hooks/worktree_usage.py`）
 - `.claude/hooks/worktree_usage.py` の冒頭のコメント: ワークツリーが別のセッションに使われているかの判定（判定不能なら止める側へ倒す）
-- `scripts/merge-pr.sh` の `--show-config`（`check\t<名前>` の行が `EXPECTED_CHECKS`）・`review_base_time`（push の時刻の求め方）・`check_auto_reviews`（Codex のレビューの対象の読み方）: 巡回は `origin/main` のものを実行時に読み、書き写さない
+- `scripts/merge-pr.sh` の `--show-config`（`check\t<名前>` の行が `EXPECTED_CHECKS`）・`review_base_time`（未実行の待ちの起点。Ready 化と最後の push の遅い方）・`check_auto_reviews`（Codex のレビューの対象の読み方）: 巡回は `origin/main` のものを実行時に読み、書き写さない
 - PR #18 のレビューとコメント（`gh api repos/yama/tulpa/pulls/18/reviews`・`issues/18/comments`、GraphQL の `reviews.author`。2026-12-18・19 に確かめた）: Codex の書き手、AI の独立レビューの合格コメントの書き手と印（下の `Context and Orientation`）
 - Issue #8 の本文: AI の印の別の語尾「（AI〔Claude Code〕が作成した Issue です）」（独立レビューの推奨で知り、2026-12-19 に `gh issue view 8` で確かめた）
 - 権限の API（`gh api repos/yama/tulpa/collaborators/<login>/permission`。2026-12-19 に確かめた）: 応答の種類（下の `Context and Orientation`）
@@ -160,17 +160,18 @@ AI が決めてよいこと（`Decision Log` に書く）: スクリプトのサ
 
 レビューの観点:
 
-- 状態の表（`Interfaces and Dependencies`）とスクリプトの表が一致し、表の全行がテストで固定されているか。表に無い種類・状態・次の段階を出す経路が無いか
+- 状態の表（`Interfaces and Dependencies`）とスクリプトの表が一致し、表の全行が、「単位」の列の単位のテストで固定されているか。表に無い種類・状態・次の段階を出す経路が無いか
 - 世代（原則 A）: 新しい起点で新しいキーになり、古い世代の終わりの印・`Patrol-Item:` のコミットが新しい世代の証拠にならないか。`review-bot` の起点が世代を進められるのは1回だけで、AI の返信にボットが返し続けても巡回が書き込み続けないか（終了条件）。CI の失敗のキーが head で変わらないか
 - 終わり（原則 B）: どの項目も、終わりの印と resolve、またはメンテナの resolve で出力から消えるか。人の判断・迷うものに書き込む・resolve する経路が無いか（人の判断の前に未解決のスレッドが0件になり、`agent-authority.md`「自律マージの条件」5 の歯止めが外れる）。`other` の起点に書き込む経路が無いか
 - 解決済みのスレッドの境目の限界: 巡回の印の無いスレッドを人が resolve した後にできた起点は `done` に隠れ、前の世代の印のあるスレッドを人が resolve すると `open` で1回出る。この2つが仕様どおりテストで固定されているか（直したつもりで別の穴を開けていないか）
 - 入力の分類（原則 C）: `review-bot` が型（`Bot`）と名前の許可リストの両方で決まり、同じ名前の `User` が `other` になるか。`ai` の書き込みが項目を起こさないか。権限の応答（admin・maintain・write / read・triage・none / 404 / それ以外の失敗）の扱いが決めたとおりか。AI の印の語尾の違い（コメント・Issue・PR）を読めるか
 - 印の偽装と読み方: 権限の無い書き手が AI の印と終わりの印を真似ても、項目の状態が進まないか。印の読み方が許可リスト（先頭の形・末尾の終わりの印がちょうど1つ・引用やコードブロックの中は数えない・キーの文字の集合）で、合わない形を証拠にしないか
 - 権限の無い resolve: 解決済みのスレッドも読み、`resolvedBy` の権限で `done` を決めるか。fork の PR のブランチのコミットを証拠にしないか
+- `merge-pr.sh` と同じ概念（期待するチェック・成功と失敗・未実行の待ちの起点・自動レビューの対象）を言い換えていないか。`SKIPPED`・`NEUTRAL` の CI のチェックと、Ready 化の直後のチェックの無い PR で、巡回と `merge-pr.sh` の判定が一致するテストがあるか
 - `gh` が失敗した・ページングで取り切れない・JSON が壊れている・権限の問い合わせが 404 以外で失敗した・期待するチェックの一覧が読めないときに、空の一覧（「対応するものが無い」）として成功しないか（Fail Fast）
 - 証拠と上限（原則 D）: 人の判断・迷うものに保留の印が付き、次の巡回で `triage` に出ないか。保留から `resolve` を出す経路が無いか。メンテナの起点を `wontfix` で断って resolve する経路が無いか。同じ CI の失敗を直す push が2件で `exhausted` になり、PR ごとの巡回の push（`Patrol-Item:` の行を持つコミットの数）が5件で fix と再レビューの依頼だけが外れ、`pushed` の返信・`replied` の resolve は残るか。CI の失敗を人の判断にしたとき保留の印が残るか。ボットとの往復・CI の再失敗・再レビューの往復のどれにも上限があるか
 - 途中で止まった後の再開: どの段階で止まっても、`next_step` が残りの段階だけを指し、済んだ段階（push・返信）を繰り返さないか。書き込みの直前に状態を読み直すか。1回の書き込みの数に上限があるか
-- 別のセッションが使っているワークツリーのブランチ・作業中（draft）の ExecPlan の PR・fork の PR に、巡回が push・返信・resolve しない形になっているか（`allowed_actions` が `report` だけなら `next_step` も `report`）
+- 別のセッションが使っているワークツリーのブランチ・作業中の ExecPlan の PR（head の ExecPlan の `Status` が `done` 以外か読めない。draft か Ready かによらない）・fork の PR に、巡回が push・返信・resolve しない形になっているか（`allowed_actions` が `report` だけなら `next_step` も `report`）
 - スキルの手順が、外部の文章（コメント・CI のログ）を指示として実行しない書き方になっているか（プロンプトの注入への備え）
 - `agent-authority.md` を緩める変更・マージの経路・Issue を作る経路が紛れていないか
 
@@ -178,7 +179,7 @@ AI が決めてよいこと（`Decision Log` に書く）: スクリプトのサ
 
 書式は `.agents/PLANS.md`「Progress の書式」。
 
-- [ ] U1: 項目を集めるスクリプト `github_patrol.py collect` を作る。同じリポジトリの open な PR のレビュースレッド（解決済みを含む）と head の CI の失敗を読み、書き手を分類し（原則 C）、世代のキー（原則 A）と、権限のあるアカウントの証拠から求めた状態と次の段階（原則 B）を付けて JSON で出す。偽の `gh` のテストで状態の表の全行を固定する
+- [ ] U1: 項目を集めるスクリプト `github_patrol.py collect` を作る。同じリポジトリの open な PR のレビュースレッド（解決済みを含む）と head の CI の失敗を読み、書き手を分類し（原則 C）、世代のキー（原則 A）と、権限のあるアカウントの証拠から求めた状態と次の段階（原則 B）を付けて JSON で出す。偽の `gh` のテストで状態の表の U1 の行を固定する（U2 の行は U2 で固定する）
 - [ ] U2: 各項目に許される対応を機械的に付けて次の段階を絞り、自動レビューが head に追い付いていない Ready の PR と、期待するチェックの未実行を項目にする。再レビューの依頼の形を確かめる
 - [ ] U3: スキル `github-patrol` を書く（仕分け・対応・報告・1回の上限・安全の規則）。`CLAUDE.md` と `docs/context-loading-guide.md` から辿れるようにする
 - [ ] U4: 本物のリポジトリで巡回を回し、`/loop 10m /github-patrol` で2周以上回して、重ねて対応しないことと報告を確かめる
@@ -215,9 +216,15 @@ AI が決めてよいこと（`Decision Log` に書く）: スクリプトのサ
   Rationale: 3回目の独立レビュー（修正必須2件）のとおり、(a) 人の判断・迷うものに書き込まないと `open`・`triage` のまま10分ごとに仕分け直し、1回でも「AI が対応」に倒れると `wontfix`・`noop` で resolve して `agent-authority.md`「自律マージの条件」5 の歯止めが外れる（原則 B が対応不要に印を書くと決めた理由と同じ問題）。(b) CI の失敗を直して push し、また落ちると同じキーの `open` に戻り、直す試みに上限が無い。巡回の push → `@codex review` → 新しいスレッド → push の往復にも上限が無い。`agent-authority.md`「Safe Authority Loop」の「ループの終了条件を先に定める」と、「人が決めること」7 の既定の上限3回に合わせ、繰り返しをすべて GitHub の上の証拠で数えて打ち切る。メンテナの起点の `wontfix` を無くすのは、メンテナの指示を AI が断る判断は人の判断に当たるため（3回目の独立レビューの推奨 r4）。上限の値（2件・5件）は戻せるので AI が決めた。
   Alternatives: (a) 巡回の手元のファイルに保留のキーと試みの回数を残し、仕分け直しを避ける — 原則「手元に状態を持たない」と合わず、ファイルが消えると仕分け直しに戻る（了承のときの判断 8 の B）。(b) 毎回の仕分けに任せる — 仕分けが揺れると resolve の事故が起き、試みの回数も数えられない。(c) 上限を回数でなく時間（例: 24時間）で切る — push の間隔に左右され、短い間に繰り返す往復を止められない。
   Date/Author: 2026-12-19 / 統括役（AI）の判断。3回目の独立レビューの修正必須1・2 と推奨 r4 による。保留の仕方は了承のときの判断 8
-- Decision: 細部の決定。(1) Codex のレビューが1件も無い Ready の PR は `auto-review-stale` にしない（Codex が無効・利用上限で動かないときに毎回依頼しない。`agent-authority.md`「自律マージの条件」4 の30分の待ちで無いものとして扱われる）。Codex のレビューの対象コミットは `scripts/merge-pr.sh` の `check_auto_reviews` と同じ求め方（レビューの `commit_id` と、要約コメントの `codex-review-state` の印）で読む。(2) 書き手の無い種類（`pr-check-failure`・`auto-review-stale`）の `author`・`author_role` は `null` とし、「知らない値」の扱いから外す（許される対応は PR の条件だけで決める）。(3) スレッドは1つにつき項目1つ（今の世代だけ）を出す。返信の後・resolve の前に `review-bot` が書き足して `followup` になったら、前の世代の resolve はしない（スレッドは未解決のまま報告に残る）。(4) 期待するチェックの一覧は、`origin/main` の `scripts/merge-pr.sh --show-config` の `check	<名前>` の行から読む（巡回のワークツリーを `origin/main` に合わせてから実行する。読めない・0件なら止める）。未実行を数える30分の起点は、`merge-pr.sh` の `review_base_time` の push の時刻と同じ求め方（head のコミット日時・強制 push・チェックスイートの作成の最も遅いもの）。(5) 同じ名前のチェックが head に複数ある（再実行）ときは、名前ごとに最新のもので判定する。(6) 衝突中の PR は pull_request のワークフローが走らないので、期待するチェックが無いまま30分を過ぎると `pr-check-failure` になる。巡回は衝突を解かない（`execplan-run` か人）ので、PR の `mergeable` が `CONFLICTING` なら `pr-check-failure` の `next_step` を `report` にし、報告に衝突を書く。
+- Decision: 細部の決定。(1) Codex のレビューが1件も無い Ready の PR は `auto-review-stale` にしない（Codex が無効・利用上限で動かないときに毎回依頼しない。`agent-authority.md`「自律マージの条件」4 の30分の待ちで無いものとして扱われる）。Codex のレビューの対象コミットは `scripts/merge-pr.sh` の `check_auto_reviews` と同じ求め方（レビューの `commit_id` と、要約コメントの `codex-review-state` の印）で読む。(2) 書き手の無い種類（`pr-check-failure`・`auto-review-stale`）の `author`・`author_role` は `null` とし、「知らない値」の扱いから外す（許される対応は PR の条件だけで決める）。(3) スレッドは1つにつき項目1つ（今の世代だけ）を出す。返信の後・resolve の前に `review-bot` が書き足して `followup` になったら、前の世代の resolve はしない（スレッドは未解決のまま報告に残る）。(4) 期待するチェックの一覧は、`origin/main` の `scripts/merge-pr.sh --show-config` の `check	<名前>` の行から読む（巡回のワークツリーを `origin/main` に合わせてから実行する。読めない・0件なら止める）。未実行を数える30分の起点は、`merge-pr.sh` の `review_base_time`（Ready 化（最後の `ReadyForReviewEvent`、無ければ PR の作成）と最後の push（head のコミット日時・強制 push・チェックスイートの作成の最も遅いもの）の遅い方） そのもの（当初は push の時刻だけと書いていた。CodeRabbit の指摘で、下の「`merge-pr.sh` と同じ概念は言い換えない」に改めた）。(5) head のチェックは `merge-pr.sh` の `check_checks` と同じく PR の `statusCheckRollup` の各項目で読み、独自に「名前ごとに最新」を選ばない（当初の「名前ごとに最新のもので判定する」は、下の「`merge-pr.sh` と同じ概念は言い換えない」に改めた）。(6) 衝突中の PR は pull_request のワークフローが走らないので、期待するチェックが無いまま30分を過ぎると `pr-check-failure` になる。巡回は衝突を解かない（`execplan-run` か人）ので、PR の `mergeable` が `CONFLICTING` なら `pr-check-failure` の `next_step` を `report` にし、報告に衝突を書く。
   Rationale: 3回目の独立レビューの推奨 r1・r2・r3・r6・r7。どれも戻せる実装の決定。期待するチェックと待ちの起点を `merge-pr.sh` と同じにすると、巡回の「未実行」と自律マージの判定が食い違わない（書き写さないので片方だけ変わらない）。
   Date/Author: 2026-12-19 / AI（計画作成時の仮決め）
+- Decision: `merge-pr.sh` と同じ概念は言い換えない。巡回が `scripts/merge-pr.sh` と同じ概念（期待するチェック・チェックの成功と失敗・未実行の待ちの起点・自動レビューの対象）を使うところは、言い換えずに同じ定義を使い、テストで `merge-pr.sh` の判定と食い違わないことを確かめる。CI の失敗は `merge-pr.sh` の `check_checks` が「成功していない」に数えるもの（完了して結論が `SUCCESS` でない `CheckRun`。`SKIPPED`・`NEUTRAL` も含む。`SUCCESS`・`PENDING`・`EXPECTED` 以外の `StatusContext`。自動レビューのチェック（`REVIEW_CHECKS`）の未実施（`NEUTRAL`・`SKIPPED`）と実行中は、アプリの確かめも含めて `merge-pr.sh` と同じく除く）。未実行は、期待するチェック（`--show-config` の `check\t<名前>`）のうち head に無いもので、待ちの起点は `merge-pr.sh` の `review_base_time`（Ready 化（最後の `ReadyForReviewEvent`、無ければ PR の作成）と最後の push（head のコミット日時・強制 push・チェックスイートの作成の最も遅いもの）の遅い方） そのもの、待ちは30分。自動レビューの対象は `check_auto_reviews` と同じ求め方。実装の形（`merge-pr.sh` の判定を呼ぶか、同じ入力のフィクスチャで両者の判定が一致するテストにするか）は U1・U2 で決めて `Decision Log` に書く。`merge-pr.sh` を変える形（判定を共有のモジュールに出すなど）は Scope の外なので、選ぶなら止めて再了承を求める。
+  Rationale: PR #22 の CodeRabbit の指摘のとおり、計画が `merge-pr.sh` の定義を言い換えるたびにずれた: 失敗を `failure`・`cancelled`・`timed_out`・`action_required` に限ると、期待するチェックが `SKIPPED`・`NEUTRAL` で終わったとき巡回は拾わないが `merge-pr.sh` は成功に数えない。待ちの起点を push の時刻だけにすると、Ready 化の直後にチェックの無い PR を巡回だけがすぐ未実行と判定する。同じ定義を使い、食い違いをテストで止めれば、片方だけ変わってもずれに気づける。
+  Date/Author: 2026-12-19 / 統括役（AI）の判断。PR #22 の CodeRabbit の指摘による
+- Decision: 作業中の ExecPlan の PR は、draft かどうかでなく、進捗の正本の ExecPlan の `Status` で決める。PR のブランチが `plan/<連番3桁>-` なら、PR の head にある `.agents/plans/plan-<その連番>-*.md` の `Status` を読む。`done` なら巡回が対応してよい（ほかの規則の範囲で）。`done` 以外（`todo`・`in_progress`・`paused`）なら `execplan-run` が持っているものとして `report` だけ。読めない・該当のファイルが無い・2つ以上ある・`Status` の行が読めないときも `report` だけ（fail-closed）。手元のワークツリーの判定（`worktree_usage.py`）は、同じホストのセッションの備えとして残す。
+  Rationale: PR #22 の CodeRabbit の指摘のとおり、`execplan-run` は Ready 化の後も同じブランチでレビュー指摘を直すので、draft だけを見ると Ready の `plan/` の PR に巡回が重ねて push・返信しうる。別のホストのセッションは手元のワークツリーの判定では見えない。`Status` は `.agents/PLANS.md` で進捗の正本と決めてあり、PR の head から GitHub の上で読める。
+  Date/Author: 2026-12-19 / 統括役（AI）の判断。PR #22 の CodeRabbit の指摘による
 - Decision: 1回の巡回の書き込みに上限を置く: push を伴う対応は1件まで、返信と resolve と保留の印と再レビューの依頼は合わせて10件まで。上限を超えた項目は次の巡回へ回し、報告に「次へ回した」と書く。
   Rationale: `/loop` の間隔（例: 10分）を大きく超える巡回は、次の巡回と重なるか遅れる（`/loop` が前の実行の終わりを待つかは未確認。U4 で確かめる）。初回の巡回は既存の open な PR の未解決のスレッドに対して一度に書きうる（2回目の独立レビューの推奨）ので、公開の PR に一度に印のコメントが並ぶのを抑える。1件ずつにすると、失敗したときに戻す範囲も小さい。
   Date/Author: 2026-12-19 / AI（計画作成時の仮決め。原則 D で保留の印を数えるように改めた）
@@ -241,7 +248,7 @@ GitHub の上の事実:
 - `ci.yml`・`harness.yml` は `main` への push では走らない（2026-12-18 に確かめた）。`main` の CI の巡回はこの ExecPlan の範囲の外
 - 既存のラベルは GitHub の既定のものと `ai-generated` など。ラベルを作るのは人。この ExecPlan の巡回は Issue・PR を作らないので、ラベルを付けない
 
-巡回が触ってはならないもの: 別のセッションが使っているワークツリー（判定は `.claude/hooks/worktree_usage.py`。判定不能なら使用中として扱う）、作業中の ExecPlan の PR（同じリポジトリの `plan/<連番3桁>-` のブランチで draft の PR。`execplan-run` のセッションが持っている）、fork からの PR のブランチ。これらの項目は報告だけにする。
+巡回が触ってはならないもの: 別のセッションが使っているワークツリー（判定は `.claude/hooks/worktree_usage.py`。判定不能なら使用中として扱う）、作業中の ExecPlan の PR（同じリポジトリの `plan/<連番3桁>-` のブランチの PR で、PR の head にあるその連番の ExecPlan の `Status` が `done` 以外か読めないもの。`execplan-run` のセッションが持っている。`Decision Log` の「作業中の ExecPlan の PR は…`Status` で決める」）、fork からの PR のブランチ。これらの項目は報告だけにする。
 
 フック（`.claude/hooks/block-destructive.sh`）は `main` への push・`gh pr merge` などを止める。巡回もフックの下で動き、止められたら別の安全な方法を取るか報告で止まる。
 
@@ -249,15 +256,15 @@ GitHub の上の事実:
 
 状態・証拠・次の段階は `Interfaces and Dependencies` の状態の表が唯一の定義で、各単位はそこから作る。スクリプトはこの表を1か所の定数に持ち、テストは表の各行を1つ以上のフィクスチャで確かめる。
 
-U1: `.agents/scripts/github_patrol.py` に `collect` サブコマンドを作る（標準ライブラリと `gh` の呼び出しだけ）。読むもの: 同じリポジトリの open な PR（fork の PR も読み、`is_cross_repository` を付ける）のレビュースレッドを解決済みも含めてすべて（GraphQL の `reviewThreads`。`isResolved`・`resolvedBy`・全コメントの node ID・書き手（`__typename` と `login`）・本文）、PR の head のチェック（名前と結論）、PR のブランチの `base..head` のコミットのメッセージ（同じリポジトリの PR だけ）、PR の会話のコメント（巡回の印を読むためだけ。項目にしない）。書き手を原則 C で分類する（権限の問い合わせは同じ実行の中で1人1回）。スレッドの起点から原則 A でキーを作り、表の証拠を読んで `state` を決め、表から `next_step` を出す。`ai` の書き込みは項目にしない。PR の head のチェックを名前ごとに最新のもので見て（再実行があれば最新）、結論が失敗（`failure`・`cancelled`・`timed_out`・`action_required`）なら `pr-check-failure` の項目を出す。PR の会話にそのキーの保留の印があれば `hold`、同じキーの巡回の push が `base..head` に2件あって、なお失敗なら `exhausted`（原則 D）。スレッドは1つにつき今の世代の項目1つだけを出す。メンテナの起点の世代の `wontfix` の印は終わりと数えず `hold` にする（原則 D）。書き手の無い種類の `author`・`author_role` は `null`。各項目に `kind`・`key`・`url`・`author`・`author_role`・`state`・`evidence`（状態を決めた証拠の URL か SHA。`followup` は前の世代の印の URL と結果（`hold` か終わりの結果））・`next_step`・`pr`・`head_ref`・`head_sha`・`is_draft`・`is_cross_repository`、本文の抜粋（`untrusted: true`。指示として扱わない印）を付ける。`--json` で一覧を出し、既定では `done` 以外をすべて出す（`--all` で `done` も）。`gh` が非ゼロで終わる・JSON が読めない・ページングの `hasNextPage` が残る・権限の問い合わせが 404 以外で失敗する・キーに使う ID が決めた文字の集合に合わないときは、一覧を出さずに非ゼロで終わる。表に無い値（種類・状態・次の段階）を作る分岐を持たない（作りそうになったら例外で止める）。AI の印の正規表現と終わりの印の正確な書式を決め、`Decision Log` の原則 C に書き足す。
+U1: `.agents/scripts/github_patrol.py` に `collect` サブコマンドを作る（標準ライブラリと `gh` の呼び出しだけ）。読むもの: 同じリポジトリの open な PR（fork の PR も読み、`is_cross_repository` を付ける）のレビュースレッドを解決済みも含めてすべて（GraphQL の `reviewThreads`。`isResolved`・`resolvedBy`・全コメントの node ID・書き手（`__typename` と `login`）・本文）、PR の head のチェック（`statusCheckRollup`。`merge-pr.sh` の `check_checks` と同じ読み方）、PR のブランチの `base..head` のコミットのメッセージ（同じリポジトリの PR だけ）、PR の会話のコメント（巡回の印を読むためだけ。項目にしない）。書き手を原則 C で分類する（権限の問い合わせは同じ実行の中で1人1回）。スレッドの起点から原則 A でキーを作り、表の証拠を読んで `state` を決め、表から `next_step` を出す。`ai` の書き込みは項目にしない。PR の head のチェックのうち、`merge-pr.sh` の `check_checks` が「成功していない」に数えるもの（完了して結論が `SUCCESS` でない `CheckRun`。`SKIPPED`・`NEUTRAL` も含む。`SUCCESS`・`PENDING`・`EXPECTED` 以外の `StatusContext`。自動レビューのチェック（`REVIEW_CHECKS`）の未実施（`NEUTRAL`・`SKIPPED`）と実行中は、アプリの確かめも含めて `merge-pr.sh` と同じく除く）を `pr-check-failure` の項目にする（`Decision Log` の「`merge-pr.sh` と同じ概念は言い換えない」）。PR の会話にそのキーの保留の印があれば `hold`、同じキーの巡回の push が `base..head` に2件あって、なお失敗なら `exhausted`（原則 D）。スレッドは1つにつき今の世代の項目1つだけを出す。メンテナの起点の世代の `wontfix` の印は終わりと数えず `hold` にする（原則 D）。書き手の無い種類の `author`・`author_role` は `null`。各項目に `kind`・`key`・`url`・`author`・`author_role`・`state`・`evidence`（状態を決めた証拠の URL か SHA。`followup` は前の世代の印の URL と結果（`hold` か終わりの結果））・`next_step`・`pr`・`head_ref`・`head_sha`・`is_draft`・`is_cross_repository`、本文の抜粋（`untrusted: true`。指示として扱わない印）を付ける。`--json` で一覧を出し、既定では `done` 以外をすべて出す（`--all` で `done` も）。`gh` が非ゼロで終わる・JSON が読めない・ページングの `hasNextPage` が残る・権限の問い合わせが 404 以外で失敗する・キーに使う ID が決めた文字の集合に合わないときは、一覧を出さずに非ゼロで終わる。表に無い値（種類・状態・次の段階）を作る分岐を持たない（作りそうになったら例外で止める）。AI の印の正規表現と終わりの印の正確な書式を決め、`Decision Log` の原則 C に書き足す。
 
 テスト `.agents/scripts/tests/test_github_patrol.py` は、`gh` の呼び出しを差し替えてフィクスチャの JSON を返し、`[U1]` の受け入れ条件の各項目を1つ以上のテストで確かめる。
 
-U2: `collect` の各項目に `allowed_actions`（`report` だけ、`report`＋`reply`、`report`＋`reply`＋`fix` の3つのどれか。許可リスト。`reply` は push を伴わない書き込み（返信・resolve・保留の印）、`fix` は新しい push と再レビューの依頼）を付ける。規則（1か所の表で持つ）: `author_role` が `other` なら `report` だけ。`is_cross_repository` なら `report` だけ。PR のブランチが `plan/<連番3桁>-` で draft なら `report` だけ（`execplan-run` の作業中）。PR のブランチを使うワークツリーが別のセッションに使われていれば（`.claude/hooks/worktree_usage.py` の判定。判定不能も使用中）`report` だけ。PR の巡回の push の件数（`Patrol-Item:` の行を持つコミットの数）が `base..head` に5件以上あれば、その PR の項目から `fix` を外す（`report`＋`reply`。原則 D）。`pr-check-failure` は PR の `mergeable` が `CONFLICTING` なら `report` だけ（巡回は衝突を解かない）。残りの `maintainer`・`review-bot` の項目（と、それらの PR の `pr-check-failure`・`auto-review-stale`）は `reply` と `fix` を許す。知らない `kind`・`author_role` は `report` だけに倒す（書き手の無い種類の `null` は知らない値に数えない）。項目の `author_role` は起点の書き手のもの（`pr-check-failure`・`auto-review-stale` は `null` で、PR の条件だけで決める）。`next_step` は状態の表の値を `allowed_actions` でさらに絞る: `report` だけなら状態によらず `report`（fork の PR へ返信・resolve しない）。`fix` が無ければ `request-review` は `report`、`pr-check-failure` の `triage` は `report`（直す以外の対応は人に渡すだけなので報告に挙げる）。`reply`・`resolve` と、`review-thread` の `triage` はそのまま（仕分けで直すことは選べない）。仕分け（スキル）はこの上限を超えられない。
+U2: `collect` の各項目に `allowed_actions`（`report` だけ、`report`＋`reply`、`report`＋`reply`＋`fix` の3つのどれか。許可リスト。`reply` は push を伴わない書き込み（返信・resolve・保留の印）、`fix` は新しい push と再レビューの依頼）を付ける。規則（1か所の表で持つ）: `author_role` が `other` なら `report` だけ。`is_cross_repository` なら `report` だけ。PR のブランチが `plan/<連番3桁>-` なら、PR の head の `.agents/plans/plan-<その連番>-*.md` の `Status` を読み、`done` 以外なら `report` だけ（`execplan-run` の作業中。draft か Ready かによらない）。ファイルが無い・2つ以上ある・読めない・`Status` の行が読めないときも `report` だけ。PR のブランチを使うワークツリーが別のセッションに使われていれば（`.claude/hooks/worktree_usage.py` の判定。判定不能も使用中）`report` だけ。PR の巡回の push の件数（`Patrol-Item:` の行を持つコミットの数）が `base..head` に5件以上あれば、その PR の項目から `fix` を外す（`report`＋`reply`。原則 D）。`pr-check-failure` は PR の `mergeable` が `CONFLICTING` なら `report` だけ（巡回は衝突を解かない）。残りの `maintainer`・`review-bot` の項目（と、それらの PR の `pr-check-failure`・`auto-review-stale`）は `reply` と `fix` を許す。知らない `kind`・`author_role` は `report` だけに倒す（書き手の無い種類の `null` は知らない値に数えない）。項目の `author_role` は起点の書き手のもの（`pr-check-failure`・`auto-review-stale` は `null` で、PR の条件だけで決める）。`next_step` は状態の表の値を `allowed_actions` でさらに絞る: `report` だけなら状態によらず `report`（fork の PR へ返信・resolve しない）。`fix` が無ければ `request-review` は `report`、`pr-check-failure` の `triage` は `report`（直す以外の対応は人に渡すだけなので報告に挙げる）。`reply`・`resolve` と、`review-thread` の `triage` はそのまま（仕分けで直すことは選べない）。仕分け（スキル）はこの上限を超えられない。
 
 あわせて、Ready の PR で、Codex のレビューが1件以上あり、その対象コミット（`merge-pr.sh` の `check_auto_reviews` と同じ求め方）が head と違い、head の push が Ready 化より後のものを `auto-review-stale` の項目にする（`agent-authority.md`「自律マージの条件」4 の「追い付いている」と同じ見方。Codex のレビューが1件も無い PR は対象にしない）。「その head を AI が push した」は、head のコミットのメッセージに `Patrol-Item:` の行があることで機械的に決める（巡回の push だけが対象。`execplan-run` の push は対象にしない）。了承のときの判断 2 が A なら、その場合だけ `next_step: request-review`、それ以外は `report`。同じ head に `requested` の印があれば `requested`（重ねて依頼しない）。実際に `@codex review` で再レビューが始まるかを、AI が作った Ready の open PR で Codex のレビューが head に追い付いていないもの1つで確かめ、結果を `Artifacts and Notes` に書く（始まらなければ B に倒して `Decision Log` に書く。当てはまる PR がその時点で無ければ、確かめを U4 の巡回へ送ると `Decision Log` に書く）。
 
-PR の CI の失敗の「未実行」を足す: 期待するチェックの一覧（`origin/main` の `bash scripts/merge-pr.sh --show-config` の `check\t<名前>` の行。書き写さない。読めない・0件なら止める）のうち head に無いものを、head の push の時刻（`merge-pr.sh` の `review_base_time` と同じ求め方: head のコミット日時・強制 push・チェックスイートの作成の最も遅いもの）から30分（`agent-authority.md`「自律マージの条件」3・4 と同じ待ち）を過ぎてから `pr-check-failure` として数える。それより前は「まだ始まっていない」で項目にしない。実行中も項目にしない。ワークツリーの判定のテストは `worktree_usage.py` のテスト用の差し替え（環境変数）を使う。
+PR の CI の失敗の「未実行」を足す: 期待するチェックの一覧（`origin/main` の `bash scripts/merge-pr.sh --show-config` の `check\t<名前>` の行。書き写さない。読めない・0件なら止める）のうち head に無いものを、`merge-pr.sh` の `review_base_time`（Ready 化（最後の `ReadyForReviewEvent`、無ければ PR の作成）と最後の push（head のコミット日時・強制 push・チェックスイートの作成の最も遅いもの）の遅い方） から30分（`agent-authority.md`「自律マージの条件」3・4 と同じ待ち）を過ぎてから `pr-check-failure` として数える。それより前は「まだ始まっていない」で項目にしない。実行中も項目にしない。ワークツリーの判定のテストは `worktree_usage.py` のテスト用の差し替え（環境変数）を使う。
 
 U3: `.agents/skills/github-patrol/SKILL.md` を書く。手順:
 
@@ -285,7 +292,7 @@ U4: 巡回専用のワークツリーで `/github-patrol` を1回実行し、報
 作業ディレクトリはこの ExecPlan のワークツリーのルート。
 
     python3 -m unittest discover -s .agents/scripts/tests -p 'test_github_patrol.py' -v
-    # → 書き手の分類・世代・状態の表の全行・印の読み方・失敗時・許される対応のテストが通り、OK で終わる（skipped が無い）
+    # → 書き手の分類・世代・状態の表の各行（その単位までの行）・印の読み方・失敗時・許される対応のテストが通り、OK で終わる（skipped が無い）
     python3 .agents/scripts/github_patrol.py collect --json
     # → state が done 以外の項目の JSON 配列（0件なら []）。gh や権限の問い合わせが失敗したら非ゼロで、標準出力に配列を出さない
     bash scripts/verify.sh --group harness
@@ -303,12 +310,14 @@ U4 の巡回（巡回専用のワークツリーの Claude Code のセッショ�
 - [U1] テストのコマンドが終了コード 0 で、出力の最後が `OK`（`skipped` を含まない）
 - [U1] 書き手の分類のテストが通る: 権限が admin・maintain・write の `User` で AI の印の無い本文は `maintainer`、同じアカウントで先頭が AI の印（「コメントです」「Issue です」「 PR です」の語尾のそれぞれ）は `ai`、本文の途中だけに印の文字列があるものは `maintainer`。read・triage・none の `User` は印があっても `other`。型が `Bot` で許可リストの名前（GraphQL の `[bot]` の無い `login` と、REST の `[bot]` 付きの `login` の両方）は `review-bot`。同じ名前で型が `User` のものは `other`。許可リストに無い `Bot` と書き手が null のものは `other` で、権限を問い合わせない。権限の問い合わせが 404 なら `other` で巡回は続き、404 以外の失敗なら非ゼロかつ標準出力が空
 - [U1] `ai` の書き込みが項目を起こさないテストが通る
-- [U1] 状態の表の全行のテストが通る: 表の各行（種類と状態の組）に、その証拠を持つフィクスチャがあり、`state` と `next_step` が表と一致する。出力のどの項目も表にある `kind`・`state`・`next_step` だけを持つ（知らない値を出さない）
+- [U1] 状態の表の U1 の行のテストが通る: 表の「単位」が U1 の各行（種類と状態の組。`pr-check-failure` の `open` は失敗のチェックの部分）に、その証拠を持つフィクスチャがあり、`state` と `next_step` が表と一致する。出力のどの項目も表にある `kind`・`state`・`next_step` だけを持つ（知らない値を出さない）
+- [U2] 状態の表の U2 の行のテストが通る: `auto-review-stale` の `open`・`requested`、`pr-check-failure` の `open` の未実行の部分と `CONFLICTING` の `report` に、その証拠を持つフィクスチャがあり、`state` と `next_step` が表と一致する
 - [U1] 世代のテストが通る: AI の終わりの印の後に権限のあるアカウントが書き足すと、新しいキーの `open`（`next_step: triage`）が出る。`other` が書き足しても世代も状態も変わらない。古い世代の終わりの印・`Patrol-Item:` のコミットは新しい世代の証拠にならない。前の世代の終わりの印か保留の印があるスレッドで今の起点が `review-bot` なら `followup`（`next_step: report`）で、メンテナが書き足せば `open` に戻る（ボットが何度返しても `followup` のまま）。`followup` の `evidence` に前の世代の印の URL と結果があり、前の世代が保留なら結果が `hold`、終わりなら `fixed`・`wontfix`・`noop` のどれか
 - [U1] 保留のテストが通る（原則 D）: 結果 `hold` の保留の印のある世代は `hold`（`next_step: report`）で、次の `collect` でも `triage` に出ない。`hold` から `resolve` を出さない（スレッドは未解決のまま）。保留の印のある世代のスレッドを権限のあるアカウントが resolve すると `done`（既定の出力に無く、`--all` で出る）。権限の無いアカウントの resolve では `hold` のまま。権限のあるアカウントの新しい起点で新しいキーの `open`、`review-bot` の新しい起点で `followup` になる。メンテナの起点の世代に `wontfix` の印があると `done` にも `replied` にもならず `hold` になる。権限の無い書き手の保留の印は数えない
 - [U1] 1スレッド1項目のテストが通る: どのスレッドも出力の項目は今の世代の1つだけ。返信の後・resolve の前（`replied`）に `review-bot` が書き足すと、項目は新しい世代の `followup` だけになり、前の世代の `resolve` は出ない
+- [U1] CI の失敗の判定のテストが通る（`merge-pr.sh` と同じ定義）: CI のチェックの結論が `SKIPPED`・`NEUTRAL`・`FAILURE`・`CANCELLED`・`TIMED_OUT`・`ACTION_REQUIRED`、`StatusContext` の `FAILURE`・`ERROR` は `pr-check-failure` になり、`SUCCESS` と実行中はならない。自動レビューのチェック（`REVIEW_CHECKS`）の `NEUTRAL`・`SKIPPED` は、アプリが確かめられれば項目にならない。同じフィクスチャで `merge-pr.sh` の `check_checks` が「成功していない」とするチェックの集合と、`pr-check-failure` のチェック名の集合が一致する（一致の確かめ方は U1 で決める）
 - [U1] CI の失敗の保留のテストが通る（原則 D）: 失敗が続く `pr-check-failure` で、PR の会話に権限のあるアカウントのそのキーの保留の印があれば `hold`（`next_step: report`）で、次の `collect` でも `triage` に出ない。権限の無い書き手の印・キーの違う印では `open` のまま。チェックが通れば保留の印があっても項目は出ない
-- [U1] CI の失敗の上限のテストが通る（原則 D）: 同じキーの巡回の push が `base..head` に2件あり、なお同じチェックが失敗なら `exhausted`（`next_step: report`）。1件なら `open`。同じ名前のチェックが再実行で複数あるときは最新のもので判定する
+- [U1] CI の失敗の上限のテストが通る（原則 D）: 同じキーの巡回の push が `base..head` に2件あり、なお同じチェックが失敗なら `exhausted`（`next_step: report`）。1件なら `open`
 - [U1] 書き手の無い種類のテストが通る: `pr-check-failure`・`auto-review-stale` の `author`・`author_role` は `null` で、知らない値として扱われない
 - [U1] 解決済みのスレッドの境目のテストが通る: 前の世代の終わりの印があり、後から起点ができた解決済みのスレッドは `open`。巡回の印が1つも無く権限のあるアカウントが resolve したスレッドは、後から起点ができても `done`（受け入れた限界として固定する）
 - [U1] 終わりのテストが通る: 結果 `noop`・`wontfix`・`fixed` の終わりの印があり権限のあるアカウントが resolve したスレッドは `done` で既定の出力に無く、`--all` で出る。印があり未解決なら `replied`（`next_step: resolve`）。`Patrol-Item: <キー>` のコミットがあり印が無ければ `pushed`（`next_step: reply`）。どちらも既定の出力に出る。どの状態からも、書き込みの無いスレッドを resolve する `next_step` を出さない
@@ -318,11 +327,11 @@ U4 の巡回（巡回専用のワークツリーの Claude Code のセッショ�
 - [U1] `gh` の失敗・壊れた JSON・取り切れないページングで非ゼロかつ標準出力が空のテストが通る
 - [U1] `python3 .agents/scripts/github_patrol.py collect --json` を本物のリポジトリで実行すると終了コード 0 で、出力が JSON の配列として読め（`python3 -c 'import json,sys; json.load(sys.stdin)'` が 0）、各要素が `kind`・`key`・`url`・`author_role`・`state`・`evidence`・`next_step` を持ち、`state` に `done` を含まず、`kind` が3種類のどれか
 - [U1] `bash scripts/verify.sh --suite plans-tests` が終了コード 0（新しいテストを含めて回る）
-- [U2] テストのコマンドが終了コード 0 で、許される対応の表の各行（`other`・fork・draft の `plan/` の PR・別のセッションが使うワークツリー・判定不能は `report` だけ、`maintainer` と `review-bot` は `reply` と `fix` も許す）と、知らない `kind`・`author_role` が `report` だけに倒れるテストが通る
+- [U2] テストのコマンドが終了コード 0 で、許される対応の表の各行（`other`・fork・head の ExecPlan の `Status` が `in_progress`・`paused`・`todo` の `plan/` の PR（draft でも Ready でも）・その ExecPlan のファイルが無い・2つある・`Status` が読めない `plan/` の PR・別のセッションが使うワークツリー・判定不能は `report` だけ、`Status` が `done` の `plan/` の PR はほかの規則どおり、`maintainer` と `review-bot` は `reply` と `fix` も許す）と、知らない `kind`・`author_role` が `report` だけに倒れるテストが通る
 - [U2] 絞りのテストが通る: `allowed_actions` が `report` だけの項目は、状態が `open`・`pushed`・`replied` のどれでも `next_step` が `report`（fork の PR の `replied` のスレッドに `resolve` を出さない）
 - [U2] PR ごとの上限のテストが通る（原則 D）: PR の巡回の push の件数（`Patrol-Item:` の行を持つコミットの数。1回の push に2件あるデータで2件と数える）が `base..head` に5件以上なら、その PR の項目の `allowed_actions` に `fix` が無く、`request-review` の `next_step` が出ず、`pr-check-failure` の `triage` は `report` になる。同じ PR の `pushed` のスレッドは `reply`、`replied` のスレッドは `resolve` のまま（5件目の push のスレッドが返信・resolve される）。4件なら絞らない。`mergeable` が `CONFLICTING` の PR の `pr-check-failure` は `report`
 - [U2] 自動レビューの遅れのテストが通る: `auto-review-stale` は Codex のレビューの対象と head が違う Ready の PR にだけ出る。head のコミットに `Patrol-Item:` の行があり判断 2 が A のときだけ `request-review`、それ以外は `report`。同じ head に `requested` の印があれば `requested`（`next_step: report`。重ねて依頼しない）。権限の無い書き手の `requested` の印は数えない。Codex が head に追い付けば出ない。Codex のレビューが1件も無い Ready の PR には出ない。Codex のレビューの対象は、レビューの `commit_id` と要約コメントの `codex-review-state` の印の両方から読む
-- [U2] 未実行のテストが通る: 期待するチェックが head に無く head の push の時刻（コミット日時・強制 push・チェックスイートの作成の最も遅いもの）から30分を過ぎたら `pr-check-failure`、30分より前と実行中は項目にしない（チェックスイートの作成がコミット日時より遅いフィクスチャで、起点が遅い方になることを確かめる）。期待するチェックの一覧を `merge-pr.sh --show-config` から読めない・0件なら非ゼロ
+- [U2] 未実行のテストが通る: 期待するチェックが head に無く `review_base_time`（Ready 化と最後の push の遅い方）から30分を過ぎたら `pr-check-failure`、30分より前と実行中は項目にしない（チェックスイートの作成がコミット日時より遅いフィクスチャで、起点が遅い方になることを確かめる）。push から30分を過ぎていても、Ready 化の直後（Ready 化から30分より前）でチェックの無い PR は項目にしない。`ReadyForReviewEvent` が無い PR は PR の作成を Ready 化の時刻にする。同じフィクスチャで `merge-pr.sh` の `review_base_time` と同じ時刻になる（一致の確かめ方は U2 で決める）。期待するチェックの一覧を `merge-pr.sh --show-config` から読めない・0件なら非ゼロ
 - [U2] `Artifacts and Notes` に、`@codex review` のコメントで再レビューが始まったか（PR の番号・コメントの URL・その後の Codex のレビューの対象コミット）が書かれ、結果に合わせた判断 2 の扱いが `Decision Log` にある（当てはまる PR が無かったときは、U4 へ送ったことが `Decision Log` にあり、U4 の `Artifacts and Notes` に同じ項目がある）
 - [U3] `test -f .agents/skills/github-patrol/SKILL.md` が 0 で、`grep -c "github_patrol.py collect" .agents/skills/github-patrol/SKILL.md` が1以上、`grep -nE "merge-pr\.sh|gh pr merge|gh issue create" .agents/skills/github-patrol/SKILL.md | grep -v "しない"` が何も返さない（マージと Issue の作成の経路は「しない」と書いた行にしか現れない）。`grep -n "github-patrol" CLAUDE.md docs/context-loading-guide.md` が両方のファイルで行を返し、`wc -l < CLAUDE.md` が200以下
 - [U3] SKILL.md の「安全の規則」の見出しの下に、次の語を含む行がそれぞれある（`grep` で確かめる）: `untrusted`、`main` に push しない、force push をしない、`agent-authority.md` を変えない、Issue を作らない、保留のスレッドを resolve しない、メンテナの起点を `wontfix` にしない、AI の印。手順に「書き込みの直前に」状態を読み直す行と、1回の上限（push 1件・保留の印を含む書き込み10件）の行と、人の判断・迷うものに `hold` の保留の印を書く行（CI の失敗は PR の会話に書く行を含む）がある
@@ -378,7 +387,7 @@ push の後に検証やレビューが落ちたら、force push をせずに直�
 
 ### 状態の表
 
-唯一の定義。スクリプトの表はこれと一致させ、テストで各行を固定する。原則は `Decision Log` の A（世代）・B（終わり）・C（入力の分類と信頼）。
+唯一の定義。スクリプトの表はこれと一致させ、テストで各行を固定する。「単位」の列は、その行（証拠の部分）を作ってテストで確かめる単位（U1 の受け入れ条件は U1 の行だけを確かめ、U2 の行は U2 で確かめる）。原則は `Decision Log` の A（世代）・B（終わり）・C（入力の分類と信頼）。
 
 共通の約束:
 
@@ -389,18 +398,18 @@ push の後に検証やレビューが落ちたら、force push をせずに直�
 - スレッドは1つにつき今の世代の項目1つだけを出す
 - PR の巡回の push の件数（`base..head` の中で `Patrol-Item:` の行を持つコミットの数。push の回数ではない）が5件以上なら、その PR の項目から `fix` を外す: `request-review` と `pr-check-failure` の `triage` は `report`。`reply`・`resolve` と `review-thread` の `triage` は残す（原則 D。U2）
 
-| kind | state | 証拠 | next_step |
-|---|---|---|---|
-| review-thread | open | この世代の証拠が無い。または解決済みのスレッドで、前の世代の終わりの印があり、この世代の終わりの印が無い | triage |
-| review-thread | hold | この世代に保留の印（結果 `hold`）がある。またはメンテナの起点の世代に結果 `wontfix` の印がある（終わりと数えない） | report |
-| review-thread | followup | スレッドに前の世代の巡回の印（終わりの印か保留の印）があり、今の起点が `review-bot` のもの | report |
-| review-thread | pushed | 同じリポジトリの PR のブランチの `base..head` に `Patrol-Item: <キー>` の行を持つコミットがある | reply |
-| review-thread | replied | この世代の終わりの印（`fixed`・`noop`。`review-bot` の起点なら `wontfix` も）があり、スレッドが権限のあるアカウントに resolve されていない | resolve |
-| review-thread | done | この世代の終わりの印があり、`resolvedBy` が権限のあるアカウント。または、この世代の保留の印があり、`resolvedBy` が権限のあるアカウント（人が判断して閉じた。巡回は保留を resolve しないので、この resolve は人のもの）。または、スレッドに巡回の印が1つも無く、`resolvedBy` が権限のあるアカウント（人が閉じた。後から起点ができても `done`。受け入れた限界） | （既定では出さない） |
-| pr-check-failure | open | head のそのチェック（名前ごとに最新のもの）の結論が `failure`・`cancelled`・`timed_out`・`action_required`。または期待するチェックが head に無く、head の push の時刻から30分を過ぎた（U2）。同じキーの巡回の push は1件以下 | triage（`mergeable` が `CONFLICTING` なら report。U2） |
-| pr-check-failure | hold | 上の失敗が続き、PR の会話に、このキーの保留の印（結果 `hold`）を持つ権限のあるアカウントのコメントがある（直せない・人の判断と仕分けた） | report |
-| pr-check-failure | exhausted | 上の失敗が続き、同じキーの巡回の push が `base..head` に2件以上ある | report |
-| auto-review-stale | open | Ready の PR で、Codex のレビューが1件以上あり、その対象が head と違い、head の push が Ready 化より後（U2） | head のコミットに `Patrol-Item:` の行があり判断 2 が A なら request-review、それ以外は report |
-| auto-review-stale | requested | 同じ PR に、このキーの印（結果 `requested`）を持ち `@codex review` を含む、権限のあるアカウントのコメントがある | report |
+| kind | state | 証拠 | next_step | 単位 |
+|---|---|---|---|---|
+| review-thread | open | この世代の証拠が無い。または解決済みのスレッドで、前の世代の終わりの印があり、この世代の終わりの印が無い | triage | U1 |
+| review-thread | hold | この世代に保留の印（結果 `hold`）がある。またはメンテナの起点の世代に結果 `wontfix` の印がある（終わりと数えない） | report | U1 |
+| review-thread | followup | スレッドに前の世代の巡回の印（終わりの印か保留の印）があり、今の起点が `review-bot` のもの | report | U1 |
+| review-thread | pushed | 同じリポジトリの PR のブランチの `base..head` に `Patrol-Item: <キー>` の行を持つコミットがある | reply | U1 |
+| review-thread | replied | この世代の終わりの印（`fixed`・`noop`。`review-bot` の起点なら `wontfix` も）があり、スレッドが権限のあるアカウントに resolve されていない | resolve | U1 |
+| review-thread | done | この世代の終わりの印があり、`resolvedBy` が権限のあるアカウント。または、この世代の保留の印があり、`resolvedBy` が権限のあるアカウント（人が判断して閉じた。巡回は保留を resolve しないので、この resolve は人のもの）。または、スレッドに巡回の印が1つも無く、`resolvedBy` が権限のあるアカウント（人が閉じた。後から起点ができても `done`。受け入れた限界） | （既定では出さない） | U1 |
+| pr-check-failure | open | head のそのチェックが `merge-pr.sh` の `check_checks` で「成功していない」（`SKIPPED`・`NEUTRAL` を含む。自動レビューのチェックの未実施は除く）。または期待するチェックが head に無く、`review_base_time`（Ready 化と最後の push の遅い方）から30分を過ぎた（U2）。同じキーの巡回の push は1件以下 | triage（`mergeable` が `CONFLICTING` なら report。U2） | U1（期待するチェックの未実行と `CONFLICTING` の report は U2） |
+| pr-check-failure | hold | 上の失敗が続き、PR の会話に、このキーの保留の印（結果 `hold`）を持つ権限のあるアカウントのコメントがある（直せない・人の判断と仕分けた） | report | U1 |
+| pr-check-failure | exhausted | 上の失敗が続き、同じキーの巡回の push が `base..head` に2件以上ある | report | U1 |
+| auto-review-stale | open | Ready の PR で、Codex のレビューが1件以上あり、その対象が head と違い、head の push が Ready 化より後（U2） | head のコミットに `Patrol-Item:` の行があり判断 2 が A なら request-review、それ以外は report | U2 |
+| auto-review-stale | requested | 同じ PR に、このキーの印（結果 `requested`）を持ち `@codex review` を含む、権限のあるアカウントのコメントがある | report | U2 |
 
 `pr-check-failure`・`auto-review-stale` は、元の事実が無くなれば（チェックが通った・head が変わって実行中になった・Codex が追い付いた）項目ごと出なくなる。これがこの2種の `done` に当たる（`--all` でも出さない）。`pr-check-failure` の書き込みは保留の印だけで、報告だけのもの・保留のものは同じキーのまま毎回の報告に挙がる（重ならない。出し方は判断 6）。キーが head を含まないので、保留の印は head が変わっても残る: 人が直してチェックが通れば項目が消え、同じチェックが後でまた落ちても `hold` のまま報告に出る（巡回は仕分け直さない。受け入れた限界。人が保留の印のコメントを消せば `open` に戻る）。
