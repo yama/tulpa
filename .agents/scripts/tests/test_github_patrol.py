@@ -674,7 +674,7 @@ class マージの条件との一致(収集):
         scope.update(missing=[merge.UNSEEN], waits=[])
         with mock.patch("subprocess.Popen", side_effect=AssertionError("外部プロセスが起動した")):
             for call in (merge.request_review, merge.check_label, lambda: merge.gh("api", "x"), lambda: merge.git("push", "origin", "x"),
-                         lambda: merge.run(["git", "-c", "a=b", "push"]), lambda: merge.run(["bash", "-c", "x"])):
+                         lambda: merge.run(["git", "-C", "rev-parse", "push"]), lambda: merge.run(["bash", "-c", "x"])):
                 with self.assertRaisesRegex(patrol.ReadError, "許していないコマンド"):
                     call()
         self.assertIsNone(scope["subprocess"])  # run を通らない起動も塞ぐ
@@ -940,6 +940,24 @@ class 拒否(書き込み):
         self.threads(review_thread(review_comment(1, CODEX)))
         self.fx["pr"]["view"]["state"] = "MERGED"
         self.refused("noop", "もう無い")
+
+    def test_detachedの修正用のワークツリーを別のセッションが使っている(self):
+        git(self.tree, "checkout", "-q", "--detach")
+        self.commit(self.key)
+        (self.tree / "docs").mkdir()
+        proc = fake_proc("proc-detached", {"200": self.tree / "docs"})
+        self.refused("fix", "修正用のワークツリーを使えない", environ={"BLOCK_DESTRUCTIVE_PROC_ROOT": proc})
+        self.apply("fix")
+
+    def test_別の巡回が修正用のワークツリーへ移っている(self):
+        fix = Path(f"{PATROL}-pr9")
+        git(REPO, "worktree", "add", "-q", "--detach", str(fix), "main")
+        self.addCleanup(git, REPO, "worktree", "remove", "--force", str(fix))
+        environ = {"BLOCK_DESTRUCTIVE_PROC_ROOT": fake_proc("proc-fixing", {"200": fix})}
+        code, out, err = collect(self.fx, environ=environ)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("巡回のワークツリーを使えない", err)
+        self.refused("noop", "巡回のワークツリーを使えない", environ=environ)
 
     def test_巡回のワークツリーを別のセッションが使っている(self):
         (PATROL / "docs").mkdir()

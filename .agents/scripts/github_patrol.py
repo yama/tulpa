@@ -285,8 +285,8 @@ def load_pr(repo: Repo, number: int) -> PullRequest | None:
 
 def run_for_merge(cmd: list[str], binary: bool = False, stdin: bytes = b"") -> tuple[int, str | bytes, str]:
     """merge-pr.sh の関数に渡す run。外部コマンドはすべてここを通るので、差分の比較に要る git だけを許し、gh と push を塞ぐ。"""
-    subcommand = next((arg for arg in cmd[1:] if not arg.startswith("-")), None)
-    if cmd[0] != "git" or subcommand not in MERGE_GIT:
+    # 形を固定する（-C などの値を取る引数で、サブコマンドの位置をずらせないように）
+    if cmd[:2] != ["git", "--no-replace-objects"] or cmd[2] not in MERGE_GIT:
         raise ReadError(f"merge-pr.sh の関数から、許していないコマンドが呼ばれた: {' '.join(cmd[:4])}")
     return run(cmd, binary, stdin)
 
@@ -357,13 +357,20 @@ def others_using(roots: dict[str, str | None], targets: list[str]) -> str | None
 
 
 def check_own_worktree(*, writing: bool) -> None:
-    """巡回を同時に2つ走らせない。メインの作業ツリーには人や別のセッションがいるのが普通で見分けられないので、読むだけにする。"""
+    """巡回を同時に2つ走らせない。修正用のワークツリー（`<ROOT>-pr<番号>`）へ移っている巡回も数える。
+
+    メインの作業ツリーには人や別のセッションがいるのが普通で見分けられないので、読むだけにする
+    """
     roots = worktrees()
     main, own = next(iter(roots)), [root for root in roots if Path(root).resolve() == ROOT]
+    if not own:
+        raise Refused(f"巡回のワークツリーを使えない: {ROOT} がワークツリーの一覧に無い")
     if own == [main]:
         if writing:
             raise Refused("メインの作業ツリーからは書かない。巡回専用のワークツリーで実行する")
-    elif reason := others_using(roots, own) if own else f"{ROOT} がワークツリーの一覧に無い":
+        return
+    fixes = [root for root in roots if re.fullmatch(re.escape(str(ROOT)) + r"-pr\d+", str(Path(root).resolve()))]
+    if reason := others_using(roots, own + fixes):
         raise Refused(f"巡回のワークツリーを使えない: {reason}")
 
 
@@ -646,8 +653,13 @@ def push_fix(repo: Repo, key: str, branch: str, head: str, worktree: Path) -> st
     """ワークツリーの、このキーを直したコミットだけを、PR のブランチへ push する。"""
     if branch in PROTECTED_BRANCHES:
         raise Refused(f"{branch} へは push しない")
-    if worktree not in [Path(root).resolve() for root in worktrees()]:
+    roots = worktrees()
+    targets = [root for root in roots if Path(root).resolve() == worktree]
+    if not targets:
         raise Refused(f"このリポジトリのワークツリーではない: {worktree}")
+    # 修正用のワークツリーは detached なので、ブランチから探す PR の使用中の判定（worktree_in_use）には出ない
+    if reason := others_using(roots, targets):
+        raise Refused(f"修正用のワークツリーを使えない: {reason}")
     if git("-C", str(worktree), "status", "--porcelain", "--untracked-files=normal"):
         raise Refused("ワークツリーに未コミットの変更がある")
     commit = git("-C", str(worktree), "rev-parse", "HEAD").strip()
@@ -658,8 +670,8 @@ def push_fix(repo: Repo, key: str, branch: str, head: str, worktree: Path) -> st
     if not items or any(set(keys) != {key} for keys in items):
         raise Refused(f"未 push のコミットが無いか、`Patrol-Item: {key}` だけを持たないコミットがある")
     # pushurl と insteadOf を当てた後の、実際の向き先
-    targets = [plans.ORIGIN_URL_RE.fullmatch(url) for url in git("remote", "get-url", "--push", "--all", "origin").splitlines()]
-    if not targets or any(not target or "/".join(target.groups()) != repo.name for target in targets):
+    urls = [plans.ORIGIN_URL_RE.fullmatch(url) for url in git("remote", "get-url", "--push", "--all", "origin").splitlines()]
+    if not urls or any(not url or "/".join(url.groups()) != repo.name for url in urls):
         raise Refused(f"origin の push の向き先が {repo.name} ではない（git remote get-url --push --all origin で確かめる）")
     git("push", "--quiet", "--no-follow-tags", "origin", f"{commit}:refs/heads/{branch}")
     fetch(branch)

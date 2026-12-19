@@ -25,7 +25,7 @@ description: GitHub を1回巡回し、open な PR のレビューの指摘と C
 
 ### 1. 準備
 
-`<メイン>` は `git worktree list --porcelain` の1件目の `worktree` のパス、`<巡回>` は `<メイン>/.claude/worktrees/github-patrol`。`<巡回>` を巡回専用のワークツリーにする（別のセッションが使っていれば、手順 2 の `collect` が失敗して止まる）。ワークツリーの間は `EnterWorktree`（`path`）で移る（`cd` だけだと、ほかのセッションから使用中に見えない。ツールが無い環境は `cd`）。
+`<メイン>` は `git worktree list --porcelain` の1件目の `worktree` のパス、`<巡回>` は `<メイン>/.claude/worktrees/github-patrol`。`<巡回>` を巡回専用のワークツリーにする（別のセッションがここか手順 4 の `<修正>` を使っていれば、手順 2 の `collect` が失敗して止まる）。ワークツリーの間は `EnterWorktree`（`path`）で移る（`cd` だけだと、ほかのセッションから使用中に見えない。ツールが無い環境は `cd`）。
 
     git fetch origin
     git worktree add --detach <巡回> refs/remotes/origin/main   # 無いときだけ
