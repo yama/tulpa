@@ -285,8 +285,8 @@ def plan_in_progress(branch: str, head: str) -> str | None:
     return None if status == "done" else f"ExecPlan が done ではない（{status}）"
 
 
-def worktree_in_use(branch: str) -> str | None:
-    """ブランチのワークツリーを別のセッションが使っていれば、その理由。判定できないときも使っているとみなす。"""
+def worktrees() -> dict[str, str | None]:
+    """このリポジトリのワークツリーのパス → ブランチの ref。"""
     roots, current = {}, ""
     for line in git("worktree", "list", "--porcelain").splitlines():
         name, _, value = line.partition(" ")
@@ -295,6 +295,12 @@ def worktree_in_use(branch: str) -> str | None:
             roots[current] = None
         elif name == "branch":
             roots[current] = value
+    return roots
+
+
+def worktree_in_use(branch: str) -> str | None:
+    """ブランチのワークツリーを別のセッションが使っていれば、その理由。判定できないときも使っているとみなす。"""
+    roots = worktrees()
     linked = worktree_usage.linked_worktrees(str(ROOT))
     if linked is None:
         return "ワークツリーの一覧を読めない"
@@ -580,6 +586,13 @@ def collect(repo: Repo) -> list[dict]:
 
 THREAD_PR_QUERY = "query($thread: ID!) { node(id: $thread) { ... on PullRequestReviewThread { pullRequest { number } } } }"
 
+# 書きかけのレビューは、書いた本人にだけ見える。数えるのは自分のもの
+DRAFTS_QUERY = """
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviews(states: PENDING) { totalCount } } }
+}
+"""
+
 REPLY_MUTATION = """
 mutation($thread: ID!, $body: String!) {
   addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $thread, body: $body}) {
@@ -620,7 +633,7 @@ def apply(repo: Repo, key: str, op: str, body: str | None, worktree: Path | None
     if op not in item["ops"]:
         raise Refused(f"今の状態は {item['state']} で、できる操作は {item['ops']}")
     if op == "fix":
-        return push_fix(key, item["evidence"]["branch"], item["evidence"]["head"], worktree)
+        return push_fix(repo, key, item["evidence"]["branch"], item["evidence"]["head"], worktree)
     if op == "reopen":
         set_resolved(thread, False)
         return item["url"]
@@ -633,8 +646,12 @@ def apply(repo: Repo, key: str, op: str, body: str | None, worktree: Path | None
         comment = post_comment(repo, number, body)
         confirm(repo.mark(comment["user"], comment["body"]) == (key, op), "印を読み戻せない")
         return comment["html_url"]
+    # 書きかけのレビューがあると、返信はその下書き（PENDING）に入り、ほかの人にも次の collect にも見えない
+    owner, name = repo.name.split("/")
+    if graphql(DRAFTS_QUERY, owner=owner, name=name, number=number)["repository"]["pullRequest"]["reviews"]["totalCount"]:
+        raise Refused(f"#{number} に書きかけのレビューがある。送信するか破棄するまで返信できない")
     comment = graphql(REPLY_MUTATION, thread=thread, body=body)["addPullRequestReviewThreadReply"]["comment"]
-    # 書きかけのレビューがあると、返信はその下書き（PENDING）に入り、ほかの人に見えない
+    # 上の確かめの後に、レビューが書き始められることがある
     confirm(comment["state"] != "PENDING" and repo.mark(comment["author"], comment["body"]) == (key, op), "印を読み戻せない")
     if op in rules.END:
         set_resolved(thread, True)
@@ -652,10 +669,12 @@ def set_resolved(thread: str, resolved: bool) -> None:
     confirm(data[name]["thread"]["isResolved"] is resolved, "スレッドの開閉が変わっていない")
 
 
-def push_fix(key: str, branch: str, head: str, worktree: Path) -> str:
+def push_fix(repo: Repo, key: str, branch: str, head: str, worktree: Path) -> str:
     """ワークツリーの、このキーを直したコミットだけを、PR のブランチへ push する。"""
     if branch in PROTECTED_BRANCHES:
         raise Refused(f"{branch} へは push しない")
+    if worktree not in [Path(root).resolve() for root in worktrees()]:
+        raise Refused(f"このリポジトリのワークツリーではない: {worktree}")
     if git("-C", str(worktree), "status", "--porcelain", "--untracked-files=normal"):
         raise Refused("ワークツリーに未コミットの変更がある")
     commit = git("-C", str(worktree), "rev-parse", "HEAD").strip()
@@ -665,6 +684,10 @@ def push_fix(key: str, branch: str, head: str, worktree: Path) -> str:
     items = patrol_items(f"{head}..{commit}")
     if not items or any(set(keys) != {key} for keys in items):
         raise Refused(f"未 push のコミットが無いか、`Patrol-Item: {key}` だけを持たないコミットがある")
+    # pushurl と insteadOf を当てた後の、実際の向き先
+    targets = [plans.ORIGIN_URL_RE.fullmatch(url) for url in git("remote", "get-url", "--push", "--all", "origin").splitlines()]
+    if not targets or any(not target or "/".join(target.groups()) != repo.name for target in targets):
+        raise Refused(f"origin の push の向き先が {repo.name} ではない（git remote get-url --push --all origin で確かめる）")
     git("push", "--quiet", "--no-follow-tags", "origin", f"{commit}:refs/heads/{branch}")
     fetch(branch)
     confirm(is_ancestor(commit, f"refs/remotes/origin/{branch}"), f"{branch} にコミット {commit} が無い")
