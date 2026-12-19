@@ -2,12 +2,12 @@
 
 Status: in_progress
 Autonomy Level: B（実行＋報告）
-Scope: `app/`（`Enums/UserRole.php`・`Models/User.php`・`Http/`・`Actions/`・`Console/Commands/`・`Providers/AppServiceProvider.php`）・`bootstrap/app.php`・`config/app.php`（ロケールだけ）・`config/filesystems.php`（`serve` だけ）・`.env.example`（ロケールの行だけ）・`lang/ja/`・`database/`（`users.role` のマイグレーション・Factory・Seeder）・`routes/web.php`・`resources/views/`・`public/build`・`tests/`・`.github/workflows/ci.yml`（`browser` のジョブに DB を足すだけ）・`docs/setup/development.md`（開発用ユーザー）・`docs/setup/installation.md`（最初のオーナーの作り方）
+Scope: `app/`（`Enums/UserRole.php`・`Models/User.php`・`Http/`・`Actions/`・`Console/Commands/`・`Providers/AppServiceProvider.php`）・`bootstrap/app.php`・`config/app.php`（ロケールだけ）・`config/filesystems.php`（`serve` だけ）・`.env.example`（ロケールの行だけ）・`lang/ja/`・`lang/ja.json`・`database/`（`users.role` のマイグレーション・Factory・Seeder）・`routes/web.php`・`resources/views/`・`public/build`・`tests/`・`.github/workflows/ci.yml`（`browser` のジョブに DB を足すだけ）・`docs/setup/development.md`（開発用ユーザー）・`docs/setup/installation.md`（最初のオーナーの作り方）
 Excluded: `Scope Boundary` の「やらないこと」、`docs/` の設計書と要件（触るのは作成と了承の PR だけで、実行中は触らない）、`AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`scripts/`
 レビュー強度: 厳格 — 認証・認可・権限境界を作り、既存のテーブルと CI を変えるため
 Milestone: M1
 Depends On: 006
-Approved: 2026-12-19 yamamoto
+Approved: 2026-12-20 yamamoto
 Next Actor: AI
 GitHub: 未同期
 
@@ -99,6 +99,18 @@ AI が決めてよいこと: 名前、画面の文言、テストの分け方、
 
 ## Decision Log
 
+- Decision: メンテナが `Scope` に `lang/ja.json` を足すことを再了承した。`Approved` を `2026-12-20 yamamoto` にした（AI がメンテナの指示を転記）。指示の転記: https://github.com/yama/tulpa/pull/27#issuecomment-7871695957
+  Rationale: U3 で訳の書き漏れを本番以外で例外にした。入力の誤りのまとめの文とエラー画面の見出しは JSON の訳にしか置けず、`lang/ja/` の外だった（U3 の2回目のレビューの修正必須）。
+  Alternatives: `lang/` 全体を足す（範囲が広い）。足さずに、書き漏れを例外にする仕組みをやめる。
+  Date/Author: 2026-12-20 / メンテナ（転記: Claude）
+- Decision: ログインの失敗は、最初の失敗から60秒の間に数え、5回目に達したら、その時点から60秒待たせる（別のキーのロック）。
+  Rationale: 設計書 6.6 は「5回失敗したら1分待たせる」で、数える期間を決めていない。Laravel の `RateLimiter` の既定の窓（最初の失敗から）では、5回目が窓の終わりだと待ちがほぼ0秒になった（U3 の1回目のレビュー）。60秒あたり4回までは待たずに試せる。
+  Alternatives: 数える期間を長くする（別の定数が要り、設計書で決めること）。
+  Date/Author: 2026-12-20 / AI
+- Decision: 訳の無いキーは、`APP_ENV=production` 以外（ステージングを含む）で例外にする。`fallback_locale` は `ja`。`validation.custom`・`validation.values` だけは、検査の規則が上書きの有無を探すキーなので例外にしない。
+  Rationale: 英語の文が画面に黙って混ざるのを、注意書きでなくテストで止める。後の単位と ExecPlan は、`Password` 規則の文・`pagination.*`・Livewire の `#[Validate(as: …)]` などを使うときに訳を足す。
+  Alternatives: `fallback_locale` を `en` にして英語で出す（書き漏れに気づけない）。
+  Date/Author: 2026-12-20 / AI
 - Decision: 入口は `/agent`（`agent.dashboard`）・`/engineer`（`engineer.dashboard`）・`/client`（`client.dashboard`）。Livewire の `update`・`upload-file`・`preview-file` は表で「公開（理由付き）」にする。
   Rationale: `update` には画面のルートの `auth` とロールの制限が persistent middleware でもう一度かかり、その登録を検査が確かめる。`upload-file`・`preview-file` は署名付き URL でなければ 401 になる。署名はユーザーに結び付かないので、`WithFileUploads` を使う ExecPlan で `auth` を足すかを決める。
   Alternatives: 3つに `auth` を付ける。Livewire が足すルートのミドルウェアを変えることになり、設定の差し替えが要る。
