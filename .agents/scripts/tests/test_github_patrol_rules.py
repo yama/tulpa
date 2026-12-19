@@ -78,10 +78,24 @@ class スレッドの定義(unittest.TestCase):
             for op in rules.thread_ops(thread, FULL):
                 self.assertIn(rules.thread_state(patrol(thread, op)), after[op], (path, op))
 
-    def test_閉じたスレッドには開き直すことしかしない(self):
+    def test_状態ごとの操作(self):
+        expected = {"open": {"fix", "noop", "hold"}, "pushed": {"fixed"}, "closed": {"reopen"},
+                    "hold": set(), "replied": set(), "done": set(), "external": set()}
         for thread, path in self.threads.items():
-            if thread.closed_by:
-                self.assertLessEqual(rules.thread_ops(thread, FULL), {"reopen"}, path)
+            state = rules.thread_state(thread)
+            refuse = {"wontfix"} if state == "open" and rules.origin(thread).role == BOT else set()
+            self.assertEqual(rules.thread_ops(thread, FULL), expected[state] | refuse, path)
+
+    def test_メンテナとレビューボットのほかが始めたスレッドには何もしない(self):
+        for thread, path in self.threads.items():
+            if rules.origin(thread).role not in (MAINTAINER, BOT):
+                self.assertEqual(rules.thread_state(thread), "done" if thread.closed_by else "external", path)
+                self.assertEqual(rules.thread_ops(thread, FULL), set(), path)
+
+    def test_同じ起点の印は最後のものを読む(self):
+        for marks, state in (((HOLD, "noop"), "replied"), (("noop", HOLD), "hold")):
+            comments = [Comment("0", BOT)] + [Comment(str(i), AI, ("0", m)) for i, m in enumerate(marks, 1)]
+            self.assertEqual(rules.thread_state(Thread(tuple(comments))), state)
 
     def test_人が閉じたスレッドは開き直さない(self):
         for thread, path in self.threads.items():

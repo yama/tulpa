@@ -1,6 +1,6 @@
 # GitHub の巡回で、PR のレビューの指摘と CI の失敗に自走で対応する（最小の巡回）
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `.agents/skills/github-patrol/`（新設）・`.agents/scripts/github_patrol.py` と `github_patrol_rules.py`・`.agents/scripts/tests/` の `test_github_patrol.py` と `test_github_patrol_rules.py`・`CLAUDE.md`（「よく使うコマンド」と「スキルとサブエージェント」に巡回の行を足すだけ）・`docs/context-loading-guide.md`（「3.7 開発ハーネス」に巡回のスキルを足すだけ）
 Excluded: `.agents/knowledge/agent-authority.md`（権限を緩めない）、`.agents/PLANS.md`、`.agents/skills/execplan-run/`、`scripts/merge-pr.sh` と `scripts/verify.sh`、`.github/`、`.claude/`、`AGENTS.md`、GitHub の設定（ラベル・ブランチ保護・必須チェック・Actions の権限）、Issue の作成と巡回、PR の会話のコメントとレビューの本文の巡回、`main` の CI の巡回、GitHub 以外の連絡手段、業務ルールの決定
@@ -127,8 +127,12 @@ AI が決めてよいこと（`Decision Log` に書く）: サブコマンドと
 
 ## Decision Log
 
+- Decision: 着手の最初のコミットで、PR #22 の独立レビューの推奨を反映した。テストに、状態ごとの操作・外部の人が始めたスレッド・印が複数あるときの読み方を足し、計画の読み方の曖昧な文を直した。
+  Rationale: [U1] は、着手のコミットから規則とテストを変えないことを求めるので、その前に入れる。規則のコードは変えていない。
+  Date/Author: 2026-12-19 / AI
 - Decision: 書いた後に「なるはずの状態」の表（`*_AFTER`）を消し、`apply` は自分が書いた物だけを確かめる。Codex のレビューがまだ無い PR も `auto-review-stale` の対象にする。
   Rationale: 表は、直後にボットが閉じる場合を取りこぼし、成功した書き込みを失敗と見なした。「レビューが1件以上ある」の条件は、了承された案 A（追い付いていなければ依頼する）より狭かった。状態と許される操作は変えていない。
+  Alternatives: 表に `closed` を足す案（CodeRabbit）は、外の出来事が増えるたびに表を足すことになるので採らなかった。
   Date/Author: 2026-12-19 / AI（PR #22 の CodeRabbit の指摘による）
 - Decision: メンテナがこの ExecPlan の着手を了承した。「人が決めること」は 1・2 とも推奨の A、`Interfaces and Dependencies` の「受け入れた限界」は受け入れて後で直す、に決まった。
   Rationale: メンテナの指示（統括役のセッションでの選択で「推奨のまま了承」を選んだ）。AI は転記だけをした。
@@ -279,13 +283,13 @@ push した後に問題が見つかったら、force push をせずに直すコ�
 |---|---|---|
 | `review-thread` | スレッドごとに1つ | `thread:<スレッドの ID>:<起点のコメントの ID>` |
 | `pr-check-failure` | head で、`merge-pr.sh` の `check_checks` が「成功していない」とするチェック（実行中は含めない）。head に無い期待するチェックは、`review_base_time` から30分を過ぎたもの | `pr-check:<PR 番号>:<チェック名>:<head の SHA>` |
-| `auto-review-stale` | Codex のレビューか要約コメント（読み方は `merge-pr.sh` の `check_auto_reviews` と同じ。実行中も含む）に、対象が head のものが無い Ready の PR の head | `review-stale:<PR 番号>:<head の SHA>` |
+| `auto-review-stale` | `merge-pr.sh` の `check_auto_reviews` の読み方で、Codex が追い付いていない Ready の PR の head | `review-stale:<PR 番号>:<head の SHA>` |
 
 キーの中の値は、英数字と `.`・`_`・`~` 以外をパーセントエンコードする。`pr-check-failure` と `auto-review-stale` の印は PR の会話に書く。元の事実が無くなれば、項目は消える。
 
 **報告だけにする PR。** fork の PR、`plan/<連番>-` のブランチで head の ExecPlan の `Status` が `done` でないもの、ブランチのワークツリーを別のセッションが使っているもの。読めない・判定できないときも報告だけにする。
 
-**書き込みの手順。** `apply` は、(1) GitHub を読み直してその項目を作り直し、(2) 同じキーの項目があり、`--op` が今の `ops` に入っていることを確かめ（違えば終了コード 3）、(3) 書き、(4) 自分が書いた物があることを確かめる（返信は印、`fix` は push した head、resolve と開き直しは GitHub の応答）。項目の状態では確かめない。書いた直後にボットや人が動けば変わるからで、その変化は次の巡回が扱う。`fix` は、そのキーの `Patrol-Item:` を持つコミットを force なしで push する。`fixed`・`wontfix`・`noop` は、返信に続けて resolve する。印は `apply` が付ける。
+**書き込みの手順。** `apply` は、(1) GitHub を読み直してその項目を作り直し、(2) 同じキーの項目があり、`--op` が今の `ops` に入っていることを確かめ（違えば終了コード 3）、(3) 書き、(4) 自分が書いた物があることを確かめる（返信は `collect` と同じ読み方で読める印、`fix` は PR のブランチに含まれるコミット、resolve と開き直しは応答の `isResolved`）。項目の状態では確かめない。書いた直後にボットや人が動けば変わるからで、その変化は次の巡回が扱う。`fix` は、そのキーの `Patrol-Item:` を持つコミットを force なしで push する。`fixed`・`wontfix`・`noop` は、返信に続けて resolve する。印は `apply` が付ける。
 
 **受け入れた限界。** ボットが保留中のスレッドを閉じると、次の巡回が開き直すまで、`merge-pr.sh` からは未解決に見えない。巡回が止まっていれば、ずっと見えない。その間の歯止めは、マージの前の独立レビューに閉じたスレッドを渡すこと（`agent-authority.md`「自律マージの条件」5・6）だけになる。
 
