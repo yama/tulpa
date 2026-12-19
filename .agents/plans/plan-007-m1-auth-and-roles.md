@@ -86,7 +86,7 @@ AI が決めてよいこと: 名前、画面の文言、テストの分け方、
 
 書式は `.agents/PLANS.md`「Progress の書式」。1単位1チェックボックス。
 
-- [ ] U1: `User` にロールを持たせ、ロールごとの Factory の状態を作る
+- [x] U1: （2026-12-19 22:49 JST）`User` にロールを持たせ、ロールごとの Factory の状態を作った。`UserRole`・`users.role`（既定値なし）・4つの Factory の状態を足し、`Test User` を消した。`homeRouteName()` は入口と一緒に U2 で足す。検証: `scripts/verify.sh` 全スイート通過（f6a08d4、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2）。
 - [ ] U2: ロールの制限と3つの入口を作り、全ルートを表と照合するテストを入れる
 - [ ] U3: ログイン・ログアウトと、ロールの入口への振り分けを作る
 - [ ] U4: 最初のオーナーを作る Artisan コマンドを作る
@@ -95,7 +95,7 @@ AI が決めてよいこと: 名前、画面の文言、テストの分け方、
 
 ## Surprises & Discoveries
 
-（まだ無し）
+- `db:seed`（テストの `$this->seed()` も）は Seeder を `Model::unguarded()` の中で実行するので、Seeder の中では `create(['role' => …])` が通る。U5 の Seeder はロールを Factory の状態か属性への代入で付け、レビューで確かめる（U1 のレビュー）。
 
 ## Decision Log
 
