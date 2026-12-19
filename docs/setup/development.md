@@ -8,7 +8,7 @@ Tulpa はまだ開発中です。ここに書く内容は、完成版アプリ�
 
 ## 現在の状態
 
-Laravel 13 のアプリをリポジトリのルートに置き、Laravel Sail（PHP 8.3・MySQL 8.0）で動かします。画面はトップページだけで、業務機能はまだありません。テスト・静的解析・生成物の検査は、ローカルと CI が同じ入口 `scripts/verify.sh` で回します。
+Laravel 13 のアプリをリポジトリのルートに置き、Laravel Sail（PHP 8.3・MySQL 8.0）で動かします。画面はログイン（`/login`）と、ロールごとの入口（見出しだけの仮のダッシュボード）だけで、業務機能はまだありません。テスト・静的解析・生成物の検査は、ローカルと CI が同じ入口 `scripts/verify.sh` で回します。
 
 ---
 
@@ -51,6 +51,7 @@ bash scripts/sail-worktree-init.sh
 # 4. アプリケーションキーを作り、DB を作る
 ./vendor/bin/sail artisan key:generate
 ./vendor/bin/sail artisan migrate
+./vendor/bin/sail artisan db:seed   # 開発用の4ユーザーを作る（下の「開発用のユーザー」）
 
 # 5. Node.js の依存を入れる（ビルドとブラウザテストに使う）
 ./vendor/bin/sail npm ci
@@ -58,7 +59,22 @@ bash scripts/sail-worktree-init.sh
 
 初回は MySQL が初期化の後に再起動するので、手順 4 の `migrate` が接続エラーで失敗することがあります。数秒待ってからやり直してください。
 
-手順 2 が表示した `APP_URL` をブラウザで開くと、トップページが表示されます。
+手順 2 が表示した `APP_URL` をブラウザで開くと、ログイン画面（`/login`）が表示されます。下の開発用のユーザーでログインすると、ロールの入口に着きます。
+
+### 開発用のユーザー
+
+`./vendor/bin/sail artisan db:seed` が、4ロールのユーザーを1人ずつ作ります（`database/seeders/DevelopmentUserSeeder.php`）。何度実行しても4人のままで、パスワードとロールは下の値に戻ります。
+
+| ロール | メールアドレス | パスワード |
+|---|---|---|
+| オーナー | `owner@tulpa.test` | `password` |
+| エージェント | `agent@tulpa.test` | `password` |
+| エンジニア | `engineer@tulpa.test` | `password` |
+| クライアント担当者 | `client@tulpa.test` | `password` |
+
+- オーナーとエージェントはエージェント用の入口（`/agent`）、エンジニアは `/engineer`、クライアント担当者は `/client` に着きます。ほかのロールの入口は 403 です
+- `APP_ENV` が `local`・`testing` 以外だと、何も作らずに例外で止まります。本番の最初のオーナーは `tulpa:create-owner` で作ります（[installation.md](installation.md)）
+- この表は `tests/Feature/DevelopmentUserSeederTest.php` が Seeder の値と突き合わせます。変えるときは両方を変えます
 
 確認のコマンド:
 
