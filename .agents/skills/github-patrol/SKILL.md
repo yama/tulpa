@@ -96,4 +96,4 @@ PR ごとに、ブランチの先頭を detached で開いたワークツリー 
 
 報告だけの項目は、初めて見たときだけ詳しく書き、以後は件数とキーだけにする。今回の報告だけの項目のキーで `<巡回>/.agents/state/github-patrol/reported.txt` を置き換える（報告の量を減らすためだけに使う。判断には使わない）。
 
-マージ済みか閉じた PR の `<修正>` は、未コミットの変更と未 push のコミットが無ければ `git worktree remove` で消す。
+マージ済みか閉じた PR の `<修正>` は、未コミットの変更と未 push のコミットが無ければ、Sail を起動していれば `./vendor/bin/sail stop` で止めてから、`git worktree remove` で消す。

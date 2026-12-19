@@ -949,6 +949,10 @@ class 拒否(書き込み):
         self.refused("fix", "修正用のワークツリーを使えない", environ={"BLOCK_DESTRUCTIVE_PROC_ROOT": proc})
         self.apply("fix")
 
+    def test_巡回のワークツリーが一覧に無い(self):
+        with mock.patch.object(patrol, "worktrees", lambda: {str(REPO): None}):
+            self.refused("noop", "一覧に無い")
+
     def test_別の巡回が修正用のワークツリーへ移っている(self):
         fix = Path(f"{PATROL}-pr9")
         git(REPO, "worktree", "add", "-q", "--detach", str(fix), "main")
@@ -995,7 +999,7 @@ class 拒否(書き込み):
         for op in ("fixed", "reopen", "request-review"):
             self.refused(op, "できる操作は")
         self.refused("merge", "invalid choice", code=2)
-        for key in ("thread:", "pr-check:0:x:y", "pr-check:x:y:z", "issue:1:2", f"{self.key} x"):
+        for key in ("thread:", "thread::", "thread:T:", "thread::C", "pr-check:0:x:y", "pr-check:x:y:z", "issue:1:2", f"{self.key} x"):
             self.refused("noop", "キーの形ではない", code=2, key=key)
         for argv in (["--op", "fix"], ["--op", "noop"], ["--op", "reopen", "--worktree", "."], ["--op", "reopen", "--body-file", "x"],
                      ["--op", "noop", "--body-file", str(WORK / "無い")]):
@@ -1082,19 +1086,21 @@ class 拒否(書き込み):
         self.commit(self.key)
         self.refused("fix", "main へは push しない")
 
-    def test_確かめた後に進んだブランチを上書きしない(self):
+    def test_途中で進んだブランチを上書きしない(self):
         self.commit(self.key)
         moved = git(REPO, "commit-tree", "-p", SHA["feature/x"], "-m", "人の変更", "main^{tree}")
         git(REPO, "push", "-q", "origin", f"{moved}:refs/heads/moved")
+        for when, code, reason in (("headRefOid", 3, "できる操作は []"), ("reviewThreads", 1, "git push")):  # PR の応答の直後、確かめた後
+            def fake(args, fx):
+                answer = github(args, fx)
+                if when in str(args):
+                    git(WORK / "o/r.git", "update-ref", f"refs/heads/{self.branch}", moved)
+                return answer
 
-        def fake(args, fx):
-            answer = github(args, fx)
-            if args[:2] == ["pr", "view"]:
-                git(WORK / "o/r.git", "update-ref", f"refs/heads/{self.branch}", moved)
-            return answer
-
-        self.assertIn("git push", self.apply("fix", code=1, fake=fake))
-        self.assertIn(f"refs/heads/{self.branch} {moved}", self.remote())
+            with self.subTest(when):
+                git(WORK / "o/r.git", "update-ref", f"refs/heads/{self.branch}", SHA["feature/x"])
+                self.assertIn(reason, self.apply("fix", code=code, fake=fake))
+                self.assertIn(f"refs/heads/{self.branch} {moved}", self.remote())
 
 
 class 中断(書き込み):
@@ -1125,6 +1131,7 @@ class 中断(書き込み):
 
     def test_pushしたコミットがブランチに残っていない(self):
         self.commit(self.key)
+        git(WORK / "o/r.git", "config", "core.hooksPath", str(WORK / "o/r.git/hooks"))  # 手元の全体の設定に左右されない
         hook = WORK / "o/r.git/hooks/post-receive"  # push の直後に、別の人がブランチを戻した
         hook.parent.mkdir(exist_ok=True)
         hook.write_text(f"#!/bin/sh\ngit update-ref refs/heads/{self.branch} {SHA['feature/x']}\n")

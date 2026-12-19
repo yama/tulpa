@@ -14,7 +14,7 @@ apply は、GitHub を読み直して項目を作り直し、その操作が今�
 終了コード: 0 書いて確かめた / 1 失敗（書いた後のこともある。次の collect が今の状態を返す） /
             2 使い方の誤り / 3 今は許されない操作。2 と 3 では何も書いていない
 
-どちらも、このスクリプトのワークツリーを別のセッションが使っていれば、何もせずに終わる
+どちらも、このスクリプトのワークツリーか修正用のワークツリーを別のセッションが使っていれば、何もせずに終わる
 （collect は 1、apply は 3）。apply は、メインの作業ツリーからは動かない。
 
 チェックと自動レビューの読み方は scripts/merge-pr.sh と同じ定義を使う。一覧と依頼の本文は --show-config から取り、
@@ -56,7 +56,7 @@ AI_TEXT = re.compile(r"（AI〔[^〕\n]*〕が作成した")
 MARK_START = re.compile(r"<!--\s*github-patrol\b")
 MARK = re.compile(r"<!-- github-patrol key=(\S+) outcome=(\S+) -->")
 PATROL_ITEM = re.compile(r"^Patrol-Item: (\S+)$", re.MULTILINE)
-KEY = re.compile(r"thread:\S+|(?:pr-check|review-stale):([1-9][0-9]*):\S+")
+KEY = re.compile(r"thread:[^:\s]+:[^:\s]+|(?:pr-check|review-stale):([1-9][0-9]*):\S+")
 BOT_MENTION = re.compile(r"@(?:codex|chatgpt-codex|coderabbit)", re.IGNORECASE)
 
 REPLY_OPS = rules.END | {rules.HOLD}  # 本文を書く操作
@@ -277,6 +277,8 @@ def load_pr(repo: Repo, number: int) -> PullRequest | None:
         fetch(info["baseRefName"], info["headRefName"])
         commits = patrol_items(f"{base}..{info['headRefOid']}")
         reasons = [plan_in_progress(info["headRefName"], info["headRefOid"]), worktree_in_use(info["headRefName"])]
+        if git("rev-parse", f"refs/remotes/origin/{info['headRefName']}").strip() != info["headRefOid"]:
+            reasons.append("読み取り中に head が変わった")
         report_only = [reason for reason in reasons if reason]
     comments = rest_list(f"repos/{repo.name}/issues/{number}/comments?per_page=100")
     marks = {mark for c in comments if (mark := repo.mark(c["user"], c["body"] or ""))}
