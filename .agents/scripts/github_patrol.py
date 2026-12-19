@@ -14,6 +14,9 @@ apply は、GitHub を読み直して項目を作り直し、その操作が今�
 終了コード: 0 書いて確かめた / 1 失敗（書いた後のこともある。次の collect が今の状態を返す） /
             2 使い方の誤り / 3 今は許されない操作。2 と 3 では何も書いていない
 
+どちらも、このスクリプトのワークツリーを別のセッションが使っていれば、何もせずに終わる
+（collect は 1、apply は 3）。apply は、メインの作業ツリーからは動かない。
+
 チェックと自動レビューの読み方は scripts/merge-pr.sh と同じ定義を使う。一覧は --show-config から取り、
 取れない判定は、同じ応答を両方に渡すテスト（tests/test_github_patrol.py）で一致を確かめる。
 """
@@ -299,8 +302,13 @@ def worktrees() -> dict[str, str | None]:
 
 
 def worktree_in_use(branch: str) -> str | None:
-    """ブランチのワークツリーを別のセッションが使っていれば、その理由。判定できないときも使っているとみなす。"""
+    """ブランチのワークツリーを別のセッションが使っていれば、その理由。"""
     roots = worktrees()
+    return others_using(roots, [root for root, ref in roots.items() if ref == f"refs/heads/{branch}"])
+
+
+def others_using(roots: dict[str, str | None], targets: list[str]) -> str | None:
+    """targets のワークツリーを別のセッションが使っていれば、その理由。判定できないときも使っているとみなす。"""
     linked = worktree_usage.linked_worktrees(str(ROOT))
     if linked is None:
         return "ワークツリーの一覧を読めない"
@@ -310,13 +318,23 @@ def worktree_in_use(branch: str) -> str | None:
         own, _ = worktree_usage.own_processes(procroot, table)
     except worktree_usage.Undecidable as exc:
         return f"ワークツリーの使用中を判定できない: {exc}"
-    for root, ref in roots.items():
-        if ref == f"refs/heads/{branch}":
-            nested = [other for other in roots if other.startswith(root + "/")]
-            users = worktree_usage.worktree_users(root, dict(linked).get(root), procroot, table, own, nested)
-            if users:
-                return f"別のセッションがワークツリーを使っている（{users[0]}）"
+    for root in targets:
+        nested = [other for other in roots if other.startswith(root + "/")]
+        users = worktree_usage.worktree_users(root, dict(linked).get(root), procroot, table, own, nested)
+        if users:
+            return f"別のセッションがワークツリーを使っている（{users[0]}）"
     return None
+
+
+def check_own_worktree(*, writing: bool) -> None:
+    """巡回を同時に2つ走らせない。メインの作業ツリーには人や別のセッションがいるのが普通で見分けられないので、読むだけにする。"""
+    roots = worktrees()
+    main, own = next(iter(roots)), [root for root in roots if Path(root).resolve() == ROOT]
+    if own == [main]:
+        if writing:
+            raise Refused("メインの作業ツリーからは書かない。巡回専用のワークツリーで実行する")
+    elif reason := others_using(roots, own) if own else f"{ROOT} がワークツリーの一覧に無い":
+        raise Refused(f"巡回のワークツリーを使えない: {reason}")
 
 
 # --- レビュースレッド ------------------------------------------------------------------
@@ -648,7 +666,10 @@ def apply(repo: Repo, key: str, op: str, body: str | None, worktree: Path | None
         return comment["html_url"]
     # 書きかけのレビューがあると、返信はその下書き（PENDING）に入り、ほかの人にも次の collect にも見えない
     owner, name = repo.name.split("/")
-    if graphql(DRAFTS_QUERY, owner=owner, name=name, number=number)["repository"]["pullRequest"]["reviews"]["totalCount"]:
+    drafts = graphql(DRAFTS_QUERY, owner=owner, name=name, number=number)["repository"]["pullRequest"]["reviews"]["totalCount"]
+    if type(drafts) is not int:
+        raise ReadError(f"#{number} の書きかけのレビューの数を読めない: {drafts!r}")
+    if drafts:
         raise Refused(f"#{number} に書きかけのレビューがある。送信するか破棄するまで返信できない")
     comment = graphql(REPLY_MUTATION, thread=thread, body=body)["addPullRequestReviewThreadReply"]["comment"]
     # 上の確かめの後に、レビューが書き始められることがある
@@ -699,6 +720,7 @@ def push_fix(repo: Repo, key: str, branch: str, head: str, worktree: Path) -> st
 
 def run_collect(args: argparse.Namespace) -> int:
     try:
+        check_own_worktree(writing=False)
         items = [item for item in collect(load_repo()) if args.all or item["state"] != "done"]
     except Exception as exc:  # 想定外の形の応答も、読み取りの失敗として扱う
         print(f"github_patrol.py: 読み取りに失敗した（{type(exc).__name__}: {exc}）", file=sys.stderr)
@@ -726,6 +748,7 @@ def run_apply(args: argparse.Namespace) -> int:
         print(f"github_patrol.py: 使い方の誤り: {exc}", file=sys.stderr)
         return 2
     try:
+        check_own_worktree(writing=True)
         print(apply(load_repo(), args.key, args.op, body, args.worktree and args.worktree.resolve()))
     except Refused as exc:
         print(f"github_patrol.py: 今は許されない操作（何も書いていない）: {exc}", file=sys.stderr)

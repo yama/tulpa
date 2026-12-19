@@ -112,11 +112,11 @@ def thread_key(origin, thread="PRRT_1"):
 
 
 def setUpModule():
-    global WORK, REPO, BIN, SHA
+    global WORK, REPO, PATROL, BIN, SHA
     temporary = tempfile.TemporaryDirectory()
     unittest.addModuleCleanup(temporary.cleanup)
     WORK = Path(temporary.name).resolve()
-    REPO, BIN, SHA = WORK / "repo", WORK / "bin", {}
+    REPO, PATROL, BIN, SHA = WORK / "repo", WORK / "patrol", WORK / "bin", {}
     git(WORK, "init", "-q", "--bare", "o/r.git")
     git(WORK, "init", "-q", "repo")
     (REPO / "scripts").mkdir()
@@ -128,9 +128,10 @@ def setUpModule():
     check = patrol.make_key("pr-check", 5, "pest (mysql-8.0)", OLD)
     git(REPO, "commit", "-qm", f"main に入っている修正\n\nPatrol-Item: {check}")
     # origin の URL は本物の形のままにし、ssh の代わりのスクリプトが一時リポジトリへつなぐ。
-    # 同じ URL への insteadOf は、手元の git の設定で別の URL に変えられないため（最も長い一致が勝つ）
+    # 同じ URL への insteadOf・pushInsteadOf は、手元の git の設定で別の URL に変えられないため（最も長い一致が勝つ）
     git(REPO, "remote", "add", "origin", ORIGIN)
     git(REPO, "config", f"url.{ORIGIN}.insteadOf", ORIGIN)
+    git(REPO, "config", f"url.{ORIGIN}.pushInsteadOf", ORIGIN)
     (WORK / "ssh").write_text(f"#!/bin/sh\n[ \"$1\" = git@github.com ] && cd '{WORK}' && eval \"git ${{2#git-}}\"\n")
     (WORK / "ssh").chmod(0o755)
     ssh = mock.patch.dict(os.environ, {"GIT_SSH_COMMAND": str(WORK / "ssh"), "GIT_SSH_VARIANT": "simple"})
@@ -152,6 +153,7 @@ def setUpModule():
     git(REPO, "checkout", "-q", "main")
     git(REPO, "push", "-q", "origin", "--all")
     SHA["main"] = git(REPO, "rev-parse", "HEAD")
+    git(REPO, "worktree", "add", "-q", "--detach", str(PATROL), "main")  # 巡回専用のワークツリー
     BIN.mkdir()
     (BIN / "gh").write_text(
         f"#!{sys.executable} -IS\nimport json, os, sys\n{inspect.getsource(respond)}\n"
@@ -253,7 +255,7 @@ def show_config(command, changed):
     return proc.returncode, proc.stdout, proc.stderr
 
 
-def patrol_main(argv, fx, *, fake=respond, environ=None):
+def patrol_main(argv, fx, *, fake=respond, environ=None, root=None):
     """(終了コード, 標準出力, 標準エラー)。gh だけを偽物にし、git と --show-config は一時リポジトリで本物を使う。"""
     real = patrol.run
 
@@ -263,7 +265,7 @@ def patrol_main(argv, fx, *, fake=respond, environ=None):
         return fake(cmd[1:], fx) if cmd[0] == "gh" else real(cmd)
 
     out = io.StringIO()
-    with mock.patch.multiple(patrol, ROOT=REPO, run=run), mock.patch.dict(os.environ, environ or {}), \
+    with mock.patch.multiple(patrol, ROOT=root or PATROL, run=run), mock.patch.dict(os.environ, environ or {}), \
             contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()) as err:
         try:
             code = patrol.main(argv)
@@ -460,7 +462,7 @@ class コミットとPRの条件(収集):
             with self.subTest(name):
                 item = self.item(self.failing("feature/x"), environ={"BLOCK_DESTRUCTIVE_PROC_ROOT": fake_proc(name, others)})
                 self.assertEqual(item["evidence"]["gate"], gate)
-        item = self.item(self.failing("feature/x"), environ={"BLOCK_DESTRUCTIVE_PROC_ROOT": str(WORK / "無い")})
+        item = self.item(self.failing("feature/x"), environ={"BLOCK_DESTRUCTIVE_PROC_ROOT": str(WORK / "無い")}, root=REPO)
         self.assertEqual(item["evidence"]["gate"], "report-only")  # 判定できない
 
     def test_外の人が決められる文字列に印が付く(self):
@@ -678,7 +680,7 @@ class 読み取りの失敗(収集):
         self.assert_fails(fx, "git")
 
     def test_期待するチェックが0件(self):
-        script = REPO / "scripts/merge-pr.sh"
+        script = PATROL / "scripts/merge-pr.sh"
         original = script.read_text()
         self.addCleanup(script.write_text, original)
         script.write_text(re.sub(r"^EXPECTED_CHECKS = .*$", "EXPECTED_CHECKS = []", original, flags=re.MULTILINE))
@@ -719,14 +721,14 @@ class 書き込み(収集):
         """この PR にレビューを書きかけた。"""
         self.fx["pr"]["drafts"]["repository"]["pullRequest"]["reviews"]["totalCount"] = 1
 
-    def apply(self, op, *, key=None, body="対応した。", code=0, worktree=None, fake=github, environ=None):
+    def apply(self, op, *, key=None, body="対応した。", code=0, worktree=None, fake=github, environ=None, root=None):
         argv = ["apply", "--key", key or self.key, "--op", op]
         if op == "fix":
             argv += ["--worktree", str(worktree or self.tree)]
         elif op not in ("reopen", "request-review"):
             (WORK / "body.md").write_text(body, encoding="utf-8")
             argv += ["--body-file", str(WORK / "body.md")]
-        result, out, err = patrol_main(argv, self.fx, fake=fake, environ=environ)
+        result, out, err = patrol_main(argv, self.fx, fake=fake, environ=environ, root=root)
         self.assertEqual(result, code, (out, err))
         self.assertEqual(bool(out), code == 0)
         return err
@@ -786,6 +788,7 @@ class 通し(書き込み):
 
     def test_CIの失敗を直す(self):
         self.failing()
+        git(self.tree, "switch", "-q", "--detach")  # スキルは、ブランチを作らずに直す
         self.fx["next_checks"] = self.fx["pr"]["view"]["statusCheckRollup"]  # 1回目は直らない
         self.commit(self.key)
         self.apply("fix")
@@ -832,6 +835,31 @@ class 拒否(書き込み):
         self.threads(review_thread(review_comment(1, CODEX)))
         self.fx["pr"]["view"]["state"] = "MERGED"
         self.refused("noop", "もう無い")
+
+    def test_巡回のワークツリーを別のセッションが使っている(self):
+        (PATROL / "docs").mkdir()
+        self.commit(self.key)
+        for name, environ in (("使われている", fake_proc("proc-patrol", {"200": PATROL / "docs"})), ("判定できない", str(WORK / "無い"))):
+            with self.subTest(name):
+                environ = {"BLOCK_DESTRUCTIVE_PROC_ROOT": environ}
+                code, out, err = collect(self.fx, environ=environ)
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("巡回のワークツリーを使えない", err)
+                for op in ("fix", "noop"):
+                    self.refused(op, "巡回のワークツリーを使えない", environ=environ)
+
+    def test_自分のセッションは別のセッションと数えない(self):
+        proc = Path(fake_proc("proc-own", {"90": REPO, "200": PATROL, "201": PATROL}))
+        (proc / "90/cmdline").write_text("claude\0")
+        for pid, parent in (("100", "90"), ("200", "90"), ("201", "200")):  # 同じ claude の、別の枝の子と孫
+            (proc / pid / "stat").write_text(f"{pid} (x) S {parent} " + "0 " * 30)
+        self.apply("noop", environ={"BLOCK_DESTRUCTIVE_PROC_ROOT": str(proc)})
+        self.assertEqual(self.state(), ("done", []))
+
+    def test_メインの作業ツリーからは読むだけ(self):
+        environ = {"BLOCK_DESTRUCTIVE_PROC_ROOT": fake_proc("proc-main", {"200": REPO})}
+        self.assertEqual(self.items(self.fx, environ=environ, root=REPO)[0]["state"], "open")
+        self.refused("noop", "メインの作業ツリーからは書かない", root=REPO)
 
     def test_PRのpushが上限に達した(self):
         for _ in range(5):
@@ -888,6 +916,11 @@ class 拒否(書き込み):
         for _ in range(2):
             self.refused("fixed", "書きかけのレビュー")
 
+    def test_書きかけのレビューの数を読めない(self):
+        for count in (None, "0", False):
+            self.fx["pr"]["drafts"]["repository"]["pullRequest"]["reviews"]["totalCount"] = count
+            self.refused("noop", "数を読めない", code=1)
+
     def test_このリポジトリのワークツリーでない場所(self):
         clone = WORK / "clone"
         git(WORK, "clone", "-q", "--branch", self.branch, "o/r.git", str(clone))
@@ -902,6 +935,8 @@ class 拒否(書き込み):
 
     def test_pushの向き先が別のリポジトリ(self):
         self.commit(self.key)
+        git(REPO, "config", "--unset", f"url.{ORIGIN}.pushInsteadOf")  # 手元の設定から守るためのもの。ここでは外して試す
+        self.addCleanup(git, REPO, "config", f"url.{ORIGIN}.pushInsteadOf", ORIGIN)
         git(WORK, "init", "-q", "--bare", "o/other.git")
         other = "git@github.com:o/other.git"
         for name, value in (("remote.origin.pushurl", other), ("remote.origin.pushurl", str(WORK / "o/other.git")),
