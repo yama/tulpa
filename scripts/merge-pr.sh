@@ -514,12 +514,12 @@ CODEX_STATE = re.compile(r"<!--\s*codex-review-state:v1\s*(\{.*?\})\s*-->", re.D
 
 
 def codex_commits():
-    """Codex の完了したレビューの対象コミットと、実行中のレビューの対象コミット。
+    """Codex の完了したレビューの対象コミットと、実行中のレビューの対象コミット → 始まった時刻。
     Codex は指摘が無いとレビューを付けず、要約コメントにレビューしたコミットと状態（running・completed・failed）を書く。
     どちらも無ければ None（まだ一度も現れていない）"""
     by_codex = lambda item: (item.get("user") or {}).get("login") == CODEX_LOGIN
     reviews = paged_list("repos/%s/pulls/%s/reviews?per_page=100" % (REPO, NUMBER), "レビュー")
-    found = [("completed", r.get("commit_id")) for r in reviews if by_codex(r)]
+    found = [("completed", r.get("commit_id"), None) for r in reviews if by_codex(r)]
     for comment in filter(by_codex, issue_comments()):
         match = CODEX_STATE.search(comment.get("body") or "")
         if match:
@@ -527,11 +527,12 @@ def codex_commits():
                 state = json.loads(match.group(1)).get("code_review") or {}
             except ValueError:
                 raise Stop("Codex の要約コメントの状態を読めない")
-            found.append((state.get("status"), state.get("commit_sha")))
+            found.append((state.get("status"), state.get("commit_sha"), comment["updated_at"]))
     if not found:
         return None
-    return [{sha for status, sha in found if status == wanted and FULL_SHA.match(str(sha))}
-            for wanted in ("completed", "running")]
+    found = [f for f in found if FULL_SHA.match(str(f[1]))]
+    return ({sha for status, sha, _ in found if status == "completed"},
+            {sha: parse_time(at) for status, sha, at in found if status == "running"})
 
 
 @functools.lru_cache(maxsize=None)
@@ -544,8 +545,7 @@ def fetch_head():
 
 def patch_id(base, commit):
     """base からの差分の ID。行番号だけを無視し、空白も前後の行も区別する。バイナリは blob の ID で見分ける"""
-    patch = git("diff-tree", "-r", "-p", "--full-index", "--no-renames", "--no-ext-diff", "--no-textconv",
-                base, commit, binary=True)
+    patch = git("diff-tree", "-r", "-p", "--full-index", "--no-ext-diff", base, commit, binary=True)
     return git("patch-id", "--verbatim", stdin=patch)
 
 
@@ -565,30 +565,32 @@ def same_change(commit):
 
 
 def review_requested_at():
-    """この head の再レビューを依頼した時刻（書き込み権限のあるアカウントの依頼だけを数える）。無ければ None"""
+    """この head の再レビューを依頼した時刻（書き込み権限のあるアカウントの依頼だけを数える）。無ければ None。
+    古いコメントを依頼の本文に書き換えても古い依頼にならないよう、更新の時刻で見る"""
     found = [c for c in issue_comments()
              if (c.get("body") or "").replace("\r\n", "\n").strip() == REVIEW_REQUEST % HEAD]
     writers = {login for login in {c["user"]["login"] for c in found} if permission(login) in WRITE_PERMISSIONS}
-    return max((parse_time(c["created_at"]) for c in found if c["user"]["login"] in writers), default=None)
+    return max((parse_time(c["updated_at"]) for c in found if c["user"]["login"] in writers), default=None)
 
 
 def check_auto_reviews():
     """Codex が今の差分を見たか。見ていなければ、依頼が要る（UNSEEN）か、来るはずのレビューを30分まで待つ。
     一度も現れていなければ依頼せずに待つ（Ready 化で始まる自動レビューと重なるため）"""
     commits = codex_commits()
-    if commits:
-        completed, in_progress = commits
-        seen = next(filter(same_change, sorted(completed, key=lambda c: (c != HEAD, c))), None)
-        if seen:
-            if seen != HEAD:
-                notes.append("自動レビュー: Codex がレビューした %s から PR の差分が変わっていないので進む" % seen)
-            return
-    start, origin = review_requested_at(), "再レビューの依頼"
-    if start is None and commits and not any(map(same_change, in_progress)):
+    completed, in_progress = commits or (set(), {})
+    seen = next(filter(same_change, sorted(completed, key=lambda c: (c != HEAD, c))), None)
+    if seen:
+        if seen != HEAD:
+            notes.append("自動レビュー: Codex がレビューした %s から PR の差分が変わっていないので進む" % seen)
+        return
+    requested = review_requested_at()
+    started = max((at for commit, at in in_progress.items() if same_change(commit)), default=None)
+    if commits and not requested and not started:
         missing.append(UNSEEN)
         return
-    if start is None:
-        start, origin = review_base_time(), "Ready 化か最後の push"
+    # 待つ起点は最も遅いもの。push より前に書かれた依頼や、手書きの依頼で始まったレビューの最中に進まないため
+    start, origin = max((at, what) for at, what in (
+        (review_base_time(), "Ready 化か最後の push"), (requested, "再レビューの依頼"), (started, "レビューの開始")) if at)
     elapsed = datetime.datetime.now(datetime.timezone.utc) - start
     minutes = int(elapsed.total_seconds() // 60)
     if elapsed >= REVIEW_WAIT:
