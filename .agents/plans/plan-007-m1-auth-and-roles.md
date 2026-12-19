@@ -1,6 +1,6 @@
 # 4ロールがログインし、ロールの範囲の画面だけを開けるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/`（`Enums/UserRole.php`・`Models/User.php`・`Http/`・`Actions/`・`Console/Commands/`・`Providers/AppServiceProvider.php`）・`bootstrap/app.php`・`config/app.php`（ロケールだけ）・`config/filesystems.php`（`serve` だけ）・`.env.example`（ロケールの行だけ）・`lang/ja/`・`database/`（`users.role` のマイグレーション・Factory・Seeder）・`routes/web.php`・`resources/views/`・`public/build`・`tests/`・`.github/workflows/ci.yml`（`browser` のジョブに DB を足すだけ）・`docs/setup/development.md`（開発用ユーザー）・`docs/setup/installation.md`（最初のオーナーの作り方）
 Excluded: `Scope Boundary` の「やらないこと」、`docs/` の設計書と要件（触るのは作成と了承の PR だけで、実行中は触らない）、`AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`scripts/`
