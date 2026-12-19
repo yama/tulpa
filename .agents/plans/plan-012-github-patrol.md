@@ -116,7 +116,7 @@ AI が決めてよいこと（`Decision Log` に書く）: サブコマンドと
 
 - [x] U1: （2026-12-19 16:30 JST）読み取り。`github_patrol.py collect` が GitHub の事実を読み、項目・状態・許される操作を JSON で出す。検証: `verify.sh --group harness` 通過（f648a28、dirty: false。plans-tests 214 件）。規則のコードとテストは開始コミットから変わっていない。本物の `collect --json` は終了コード 0 で `[]`（open な PR に項目が無い）。レビュー: 1回目 合格（修正必須0・推奨4。推奨は U2 で直す）
 - [x] U2: （2026-12-19 17:16 JST）書き込み。`github_patrol.py apply` が、直前の確かめ・書き込み・書いた後の確かめを1つにまとめて行う。検証: `verify.sh --group harness` 通過（abc833f、dirty: false。plans-tests 239 件）。本物の GitHub への書き込みは未実施（U4 で確かめる）。レビュー: 1回目 不合格（修正必須1・推奨4）、2回目 合格（修正必須0・推奨2。推奨は U3 で直す）
-- [ ] U3: スキル `github-patrol` を書き、`CLAUDE.md` と `docs/context-loading-guide.md` から辿れるようにする
+- [x] U3: （2026-12-19 17:36 JST）スキル `github-patrol` を書き、`CLAUDE.md` と `docs/context-loading-guide.md` から辿れるようにする。検証: `verify.sh --group harness` 通過（a8af330、dirty: false。plans-tests 243 件）。`test -f`・`grep`・`wc`（122行）・`plans.py lint` も条件どおり。レビュー: 1回目 合格（修正必須0・推奨6。推奨は U4 の試運転の前に直す）
 - [ ] U4: 本物のリポジトリで巡回を回し、`/loop` で2周以上回して、重ねて書かないことを確かめる
 
 ## Surprises & Discoveries
