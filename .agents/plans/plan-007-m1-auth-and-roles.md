@@ -87,7 +87,7 @@ AI が決めてよいこと: 名前、画面の文言、テストの分け方、
 書式は `.agents/PLANS.md`「Progress の書式」。1単位1チェックボックス。
 
 - [x] U1: （2026-12-19 22:49 JST）`User` にロールを持たせ、ロールごとの Factory の状態を作った。`UserRole`・`users.role`（既定値なし）・4つの Factory の状態を足し、`Test User` を消した。`homeRouteName()` は入口と一緒に U2 で足す。検証: `scripts/verify.sh` 全スイート通過（f6a08d4、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2）。
-- [ ] U2: ロールの制限と3つの入口を作り、全ルートを表と照合するテストを入れる
+- [x] U2: （2026-12-19 23:35 JST）ロールの制限と3つの入口を作り、全ルートを表と照合するテストを入れた。入口は `/agent`（エージェントとオーナー）・`/engineer`・`/client`。Livewire の更新にもロールの制限をかけ、`local` の `serve` を切った。検証: `scripts/verify.sh` 全スイート通過（11819c8、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。U3 で反映）。
 - [ ] U3: ログイン・ログアウトと、ロールの入口への振り分けを作る
 - [ ] U4: 最初のオーナーを作る Artisan コマンドを作る
 - [ ] U5: 開発・テスト用の4ユーザーの Seeder を作る
@@ -99,6 +99,10 @@ AI が決めてよいこと: 名前、画面の文言、テストの分け方、
 
 ## Decision Log
 
+- Decision: 入口は `/agent`（`agent.dashboard`）・`/engineer`（`engineer.dashboard`）・`/client`（`client.dashboard`）。Livewire の `update`・`upload-file`・`preview-file` は表で「公開（理由付き）」にする。
+  Rationale: `update` には画面のルートの `auth` とロールの制限が persistent middleware でもう一度かかり、その登録を検査が確かめる。`upload-file`・`preview-file` は署名付き URL でなければ 401 になる。署名はユーザーに結び付かないので、`WithFileUploads` を使う ExecPlan で `auth` を足すかを決める。
+  Alternatives: 3つに `auth` を付ける。Livewire が足すルートのミドルウェアを変えることになり、設定の差し替えが要る。
+  Date/Author: 2026-12-19 / AI
 - Decision: メンテナがこの ExecPlan の着手を了承した。あわせて、オーナーの入口をエージェントと同じダッシュボードにすること、メールアドレスを ASCII に限ることが確定した。`Approved` を `2026-12-19 yamamoto`、`Next Actor` を `AI` にした（AI がメンテナの指示を転記）。
   Rationale: メンテナの指示（2026-12-19、統括役のセッションでの選択で「了承してマージ」と「ASCII に限る」を選んだ）。
   Date/Author: 2026-12-19 / メンテナ（転記: Claude）
