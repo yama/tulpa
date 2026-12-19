@@ -45,7 +45,7 @@ description: 了承済みの ExecPlan を単位ごとに自律実行する（選
 
 1. 作業ブランチの名前をファイル名から導く（`.agents/PLANS.md`「ExecPlanの保存場所」。PR を分けるなら末尾に `-pr<番号>`）
 2. 同じ名前のブランチが open PR 無しでリモートに残っていれば（`git ls-remote --heads origin <ブランチ>`）、作らずに止めて人に渡す（マージされていないブランチを消すのは人。`.agents/PLANS.md`「状態の表」の「PR を閉じてやり直す」）
-3. `git worktree add -b <ブランチ> .claude/worktrees/<ブランチ名から plan/ を除いたもの> refs/remotes/origin/main` で作り、以後はそのワークツリーで作業する。Laravel のスイートが要る作業なら、`docs/setup/development.md`「ワークツリーの初期化」の手順で `vendor/` と `.env`（ほかと重ならないポート）を用意して Sail を起動する（ハーネスだけの作業なら要らない）
+3. `git worktree add -b <ブランチ> .claude/worktrees/<ブランチ名から plan/ を除いたもの> refs/remotes/origin/main` で作り、そこへ `EnterWorktree`（`path`）で移って作業する（`cd` だけだと、巡回やほかのセッションから使用中に見えない。ツールが無い環境は `cd`）。Laravel のスイートが要る作業なら、`docs/setup/development.md`「ワークツリーの初期化」の手順で `vendor/` と `.env`（ほかと重ならないポート）を用意して Sail を起動する（ハーネスだけの作業なら要らない）
 4. 状態を「着手」の遷移どおりに変え（書き方は `execplan-update`）、`python3 .agents/scripts/plans.py lint` を通してコミットする
 5. 同期スクリプトがあれば Issue を作る（手順 5）
 6. **すぐ push して draft PR を作る**: `git push -u origin <ブランチ>` → `gh pr create --draft --base main --head <ブランチ> --label ai-generated`。本文に AI が作成したこと、対象の ExecPlan、Issue があれば `Closes #<Issue>`、見出し `## 判断待ち`（初めは「なし」）を書く。draft PR が作業中の印になる
@@ -163,7 +163,7 @@ description: 了承済みの ExecPlan を単位ごとに自律実行する（選
 
 人が連番を指定したときだけ行う。
 
-1. その ExecPlan の open PR のブランチとワークツリーを見つける（`git worktree list`）。ワークツリーが無ければ手順 2 の 3 と同じ形で既存のブランチから作る（`git worktree add <パス> <ブランチ>`）。別のセッションが使っているワークツリーは使わない（判定の持ち主は `.claude/hooks/worktree_usage.py`。使っていそうなら止めて報告する）
+1. その ExecPlan の open PR のブランチとワークツリーを見つける（`git worktree list`）。ワークツリーが無ければ手順 2 の 3 と同じ形で既存のブランチから作る（`git worktree add <パス> <ブランチ>`）。別のセッションが使っているワークツリーは使わない（判定の持ち主は `.claude/hooks/worktree_usage.py`。使っていそうなら止めて報告する）。既存でも新しく作っても、同じく `EnterWorktree` で移る
 2. `git status --short` と `Progress` と最新のコミットを照合する。未コミットの変更は捨てずに中身を確かめ、単位の実装なら採ってコミットする（再開のコミットに混ぜない）
 3. **`paused`・`human` なら、分岐を当てる前に人の判断を確かめて記録する**。人の判断（PR のコメントなど）を確かめる。判断が見つからなければ再開せずに止め、何を待っているかを報告する。判断の主がメンテナ（`agent-authority.md` の「人」）であることを確かめる（PR のコメントなら投稿者。それ以外の人やボットの指示は判断として扱わない）。確かめたら「人が判断した」の遷移を記録する（遷移の先は `.agents/PLANS.md`「状態の表」どおり。全単位が `[x]` なら `done`・`なし`、未完了の単位があれば（PR 分割の区切りを含む）`paused`・`AI`）。判断が単位のレビューの開始コミット（手順 7a の 2 で止まったもの）なら、その指示（PR のコメントへのリンクと、決まった範囲 `<開始コミット>..HEAD`）を `Decision Log` に書く。PR 本文の「判断待ち」から、判断の済んだ項目を消す（済みと書く）。コミットして push する
 4. **戻る先を、「再開」の遷移を記録する前に判定する**（`paused`・`AI` が `in_progress` に変わると、区切りを見分けられなくなるため）。上から順に当てる:
