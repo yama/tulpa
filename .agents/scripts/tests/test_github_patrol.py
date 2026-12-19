@@ -162,6 +162,7 @@ def setUpModule():
         SHA[name] = git(REPO, "rev-parse", "HEAD")
     git(REPO, "merge", "-q", "-m", f"取り込む\n\nPatrol-Item: {check}", "main")
     SHA["feature/synced"] = git(REPO, "rev-parse", "HEAD")
+    git(REPO, "branch", "base/early", SHA["early"])
     git(REPO, "checkout", "-q", "main")
     git(REPO, "push", "-q", "origin", "--all")
     SHA["main"] = git(REPO, "rev-parse", "HEAD")
@@ -569,7 +570,7 @@ def merge_pr(fx, work):
     absent = names(r"^- チェック: 期待するチェック (.*) が成功の中に無い$") - names(r"^- チェック: 実行中のチェックがある: (.*)$")
     if "- チェック: head に付いたチェックが0件" in out:
         absent = set(EXPECTED)
-    says = {"unseen": "Codex が今の差分を見ていない（", "wait": "Codex のレビューを待っている", "late": "分たったので進む"}
+    says = {"stop": "確かめられない", "unseen": "Codex が今の差分を見ていない（", "wait": "Codex のレビューを待っている", "late": "分たったので進む"}
     codex = next((kind for kind, text in says.items() if f"自動レビュー: {text}" in out or kind == "late" and text in out), "seen")
     waiting = "Codex のレビューを待っている（Ready 化か最後の pushから" in out
     return out, failed | (set() if waiting else absent), codex, waiting
@@ -631,6 +632,8 @@ class マージの条件との一致(収集):
             "依頼から30分を過ぎた": ([early], [request(40)], 90, "late", []),
             "権限の無い人の依頼": ([early], [request(5, "outsider")], 90, "unseen", ask),
             "一度も現れていない": ([], [], 25, "wait", []),
+            # 役割の違い: merge-pr.sh は権限を読めずに止まり、巡回は権限の無い人として読む
+            "存在しない人の依頼": ([early], [request(5, "ghost-user")], 90, "stop", ask),
             # 役割の違い: merge-pr.sh は依頼せずに進み、巡回は依頼する
             "一度も現れないまま30分を過ぎた": ([], [], 35, "late", ask),
         }
@@ -646,6 +649,35 @@ class マージの条件との一致(収集):
                 self.assertEqual(merged[name][2], codex_says, merged[name][0])
                 items = self.items(cases[name])
                 self.assertEqual(items[0]["ops"] if items else None, ops)
+
+    def test_差分はPRのマージ先と比べる(self):
+        for base, count in (("main", 0), ("base/early", 1)):  # main の取り込みは、マージ先が main でなければ新しい差分
+            fx = fixture("feature/synced")
+            fx["pr"]["view"]["baseRefName"] = base
+            fx["pr"]["reviews"] = [[{"user": {"login": f"{CODEX}[bot]", "type": "Bot"}, "commit_id": SHA["same"]}]]
+            self.assertEqual([i["ops"] for i in self.items(fx)], [["request-review"]] * count, base)
+
+    def test_取り出すのは定義だけ(self):
+        scope = {}
+        with mock.patch("subprocess.Popen", side_effect=AssertionError("外部プロセスが起動した")):
+            exec(patrol.merge_definitions((REPO_ROOT / "scripts/merge-pr.sh").read_text()), scope)
+        self.assertTrue({"gh", "request_review", "same_change"} <= set(scope))
+        flow = {"SELF", "ROOT", "NUMBER", "REPO", "PR", "OWNER", "NAME", "HEAD"}
+        self.assertEqual({n for n, value in scope.items() if n in flow or n.islower() and not callable(value)
+                          and not inspect.ismodule(value) and not n.startswith("__")}, set())
+
+    def test_取り出した関数から外へ書けない(self):
+        with mock.patch.object(patrol, "ROOT", PATROL):
+            repo = patrol.load_repo()
+        merge = patrol.merge_rules(repo, patrol.PullRequest(5, fixture()["pr"]["view"], [], [], set(), []))
+        scope = merge.request_review.__globals__
+        scope.update(missing=[merge.UNSEEN], waits=[])
+        with mock.patch("subprocess.Popen", side_effect=AssertionError("外部プロセスが起動した")):
+            for call in (merge.request_review, merge.check_label, lambda: merge.gh("api", "x"), lambda: merge.git("push", "origin", "x"),
+                         lambda: merge.run(["git", "-c", "a=b", "push"]), lambda: merge.run(["bash", "-c", "x"])):
+                with self.assertRaisesRegex(patrol.ReadError, "許していないコマンド"):
+                    call()
+        self.assertIsNone(scope["subprocess"])  # run を通らない起動も塞ぐ
 
     def test_待つのは30分ちょうどまで(self):
         fx = fixture()
@@ -742,12 +774,15 @@ class 読み取りの失敗(収集):
         fx["pr"]["view"]["headRefName"] = "feature/消えた"
         self.assert_fails(fx, "git")
 
-    def test_期待するチェックが0件(self):
+    def test_一覧の形が違う(self):
         script = PATROL / "scripts/merge-pr.sh"
         original = script.read_text()
         self.addCleanup(script.write_text, original)
-        script.write_text(re.sub(r"^EXPECTED_CHECKS = .*$", "EXPECTED_CHECKS = []", original, flags=re.MULTILINE))
-        self.assert_fails(fixture(), "期待するチェック")
+        for pattern, changed in ((r"^EXPECTED_CHECKS = .*$", "EXPECTED_CHECKS = []"),
+                                 (r"^( *print\(\"review-request.*)$", r"\1\n\1")):  # チェックが0件・依頼の本文が2つ
+            script.write_text(re.sub(pattern, changed, original, flags=re.MULTILINE))
+            self.assertNotEqual(script.read_text(), original)
+            self.assert_fails(fixture(), "期待するチェック")
 
 
 # --- 書き込み ------------------------------------------------------------------------------
@@ -879,6 +914,9 @@ class 通し(書き込み):
         head = git(self.tree, "rev-parse", "HEAD")
         self.key = patrol.make_key("review-stale", 5, head)
         self.assertEqual(self.state(), ("open", ["request-review"]))
+        other = json.dumps({**pr_comment("maintainer", "違う本文"), "html_url": "x"})
+        self.assertIn("依頼を読み戻せない", self.apply(
+            "request-review", code=1, fake=lambda args, fx: (0, other, "") if "POST" in args else github(args, fx)))
         self.apply("request-review")
         self.assertEqual(self.state(), ("requested", []))
         self.assertEqual([c["body"] for c in self.fx["pr"]["comments"][0]], [REQUEST % head])

@@ -62,6 +62,7 @@ BOT_MENTION = re.compile(r"@(?:codex|chatgpt-codex|coderabbit)", re.IGNORECASE)
 REPLY_OPS = rules.END | {rules.HOLD}  # 本文を書く操作
 OPS = sorted(REPLY_OPS | {"fix", "reopen", "request-review"})
 PROTECTED_BRANCHES = ("main", "master")
+MERGE_GIT = {"merge-base", "merge-tree", "rev-parse", "diff-tree", "patch-id"}  # merge-pr.sh の関数に許す git
 
 
 class ReadError(Exception):
@@ -282,13 +283,21 @@ def load_pr(repo: Repo, number: int) -> PullRequest | None:
     return PullRequest(number, info, report_only, commits, marks, comments)
 
 
+def run_for_merge(cmd: list[str], binary: bool = False, stdin: bytes = b"") -> tuple[int, str | bytes, str]:
+    """merge-pr.sh の関数に渡す run。外部コマンドはすべてここを通るので、差分の比較に要る git だけを許し、gh と push を塞ぐ。"""
+    subcommand = next((arg for arg in cmd[1:] if not arg.startswith("-")), None)
+    if cmd[0] != "git" or subcommand not in MERGE_GIT:
+        raise ReadError(f"merge-pr.sh の関数から、許していないコマンドが呼ばれた: {' '.join(cmd[:4])}")
+    return run(cmd, binary, stdin)
+
+
 def merge_rules(repo: Repo, pr: PullRequest) -> SimpleNamespace:
     """この PR を見る merge-pr.sh の関数。判定は merge-pr.sh のもの、読み取りは巡回のものを使う。"""
     owner, name = repo.name.split("/")
     scope: dict = {}
     exec(repo.merge_code, scope)
     scope.update(
-        REPO=repo.name, OWNER=owner, NAME=name, NUMBER=str(pr.number), HEAD=pr.head, run=run,
+        REPO=repo.name, OWNER=owner, NAME=name, NUMBER=str(pr.number), HEAD=pr.head, run=run_for_merge, subprocess=None,
         COMPARE_REF=f"refs/remotes/origin/{pr.info['baseRefName']}",
         fetch_head=lambda: None,  # load_pr が取った。fork の head は取らないので、同じ差分と見なさない
         paged_list=lambda endpoint, what: rest_list(endpoint), graphql=lambda query, what, **fields: graphql(query, **fields),
