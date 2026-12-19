@@ -3,7 +3,7 @@
 #
 #   bash scripts/merge-pr.sh <番号>                      # 条件をすべて満たせばマージする
 #   bash scripts/merge-pr.sh <番号> --human-instructed   # メンテナが「マージして」と指示した PR
-#   bash scripts/merge-pr.sh --show-config               # 守りのパス・期待するチェック・自動レビューの一覧
+#   bash scripts/merge-pr.sh --show-config               # 守りのパス・期待するチェック・自動レビューの一覧と依頼の本文
 #
 # `.agents/knowledge/agent-authority.md`「自律マージの条件」を上から順に `gh` で確かめ、すべて満たしたときだけ、
 # 確かめた head の SHA を `gh pr merge <番号> --merge --match-head-commit <SHA>` に渡してマージし、
@@ -144,6 +144,7 @@ if args == ["--show-config"]:
     print("reviewer\tCodex\t" + CODEX_LOGIN)
     for check, slug in REVIEW_CHECKS.items():
         print("review-check\t%s\t%s" % (check, slug))
+    print("review-request\t" + json.dumps(REVIEW_REQUEST))   # JSON の文字列。%s は head の40桁の SHA
     sys.exit(0)
 human = HUMAN_FLAG in args
 rest = [a for a in args if a != HUMAN_FLAG]
@@ -238,7 +239,7 @@ def parse_time(text):
 
 
 missing = []      # 欠けた条件（表示して非ゼロで終わる）
-running = []      # missing のうち、実行中のチェックの待ち（head を変えずに満たせるもの）
+waits = []        # missing のうち、head を変えずに満たせる待ち（実行中のチェック・人の指示）
 notes = []        # 満たしたが知らせること
 
 
@@ -342,6 +343,12 @@ OWNER, NAME = REPO.split("/", 1)
 HEAD = PR["headRefOid"]
 
 
+def wait_for(text):
+    """欠けた条件のうち、head を変えずに満たせるもの。再レビューの依頼を妨げない"""
+    missing.append(text)
+    waits.append(text)
+
+
 def attempt(label, func):
     """1つの条件を確かめる。gh / git の失敗はその条件の欠けとして表示する"""
     try:
@@ -420,8 +427,7 @@ def check_checks():
                 otherwise.append("%s（%s。アプリ %s が付けたチェックと確かめられない）" % (name, state, REVIEW_CHECKS[name]))
     finally:
         if pending:
-            running.append("チェック: 実行中のチェックがある: " + "、".join(map(str, pending)))
-            missing.extend(running)
+            wait_for("チェック: 実行中のチェックがある: " + "、".join(map(str, pending)))
         for name in EXPECTED_CHECKS:
             if name not in succeeded and name not in pending:
                 missing.append("チェック: 期待するチェック %s が成功の中に無い" % name)
@@ -595,9 +601,9 @@ UNSEEN = "自動レビュー: Codex が今の差分を見ていない（ほか�
 
 
 def request_review():
-    """ほかに欠けた条件が無い（実行中のチェックの待ちを除く）ときだけ依頼する。
+    """ほかに欠けた条件が無い（waits を除く）ときだけ依頼する。
     head がこの後に変わると分かっているのに、Codex の利用枠を使わないため"""
-    if UNSEEN not in missing or set(missing) - set(running) != {UNSEEN}:
+    if UNSEEN not in missing or set(missing) - set(waits) != {UNSEEN}:
         return
     gh("api", "repos/%s/issues/%s/comments" % (REPO, NUMBER), "--method", "POST", "-f", "body=" + REVIEW_REQUEST % HEAD)
     missing[missing.index(UNSEEN)] = ("自動レビュー: Codex が今の差分を見ていないので、再レビューを依頼した"
@@ -762,7 +768,7 @@ def check_human_needed():
     if human:
         notes.append("人の指示が要る PR（%s）。--human-instructed で進む" % "／".join(reasons))
     else:
-        missing.append("人の指示が要る PR: %s（メンテナの指示があれば --human-instructed）" % "／".join(reasons))
+        wait_for("人の指示が要る PR: %s（メンテナの指示があれば --human-instructed）" % "／".join(reasons))
 
 
 # --- ラベル ----------------------------------------------------------------------

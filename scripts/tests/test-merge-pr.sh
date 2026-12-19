@@ -272,7 +272,7 @@ chmod +x "$WORK/pybin/python3" || { echo "python3 の shim に実行権限を付
 # mkfx.py <出力先> <head の SHA> <ブランチ> <場合の名前> [<自動レビューの JSON>]:
 #   すべての条件を満たす既定を作り、場合ごとに1つ欠かす。JSON は自動レビューの状態を決め、「今」を固定する:
 #   codex（[種類, コミット] の並び。種類は review か要約コメントの status）・asked（依頼のコメントの並び）・
-#   ready と pushed（Ready 化と最後の push からの分）
+#   ready と pushed（Ready 化と最後の push からの分）・human（人の指示が要る PR にする）
 cat >"$WORK/mkfx.py" <<'EOF'
 import datetime, json, os, sys
 out, head, branch, case = sys.argv[1:5]
@@ -458,6 +458,7 @@ if auto:
         comments.append({"id": 20 + i, "user": {"login": a.get("login", "yama")}, "created_at": ago(a["age"]),
                          "body": a.get("body", "%s") % (ask % a.get("sha", head))})
     ready_age, push_age = auto["ready"], auto["pushed"]
+    if auto.get("human"): files = [{"filename": ".github/workflows/x.yml"}]
 pr["changedFiles"] = len(files)
 ready_age = age if ready_age is None else ready_age
 push_age = age if push_age is None else push_age
@@ -607,7 +608,7 @@ run ok "$SHA_X" feature/x 5;                      expect_stop "作業ツリー�
 if [ ! -s "$fx/calls.log" ]; then ok "自分自身が違えば gh を呼ぶ前に止まる"; else ng "自分自身が違うのに gh を呼んだ" "$(cat "$fx/calls.log")"; fi
 "${G[@]}" -C "$repo" checkout -q -- scripts/merge-pr.sh
 
-echo "== 自動レビュー: Codex の状態 × 依頼 × 経過時間 × ほかの条件"
+echo "== 自動レビュー: Codex の状態 × 依頼 × 経過時間 × ほかの条件 × 人の指示待ち"
 # 期待は merge-pr.sh と別に書き下す。1ケースごとに偽の gh とリポジトリの写しを持ち、並列に走らせる。
 # 結果: merge 待たずに進む / late 上限を過ぎたので注を出して進む / wait 待つ / ask 依頼して止まる / hold 依頼せずに止まる
 cat >"$WORK/auto.py" <<'EOF'
@@ -640,18 +641,23 @@ COLUMNS = [(asked, age) for asked in (None, YOUNG, OLD) for age in (YOUNG, OLD)]
 for state, (codex, wants) in TABLE.items():
     for (asked, age), want in zip(COLUMNS, wants.split(), strict=True):
         for other in ("ok", "checks-running", "thread"):
-            # ほかが欠けていればマージしない。依頼は、欠けが実行中のチェックだけなら書く
-            expected = want if other == "ok" or (want, other) == ("ask", "checks-running") else "hold"
-            case(state, "依頼 %s・起点 %s・%s" % (asked, age, other), expected, codex,
-                 [{"age": asked}] if asked else [], age, other)
+            for human in (False, True):
+                # ほかが欠けていればマージしない。依頼は、欠けが実行中のチェックと人の指示だけなら書く
+                expected = "hold"
+                if want == "ask" and other != "thread" or other == "ok" and not human:
+                    expected = want
+                case(state, "依頼 %s・起点 %s・%s・人の指示待ち %s" % (asked, age, other, human), expected, codex,
+                     [{"age": asked}] if asked else [], age, other, human=human)
 
 CHANGED = [("completed", seen_old)]
 for other in ("draft", "fork", "conflict", "mergeable-unknown", "checks-zero", "checks-failed", "no-harness",
               "checks-running-and-failed", "review-check-failure", "review-check-spoof", "thread", "no-pass",
-              "later-fail", "protected-101", "strength-strict", "no-label"):
+              "later-fail", "no-label"):
     case("ほかの条件が欠けていれば依頼しない", other, "hold", CHANGED, other=other)
 for other in ("review-check-running", "review-check-neutral"):
     case("CodeRabbit は依頼を妨げない", other, "ask", CHANGED, other=other)
+for other in ("protected-101", "strength-strict", "strength-missing"):
+    case("人の指示待ちは依頼を妨げない", other, "ask", CHANGED, other=other)
 human = ["--human-instructed"]
 for codex, asked, want in ((CHANGED, [], "ask"), (CHANGED, [{"age": YOUNG}], "wait"), (CHANGED, [{"age": OLD}], "late"),
                            ([], [], "late"), ([("completed", seen_same)], [], "merge")):
@@ -874,6 +880,10 @@ while IFS=$'\t' read -r kind label _; do
 done <<<"$config"
 if [ -z "$missing_rev" ]; then ok "自動レビューの一覧が agent-authority.md の条件4に書いてある"; else ng "条件4に無い自動レビュー:$missing_rev"; fi
 # 自動レビューのチェック（チェック名・アプリの slug）: 実物は PR #12 の rollup と checkSuites.app
+# 依頼の本文の雛形（巡回が同じ本文で書き、同じ印を読む）。実際の本文も、総当たりが同じ形の書き下しと比べる
+request=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "review-request" {print $2}' | python3 -I -c 'import json, sys; print(json.loads(sys.stdin.read()) % ("a" * 40))')
+want=$'（AI〔merge-pr.sh〕が作成したコメントです）\n\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa の再レビューをお願いします。\n@codex review'
+if [ "$request" = "$want" ]; then ok "依頼の本文の雛形を --show-config に出す"; else ng "--show-config の依頼の本文が違う" "$request"; fi
 review_checks=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "review-check" {print $2 "\t" $3}')
 if [ "$review_checks" = $'CodeRabbit\tcoderabbitai' ]; then ok "自動レビューのチェックは CodeRabbit（アプリ coderabbitai）だけ"
 else ng "自動レビューのチェックの一覧が想定と違う" "$review_checks"; fi
