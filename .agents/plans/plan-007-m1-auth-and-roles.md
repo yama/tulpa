@@ -7,8 +7,8 @@ Excluded: `Scope Boundary` の「やらないこと」、`docs/` の設計書と
 レビュー強度: 厳格 — 認証・認可・権限境界を作り、既存のテーブルと CI を変えるため
 Milestone: M1
 Depends On: 006
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-19 yamamoto
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -33,11 +33,9 @@ GitHub: 未同期
 - `docs/architecture/mvp-implementation-roadmap.md`「4.1 M1」と「4.1.1」の 008〜011 の概要。007 の概要の「詳細化のときに満たす条件」は U2〜U5 に反映した
 - `AGENTS.md`「設計原則」「コーディング規約」、`tests/Arch/ArchitectureTest.php`（クラスの置き場と名前）、ExecPlan 006 の `Outcomes & Retrospective`
 
-## 人が決めること（了承のときに）
+## 人が決めること
 
-業務ルールとセキュリティの4件は決定済み（2026-12-19）。規則の正本は `access-control-and-roles.md` の 3・6.5・6.6。残るのは着手の了承だけ。
-
-了承すると確定すること: オーナーの入口は、エージェントと同じダッシュボードにする（`access-control-and-roles.md` 3.1）。
+すべて決定済み（2026-12-19。`Decision Log`）。規則の正本は `access-control-and-roles.md` の 3・6.5・6.6。
 
 ## Scope Boundary
 
@@ -101,9 +99,12 @@ AI が決めてよいこと: 名前、画面の文言、テストの分け方、
 
 ## Decision Log
 
-- Decision: 本人用の画面はオーナーとエージェントに開かない。オーナーがいればコマンドは失敗する。失敗の制限とパスワードの条件は `access-control-and-roles.md` 6.6 のとおり。
-  Rationale: `open-questions.md` 7.9〜7.12 の案のうち、どれも推奨の案に決まった。
-  Date/Author: 2026-12-19 / メンテナ決定
+- Decision: メンテナがこの ExecPlan の着手を了承した。あわせて、オーナーの入口をエージェントと同じダッシュボードにすること、メールアドレスを ASCII に限ることが確定した。`Approved` を `2026-12-19 yamamoto`、`Next Actor` を `AI` にした（AI がメンテナの指示を転記）。
+  Rationale: メンテナの指示（2026-12-19、統括役のセッションでの選択で「了承してマージ」と「ASCII に限る」を選んだ）。
+  Date/Author: 2026-12-19 / メンテナ（転記: Claude）
+- Decision: 本人用の画面、オーナーを作るコマンド、失敗の制限、パスワードの条件は、`open-questions.md` 7.9〜7.12 のとおり。
+  Rationale: メンテナが4件とも推奨の案を選んだ（同じセッションでの選択）。
+  Date/Author: 2026-12-19 / メンテナ（転記: Claude）
 - Decision: Laravel 13 の標準機能（セッション認証・`RateLimiter`・ミドルウェア）だけで作り、パッケージを足さない。
   Rationale: 要るのはログインとログアウトだけ。どれも `file` のキャッシュとセッションで動き、共有ホスティングの制約を守れる。
   Alternatives: スターターキット・Fortify。登録や設定画面など、使わないものを消す作業の方が大きい。
@@ -117,7 +118,7 @@ AI が決めてよいこと: 名前、画面の文言、テストの分け方、
   Alternatives: Gate の `before` でオーナーを素通しする。
   Date/Author: 2026-12-19 / Claude（計画作成時）
 - Decision: オーナーの入口は、エージェントのダッシュボードにする。
-  Rationale: この ExecPlan を作る PR で足した決定（`access-control-and-roles.md` 3.1）。ロードマップの 008・011 は同じ画面を割り当てているが、入口は決めていなかった。
+  Rationale: 了承で確定した（`access-control-and-roles.md` 3.1）。ロードマップの 008・011 は、オーナーとエージェントに同じ画面を割り当てている。
   Alternatives: オーナー専用のダッシュボード。M1 には出すものが無い。後で足すなら入口の定義の1行を変える。
   Date/Author: 2026-12-19 / Claude（計画作成時）
 - Decision: ログインの後は、直前に開こうとした画面でなく、常にロールの入口へ送る。
@@ -151,6 +152,7 @@ AI が決めてよいこと: 名前、画面の文言、テストの分け方、
 
 確かめたこと（laravel/framework 13.48.0・livewire/livewire 4.4.13 のソース。006 の `composer.lock` の版）:
 
+- `users.email` の照合順序（`utf8mb4_unicode_ci`）は、0x21〜0x7E の中では大文字小文字だけを同一視する。制御文字は無いものとして扱い、末尾の空白とアクセント記号も区別しない（MySQL 8.0.46 と MariaDB 10.6.28 で実測）。`TrimStrings` は前後の空白を除くだけで、途中の制御文字は残る
 - Livewire の更新の通信は、画面のルートとは別の URL へ POST される。画面のミドルウェアのうち、Livewire に登録したもの（標準の `auth` を含む）だけがもう一度かかる。自作のロールの制限は、`Livewire::addPersistentMiddleware()` で登録しないと素通りする
 - Livewire の内部のルートの URL には、`APP_KEY` から作る接頭辞が付く。環境ごとに変わるので、表では接頭辞を揃えて照合する
 - `RedirectIfAuthenticated`（`guest`）は、既定では名前が `dashboard` のルート、次に `home` へ送る。後で足すルートに左右されないよう、`bootstrap/app.php` の `redirectUsersTo()` で `home` を明示する
@@ -164,11 +166,11 @@ AI が決めてよいこと: 名前、画面の文言、テストの分け方、
 
 `tests/Support/RouteAccess.php` に、メソッドと URI の組ごとの「公開（理由付き）・未ログインだけ・ログインだけ・開けるロール」の表を1つ持ち、Laravel のルートの一覧と突き合わせる。見るのは、ルーターが別名・グループ・除外を解決した後のミドルウェア。`local` ディスクの `serve` も切る。
 
-**U3 ログインとログアウト。** `GET /login`・`POST /login`・`POST /logout` と、名前が `home` の `/` を作る。ログインは Blade のフォームで送り、失敗の回数は、DB が同じ利用者と見なす綴りを同じキーで数える。キーは、その ID（見つからなければ、大文字小文字とアクセント記号の違いを落とした値）と IP の組。登録の有無で、文言と回数を変えない。照合順序と正規化のずれが残るので、入力を ASCII に限るかをこの単位で決めて `Decision Log` に書く。成功したら `home` へ送り、`home` が `UserRole::homeRouteName()` の入口へ送る。ログアウトはセッションを破棄してログイン画面へ送る。ログアウトのボタンは、入口と 403 の画面に置く。
+**U3 ログインとログアウト。** `GET /login`・`POST /login`・`POST /logout` と、名前が `home` の `/` を作る。ログインは Blade のフォームで送り、メールアドレスの検査は `User::emailRules()` の1か所に置き、形に加えて、空白と制御文字を除く ASCII（0x21〜0x7E）だけを通す。通らない入力は照合の前に拒否する。失敗の回数は、小文字に揃えたメールアドレスと IP の組で数える。登録の有無で、文言と回数を変えない。成功したら `home` へ送り、`home` が `UserRole::homeRouteName()` の入口へ送る。ログアウトはセッションを破棄してログイン画面へ送る。ログアウトのボタンは、入口と 403 の画面に置く。
 
 `/` が案内のページでなくなるので `welcome.blade.php` を消す。`/` を見ていた2つのテストは、確かめる内容を減らさずに `/login` へ移す。
 
-**U4 最初のオーナー。** `tulpa:create-owner` が名前・メールアドレス・パスワード（表示しない入力で2回）を聞き、検証してオーナーを作る。パスワードを引数やオプションでは受けない（シェルの履歴とプロセスの一覧に残るため）。パスワードの条件は `Password::defaults()` に置き、M3 も同じものを使う。上限は文字数でなくバイト数で見る。`docs/setup/installation.md` に使い方と、本番は `APP_ENV=production` にすること・`db:seed` を実行しないことを書く。
+**U4 最初のオーナー。** `tulpa:create-owner` が名前・メールアドレス・パスワード（表示しない入力で2回）を聞き、検証してオーナーを作る。メールアドレスは `User::emailRules()` で検査する。パスワードを引数やオプションでは受けない（シェルの履歴とプロセスの一覧に残るため）。パスワードの条件は `Password::defaults()` に置き、M3 も同じものを使う。上限は文字数でなくバイト数で見る。`docs/setup/installation.md` に使い方と、本番は `APP_ENV=production` にすること・`db:seed` を実行しないことを書く。
 
 **U5 開発用のユーザー。** `DevelopmentUserSeeder` が、予約ドメイン `.test` のメールアドレスで4ロールを1人ずつ作る。`local`・`testing` 以外の環境では、何も作る前に例外で止まる。`DatabaseSeeder` から呼ぶ。何度実行しても4人のまま。`docs/setup/development.md` にログインの方法を書き、トップページとユーザーの記述を今の画面に合わせる。
 
@@ -195,10 +197,11 @@ AI が決めてよいこと: 名前、画面の文言、テストの分け方、
 - [U2] エージェント用のルートに置いたテスト用の Livewire コンポーネントへ、エンジニアのセッションから更新を POST すると 403 になる。エージェントのセッションからなら 200
 - [U3] 4ロールそれぞれが、正しいメールアドレスとパスワードで `POST /login` すると、`/` を経て自分の入口に着く。セッション ID はログインの前と変わる
 - [U3] パスワードの誤りと登録の無いメールアドレスで、同じ日本語の文が出て、未ログインのまま
-- [U3] 5回失敗すると、正しいパスワードでも待つように日本語で出て、ログインできない。時計を1分進めるとログインできる。別のメールアドレスは巻き込まれない。同じ利用者に当たる綴りは同じ回数に数える（例: `owner@…` の利用者に、大文字の綴りと `ówner@…`。入力を ASCII に限るなら、後者は照合の前に拒否される）。登録の無いアドレスも、綴りの違いを含めて同じ回数と文言で止まる
+- [U3] 5回失敗すると、正しいパスワードでも待つように日本語で出て、ログインできない。時計を1分進めるとログインできる。別のメールアドレスは巻き込まれない。大文字の綴りは同じ回数に数える。登録の無いアドレスも同じ回数と文言で止まる
+- [U3] `ówner@…` と、途中に制御文字（0x01）や空白のあるアドレスは、`owner@…` の正しいパスワードを付けても照合の前に拒否され、ログインできない
 - [U3] 未ログインで `/` と3つの入口を開くと `/login` へ送られる。ログイン済みで `/login` を開くと自分の入口に着く。ログアウトするとセッション ID が変わり、その後に入口を開くと `/login` へ送られる
 - [U4] 正しい入力でコマンドを実行すると（環境が `production` のときも）終了コード 0 で、そのメールアドレスとパスワードで `POST /login` するとオーナーの入口に着く
-- [U4] 次のどれでも、終了コードが非ゼロで、ユーザーが増えない: オーナーが既にいる、11文字のパスワード、12文字以上で72バイトを超えるパスワード（例: ひらがな25文字）、2回の入力の不一致、形の違うメールアドレス、使用中のメールアドレス、`--no-interaction`
+- [U4] 次のどれでも、終了コードが非ゼロで、ユーザーが増えない: オーナーが既にいる、11文字のパスワード、12文字以上で72バイトを超えるパスワード（例: ひらがな25文字）、2回の入力の不一致、形の違うメールアドレス、ASCII でないメールアドレス、途中に制御文字のあるメールアドレス、使用中のメールアドレス、`--no-interaction`
 - [U5] `DatabaseSeeder` を2回実行しても4ロールが1人ずつで、`development.md` に書いたパスワードで全員がログインできる
 - [U5] 環境が `production`・`staging`・空文字のとき、`DevelopmentUserSeeder` と `DatabaseSeeder` のどちらから実行しても例外になり、ユーザーは0人のまま
 - [U6] `bash scripts/verify.sh --suite laravel-browser` が終了コード 0。4ロールそれぞれで「ログイン画面で入力 → 自分の入口の見出し → 範囲外の入口で 403 の画面 → ログアウト → 入口を開くとログイン画面」を通し、各画面で `PageSmoke::assertClean()` が通る
@@ -217,6 +220,8 @@ AI が決めてよいこと: 名前、画面の文言、テストの分け方、
 ## Interfaces and Dependencies
 
 依存パッケージ: なし（`Decision Log`）。
+
+    User::emailRules(): array                       // app/Models。ログインとコマンドが使う検査
 
     enum UserRole: string                           // app/Enums
         case Owner / Agent / Engineer / ClientContact
