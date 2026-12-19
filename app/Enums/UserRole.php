@@ -24,4 +24,16 @@ enum UserRole: string
             self::ClientContact => 'クライアント担当者',
         };
     }
+
+    /**
+     * ログイン後に着く入口のルート名。オーナーはエージェントと同じ入口を使う（access-control-and-roles.md「3.1」）
+     */
+    public function homeRouteName(): string
+    {
+        return match ($this) {
+            self::Owner, self::Agent => 'agent.dashboard',
+            self::Engineer => 'engineer.dashboard',
+            self::ClientContact => 'client.dashboard',
+        };
+    }
 }

@@ -12,7 +12,7 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            'serve' => false, // storage/{path} のルートを作らない。添付は権限を確かめるルートから配る（ExecPlan 007 U2）
             'throw' => false,
             'report' => false,
         ],

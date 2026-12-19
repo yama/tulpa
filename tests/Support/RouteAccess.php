@@ -1,0 +1,321 @@
+<?php
+
+namespace Tests\Support;
+
+use App\Enums\UserRole;
+use App\Http\Middleware\EnsureUserHasRole;
+use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Auth\Middleware\RedirectIfAuthenticated;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Routing\Route;
+use Illuminate\Routing\Router;
+use Livewire\Livewire;
+use Livewire\Mechanisms\HandleRequests\EndpointResolver;
+use LogicException;
+
+/**
+ * 全ルートの「誰が開けるか」の表と、実際のルートとの照合（ExecPlan 007 U2）。
+ *
+ * 後の ExecPlan は、ルートを足す変更と同じ変更でここの表に行を足す。表と実物が食い違うと tests/Feature/RouteAccessTest.php が落ちる。
+ *
+ * - 行はメソッドと URI の組（ルート名は見ない。名前の無いルートも、パッケージが足すルートも同じに扱う）
+ * - 見るのは、ルーターが別名・グループ・withoutMiddleware の除外・コントローラーのミドルウェアを解決した後のミドルウェア
+ *   （Router::gatherRouteMiddleware。リクエストの処理で実際にかかるものと同じ）
+ * - 読み取り以外のメソッド（POST など）は、CSRF の検査（PreventRequestForgery）がかかっていなければ違反。
+ *   CSRF の除外の一覧（bootstrap/app.php の preventRequestForgery(except:) など）は空でなければ違反
+ * - Livewire の更新の通信は画面のルートとは別の URL に届くので、auth とロールの制限が Livewire の persistent middleware に
+ *   登録されていなければ違反（登録されていれば、画面のルートのものがもう一度かかる）
+ */
+final class RouteAccess
+{
+    /** 表の URI で、Livewire の内部のルートの接頭辞（APP_KEY から作られ、環境ごとに変わる）を置き換える文字列 */
+    public const LIVEWIRE_PREFIX = '/livewire-*';
+
+    private const PUBLIC = 'public';
+
+    private const GUEST = 'guest';
+
+    private const AUTHENTICATED = 'authenticated';
+
+    private const ROLES = 'roles';
+
+    /**
+     * @param  list<UserRole>  $roles
+     */
+    private function __construct(
+        public readonly string $kind,
+        public readonly string $reason,
+        public readonly array $roles,
+    ) {}
+
+    /** 誰でも開ける。開けてよい理由を書く */
+    public static function public(string $reason): self
+    {
+        if (trim($reason) === '') {
+            throw new LogicException('公開のルートには理由を書く');
+        }
+
+        return new self(self::PUBLIC, $reason, []);
+    }
+
+    /** 未ログインのときだけ開ける（guest。ログイン済みなら入口へ送る） */
+    public static function guestOnly(): self
+    {
+        return new self(self::GUEST, '', []);
+    }
+
+    /** ログインしていれば、ロールを問わず開ける */
+    public static function authenticated(): self
+    {
+        return new self(self::AUTHENTICATED, '', []);
+    }
+
+    /** ログインしていて、並べたロールのときだけ開ける */
+    public static function roles(UserRole ...$roles): self
+    {
+        if ($roles === []) {
+            throw new LogicException('開けるロールを1つ以上並べる');
+        }
+
+        return new self(self::ROLES, '', array_values($roles));
+    }
+
+    /**
+     * 全ルートの表。キーは「メソッド（| 区切り） URI」（URI は / で始め、ドメインがあれば前に付ける）
+     *
+     * @return array<string, self>
+     */
+    public static function table(): array
+    {
+        $livewire = self::LIVEWIRE_PREFIX;
+        // Livewire はスクリプトのルートを APP_DEBUG で切り替える（FrontendAssets::boot）
+        $livewireScript = config('app.debug') === true ? 'livewire.js' : 'livewire.min.js';
+
+        return [
+            'GET|HEAD /' => self::public('トップページ。業務のデータを出さない（ExecPlan 007 U3 でログインへの振り分けに変わる）'),
+            'GET|HEAD /up' => self::public('ヘルスチェック（Laravel）。死活監視が未ログインで開く。業務のデータを出さない'),
+
+            'GET|HEAD /agent' => self::roles(UserRole::Agent, UserRole::Owner),
+            'GET|HEAD /engineer' => self::roles(UserRole::Engineer),
+            'GET|HEAD /client' => self::roles(UserRole::ClientContact),
+
+            "GET|HEAD {$livewire}/{$livewireScript}" => self::public('Livewire のスクリプト。ログイン画面でも読む。パッケージに同梱のファイルで、データを含まない'),
+            "GET|HEAD {$livewire}/livewire.min.js.map" => self::public('Livewire のスクリプトのソースマップ。パッケージに同梱のファイルで、データを含まない'),
+            "GET|HEAD {$livewire}/livewire.csp.min.js.map" => self::public('Livewire の CSP 版スクリプトのソースマップ。パッケージに同梱のファイルで、データを含まない'),
+            "GET|HEAD {$livewire}/js/{component}.js" => self::public('Livewire のコンポーネントのスクリプト。コンポーネントのソースの一部で、データを含まない'),
+            "GET|HEAD {$livewire}/css/{component}.css" => self::public('Livewire のコンポーネントの CSS。コンポーネントのソースの一部で、データを含まない'),
+            "GET|HEAD {$livewire}/css/{component}.global.css" => self::public('Livewire のコンポーネントの全体の CSS。コンポーネントのソースの一部で、データを含まない'),
+            "POST {$livewire}/update" => self::public('Livewire の更新の通信。画面のルートの auth とロールの制限を、Livewire の persistent middleware がもう一度かける（この検査が登録を確かめる）'),
+            "POST {$livewire}/upload-file" => self::public('Livewire のファイルの送信。コンポーネントが発行する署名付き URL でなければ 401（FileUploadController）'),
+            "GET|HEAD {$livewire}/preview-file/{filename}" => self::public('Livewire の送信中のファイルの表示。コンポーネントが発行する署名付き URL でなければ 401（FilePreviewController）'),
+        ];
+    }
+
+    /**
+     * 名前のルートの行（ロールの入口の期待を表から作るため）
+     */
+    public static function forRouteName(string $name, ?Router $router = null): self
+    {
+        $router ??= app('router');
+        $route = $router->getRoutes()->getByName($name) ?? throw new LogicException("ルート {$name} が無い");
+
+        return self::table()[self::key($route)] ?? throw new LogicException("ルート {$name} が表に無い");
+    }
+
+    /** このロールが開けるか（ロールの制限の行だけ。ほかの種類は対象外） */
+    public function allows(UserRole $role): bool
+    {
+        if ($this->kind !== self::ROLES) {
+            throw new LogicException('ロールの制限の行でない');
+        }
+
+        return in_array($role, $this->roles, true);
+    }
+
+    /**
+     * ルートの表のキー（メソッド（| 区切り） [ドメイン]/URI。Livewire の接頭辞は LIVEWIRE_PREFIX に揃える）
+     */
+    public static function key(Route $route): string
+    {
+        $uri = '/'.ltrim($route->uri(), '/');
+        $livewire = EndpointResolver::prefix();
+        if ($uri === $livewire || str_starts_with($uri, $livewire.'/')) {
+            $uri = self::LIVEWIRE_PREFIX.substr($uri, strlen($livewire));
+        }
+
+        return implode('|', $route->methods()).' '.($route->getDomain() ?? '').$uri;
+    }
+
+    /**
+     * 表と実物の食い違いの一覧（無ければ空）
+     *
+     * @param  array<string, self>|null  $table  省略すると table()
+     * @return list<string>
+     */
+    public static function violations(?Router $router = null, ?array $table = null): array
+    {
+        $router ??= app('router');
+        $table ??= self::table();
+        $violations = [];
+
+        $seen = [];
+        foreach ($router->getRoutes()->getRoutes() as $route) {
+            $key = self::key($route);
+            if (isset($seen[$key])) {
+                $violations[] = "{$key}: 同じメソッドと URI のルートが2つある";
+
+                continue;
+            }
+            $seen[$key] = true;
+
+            $middleware = array_values(array_filter($router->gatherRouteMiddleware($route), 'is_string'));
+            $expected = $table[$key] ?? null;
+            if ($expected === null) {
+                $violations[] = "{$key}: 表に無い（tests/Support/RouteAccess.php に誰が開けるかの行を足す）";
+
+                continue;
+            }
+
+            foreach (self::routeViolations($middleware, $expected) as $violation) {
+                $violations[] = "{$key}: {$violation}";
+            }
+
+            $writes = array_diff($route->methods(), ['GET', 'HEAD', 'OPTIONS']);
+            if ($writes !== [] && ! self::has($middleware, PreventRequestForgery::class)) {
+                $violations[] = "{$key}: 読み取り以外のメソッドに CSRF の検査（PreventRequestForgery）がかかっていない";
+            }
+        }
+
+        foreach (array_keys($table) as $key) {
+            if (! isset($seen[$key])) {
+                $violations[] = "{$key}: 表にあるが、ルートが無い";
+            }
+        }
+
+        $excluded = app(PreventRequestForgery::class)->getExcludedPaths();
+        if ($excluded !== []) {
+            $violations[] = 'CSRF の検査の除外の一覧が空でない: '.json_encode($excluded, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+
+        $persistent = Livewire::getPersistentMiddleware();
+        foreach ([Authenticate::class, EnsureUserHasRole::class] as $required) {
+            if (! in_array($required, $persistent, true)) {
+                $violations[] = "Livewire の persistent middleware に {$required} が無い（Livewire の更新の通信で素通りする）";
+            }
+        }
+
+        return $violations;
+    }
+
+    /**
+     * @param  list<string>  $middleware  解決済みのミドルウェア
+     * @return list<string>
+     */
+    private static function routeViolations(array $middleware, self $expected): array
+    {
+        $hasAuth = self::has($middleware, Authenticate::class);
+        $hasGuest = self::has($middleware, RedirectIfAuthenticated::class);
+        $roleSpecs = self::parameters($middleware, EnsureUserHasRole::class);
+
+        $violations = [];
+        if (count($roleSpecs) > 1) {
+            $violations[] = 'ロールの制限が2つ以上かかっている（1つにまとめる）';
+        }
+
+        switch ($expected->kind) {
+            case self::PUBLIC:
+                if ($hasAuth || $hasGuest || $roleSpecs !== []) {
+                    $violations[] = '表では公開だが、auth・guest・ロールの制限のどれかがかかっている';
+                }
+                break;
+            case self::GUEST:
+                if (! $hasGuest) {
+                    $violations[] = '表では未ログインだけだが、guest がかかっていない';
+                }
+                if ($hasAuth || $roleSpecs !== []) {
+                    $violations[] = '表では未ログインだけだが、auth かロールの制限がかかっている';
+                }
+                break;
+            case self::AUTHENTICATED:
+                if (! $hasAuth) {
+                    $violations[] = 'auth がかかっていない';
+                }
+                if ($hasGuest || $roleSpecs !== []) {
+                    $violations[] = '表ではログインだけだが、guest かロールの制限がかかっている';
+                }
+                break;
+            case self::ROLES:
+                if (! $hasAuth) {
+                    $violations[] = 'auth がかかっていない';
+                }
+                if ($hasGuest) {
+                    $violations[] = '表ではロールの制限だが、guest がかかっている';
+                }
+                if ($roleSpecs === []) {
+                    $violations[] = 'ロールの制限（EnsureUserHasRole）がかかっていない';
+                } elseif (count($roleSpecs) === 1) {
+                    $actual = self::roleValues(explode(',', $roleSpecs[0]));
+                    $wanted = self::roleValues(array_map(fn (UserRole $role): string => $role->value, $expected->roles));
+                    if ($actual !== $wanted) {
+                        $violations[] = 'ロールが表と違う（表: '.implode(',', $wanted).'、ルート: '.implode(',', $actual).'）';
+                    }
+                }
+                break;
+            default:
+                throw new LogicException("知らない種類: {$expected->kind}");
+        }
+
+        return $violations;
+    }
+
+    /**
+     * @param  list<string>  $middleware
+     */
+    private static function has(array $middleware, string $class): bool
+    {
+        foreach ($middleware as $name) {
+            if (self::className($name) === $class) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * そのクラスのミドルウェアの引数（: の後ろ）の一覧
+     *
+     * @param  list<string>  $middleware
+     * @return list<string>
+     */
+    private static function parameters(array $middleware, string $class): array
+    {
+        $parameters = [];
+        foreach ($middleware as $name) {
+            if (self::className($name) === $class) {
+                $parameters[] = str_contains($name, ':') ? substr($name, strpos($name, ':') + 1) : '';
+            }
+        }
+
+        return $parameters;
+    }
+
+    private static function className(string $middleware): string
+    {
+        return explode(':', $middleware, 2)[0];
+    }
+
+    /**
+     * 並びと重複を揃えたロールの値
+     *
+     * @param  list<string>  $values
+     * @return list<string>
+     */
+    private static function roleValues(array $values): array
+    {
+        $values = array_values(array_unique($values));
+        sort($values);
+
+        return $values;
+    }
+}

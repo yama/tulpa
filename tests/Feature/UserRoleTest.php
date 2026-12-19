@@ -10,16 +10,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-/**
- * @param  Closure(UserFactory): UserFactory  $state
- */
-function createUserWithState(Closure $state): User
-{
-    return $state(User::factory())->createOne();
-}
-
 test('Factory の状態で作って読み直すと、ロールがその UserRole になる', function (Closure $state, UserRole $role) {
-    $user = createUserWithState($state);
+    /** @var Closure(UserFactory): UserFactory $state */
+    $user = $state(User::factory())->createOne();
 
     expect(User::query()->findOrFail($user->id)->role)->toBe($role);
 })->with([

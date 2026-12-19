@@ -1,0 +1,181 @@
+<?php
+
+use App\Enums\UserRole;
+use App\Http\Middleware\EnsureUserHasRole;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\Route;
+use Livewire\Livewire;
+use Tests\Support\RouteAccess;
+
+// 全ルートと「誰が開けるか」の表の照合（ExecPlan 007 U2）。表は tests/Support/RouteAccess.php
+
+test('実際の全ルートが、ルートの表と一致する', function () {
+    expect(RouteAccess::violations())->toBe([]);
+});
+
+test('ルートの表に、使わない storage/{path} のルートが無い（local ディスクの serve を切った）', function () {
+    $storage = array_filter(array_keys(RouteAccess::table()), fn (string $key): bool => str_contains($key, '/storage/'));
+
+    expect($storage)->toBe([])
+        ->and(config('filesystems.disks.local.serve'))->toBeFalse();
+});
+
+test('Livewire の内部のルートは、接頭辞を揃えた URI で表と照合する', function () {
+    $update = Route::getRoutes()->getByName('default-livewire.update') ?? throw new RuntimeException('Livewire の更新のルートが無い');
+
+    expect($update->uri())->toStartWith('livewire-')
+        ->and($update->uri())->not->toStartWith('livewire-*')
+        ->and(RouteAccess::key($update))->toBe('POST '.RouteAccess::LIVEWIRE_PREFIX.'/update');
+});
+
+test('ルートを足すと、表と違うところが違反として報告される', function (Closure $arrange, array $rows, array $expected) {
+    /** @var array<string, RouteAccess> $rows */
+    $arrange();
+
+    expect(RouteAccess::violations(table: [...RouteAccess::table(), ...$rows]))->toBe($expected);
+})->with([
+    '表に無い GET' => [
+        fn () => Route::get('/extra', fn () => 'x')->middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Agent)]),
+        [],
+        ['GET|HEAD /extra: 表に無い（tests/Support/RouteAccess.php に誰が開けるかの行を足す）'],
+    ],
+    '表に無い、名前もミドルウェアも無い PUT' => [
+        fn () => Route::put('/extra', fn () => 'x'),
+        [],
+        ['PUT /extra: 表に無い（tests/Support/RouteAccess.php に誰が開けるかの行を足す）'],
+    ],
+    '表にあって実物に無い' => [
+        fn () => null,
+        ['GET|HEAD /missing' => RouteAccess::roles(UserRole::Agent)],
+        ['GET|HEAD /missing: 表にあるが、ルートが無い'],
+    ],
+    'auth が無い' => [
+        fn () => Route::get('/extra', fn () => 'x')->middleware(['web', EnsureUserHasRole::any(UserRole::Agent)]),
+        ['GET|HEAD /extra' => RouteAccess::roles(UserRole::Agent)],
+        ['GET|HEAD /extra: auth がかかっていない'],
+    ],
+    'ロールの制限が無い' => [
+        fn () => Route::get('/extra', fn () => 'x')->middleware(['web', 'auth']),
+        ['GET|HEAD /extra' => RouteAccess::roles(UserRole::Agent)],
+        ['GET|HEAD /extra: ロールの制限（EnsureUserHasRole）がかかっていない'],
+    ],
+    'ロールが表と違う' => [
+        fn () => Route::get('/extra', fn () => 'x')->middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Engineer)]),
+        ['GET|HEAD /extra' => RouteAccess::roles(UserRole::Agent)],
+        ['GET|HEAD /extra: ロールが表と違う（表: agent、ルート: engineer）'],
+    ],
+    'ロールが表より1つ少ない' => [
+        fn () => Route::get('/extra', fn () => 'x')->middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Agent)]),
+        ['GET|HEAD /extra' => RouteAccess::roles(UserRole::Agent, UserRole::Owner)],
+        ['GET|HEAD /extra: ロールが表と違う（表: agent,owner、ルート: agent）'],
+    ],
+    'ロールの制限が2つ' => [
+        fn () => Route::middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Agent)])->group(function () {
+            Route::get('/extra', fn () => 'x')->middleware(EnsureUserHasRole::any(UserRole::Engineer));
+        }),
+        ['GET|HEAD /extra' => RouteAccess::roles(UserRole::Agent)],
+        ['GET|HEAD /extra: ロールの制限が2つ以上かかっている（1つにまとめる）'],
+    ],
+    'withoutMiddleware でロールの制限を外した' => [
+        fn () => Route::middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Agent)])->group(function () {
+            Route::get('/extra', fn () => 'x')->withoutMiddleware(EnsureUserHasRole::any(UserRole::Agent));
+        }),
+        ['GET|HEAD /extra' => RouteAccess::roles(UserRole::Agent)],
+        ['GET|HEAD /extra: ロールの制限（EnsureUserHasRole）がかかっていない'],
+    ],
+    'withoutMiddleware で auth を外した' => [
+        fn () => Route::middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Agent)])->group(function () {
+            Route::get('/extra', fn () => 'x')->withoutMiddleware('auth');
+        }),
+        ['GET|HEAD /extra' => RouteAccess::roles(UserRole::Agent)],
+        ['GET|HEAD /extra: auth がかかっていない'],
+    ],
+    '公開の行なのに auth がある' => [
+        fn () => Route::get('/extra', fn () => 'x')->middleware(['web', 'auth']),
+        ['GET|HEAD /extra' => RouteAccess::public('テストの行')],
+        ['GET|HEAD /extra: 表では公開だが、auth・guest・ロールの制限のどれかがかかっている'],
+    ],
+    'ログインだけの行なのに auth が無い' => [
+        fn () => Route::get('/extra', fn () => 'x')->middleware('web'),
+        ['GET|HEAD /extra' => RouteAccess::authenticated()],
+        ['GET|HEAD /extra: auth がかかっていない'],
+    ],
+    '未ログインだけの行なのに guest が無い' => [
+        fn () => Route::get('/extra', fn () => 'x')->middleware('web'),
+        ['GET|HEAD /extra' => RouteAccess::guestOnly()],
+        ['GET|HEAD /extra: 表では未ログインだけだが、guest がかかっていない'],
+    ],
+    'withoutMiddleware で CSRF の検査を外したアプリの POST' => [
+        fn () => Route::post('/extra', fn () => 'x')
+            ->middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Agent)])
+            ->withoutMiddleware(PreventRequestForgery::class),
+        ['POST /extra' => RouteAccess::roles(UserRole::Agent)],
+        ['POST /extra: 読み取り以外のメソッドに CSRF の検査（PreventRequestForgery）がかかっていない'],
+    ],
+    'web の無い公開の POST' => [
+        fn () => Route::post('/extra', fn () => 'x'),
+        ['POST /extra' => RouteAccess::public('テストの行')],
+        ['POST /extra: 読み取り以外のメソッドに CSRF の検査（PreventRequestForgery）がかかっていない'],
+    ],
+    'GET と POST を受けるルートの CSRF の無い POST' => [
+        fn () => Route::match(['GET', 'POST'], '/extra', fn () => 'x'),
+        ['GET|POST|HEAD /extra' => RouteAccess::public('テストの行')],
+        ['GET|POST|HEAD /extra: 読み取り以外のメソッドに CSRF の検査（PreventRequestForgery）がかかっていない'],
+    ],
+]);
+
+test('表どおりのルートを足しても、違反にならない（上の違反の対照）', function () {
+    Route::middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Owner, UserRole::Agent)])->group(function () {
+        Route::get('/extra', fn () => 'x');
+        Route::post('/extra', fn () => 'x');
+    });
+    Route::get('/extra-auth', fn () => 'x')->middleware(['web', 'auth']);
+    Route::get('/extra-guest', fn () => 'x')->middleware(['web', 'guest']);
+
+    expect(RouteAccess::violations(table: [
+        ...RouteAccess::table(),
+        'GET|HEAD /extra' => RouteAccess::roles(UserRole::Agent, UserRole::Owner),
+        'POST /extra' => RouteAccess::roles(UserRole::Agent, UserRole::Owner),
+        'GET|HEAD /extra-auth' => RouteAccess::authenticated(),
+        'GET|HEAD /extra-guest' => RouteAccess::guestOnly(),
+    ]))->toBe([]);
+});
+
+test('ルーターから実物の入口を除くと、表にあって実物に無いものとして報告される', function () {
+    $router = app('router');
+    $routes = new RouteCollection;
+    foreach ($router->getRoutes()->getRoutes() as $route) {
+        if ($route->getName() !== 'agent.dashboard') {
+            $routes->add($route);
+        }
+    }
+    $router->setRoutes($routes);
+
+    expect(RouteAccess::violations($router))->toBe(['GET|HEAD /agent: 表にあるが、ルートが無い']);
+});
+
+test('CSRF の検査の除外の一覧に1件でも足すと違反になる（既定は空）', function () {
+    expect(app(PreventRequestForgery::class)->getExcludedPaths())->toBe([]);
+
+    PreventRequestForgery::except(['webhook/*']);
+
+    expect(RouteAccess::violations())->toBe(['CSRF の検査の除外の一覧が空でない: ["webhook/*"]']);
+});
+
+test('ロールの制限を Livewire の persistent middleware から外すと違反になる', function () {
+    $original = Livewire::getPersistentMiddleware();
+    Livewire::setPersistentMiddleware(array_values(array_filter($original, fn (mixed $middleware): bool => $middleware !== EnsureUserHasRole::class)));
+    try {
+        $violations = RouteAccess::violations();
+    } finally {
+        Livewire::setPersistentMiddleware($original);
+    }
+
+    expect($violations)->toBe(['Livewire の persistent middleware に '.EnsureUserHasRole::class.' が無い（Livewire の更新の通信で素通りする）']);
+});
+
+test('公開の行には理由が要り、ロールの行にはロールが要る', function () {
+    expect(fn () => RouteAccess::public(' '))->toThrow(LogicException::class)
+        ->and(fn () => RouteAccess::roles())->toThrow(LogicException::class);
+});
