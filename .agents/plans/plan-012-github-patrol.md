@@ -7,8 +7,8 @@ Excluded: `.agents/knowledge/agent-authority.md`（権限を緩めない）、`.
 レビュー強度: 厳格 — スキル（`.agents/skills/`）という守りのパスを変え、AI が GitHub へ自走で書き込む（push・返信・resolve）範囲を作り、公開リポジトリの第三者の文章を入力に取るため
 Milestone: -
 Depends On: 004
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-19 yamamoto
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -127,6 +127,9 @@ AI が決めてよいこと（`Decision Log` に書く）: サブコマンドと
 
 ## Decision Log
 
+- Decision: メンテナがこの ExecPlan の着手を了承した。「人が決めること」は 1・2 とも推奨の A、`Interfaces and Dependencies` の「受け入れた限界」は受け入れて後で直す、に決まった。
+  Rationale: メンテナの指示（統括役のセッションでの選択で「推奨のまま了承」を選んだ）。AI は転記だけをした。
+  Date/Author: 2026-12-19 / yamamoto（AI が転記）
 - Decision: 作り直し: 状態と操作の定義を、文章と表からコードへ移す。`.agents/scripts/github_patrol_rules.py` とそのテストを、了承の前にこの PR で入れる。
   Rationale: 指摘のたびに文を足すと、規則が散らばって別の場所とずれる。コードなら正本が1つで、抜けは了承の前にテストが見つける。テストは、巡回・メンテナ・ボット・権限の無い人の出来事を6回まで並べたスレッドをすべて調べる。GitHub を読む・書くコードは了承の後に作る。
   Alternatives: 表を計画に残してテストと両方に持つ案は、二重管理になるので採らなかった。
