@@ -299,7 +299,7 @@ unregistered_tests() { # unregistered_tests <ルート> <verify.sh> → どの�
 
 echo "== 本物の一覧"
 # 期待する一覧は手で持つ（verify.sh から写すと常に一致して検査にならない）。スイートを足したらここにも足す
-EXPECTED_SUITES="hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage compare-build-self laravel-pest laravel-arch laravel-pint laravel-larastan laravel-build laravel-browser"
+EXPECTED_SUITES="hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage compare-build-self sail-worktree-init-self laravel-pest laravel-arch laravel-pint laravel-larastan laravel-build laravel-browser"
 names=$(bash "$SRC" --list)
 if [ "$(printf '%s\n' $names | sort)" = "$(printf '%s\n' $EXPECTED_SUITES | sort)" ]; then
   ok "verify.sh --list が期待する一覧と一致する（$(printf '%s\n' $names | wc -l) 件）"
@@ -320,7 +320,7 @@ if [ -z "$leaked" ]; then ok "リポジトリのテストファイルはすべ�
 
 real_h=$(bash "$SRC" --list --group harness) || ng "本物の一覧の --list --group harness が失敗した" "$real_h"
 real_l=$(bash "$SRC" --list --group laravel) || ng "本物の一覧の --list --group laravel が失敗した" "$real_l"
-for want in hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage compare-build-self; do
+for want in hooks-block-destructive hooks-conversation-history-guard hooks-entry plans-tests plans-lint verify-self merge-pr execplan-run-unit-start execplan-run-required-groups laravel-run-self ci-coverage compare-build-self sail-worktree-init-self; do
   if grep -Fxq -- "$want" <<<"$real_h"; then ok "harness のグループ: $want"; else ng "harness のグループに無い: $want" "$real_h"; fi
 done
 for want in laravel-pest laravel-arch laravel-pint laravel-larastan laravel-build laravel-browser; do
