@@ -1,0 +1,22 @@
+{
+    "id": "20261218T235400+0900-conflicting-pr-blocks-ci-acceptance",
+    "recorded_at": "2026-12-18T23:54:00+09:00",
+    "source": "implementation",
+    "scope": "agent-workflow",
+    "title": "衝突中の PR では、CI を要る受け入れ条件と『main の取り込みは境目だけ』の規則が両立しない",
+    "observation": "ExecPlan 006 の U5 で、PR #15〜#17 が `main` に入って PR #18 が `main` と衝突した。衝突中の PR では GitHub が pull_request のワークフローを動かさないので、受け入れ条件の『PR の head で `ci` が成功』を確かめられなかった。一方、`execplan-run` の手順 3 の 10 は `origin/main` の取り込みを単位の境目（`Progress` の記録の後）でだけ許し、ExecPlan 006 の `Plan of Work` は CI の成功を確かめてから `Progress` を記録すると定める。境目を作るには CI が要り、CI を動かすには取り込みが要るので、規則どおりでは進めない。統括役は、独立レビューの合格（2回目）の後に取り込み、CI の成功を確かめてから `Progress` を記録した（ExecPlan 006 の `Decision Log`）。レビューの済んだ head で取り込んだので、レビューの範囲に `main` の変更は混ざらなかった。",
+    "impact": "CI を要る受け入れ条件を持つ単位（ExecPlan 006 の U6・U8 など）で、並行の PR が `main` に入るたびに同じ行き詰まりが起きうる。手順書に無い順序を統括役がその場で決めることになり、取り込みの後に CI が落ちると、`unit-start.sh` が単位の途中のマージとして開始コミットを求められず、再レビューの範囲が決まらない。",
+    "candidate_rule": "手順書の改善候補（今は直さない。候補として記録するだけ）: (a) CI の結果を要る受け入れ条件の単位で PR が衝突していれば、独立レビューの合格の後に限って `origin/main` の取り込みを許し、`unit-start.sh` が『レビュー合格の後の取り込み』を境目と認める（合格の記録をコミットか PR のコメントに残し、それを印に見分ける）。取り込みの後に CI が落ちたら、取り込みを境目にして修正を次のレビューの範囲にする。(b) 受け入れ条件の『PR の head で CI が成功』を、単位の完了ではなく PR の完了（手順 6）の条件へ移し、単位では `verify.sh` の該当スイートだけを求める。(c) 衝突を先に避ける: 単位の開始時に衝突していれば、先に境目で取り込む（今の規則のまま。ただし単位の途中に並行の PR が入る場合は防げない）。推奨は (a)。仕組みで防ぐなら、`unit-start.sh` とそのテストを直す（守りのパス。人のマージ）。",
+    "confidence": "medium",
+    "promotion_target": "skill",
+    "status": "captured",
+    "evidence": [
+        "origin/main の `.agents/plans/plan-006-m1-laravel-foundation-and-quality-gates.md`「Decision Log」の U5 の取り込みの決定（Alternatives を含む）",
+        "同じ ExecPlan の `Progress` の U5 の行（完了の記録の前に origin/main をマージした）と `Artifacts and Notes` の PR #18 の head 9cfc515 の CI"
+    ],
+    "related_files": [
+        ".agents/plans/plan-006-m1-laravel-foundation-and-quality-gates.md",
+        ".agents/skills/execplan-run/SKILL.md",
+        ".agents/skills/execplan-run/unit-start.sh"
+    ]
+}
