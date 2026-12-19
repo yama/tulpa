@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
@@ -17,7 +18,8 @@ use SensitiveParameter;
  * - メールアドレスは User::emailRules()、パスワードは Password::defaults()（AppServiceProvider。12文字以上・72バイト以下）と、
  *   確認の入力との一致を見る。使用中のメールアドレスは users.email の一意制約で見る（照合順序のとおりに大文字の綴りも当たる）
  * - 失敗は ValidationException で返す。入力の値（パスワード）は文に含めない。パスワードの引数は #[SensitiveParameter] にし、
- *   ほかの例外のスタックトレースにも残さない
+ *   ほかの例外のスタックトレースにも残さない。User へはハッシュにしてから渡す（平文を渡すと、#[SensitiveParameter] の無い
+ *   Model::setAttribute() の枠がトレースに残る。bcrypt の形の文字列はハッシュ済みと見なされ、そのまま保存される）
  */
 final class CreateFirstOwner
 {
@@ -61,7 +63,7 @@ final class CreateFirstOwner
         $user = new User([
             'name' => $validated['name'],
             'email' => $validated['email'],
-            'password' => $validated['password'],
+            'password' => Hash::make($password),
         ]);
         $user->role = UserRole::Owner;
 
