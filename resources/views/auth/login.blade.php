@@ -20,7 +20,7 @@
 
                 <label class="flex flex-col gap-1">
                     <span>メールアドレス</span>
-                    <input type="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username" class="input w-full">
+                    <input type="email" name="email" value="{{ is_string(old('email')) ? old('email') : '' }}" required autofocus autocomplete="username" class="input w-full">
                 </label>
 
                 <label class="flex flex-col gap-1">

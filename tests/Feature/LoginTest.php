@@ -177,6 +177,15 @@ test('メールアドレスとパスワードを空で送ると、どちらの�
     expect($client->isAuthenticated())->toBeFalse();
 });
 
+test('メールアドレスを配列で送っても、ログイン画面は日本語の文とともに開き直せる', function () {
+    $client = new SessionClient;
+
+    $client->post('/login', ['email' => ['owner@example.com'], 'password' => 'x'])->assertRedirect(route('login'));
+
+    $client->get('/login')->assertOk()->assertSee('メールアドレス')->assertDontSee('owner@example.com');
+    expect($client->isAuthenticated())->toBeFalse();
+});
+
 test('4回の失敗までなら、正しいパスワードでログインできる（回数の境目）', function () {
     User::factory()->owner()->createOne(['email' => 'owner@example.com']);
     $client = new SessionClient;
