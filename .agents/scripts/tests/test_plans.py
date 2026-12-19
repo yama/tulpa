@@ -111,6 +111,10 @@ def make_plan(
     return "\n".join(out)
 
 
+def plans_base() -> str:
+    return f"refs/remotes/{plans.REVISION_BASE_REF}"
+
+
 class RepoTestCase(unittest.TestCase):
     """一時ディレクトリにリポジトリの形を作り、plans.py を --root で動かす。"""
 
@@ -121,6 +125,22 @@ class RepoTestCase(unittest.TestCase):
         roadmap = self.root / plans.ROADMAP
         roadmap.parent.mkdir(parents=True)
         roadmap.write_text(ROADMAP_TEXT, encoding="utf-8")
+        # lint は todo の ExecPlan があると origin/main からの履歴を読む。開発者の Git 設定（署名・フック）は継承しない
+        self.no_hooks = str(self.root / ".git" / "no-hooks")
+        self.git("init", "-q", "-b", "main")
+        self.commit("--allow-empty", "-m", "起点")
+        self.git("update-ref", plans_base(), "HEAD")
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, *args: str) -> None:
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
+                 "-c", f"core.hooksPath={self.no_hooks}", "commit", "-q", *args)
+
+    def commit_all(self) -> None:
+        self.git("add", "-A")
+        self.commit("-m", "x")
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
@@ -401,21 +421,9 @@ class StatusAndGraphTest(RepoTestCase):
 class ReadyTest(RepoTestCase):
     """一時 Git リポジトリの main 上のファイルで判定することを確かめる。"""
 
-    def git(self, *args: str) -> None:
-        subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True)
-
-    def commit_all(self) -> None:
-        # 開発者の Git 設定（署名・フック）を継承しない。フィクスチャのコミットが環境で失敗しないように
-        self.git("add", "-A")
-        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
-                 "-c", f"core.hooksPath={self.no_hooks}", "commit", "-q", "-m", "x")
-
     def setUp(self) -> None:
         super().setUp()
-        self._hooks_tmp = tempfile.TemporaryDirectory()
-        self.no_hooks = self._hooks_tmp.name
-        self.addCleanup(self._hooks_tmp.cleanup)
-        self.git("init", "-q", "-b", "main")
+        self.git("update-ref", "-d", plans_base())  # 参照が無い状態から始め、要るテストが自分で作る
         # --exclude-in-flight は origin の URL から gh pr list の取得先（owner/name）を求める
         self.git("remote", "add", "origin", "https://github.com/o/r.git")
 
@@ -1149,6 +1157,269 @@ class StateTableTest(RepoTestCase):
                 self.write("plan-001-x.md", make_plan(status="done", approved=approved, next_actor=actor, progress=done))
                 code, out, _ = self.run_cli("lint")
                 self.assertEqual(code, 1, out)
+
+
+class TodoSizeTest(RepoTestCase):
+    """下書きの大きさの上限（PLANS.md「更新のタイミング」）。"""
+
+    def sized(self, size: int, **kwargs) -> str:
+        text = make_plan(**kwargs)
+        pad = size - len(text.encode("utf-8"))
+        return text + "あ" * (pad // 3) + "a" * (pad % 3)  # 文字数でなくバイト数で数えることも確かめる
+
+    def test_exactly_at_limit_passes(self) -> None:
+        self.write("plan-003-a.md", self.sized(plans.TODO_MAX_BYTES))
+        code, out, _ = self.run_cli("lint")
+        self.assertEqual(code, 0, out)
+
+    def test_one_byte_over_fails_with_what_to_do(self) -> None:
+        self.write("plan-003-a.md", self.sized(plans.TODO_MAX_BYTES + 1))
+        out = self.assert_lint_fails(f"{plans.TODO_MAX_BYTES + 1} バイト")
+        for hint in ("正本を1か所", "範囲を絞る", "計画を分ける"):
+            self.assertIn(hint, out)
+
+    def test_crlf_bytes_are_counted(self) -> None:
+        text = self.sized(plans.TODO_MAX_BYTES).replace("\n", "\r\n")
+        (self.root / plans.PLANS_DIR / "plan-003-a.md").write_bytes(text.encode("utf-8"))
+        self.assert_lint_fails("大きすぎる")
+
+    def test_other_statuses_have_no_limit(self) -> None:
+        for status in ("in_progress", "paused", "done"):
+            with self.subTest(status=status):
+                self.write("plan-003-a.md", self.sized(plans.TODO_MAX_BYTES + 1, status=status))
+                code, out, _ = self.run_cli("lint")
+                self.assertEqual(code, 0, out)
+
+
+class TodoRevisionsTest(RepoTestCase):
+    """下書きの直しの回数の上限。origin/main に無いコミットを Git の履歴から数える。"""
+
+    NAME = "plan-003-a.md"
+    LIMIT = plans.TODO_MAX_REVISIONS
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.serial = 0
+        self.records: list[str] = []
+        self.body = [f"埋め草 {i}" for i in range(50)]  # 改名と見分けられるだけの共通部分
+        self.git("checkout", "-q", "-b", "topic")
+
+    def text(self, **kwargs) -> str:
+        self.serial += 1
+        log = "\n".join(["## Decision Log", "", *self.records, ""])
+        return make_plan(**kwargs).replace("## Decision Log\n", log) + "\n".join([*self.body, f"版 {self.serial}", ""])
+
+    def revise(self, times: int = 1, name: str = NAME, **kwargs) -> None:
+        for _ in range(times):
+            self.write(name, self.text(**kwargs))
+            self.commit_all()
+
+    def assert_count(self, count: int) -> None:
+        """数えた回数を確かめる（上限の判定と別に、数え方そのものを見る）。"""
+        (path,) = [f"{plans.PLANS_DIR}/{p.name}" for p in (self.root / plans.PLANS_DIR).iterdir()]
+        self.assertEqual(plans.count_revisions(self.root, path, plans.plan_changes(self.root)), count)
+
+    def assert_lint_passes(self) -> None:
+        code, out, err = self.run_cli("lint")
+        self.assertEqual(code, 0, out + err)
+
+    def test_first_add_is_not_counted_and_limit_is_inclusive(self) -> None:
+        self.revise()
+        self.assert_count(0)
+        self.revise(self.LIMIT)
+        self.assert_count(self.LIMIT)
+        self.assert_lint_passes()
+        self.revise()
+        out = self.assert_lint_fails(f"{self.LIMIT + 1} 件")
+        for hint in ("指摘ごとに直すのをやめ", "原因を分類して作り直す", "範囲を絞る", "人に渡す"):
+            self.assertIn(hint, out)
+
+    def test_existing_plan_on_base_counts_every_change(self) -> None:
+        self.revise()
+        self.git("update-ref", plans_base(), "HEAD")
+        self.assert_count(0)
+        self.revise(self.LIMIT + 1)
+        self.assert_lint_fails("直したコミットが多すぎる")
+
+    def test_uncommitted_edit_is_not_counted(self) -> None:
+        self.revise(1 + self.LIMIT)
+        self.write(self.NAME, self.text())
+        self.assert_lint_passes()
+
+    def test_other_statuses_are_not_limited(self) -> None:
+        self.revise(self.LIMIT + 2)
+        for status in ("in_progress", "paused", "done"):
+            with self.subTest(status=status):
+                self.write(self.NAME, self.text(status=status))
+                self.assert_lint_passes()
+
+    def test_commits_not_touching_the_plan_are_not_counted(self) -> None:
+        self.revise()
+        for i in range(self.LIMIT + 1):
+            (self.root / "other.txt").write_text(str(i), encoding="utf-8")
+            self.write("plan-004-b.md", self.text(status="in_progress"))
+            self.commit_all()
+        self.assert_lint_passes()
+
+    def test_merge_commits_and_base_side_commits_are_not_counted(self) -> None:
+        self.revise()
+        self.revise(self.LIMIT)
+        self.git("checkout", "-q", "main")
+        for i in range(3):
+            (self.root / "main.txt").write_text(str(i), encoding="utf-8")
+            self.commit_all()
+        self.git("update-ref", plans_base(), "HEAD")
+        self.git("checkout", "-q", "topic")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "merge", "-q", "--no-commit", "--no-ff", "main")
+        self.write(self.NAME, self.text())  # 衝突の解決などでマージの中で変わっても数えない
+        self.commit_all()
+        self.assertEqual(len(self.git("rev-list", "--parents", "-1", "HEAD").split()), 3)
+        self.assert_count(self.LIMIT)
+        self.assert_lint_passes()
+
+    def test_side_branch_commits_count_even_if_merge_discards_them(self) -> None:
+        self.revise()
+        self.git("checkout", "-q", "-b", "side")
+        self.revise(self.LIMIT + 1)
+        self.git("checkout", "-q", "topic")
+        (self.root / "x.txt").write_text("x", encoding="utf-8")
+        self.commit_all()
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "merge", "-q", "-s", "ours", "-m", "m", "side")
+        self.assert_count(self.LIMIT + 1)
+
+    def test_remake_record_restarts_the_count(self) -> None:
+        self.revise(1 + self.LIMIT + 1)
+        self.records = ["- Decision: 作り直し: 規則の重複が原因なので、正本を1つにした"]
+        self.write(self.NAME, self.text())
+        self.assert_lint_fails("多すぎる")  # コミットするまでは効かない
+        self.commit_all()
+        self.assert_count(0)
+        self.revise(self.LIMIT)
+        self.assert_lint_passes()
+        self.revise()
+        self.assert_lint_fails("多すぎる")
+        self.records.append("- Decision: 作り直し: 範囲を絞った")
+        self.revise()
+        self.assert_count(0)
+
+    def test_editing_or_restoring_a_record_does_not_restart(self) -> None:
+        self.records = ["- Decision: 作り直し: 一つ目"]
+        self.revise(2)
+        self.records = ["- Decision: 作り直し: 書き換えた"]
+        self.revise()
+        self.records = []
+        self.revise()
+        self.records = ["- Decision: 作り直し: 足し直した"]
+        self.revise()
+        self.assert_count(4)
+
+    def test_record_already_on_base_does_not_restart(self) -> None:
+        self.records = ["- Decision: 作り直し: 一つ目"]
+        self.revise()
+        self.git("update-ref", plans_base(), "HEAD")
+        self.records = []
+        self.revise()
+        self.records = ["- Decision: 作り直し: 足し直した"]
+        self.revise()
+        self.assert_count(2)
+
+    def test_malformed_records_do_not_restart(self) -> None:
+        self.revise()
+        good = "- Decision: 作り直し: 理由"
+        for lines in (["- Decision: 作り直し: "], ["- Decision: 作り直し"], ["- Decision: 作り直し:理由"], ["  " + good], ["* " + good[2:]],
+                      ["```", good, "```"], ["## Other", "", good]):
+            with self.subTest(lines=lines):
+                self.records = lines
+                before = plans.count_revisions(self.root, f"{plans.PLANS_DIR}/{self.NAME}", plans.plan_changes(self.root))
+                self.revise()
+                self.assert_count(before + 1)
+
+    def test_duplicated_record_line_does_not_restart(self) -> None:
+        self.records = ["- Decision: 作り直し: 同じ文"]
+        self.revise()
+        self.records *= 2
+        self.revise()
+        self.assert_count(1)
+
+    def test_rename_keeps_the_count(self) -> None:
+        for new in ("plan-003-b.md", "plan-005-a.md"):  # 連番が同じ改名と、連番ごと変えた改名
+            with self.subTest(new=new):
+                self.git("checkout", "-q", "-B", "topic", plans.REVISION_BASE_REF)
+                (self.root / plans.PLANS_DIR).mkdir(exist_ok=True, parents=True)
+                self.revise(1 + self.LIMIT)
+                self.git("mv", f"{plans.PLANS_DIR}/{self.NAME}", f"{plans.PLANS_DIR}/{new}")
+                self.revise(name=new)
+                self.assert_count(self.LIMIT + 1)
+                self.assert_lint_fails(new)
+
+    def test_delete_and_readd_keeps_the_count(self) -> None:
+        self.revise(1 + self.LIMIT)
+        (self.root / plans.PLANS_DIR / self.NAME).unlink()
+        self.commit_all()
+        self.revise(name="plan-003-b.md")
+        self.assert_count(self.LIMIT + 2)
+
+    def test_git_config_does_not_change_the_count(self) -> None:
+        self.git("config", "diff.renames", "false")
+        self.git("config", "core.abbrev", "7")
+        self.git("config", "core.quotePath", "true")
+        self.test_rename_keeps_the_count()
+
+    def test_missing_base_is_an_error(self) -> None:
+        self.revise()
+        self.git("update-ref", "-d", plans_base())
+        code, _, err = self.run_cli("lint")
+        self.assertEqual(code, 2)
+        self.assertIn("直しの回数を数えられない", err)
+
+    def test_unrelated_base_is_an_error(self) -> None:
+        self.revise()
+        self.git("checkout", "-q", "--orphan", "other")
+        self.commit("--allow-empty", "-m", "別の起点")
+        self.git("update-ref", plans_base(), "HEAD")
+        self.git("checkout", "-q", "topic")
+        code, _, err = self.run_cli("lint")
+        self.assertEqual(code, 2)
+        self.assertIn("共通の祖先", err)
+
+    def test_no_git_repository_is_an_error_and_still_prints_problems(self) -> None:
+        self.write(self.NAME, make_plan(milestone="M9"))
+        (self.root / ".git").rename(self.root / "not-git")
+        code, out, err = self.run_cli("lint")
+        self.assertEqual(code, 2)
+        self.assertIn("Milestone `M9`", out)
+        self.assertIn("直しの回数を数えられない", err)
+
+    def test_root_inside_another_repository_is_an_error(self) -> None:
+        self.write(self.NAME, make_plan())
+        sub = self.root / "sub"
+        sub.mkdir()
+        (self.root / ".agents").rename(sub / ".agents")
+        (self.root / "docs").rename(sub / "docs")
+        self.root = sub
+        code, _, err = self.run_cli("lint")
+        self.assertEqual(code, 2)
+        self.assertIn("ルートではない", err)
+
+    def test_shallow_history_is_an_error_only_with_a_todo_plan(self) -> None:
+        self.revise(3)
+        clone = tempfile.TemporaryDirectory()
+        self.addCleanup(clone.cleanup)
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "--branch", "topic", f"file://{self.root}", clone.name],
+                       check=True, capture_output=True)
+        self.root = Path(clone.name)
+        self.git("update-ref", plans_base(), "HEAD")  # base が読めても、浅ければ数えない
+        code, _, err = self.run_cli("lint")
+        self.assertEqual(code, 2)
+        self.assertIn("履歴が浅い", err)
+        self.write(self.NAME, make_plan(status="done"))
+        self.assert_lint_passes()
+
+    def test_status_command_does_not_need_history(self) -> None:
+        self.revise(1 + self.LIMIT + 1)
+        self.git("update-ref", "-d", plans_base())
+        code, _, err = self.run_cli("status")
+        self.assertEqual(code, 0, err)
 
 
 class RealRepositoryTest(unittest.TestCase):

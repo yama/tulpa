@@ -5,7 +5,8 @@
 各規則には PLANS.md の節に対応する識別子（RULE_*）を付け、エラーに表示する。
 
 サブコマンド:
-  lint    全 ExecPlan の書式・依存関係・Milestone を検査する（エラーがあれば終了コード 1）
+  lint    全 ExecPlan の書式・依存関係・Milestone と、todo の ExecPlan の大きさ・直しの回数を検査する
+          （エラーがあれば終了コード 1。todo の ExecPlan があるのに Git の履歴で回数を数えられなければ 2）
   status  ExecPlan ごとの状態を表で出す（--json・--milestone・--ref）
   ready   着手できる ExecPlan を出す（既定で origin/main 上のファイルを読む。--exclude-in-flight で open PR のあるものも除く）
   graph   Depends On からの依存関係を出す
@@ -41,6 +42,12 @@ RULE_PR_SPLIT = "PLANS.md「PR の分け方」"
 RULE_DEPENDS = "PLANS.md「冒頭の状態行」Depends On"
 RULE_MILESTONE = "PLANS.md「冒頭の状態行」Milestone"
 RULE_STRENGTH = "PLANS.md「レビュー強度」"
+RULE_DRIFT = "PLANS.md「更新のタイミング」"
+
+# 下書き（Status: todo）の上限。指摘のたびに文を継ぎ足す迷走を止める。着手後は記録が増えるので当てない
+TODO_MAX_BYTES = 40_000  # ファイルの大きさ（バイト）
+TODO_MAX_REVISIONS = 4  # 直しのコミットの数。数え方は count_revisions
+REVISION_BASE_REF = "origin/main"  # この参照に無いコミットを数える
 
 # --exclude-in-flight で open PR を取る上限。取得件数がこれに達したら、取りこぼしの恐れがあるので止める
 GH_PR_LIMIT = 1000
@@ -121,6 +128,8 @@ FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}(?!.*`)|~{3,})")
 FENCE_CLOSE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 # 中身を必ず書く節（PLANS.md「本文に必ず置く節」）
 FILLED_SECTIONS = ["Autonomy and Stop Conditions", "Quality Gates and Review", "Idempotence and Recovery"]
+# 直しの回数を数え直す記録（Decision Log の項目）。理由の無いものは数えない
+REMAKE_RE = re.compile(r"^- Decision: 作り直し: \S")
 ACCEPT_RE = re.compile(r"^- \[U(\d+)\] \S")
 PR_SPLIT_RE = re.compile(r"^- PR(\d+): U([1-9]\d*)(?:-U([1-9]\d*))?(?:（.*）)?$")
 ROADMAP_MILESTONE_RE = re.compile(r"^## \d+\.\d+ (M\d+)\. ")
@@ -638,6 +647,113 @@ def read_ref(root: Path, ref: str) -> tuple[dict[str, str], str | None]:
 
 
 # ---------------------------------------------------------------------------
+# 下書きの上限（大きさ・直しの回数）
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class Change:
+    """1つのコミットによる ExecPlan 1ファイルの変更。足したなら old、消したなら new の path と blob は None。"""
+
+    commit: str
+    old_path: str | None
+    old_blob: str | None
+    new_path: str | None
+    new_blob: str | None
+
+
+def check_todo_size(path: str, text: str) -> list[Problem]:
+    size = len(text.encode("utf-8"))
+    if size <= TODO_MAX_BYTES:
+        return []
+    return [Problem(path, 1, RULE_DRIFT, f"`Status: todo` の ExecPlan が大きすぎる（{size} バイト。上限 {TODO_MAX_BYTES} バイト）。"
+                    "重複を消して正本を1か所にする・範囲を絞る・計画を分ける、のどれかで小さくする")]
+
+
+def check_todo_revisions(root: Path, paths: list[str]) -> list[Problem]:
+    """todo の ExecPlan の直しの回数を Git の履歴から数える。数えられなければ PlansError（黙って通さない）。"""
+    if not paths:
+        return []  # 数える対象が無い（履歴が浅くても、base が無くてもよい）
+    changes = plan_changes(root)
+    problems = []
+    for path in paths:
+        count = count_revisions(root, path, changes)
+        if count > TODO_MAX_REVISIONS:
+            problems.append(Problem(path, 1, RULE_DRIFT, f"`Status: todo` の ExecPlan を直したコミットが多すぎる（{count} 件。上限 {TODO_MAX_REVISIONS} 件）。"
+                            "指摘ごとに直すのをやめ、原因を分類して作り直すか、範囲を絞るか、人に渡す。作り直したら `Decision Log` に "
+                            "`- Decision: 作り直し: <原因と変えたこと>` を足してコミットする（その後から数え直す）"))
+    return problems
+
+
+def plan_changes(root: Path) -> list[Change]:
+    """REVISION_BASE_REF に無いコミット（マージコミットを除く）による ExecPlan の変更を、古い順に返す。"""
+    why = "todo の ExecPlan の直しの回数を数えられない"
+    try:
+        if git(root, "rev-parse", "--show-prefix").strip():
+            raise PlansError("--root が Git リポジトリのルートではない")
+        if git(root, "rev-parse", "--is-shallow-repository").strip() != b"false":
+            raise PlansError("履歴が浅い（`git fetch --unshallow` する。CI は checkout の fetch-depth: 0）")
+        base = git(root, "rev-parse", "--verify", f"{REVISION_BASE_REF}^{{commit}}").decode().strip()
+        git(root, "merge-base", base, "HEAD")  # 共通の祖先が無ければ失敗する
+    except PlansError as exc:
+        raise PlansError(f"{why}（{REVISION_BASE_REF} との共通の祖先からの履歴が要る）: {exc}") from exc
+    # --full-history: 付けないと、片方の親と同じ内容になったマージの、もう片方の側のコミットが省かれる
+    commits = git(root, "rev-list", "--reverse", "--topo-order", "--full-history", "--no-merges", f"{base}..HEAD", "--", PLANS_DIR)
+    return [c for commit in commits.decode().split() for c in commit_changes(root, commit)]
+
+
+def commit_changes(root: Path, commit: str) -> list[Change]:
+    fields = git(root, "diff-tree", "--root", "--no-commit-id", "-r", "-M", "--raw", "--no-abbrev", "-z", commit, "--", PLANS_DIR)
+    tokens = iter(fields.decode("utf-8", "surrogateescape").split("\0")[:-1])
+    changes = []
+    for meta in tokens:  # `:旧mode 新mode 旧blob 新blob 状態` の次に path（改名は旧・新の2つ）
+        _, _, old_blob, new_blob, status = meta.split(" ")
+        old_path = next(tokens)
+        new_path = next(tokens) if status.startswith("R") else old_path
+        changes.append(Change(commit, None if status == "A" else old_path, None if status == "A" else old_blob,
+                              None if status == "D" else new_path, None if status == "D" else new_blob))
+    return changes
+
+
+def plan_key(path: str) -> str:
+    """同じ ExecPlan を見分ける鍵。連番は再利用しないので、名前を変えても連番で追える。"""
+    m = FILENAME_RE.match(Path(path).name)
+    return m.group(1) if m else path
+
+
+def count_revisions(root: Path, path: str, changes: list[Change]) -> int:
+    """path の ExecPlan を変えたコミットの数。初めて足したコミットは数えず、作り直しの記録を新しく足したコミットで 0 に戻す。"""
+    keys = {plan_key(path)}
+    while True:  # 連番ごと変えた改名も、Git が改名と見分けたものは前の連番へたどる
+        older = {plan_key(c.old_path) for c in changes if c.old_path and c.new_path and plan_key(c.new_path) in keys}
+        if older <= keys:
+            break
+        keys |= older
+    by_commit: dict[str, list[Change]] = {}
+    for c in changes:
+        if any(p and plan_key(p) in keys for p in (c.old_path, c.new_path)):
+            by_commit.setdefault(c.commit, []).append(c)
+
+    count = 0
+    most = 0  # これまでの版にあった記録の数の最大。消して足し直した・書き換えただけの記録では数え直さない
+    for i, group in enumerate(by_commit.values()):
+        most = max([most, *(remake_records(root, c.old_blob) for c in group if c.old_blob)])
+        now = max((remake_records(root, c.new_blob) for c in group if c.new_blob), default=0)
+        first_add = i == 0 and all(c.old_path is None for c in group)
+        count = 0 if first_add or now > most else count + 1
+        most = max(most, now)
+    return count
+
+
+def remake_records(root: Path, blob: str) -> int:
+    """その版の Decision Log にある作り直しの記録の数（コードフェンスの中と、同じ文の重複は数えない）。"""
+    # 途中の版の文字化けで止めない（今の版が UTF-8 であることは read_worktree が確かめる）
+    lines = split_lines(git(root, "cat-file", "blob", blob).decode("utf-8", "replace"))
+    sections = parse_plan("", "\n".join(lines)).sections
+    return len({line.strip() for _, line in section_lines(lines, sections, "Decision Log", skip_code=True) if REMAKE_RE.match(line)})
+
+
+# ---------------------------------------------------------------------------
 # 集計
 # ---------------------------------------------------------------------------
 
@@ -834,7 +950,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="plans.py", description="ExecPlan の書式検査と状態の集計")
     parser.add_argument("--root", type=Path, default=None, help="リポジトリのルート（既定: このスクリプトから見たルート）")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("lint", help="書式・依存関係・Milestone を検査する")
+    sub.add_parser("lint", help="書式・依存関係・Milestone・下書きの上限を検査する")
     p_status = sub.add_parser("status", help="ExecPlan ごとの状態を出す")
     p_status.add_argument("--json", action="store_true")
     p_status.add_argument("--milestone")
@@ -855,8 +971,16 @@ def main(argv: list[str] | None = None) -> int:
             if not files:
                 raise PlansError(f"{PLANS_DIR} に ExecPlan が1つも無い")
             problems = lint_texts(files, roadmap)
+            todo = [path for path in files if parse_plan(path, files[path]).header.get("Status") == "todo"]
+            for path in todo:
+                problems += check_todo_size(path, files[path])
             for problem in problems:
                 print(problem)
+            # 履歴を読めずに止まるときも、ここまでの問題は出しておく
+            revisions = check_todo_revisions(root, todo)
+            for problem in revisions:
+                print(problem)
+            problems += revisions
             if problems:
                 print(f"\n{len(problems)} 件の問題（{len(files)} 件の ExecPlan を検査）", file=sys.stderr)
                 return 1
