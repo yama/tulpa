@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -18,7 +19,8 @@ class UserFactory extends Factory
     protected static ?string $password;
 
     /**
-     * モデルの既定の状態
+     * モデルの既定の状態。ロールは持たない（owner()・agent()・engineer()・clientContact() のどれかで付ける。
+     * 付け忘れは保存の失敗になる）
      *
      * @return array<string, mixed>
      */
@@ -40,6 +42,48 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
+        ]);
+    }
+
+    /**
+     * オーナーにする
+     */
+    public function owner(): static
+    {
+        return $this->role(UserRole::Owner);
+    }
+
+    /**
+     * エージェントにする
+     */
+    public function agent(): static
+    {
+        return $this->role(UserRole::Agent);
+    }
+
+    /**
+     * エンジニアにする
+     */
+    public function engineer(): static
+    {
+        return $this->role(UserRole::Engineer);
+    }
+
+    /**
+     * クライアント担当者にする
+     */
+    public function clientContact(): static
+    {
+        return $this->role(UserRole::ClientContact);
+    }
+
+    /**
+     * ロールを付ける
+     */
+    private function role(UserRole $role): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => $role,
         ]);
     }
 }
