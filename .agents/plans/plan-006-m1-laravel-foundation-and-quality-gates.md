@@ -1,6 +1,6 @@
 # Laravel 13 を Sail で導入し、品質ゲートを CI に組み込む
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: リポジトリのルートへの Laravel 13 アプリの配置（`app/`・`bootstrap/`・`config/`・`database/`・`public/`（`public/build` を含む）・`resources/`・`routes/`・`storage/`・`tests/`・`artisan`・`composer.json`・`composer.lock`・`package.json`・`package-lock.json`・`vite.config.js`・`phpunit.xml`・`pint.json`・`phpstan.neon`・`compose.yaml`、ほかに Laravel 13 の雛形がルートに置くファイル（既存のファイルを除く。U1 で一覧を `Decision Log` に書く））・`docker/`（Sail のランタイムを公開する場合だけ）・`.env.example`・`.gitignore`・`.gitattributes`（新設）・`.editorconfig`・`.nvmrc`（新設）・`.github/workflows/ci.yml`（新設）・`.github/workflows/harness.yml`（U4 のグループ指定だけ）・`scripts/verify.sh` と `scripts/tests/test-verify.sh`・`scripts/laravel-run.sh`・`scripts/compare-build.sh`・`scripts/sail-worktree-init.sh` とそれぞれのテスト・`scripts/tests/test-ci-coverage.sh`（いずれも新設）・`scripts/merge-pr.sh` と `scripts/tests/test-merge-pr.sh`（期待するチェック名だけ）・`.agents/knowledge/agent-authority.md`（「自律マージの条件」3 の期待するチェック名だけ）・`.agents/skills/execplan-run/SKILL.md`（検証のグループとワークツリーの初期化だけ）・`.agents/skills/execplan-run/required-groups.sh` とそのテスト（新設）・`.claude/agents/implementer.md`（検証のコマンドだけ）・`docs/setup/development.md`・`CLAUDE.md`（「よく使うコマンド」だけ）
 Excluded: 認証・ロール・業務モデル・業務画面（ExecPlan 007 以降）、本番品質のレイアウトと UI 部品（ExecPlan 008）、`.claude/hooks/` と `.claude/settings.json`、`.claude/rules/`、`README.md`・`LICENSE`、`docs/` の設計書（`docs/setup/development.md` を除く）、`.agents/PLANS.md`、GitHub の設定（ブランチ保護・必須チェック）、本番デプロイと配布物の作成
@@ -8,7 +8,7 @@ Excluded: 認証・ロール・業務モデル・業務画面（ExecPlan 007 以
 Milestone: M1
 Depends On: 004
 Approved: 2026-12-18 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -133,7 +133,7 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
 - [x] U6: （2026-12-19 01:31 JST）Livewire 4・Tailwind CSS・daisyUI を入れ、最小のレイアウトを置き、`public/build` をコミットし、再ビルドとの比較を `verify.sh` のスイートと CI のジョブにする。Node の版を1か所で固定する。`scripts/compare-build.sh`（スイート `compare-build-self`）・スイート `laravel-build`・ci のジョブ `build`（`EXPECTED_CHECKS` と `agent-authority.md` の条件3にも）・`FrontendBuildTest`・`app.css` の許可リストの検査を足し、U5 から送った名前で見るキーの除外の範囲を直接の親が env・with の位置に絞った。検証: `scripts/verify.sh` 全スイート通過（2445b4b、dirty: false。laravel-pest 73 件・laravel-build 2 件・compare-build-self 20 件・ci-coverage 167 件・merge-pr 124 件・execplan-run-required-groups 50 件）。PR #21 の head 2445b4b で `build`・`pint-larastan`・`pest (mysql-8.0)`・`pest (mariadb-10.6)`・`harness` が成功（ci https://github.com/yama/tulpa/actions/runs/50338469361 ・harness https://github.com/yama/tulpa/actions/runs/50338469347 ）。レビュー: 1回目 修正必須1（文字列の中の `/*` `*/` で許可外の `@source` が隠れる）・推奨4 → 字句解析に替えた（63986fd）。2回目 修正必須1（`@media source(...)` で包むと走査の起点が広がる。Sail の実ビルドで確かめた）→ 走査に効くものをトップレベル・決まった形・決まった回数だけ許す原則にした（c106995、Decision Log）。3回目 合格（修正必須0・推奨0）。計画からのずれ: レイアウトの置き場を Livewire 4 の既定の `resources/views/layouts/` にした（Decision Log）
 - [x] U7: （2026-12-19 09:25 JST）Pest Architecture Testing で設計制約を、用語の検査テストで使わない言葉を検査し、違反のフィクスチャで各規則が落ちることを確かめる。`tests/Arch`（php・security・laravel のプリセットと AGENTS.md の規約の6規則）、違反のフィクスチャ24件と対照を別プロセスの Pest で回すテスト、`AGENTS.md` の表を実行時に読む用語の検査（8語）、スイート `laravel-arch`（ci の `pint-larastan` のジョブに `--suite` を足した）。検証: `scripts/verify.sh` 全スイート通過（29f12e9、dirty: false。laravel-arch 82 件・laravel-pest 87 件・ci-coverage 168 件・verify-self 115 件・execplan-run-required-groups 58 件）。PR #21 の head 29f12e9 で `pint-larastan`・`build`・`pest (mysql-8.0)`・`pest (mariadb-10.6)`・`harness` が成功（ci https://github.com/yama/tulpa/actions/runs/50417194171 ・harness https://github.com/yama/tulpa/actions/runs/50417193964 ）。レビュー: 1回目 修正必須1（エイリアスの `Redis` が素通り。Pest の uses が ext-redis のある Sail で組み込みクラスを外す）・推奨5 → 規約の規則をソースの字句で判定する原則にした（8bb66e7、Decision Log）。2回目 合格（修正必須0・推奨2 → Decision Log の捉えない形）。245e7d1 の CI で `pint-larastan` が `.env` の無い Arch の警告で失敗 → Arch を Laravel の起動から切り離した（a430589、Decision Log・Surprises）。3回目 合格（修正必須0・推奨2 → Surprises の言い切りを直し、警告のフィクスチャを U8 へ）
 - [x] U8: （2026-12-19 10:10 JST）Pest Browser Testing（Playwright）を Sail と CI で動かし、トップページのブラウザテストを通す。スイート `laravel-browser`、ci のジョブ `browser`（`EXPECTED_CHECKS` と `agent-authority.md` の条件3にも）、JavaScript のエラーで落ちることを別プロセスで確かめるフィクスチャ、警告のフィクスチャ4本と `phpunit.xml` の `ignoreSuppressionOf*` を足した。検証: `scripts/verify.sh` 全スイート通過（d92ba39、dirty: false。laravel-browser 4 件・laravel-pest 91 件・laravel-arch 82 件・ci-coverage 169 件・merge-pr 126 件・verify-self 119 件・execplan-run-required-groups 63 件）。PR #21 の head d92ba39 で `browser`・`build`・`pint-larastan`・`pest (mysql-8.0)`・`pest (mariadb-10.6)`・`harness` が成功（ci https://github.com/yama/tulpa/actions/runs/50422204156 ・harness https://github.com/yama/tulpa/actions/runs/50422204147 ）。レビュー: 1回目 合格（修正必須0・推奨3 → 捉えない形と落ち方の記録を Decision Log・Surprises に足した）
-- [ ] U9: 並行するワークツリーで Sail を同時に動かす初期化スクリプトを作り、`docs/setup/development.md` と `CLAUDE.md` のコマンドを実際の手順にする。新規クローンから手順をなぞって全スイートを通す
+- [x] U9: （2026-12-19 11:21 JST）並行するワークツリーで Sail を同時に動かす初期化スクリプトを作り、`docs/setup/development.md` と `CLAUDE.md` のコマンドを実際の手順にする。新規クローンから手順をなぞって全スイートを通す。検証: `scripts/verify.sh` 全スイート通過（4f96965、dirty: false。件数は `Artifacts and Notes`）。新規クローンと2つ目のワークツリーで同時に全スイートが通過（cc66dbc。記録は `Artifacts and Notes`）。PR #21 の head 4f96965 で CI の6つのチェックが成功（ci・harness: https://github.com/yama/tulpa/actions/runs/50430740100 ・https://github.com/yama/tulpa/actions/runs/50430740104 ）。レビュー: 1回目 不合格（修正必須1・推奨7）→ 2回目 合格（修正必須0・推奨1）
 
 ## Surprises & Discoveries
 
@@ -258,7 +258,20 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
   Date/Author: 2026-12-19 / AI（execplan-run）
 ## Outcomes & Retrospective
 
-（完了時に書く。必須にすべき CI のチェック名もここに書く）
+達成したこと: Laravel 13 が Sail（PHP 8.3・MySQL 8.0）で動き、トップページが Livewire 4・Tailwind CSS・daisyUI で表示される。テスト・設計制約・整形・静的解析・生成物の差分・ブラウザテストが、ローカルと CI で同じ `scripts/verify.sh` から回り、落ちれば自律マージが止まる。新規クローンと並行するワークツリーは、`docs/setup/development.md` の手順だけで動く。
+
+必須にすべき CI のチェック名（GitHub の設定は人が行う）: `harness`・`pint-larastan`・`build`・`pest (mysql-8.0)`・`pest (mariadb-10.6)`・`browser`。
+
+残課題:
+
+- Playwright は 1.65 系に固定している。上げられる条件は `Surprises & Discoveries`
+- ブラウザテストが捉えない形（Promise の未処理の拒否・`console.error`・読み込みの失敗など）を塞ぐかは、業務の画面が入るときに決める（`Decision Log`）
+- 起動していない別のクローンとのポートの重なりと、ボリュームだけが残る同じ名前のディレクトリは、初期化のスクリプトでは見つけられない
+
+学び:
+
+- 正規表現の一覧で悪い形を落とす検査は、レビューのたびに抜けが見つかった（CSS の読み取り・設計制約）。字句に分けて、決めた形だけを通す方式に変えて閉じた
+- CI のジョブごとに環境が違う（`.env` の有無・PHP の拡張）。設計制約の検査を実行環境から切り離すと、どこでも同じ結果になった
 
 ## Context and Orientation
 
@@ -394,6 +407,9 @@ U1 で雛形の配置を誤ったら、自分の未コミットの変更を確�
 
 - U5（2026-12-18）: PR #18 の head 9cfc515 の CI。ci: https://github.com/yama/tulpa/actions/runs/50295798122 （pint-larastan・pest (mysql-8.0)・pest (mariadb-10.6) が成功。MariaDB の行のログ: `docker pull mariadb:10.6`、`EXPECTED_DB_SERVER: mariadb-10.6`、`PASS  laravel-pest  41 件`）。harness: https://github.com/yama/tulpa/actions/runs/50295797856
 - PR1 の最後の head f532831（PR #18 のマージ前）の CI: ci https://github.com/yama/tulpa/actions/runs/50302576623 、harness https://github.com/yama/tulpa/actions/runs/50302576583 （4つとも成功）
+- U9（2026-12-19）: 全スイートの件数（4f96965）: hooks-block-destructive 621・hooks-conversation-history-guard 81・hooks-entry 8・plans-tests 140・plans-lint 5・verify-self 120・merge-pr 126・execplan-run-unit-start 60・execplan-run-required-groups 63・laravel-run-self 27・ci-coverage 169・compare-build-self 20・sail-worktree-init-self 43・laravel-pest 91・laravel-arch 82・laravel-pint 94・laravel-larastan 94・laravel-build 2・laravel-browser 4
+- U9 の新規クローンと同時実行（cc66dbc）: `git clone --branch <この ExecPlan の作業ブランチ>` したクローンと、そこから `git worktree add` したワークツリーで、`docs/setup/development.md`「初回導入」の手順 1〜5（`composer install`・`sail-worktree-init.sh`・`sail up -d --wait`・`key:generate` と `migrate`・`npm ci`）だけを実行した。ポート（APP・VITE・DB）は 20433・21433・22433 と 20564・21564・22564 で、どちらのトップページも 200。4つのコンテナが動いた状態で `bash scripts/verify.sh` を同時に実行し、どちらも終了コード 0（19 スイート、dirty: false）。その後の 4f96965 は手順のコマンドを変えていない
+- U9 で残した Docker のボリューム（消してよい。消すのは人）: `tulpa-u9-clone_sail-mysql`・`tulpa-u9-worktree_sail-mysql`・`tulpa-u9b-clone_sail-mysql`・`tulpa-u9b-worktree_sail-mysql`。ディレクトリ: `/tmp/tulpa-u9-ZIOQUb`
 
 ## Interfaces and Dependencies
 
