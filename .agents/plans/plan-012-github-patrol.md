@@ -22,7 +22,7 @@ GitHub: 未同期
 1. レビュースレッド（行への指摘。Codex・CodeRabbit・メンテナ）
 2. PR の head の CI の失敗（未実行を含む）
 
-あわせて、Codex の自動レビューが head に追い付いていない Ready の PR を見つける。
+あわせて、Codex が今の差分を見ていない Ready の PR を見つける。
 
 巡回は指摘を読んで、直す・直さない理由を返す・対応不要と返す・人の判断を待つ、のどれかを選ぶ。人の判断を待つスレッドは未解決のまま残すので、`agent-authority.md`「自律マージの条件」5 が自律マージを止める。ボットが閉じたときは次の巡回で開き直すが、それまでの間は止まらない（`Interfaces and Dependencies` の「受け入れた限界」）。マージと正式な回答は今までどおり人が行う。
 
@@ -36,7 +36,7 @@ GitHub: 未同期
 - `AGENTS.md`「GitHub 操作」（AI のコメントには AI が作成したことを明記する）、「ExecPlans」（検証を通すために検査を緩めない）
 - `.agents/PLANS.md`「原則」（他に正本がある事実は書き写さない）、「レビュー強度」
 - `.agents/skills/execplan-run/SKILL.md` の手順 6・6a・7a・8（レビューの指摘への対応、報告の雛形、ワークツリーの扱い）
-- `scripts/merge-pr.sh` の `--show-config`・`check_checks`・`review_base_time`・`check_auto_reviews`・`permission`
+- `scripts/merge-pr.sh` の `--show-config`（`review-request` を含む）・`check_checks`・`check_run_apps`・`codex_commits`・`same_change`・`review_requested_at`・`review_base_time`・`permission`
 - `.claude/hooks/worktree_usage.py`（ワークツリーを別のセッションが使っているかの判定）
 - `docs/requirements.md`・`docs/architecture/mvp-implementation-roadmap.md`: 巡回はハーネスの作業で、MVP の要件とマイルストーンの完了条件に触れない
 - PR #22 のレビュー（独立レビュー・Codex・CodeRabbit）: `Interfaces and Dependencies` の作り直しの根拠（`Decision Log`）
@@ -139,6 +139,13 @@ AI が決めてよいこと（`Decision Log` に書く）: サブコマンドと
 
 ## Decision Log
 
+- Decision: 自動レビューと待ちの起点の判定は、`merge-pr.sh` から関数と定数の定義だけを取り出して、そのまま呼ぶ。依頼の本文は `--show-config` から読む。
+  Rationale: PR #26 で `merge-pr.sh` の規則が変わった（PR の差分が同じなら追い付いたと見なす）。書き写すと約100行の二重管理になり、また食い違う。`merge-pr.sh` の関数名が変われば、巡回は推測せず失敗する。
+  Alternatives: 書き写して一致のテストで守る案は、規則が変わるたびに2か所を直すことになる。共有のモジュールに分ける案は、`Excluded` の `merge-pr.sh` を変えることになる。
+  Date/Author: 2026-12-19 / AI
+- Decision: 同じ差分のレビューが実行中のとき（30分を過ぎても）と、Codex が一度も現れていない PR で起点から30分未満のときは、再レビューを依頼しない。一度も現れずに30分を過ぎたら依頼する。要約コメントが壊れていれば、その回の `collect` を失敗にする。
+  Rationale: 来るはずのレビューと重ねない。`merge-pr.sh` は、現れない PR では依頼せずに進むが、Ready 化の自動レビューは始まらないことがあるので（PR #22・#26）、巡回が受け皿になる。
+  Date/Author: 2026-12-19 / AI
 - Decision: U4 は、`/loop` と `/github-patrol` を、同じ仕組みの10分ごとの cron と「`SKILL.md` を読んで1回巡回する」で代えて完了とする。
   Rationale: 確かめたいのは、繰り返しても重ねて書かないことで、代えても同じに試せる。スキルはこのセッションの開始後に足したので、`/` では呼べない。`/github-patrol` としての起動は、`main` に入った後の新しいセッションで確かめる。
   Date/Author: 2026-12-19 / AI
@@ -338,7 +345,7 @@ push した後に問題が見つかったら、force push をせずに直すコ�
 |---|---|---|
 | `review-thread` | スレッドごとに1つ | `thread:<スレッドの ID>:<起点のコメントの ID>` |
 | `pr-check-failure` | head で、`merge-pr.sh` の `check_checks` が「成功していない」とするチェック（実行中は含めない）。head に無い期待するチェックは、`review_base_time` から30分を過ぎたもの | `pr-check:<PR 番号>:<チェック名>:<head の SHA>` |
-| `auto-review-stale` | `merge-pr.sh` の `check_auto_reviews` の読み方で、Codex が追い付いていない Ready の PR の head | `review-stale:<PR 番号>:<head の SHA>` |
+| `auto-review-stale` | `merge-pr.sh` の `codex_commits` と `same_change` で、Codex が今の差分を見ていない Ready の PR の head | `review-stale:<PR 番号>:<head の SHA>` |
 
 キーの中の値は、英数字と `.`・`_`・`~` 以外をパーセントエンコードする。`pr-check-failure` の印は PR の会話に書く。`auto-review-stale` は巡回の印を使わず、依頼のコメントの本文そのものを依頼済みの印と読む（`Decision Log`）。元の事実が無くなれば、項目は消える。
 
