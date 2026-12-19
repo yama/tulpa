@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """GitHub の巡回（ExecPlan 012）。open な PR の、対応を待つ項目を集め、対応を書く。
 
+  python3 .agents/scripts/github_patrol.py check
   python3 .agents/scripts/github_patrol.py collect [--json] [--all]
   python3 .agents/scripts/github_patrol.py apply --key <キー> --op <操作> [--body-file <本文>] [--worktree <パス>]
 
@@ -14,8 +15,10 @@ apply は、GitHub を読み直して項目を作り直し、その操作が今�
 終了コード: 0 書いて確かめた / 1 失敗（書いた後のこともある。次の collect が今の状態を返す） /
             2 使い方の誤り / 3 今は許されない操作。2 と 3 では何も書いていない
 
-どちらも、このスクリプトのワークツリーか修正用のワークツリーを別のセッションが使っていれば、何もせずに終わる
-（collect は 1、apply は 3）。apply は、メインの作業ツリーからは動かない。
+check は、巡回専用のワークツリーを切り替えてよいかだけを見る（0 よい / 1 だめ）。
+
+どれも、このスクリプトのワークツリーか修正用のワークツリーを別のセッションが使っていれば、何もせずに終わる
+（collect と check は 1、apply は 3）。apply と check は、メインの作業ツリーでは断る。
 
 チェックと自動レビューの読み方は scripts/merge-pr.sh と同じ定義を使う。一覧と依頼の本文は --show-config から取り、
 自動レビューと待ちの起点の判定は、merge-pr.sh の関数をそのまま呼ぶ（merge_rules）。残りは、同じ応答を両方に渡すテスト
@@ -684,6 +687,15 @@ def push_fix(repo: Repo, key: str, branch: str, head: str, worktree: Path) -> st
 # --- コマンド ----------------------------------------------------------------------------
 
 
+def run_check(_: argparse.Namespace) -> int:
+    try:
+        check_own_worktree(writing=True)
+    except Exception as exc:
+        print(f"github_patrol.py: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def run_collect(args: argparse.Namespace) -> int:
     try:
         check_own_worktree(writing=False)
@@ -728,6 +740,7 @@ def run_apply(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="GitHub の巡回")
     commands = parser.add_subparsers(required=True)
+    commands.add_parser("check", help="巡回専用のワークツリーを切り替えてよいか（GitHub は読まない）").set_defaults(run=run_check)
     command = commands.add_parser("collect", help="対応を待つ項目を集める（何も書かない）")
     command.set_defaults(run=run_collect)
     command.add_argument("--json", action="store_true", help="JSON の配列で出す（既定は、状態とキーの一覧）")

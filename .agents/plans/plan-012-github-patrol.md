@@ -139,6 +139,10 @@ AI が決めてよいこと（`Decision Log` に書く）: サブコマンドと
 
 ## Decision Log
 
+- Decision: `<巡回>` を `origin/main` に合わせる前に、使用中かだけを見る `check` を通す。
+  Rationale: `collect` が止まる前に `switch` が走り、先にいた巡回のスクリプトと手順書が途中で入れ替わる。CodeRabbit の指摘には「失う変更が無い」と返して見送ったが、Codex も同じ点を指摘したので見直した（PR #25）。メインの作業ツリーを誤って切り替えることも防ぐ。
+  Alternatives: `switch` の前にも `collect` を通す案は、GitHub の読み取りが2倍になり、古い版の `collect` が読み取りに失敗すると新しい版へ進めない。
+  Date/Author: 2026-12-19 / AI
 - Decision: 使用中の判定を、巡回の修正用のワークツリー（`<巡回>-pr<番号>`）と、`apply --op fix` に渡したワークツリーにも当てる。
   Rationale: 修正用のワークツリーは detached なので、PR のブランチから探す判定に出なかった（PR #25 の Codex の指摘）。push の直前だけで断ると、手順 4 で別の巡回の作業を退けた後になるので、`collect` でも止める。
   Alternatives: 修正用のワークツリーにブランチを付ける案は、同じブランチを開いた作業用のワークツリーがあると作れない。

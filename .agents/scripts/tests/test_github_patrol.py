@@ -972,6 +972,7 @@ class 拒否(書き込み):
                 code, out, err = collect(self.fx, environ=environ)
                 self.assertEqual((code, out), (1, ""))
                 self.assertIn("巡回のワークツリーを使えない", err)
+                self.assertEqual(patrol_main(["check"], self.fx, environ=environ)[0], 1)
                 for op in ("fix", "noop"):
                     self.refused(op, "巡回のワークツリーを使えない", environ=environ)
 
@@ -987,6 +988,7 @@ class 拒否(書き込み):
         environ = {"BLOCK_DESTRUCTIVE_PROC_ROOT": fake_proc("proc-main", {"200": REPO})}
         self.assertEqual(self.items(self.fx, environ=environ, root=REPO)[0]["state"], "open")
         self.refused("noop", "メインの作業ツリーからは書かない", root=REPO)
+        self.assertEqual([patrol_main(["check"], self.fx, root=root)[0] for root in (REPO, PATROL)], [1, 0])
 
     def test_PRのpushが上限に達した(self):
         for _ in range(5):
