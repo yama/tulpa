@@ -137,7 +137,9 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
 
 ## Surprises & Discoveries
 
-（まだ無し）
+- 観察: U7 で、`.env` の無い状態の Arch のテストが `Tests: 82 warnings` を出しても、Pest の終了コードは 0 だった（`phpunit.xml` の `failOnWarning="true"` が PHP の E_WARNING には効かない）。
+  根拠: PR #21 の head 245e7d1 の CI（https://github.com/yama/tulpa/actions/runs/50353930106 ）の `pint-larastan` で、落としたのは `verify.sh` の集計行の `warnings` を失敗にする正規表現だけだった。`.env` の無い写しで再現した。
+  影響: この形の失敗を止めているのは `verify.sh` の正規表現（laravel-pest・laravel-arch で同じ）だけで、`phpunit.xml` の設定と二重に止まっていない。`failOnWarning` が効かない理由は確かめていない（後の単位か別の作業で）。
 
 ## Decision Log
 
@@ -227,6 +229,10 @@ AI が決めてよいこと（`Decision Log` に記録する）: 雛形の配置
 - Decision: AGENTS.md の規約の Arch の規則は、実行環境（PHP の拡張の有無・autoload・Pest の内部の既定値）に左右されない読み方（PhpToken でソースの字句を読み、名前空間・use 文・完全修飾・相対の名前を解決する）で判定する。Redis の規則・イベントを登録する属性（`ObservedBy`・`Boot`・`Initialize`）・イベントの登録の呼び出し（`whenBooted` を含む）は字句で、トレイトや継承から来る boot の口とイベントのプロパティはプロジェクトのコードだけで決まるリフレクションで見る。宣言の検査は「composer.json の PSR-4 の置き場から決まる名前の宣言がちょうど1つ」にする。捉えない形（コンテナの文字列キー `app('redis')`・設定のドライバ名・文字列や動的なクラス名・Redis を内部で使う Laravel のほかのクラス、実行時の `$this->dispatchesEvents` の代入・`Event::listen('eloquent.*')`・可変メソッド名・トレイトの `boot<Trait>`・`setObservableEvents`・インスタンス経由の登録）は残し、要る単位で足す。
   Rationale: U7 の独立レビューで、Pest の uses が ext-redis のある Sail で組み込みクラスの `Redis` を外し、エイリアスの `Redis` が素通りすると分かった（環境で結果が割れる）。Decision Log の U7 の決定 (4) の「uses を照合して塞ぐ」は成り立っていなかったので、この項目で改める。
   Alternatives: Pest の uses の照合を残して字句と併用する案は、環境で結果が割れる照合を残すので採らなかった。ext-redis を Sail から外す案は、検査が実行環境に依存する根を残すので採らなかった。
+  Date/Author: 2026-12-19 / AI（execplan-run）
+- Decision: Arch のスイートは Laravel のアプリを起動しない（`tests/Pest.php` で TestCase を Feature だけに当て、Arch が Laravel の TestCase で動いたら落とすガードを置く。ファイルとプロセスは素の PHP と Symfony Process で扱う）。あわせて、U7 の再レビューの推奨のうち、ext-redis のほかのグローバルのクラス（`RedisException`・`RedisArray`・`RedisSentinel`。単独で Redis を使える形ではない）と、`routes/`・`bootstrap/` の PHP（計画の文言は `app/`）は規則の対象にせず「捉えない形」に足す。
+  Rationale: PR #21 の CI の `pint-larastan` は `.env` を作らないので、TestCase で Laravel を起動する Arch のテストが `.env` を読めず警告で落ちた。ジョブで `.env` を作る対症療法でなく、直前の決定「Arch の規約の規則は実行環境に左右されない読み方で判定する」に揃える。
+  Alternatives: `ci.yml` の `pint-larastan` で `.env` を作る案は、手元と CI の違いを残したまま隠すので採らなかった。`.env` の無い写しで Arch を回すスイートを足す案は、写しを作る仕組みが大きいので採らなかった（ガードと、ファサードを使うとその場で落ちることで足りる）。
   Date/Author: 2026-12-19 / AI（execplan-run）
 ## Outcomes & Retrospective
 
