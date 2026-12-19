@@ -232,7 +232,7 @@ PR を分けたときの進め方（`execplan-run` が従う）:
 ## 受け入れ条件に単位を結ぶ
 
 `Validation and Acceptance` の各行の先頭に `[U<n>]` を付け、`Progress` のどの単位の条件かを示す。
-全単位に1つ以上付け、条件の無い単位を残さない。
+全単位に1つ以上付ける。
 
 ---
 
@@ -261,12 +261,10 @@ PR を分けたときの進め方（`execplan-run` が従う）:
 - 設計書の決定を変えたら、その語で ExecPlan と設計書を検索し、写しや「仮決め」の残りを直す
 - **中断するとき**は、先に `Progress`・`Status: paused`・`Next Actor` を更新してから離れる。リモート操作は [agent-authority.md](knowledge/agent-authority.md) の範囲にとどめる
 - 書式は `python3 .agents/scripts/plans.py lint` で機械的に検査する。PR では `harness` ワークフローも同じ検査を回す
+- `lint` は `todo` の ExecPlan の大きさと直しのコミットの数も止める（上限は `plans.py` の `TODO_MAX_*`）。落ちたら継ぎ足さず、作り直すか、範囲を絞るか、計画を分けるか、人に渡す。作り直したら `Decision Log` に `- Decision: 作り直し: <原因と変えたこと>` を足す（ここから数え直す）
 
 ---
 
 ## 追加ガイド
 
-- `docs/context-loading-guide.md` に従って読書順を固定してから ExecPlan を書く
 - `Source Documents` は文書名だけでなく、どの判断に使ったかまで残す
-- `Open Questions Check` を飛ばさない。未確認のまま実装へ進めない
-- `Scope Boundary` が弱い ExecPlan は、MVP と将来対応の混線を招くので差し戻す
