@@ -232,3 +232,43 @@
 - [hosting-and-operations-constraints.md](./hosting-and-operations-constraints.md) の 4.2
 - [requirements.md](../requirements.md) の 6.5.2
 - [mvp-implementation-roadmap.md](./mvp-implementation-roadmap.md) の 4.3 M3
+
+### 7.9 オーナーとエージェントが本人用の画面を開けるか
+
+状態: `解消済み`（2026-12-19 メンテナ決定）
+
+- 開けない（403）。データはエージェント用の画面で見る。採らなかった案: オーナーだけは全画面を開ける
+
+反映先:
+
+- [access-control-and-roles.md](./access-control-and-roles.md) の 3
+
+### 7.10 オーナーを作るコマンドを、オーナーがいるときにも使えるか
+
+状態: `解消済み`（2026-12-19 メンテナ決定）
+
+- 使えない。既にいれば何も作らず失敗する。パスワードを忘れたオーナーが入る手段は、M3 の再設定まで無い。採らなかった案: 何人でも作れる
+
+反映先:
+
+- [access-control-and-roles.md](./access-control-and-roles.md) の 6.5
+
+### 7.11 ログインの失敗の制限
+
+状態: `解消済み`（2026-12-19 メンテナ決定）
+
+- 同じメールアドレスと IP の組で5回失敗したら、1分待たせる。信頼するプロキシを設定しないと、プロキシの後ろでは実質メールアドレスだけの制限になる。綴りを変えて回数を避けられないよう、メールアドレスは ASCII に限る。採らなかった案: IP ごとの上限も置く、アカウントを止めて人が解除する
+
+反映先:
+
+- [access-control-and-roles.md](./access-control-and-roles.md) の 6.6
+
+### 7.12 パスワードの条件
+
+状態: `解消済み`（2026-12-19 メンテナ決定）
+
+- 12文字以上で、混在は求めない。採らなかった案: 8文字以上で混在を求める、外部サービスで漏えい済みかを照合する
+
+反映先:
+
+- [access-control-and-roles.md](./access-control-and-roles.md) の 6.6
