@@ -25,17 +25,17 @@ description: GitHub を1回巡回し、open な PR のレビューの指摘と C
 
 ### 1. 準備
 
-`<メイン>` は `git worktree list --porcelain` の1件目の `worktree` のパス、`<巡回>` は `<メイン>/.claude/worktrees/github-patrol`。`<巡回>` を巡回専用のワークツリーにする（別のセッションが使っていれば、手順 2 の `collect` が失敗して止まる）。
+`<メイン>` は `git worktree list --porcelain` の1件目の `worktree` のパス、`<巡回>` は `<メイン>/.claude/worktrees/github-patrol`。`<巡回>` を巡回専用のワークツリーにする（別のセッションが使っていれば、手順 2 の `collect` が失敗して止まる）。ワークツリーの間は `EnterWorktree`（`path`）で移る（`cd` だけだと、ほかのセッションから使用中に見えない）。
 
-    git -C <メイン> fetch origin
-    git -C <メイン> worktree add --detach <巡回> refs/remotes/origin/main   # 無いときだけ
-    git -C <巡回> switch --detach refs/remotes/origin/main
+    git fetch origin
+    git worktree add --detach <巡回> refs/remotes/origin/main   # 無いときだけ
+    git switch --detach refs/remotes/origin/main                # <巡回> へ移ってから
 
 どれかが失敗したら、何も書かずに報告して終わる。
 
 ### 2. 集める
 
-    cd <巡回> && python3 .agents/scripts/github_patrol.py collect --json
+    python3 .agents/scripts/github_patrol.py collect --json
 
 終了コードが 0 でなければ、何も書かずに報告して終わる（「項目が無い」ではない）。
 
@@ -52,30 +52,30 @@ description: GitHub を1回巡回し、open な PR のレビューの指摘と C
 | `reopen`・`fixed`・`request-review` | `ops` にあれば、そのまま行う（`fixed` は何を直したかを返信する） |
 
 - 抜粋が `truncated: true` なら、`url` で全文を読む。読めなければ `hold`
-- CI の失敗は、`evidence.results` の URL がこのリポジトリの `actions/runs/<番号>` なら、`cd <巡回> && gh run view <番号> --log-failed` で読む。コードの変更で直らない失敗は `hold`
+- CI の失敗は、`evidence.results` の URL がこのリポジトリの `actions/runs/<番号>` なら、`gh run view <番号> --log-failed` で読む。コードの変更で直らない失敗は `hold`
 
 ### 4. 直す（`fix` のとき）
 
-PR ごとに、ブランチの先頭を detached で開いたワークツリー `<修正>`（`<巡回>-pr<PR>`）を使う。`<ブランチ>` は `evidence.branch`、`<PR>` は `pr`。
+PR ごとに、ブランチの先頭を detached で開いたワークツリー `<修正>`（`<巡回>-pr<PR>`）を使う。`<ブランチ>` は `evidence.branch`、`<PR>` は `pr`。無ければ作り、`<修正>` へ移る。
 
-    git -C <メイン> worktree add --detach <修正> refs/remotes/origin/<ブランチ>   # 無いとき
+    git worktree add --detach <修正> refs/remotes/origin/<ブランチ>   # 無いとき
 
-    git -C <修正> stash push -u -m "github-patrol-pr<PR> $(date +%FT%T)"         # すでにあるとき、上から順に
-    git -C <修正> merge-base --is-ancestor refs/remotes/origin/<ブランチ> HEAD
-    git -C <修正> log refs/remotes/origin/<ブランチ>..HEAD
-    git -C <修正> switch --detach refs/remotes/origin/<ブランチ>
+    git stash push -u -m "github-patrol-pr<PR> $(date +%FT%T)"       # すでにあるとき、移ってから上から順に
+    git merge-base --is-ancestor refs/remotes/origin/<ブランチ> HEAD
+    git log refs/remotes/origin/<ブランチ>..HEAD
+    git switch --detach refs/remotes/origin/<ブランチ>
 
 1. すでにあるとき、`merge-base` が 0 で、`log` に同じキーだけのコミットが並べば、作り直さずに `switch` の前で止めて 3 から続ける。ほかは `switch` で離れて作り直す。退けた stash の名前と、離れたコミットの SHA を報告に書く（stash はほかのワークツリーと共有なので、戻さず消さない）
 2. 直してコミットする（書式は `commit-writing`）。どのコミットにも、単独の行で `Patrol-Item: <キー>` を入れる。1つのコミットに入れるキーは1つ。ExecPlan の PR なら、その `Decision Log` にも書いて同じコミットに入れる
-3. `cd <修正> && bash .agents/skills/execplan-run/required-groups.sh refs/remotes/origin/<ブランチ>..HEAD` が出すグループで、同じ場所の `verify.sh` を通す（合否の見方は `execplan-run` の手順 3 の 5。`all` の準備は `docs/setup/development.md`「ワークツリーの初期化」）。環境を用意できなければ、`hold` にせず次の巡回へ回す。3回直しても通らなければ、push せずに `hold` を選び直す
+3. `bash .agents/skills/execplan-run/required-groups.sh refs/remotes/origin/<ブランチ>..HEAD` が出すグループで `verify.sh` を通す（合否の見方は `execplan-run` の手順 3 の 5。`all` の準備は `docs/setup/development.md`「ワークツリーの初期化」）。環境を用意できなければ、`hold` にせず次の巡回へ回す。3回直しても通らなければ、push せずに `hold` を選び直す
 
 ### 5. 書く
 
-返信は `<巡回>/.agents/state/github-patrol/body.md` に書く（git の管理外。AI の明記と印は `apply` が付ける）。
+`<巡回>` へ戻って実行する。返信は `.agents/state/github-patrol/body.md` に書く（git の管理外。AI の明記と印は `apply` が付ける）。
 
-    cd <巡回> && python3 .agents/scripts/github_patrol.py apply --key '<キー>' --op fix --worktree <修正>
-    cd <巡回> && python3 .agents/scripts/github_patrol.py apply --key '<キー>' --op <fixed・wontfix・noop・hold> --body-file .agents/state/github-patrol/body.md
-    cd <巡回> && python3 .agents/scripts/github_patrol.py apply --key '<キー>' --op <reopen・request-review>
+    python3 .agents/scripts/github_patrol.py apply --key '<キー>' --op fix --worktree <修正>
+    python3 .agents/scripts/github_patrol.py apply --key '<キー>' --op <fixed・wontfix・noop・hold> --body-file .agents/state/github-patrol/body.md
+    python3 .agents/scripts/github_patrol.py apply --key '<キー>' --op <reopen・request-review>
 
 | 終了コード | 次にすること |
 |---|---|

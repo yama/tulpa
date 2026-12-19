@@ -3,7 +3,7 @@
 Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `.agents/skills/github-patrol/`（新設）・`.agents/scripts/github_patrol.py` と `github_patrol_rules.py`・`.agents/scripts/tests/` の `test_github_patrol.py` と `test_github_patrol_rules.py`・`CLAUDE.md`（「よく使うコマンド」と「スキルとサブエージェント」に巡回の行を足すだけ）・`docs/context-loading-guide.md`（「3.7 開発ハーネス」に巡回のスキルを足すだけ）
-Excluded: `.agents/knowledge/agent-authority.md`（権限を緩めない）、`.agents/PLANS.md`、`.agents/skills/execplan-run/`、`scripts/merge-pr.sh` と `scripts/verify.sh`、`.github/`、`.claude/`、`AGENTS.md`、GitHub の設定（ラベル・ブランチ保護・必須チェック・Actions の権限）、Issue の作成と巡回、PR の会話のコメントとレビューの本文の巡回、`main` の CI の巡回、GitHub 以外の連絡手段、業務ルールの決定
+Excluded: `.agents/knowledge/agent-authority.md`（権限を緩めない）、`.agents/PLANS.md`、`.agents/skills/execplan-run/`（例外は、作業用のワークツリーへ `EnterWorktree` で移ることを書く手順 2・8 の文だけ）、`scripts/merge-pr.sh` と `scripts/verify.sh`、`.github/`、`.claude/`、`AGENTS.md`、GitHub の設定（ラベル・ブランチ保護・必須チェック・Actions の権限）、Issue の作成と巡回、PR の会話のコメントとレビューの本文の巡回、`main` の CI の巡回、GitHub 以外の連絡手段、業務ルールの決定
 レビュー強度: 厳格 — スキル（`.agents/skills/`）という守りのパスを変え、AI が GitHub へ自走で書き込む（push・返信・resolve）範囲を作り、公開リポジトリの第三者の文章を入力に取るため
 Milestone: -
 Depends On: 004
@@ -121,6 +121,15 @@ AI が決めてよいこと（`Decision Log` に書く）: サブコマンドと
 
 ## Surprises & Discoveries
 
+- 観察: `worktree_usage.py` は、`EnterWorktree` で移ったセッションを見分け、`cd` だけで移ったセッションは見分けない。
+  根拠: 前者は Claude Code のプロセスの作業ディレクトリが動く。`cd` では動かない（`/proc/<pid>/cwd` で確かめた）。親の違うプロセスを巡回のワークツリーに置くと、`collect` は終了コード 1、`apply` は 3 で止まり、いなくなると 0 に戻った。
+  影響: 再了承を得て、`execplan-run` と `github-patrol` に `EnterWorktree` で移ることを書いた。
+- 観察: 作業場所を1つに限定したセッションは、別のワークツリーへ向けた `git -C` を実行できない。スキルの一覧はセッションの開始時に読まれ、途中で足したスキルは `/` で呼べない。
+  根拠: U4 で、どちらも止められた。
+  影響: `github-patrol` の git のコマンドを、移ってから打つ形に直した。`/github-patrol` としての起動は、`main` に入った後の新しいセッションで初めて確かめられる。
+- 観察: Codex の自動レビューは、Ready で作った PR でも始まらないことがある。
+  根拠: PR #26 は35分たっても現れなかった（PR #22 も同じ）。`@codex review` には15秒で応じた。
+  影響: 巡回の依頼が、この場合の受け皿になる。
 - 観察: メンテナがレビューを書きかけている間に返信すると、返信が見えない下書きに入り、巡回のたびに積み重なる形だった。
   根拠: U2 の独立レビューが、返信を `PENDING` のまま残す偽の `gh` で2回実行して再現した。元のテストは応答の文字列だけを差し替えていて、次の巡回を見ていなかった。
   影響: 書く前に下書きの有無を読んで断る。テストは、繰り返し実行しても1回も書かないことを確かめる形にした。
@@ -130,6 +139,10 @@ AI が決めてよいこと（`Decision Log` に書く）: サブコマンドと
 
 ## Decision Log
 
+- Decision: 完了した ExecPlan の PR を、巡回の対象に残す。`execplan-run` に、作業用のワークツリーへ `EnterWorktree` で移ることを書き、巡回から使用中に見えるようにする。`Excluded` の `.agents/skills/execplan-run/` に、この1点の例外を付ける。
+  Rationale: U4 で、`cd` だけで移ったセッションはコマンドの合間に見えないと分かった。U4 の決まりでは `plan/` の PR をすべて報告だけにするが、PR のほとんどが対象から外れる。手順に従わないセッションは見えないままで、重なれば後の push が失敗する（force push をしないので、相手のコミットは消えない）。
+  Alternatives: `plan/` の PR をすべて報告だけにする案は、指摘のたびに人が AI へ声をかける今の形に戻る。
+  Date/Author: 2026-12-19 / メンテナの再了承（https://github.com/yama/tulpa/pull/25#issuecomment-7864981610）
 - Decision: 巡回専用のワークツリーを別のセッションが使っているか判定できないときも含め、`collect` は終了コード 1、`apply` は 3 で止まる。`apply` はメインの作業ツリーからは動かさない。
   Rationale: スキルの文で頼むだけでは、2つの巡回が同時に書くのを防げない。メインの作業ツリーには人やほかのセッションがいるのが普通で、別の巡回がいるかを見分けられない。人がそこでシェルを開いているだけでも止まるが、書かない側の誤りなので受け入れる。
   Date/Author: 2026-12-19 / AI
@@ -283,7 +296,22 @@ push した後に問題が見つかったら、force push をせずに直すコ�
 
 ## Artifacts and Notes
 
-（U4 の巡回の報告、`collect` のキーの一覧、`@codex review` の結果をここに残す）
+### U4 の巡回（2026-12-19）
+
+`main` にスキルが無いので、巡回専用のワークツリーをこのブランチの版で開き、`SKILL.md` を読んで手順どおりに回した。定期実行は `/loop 10m` と同じ仕組み（10分ごとの cron）で、`/github-patrol` の代わりに「`SKILL.md` を読んで1回巡回する」を渡した。
+
+| 巡回 | 項目 | 書いたもの |
+|---|---|---|
+| 1回目（17:59〜18:19 JST） | PR #26 の CodeRabbit の指摘4件（`open`）と `review-stale` 1件 | `wontfix` の返信3件、`fix` の push 1件（41074ff）、再レビューの依頼1件 |
+| 定期1周目（18:31） | 0件（`done` 4件） | なし |
+| 定期2周目（18:41） | 0件（`done` 4件） | なし |
+
+- 書き込みを挟まない2回の `collect --json` で、キーと状態の組が一致した（5件。`cmp` が 0）
+- `collect --json --all` の4件は、起点の書き手がすべて `coderabbitai`（`bot`）で、AI の書き込みを起点にしたものは無い
+- 同じキーの印の数: PR #25・#26 のレビューのコメントと会話のコメントから `<!-- github-patrol key=… ` と依頼の本文を `grep -oE | sort | uniq -c` で数え、どれも1
+- `fix` の push の直後に CodeRabbit が自分でスレッドを閉じ、`apply --op fixed` は終了コード 3 で何も書かなかった（状態は `done`）
+- `@codex review`: 依頼（09:18:50Z）の15秒後に始まり、約7分で指摘0件で終わった
+- 確かめていないこと: `/github-patrol` としての起動、`reopen`・`hold`・CI の失敗の本物での書き込み
 
 ## Interfaces and Dependencies
 
