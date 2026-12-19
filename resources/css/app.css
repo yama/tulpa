@@ -1,9 +1,15 @@
-@import 'tailwindcss';
+/*
+ * Tailwind CSS と daisyUI の入口（ExecPlan 006 U6）。生成物は public/build にコミットする。
+ *
+ * 走査の範囲: source(none) で自動のソース検出を止め、下の @source だけを読む。自動の検出はリポジトリ全体
+ * （docs/・.agents/・ルートの *.md など）を読むので、Markdown の編集で生成物が変わってしまう。
+ * @source を足すときは tests/Feature/FrontendBuildTest.php の許可した一覧も直す（一覧の外はテストが落とす）。
+ */
+@import 'tailwindcss' source(none);
 
-@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
+@source '../views';
 
-@theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+/* 端末の設定に追従する: 既定は light、端末がダークモードなら dark */
+@plugin 'daisyui' {
+    themes: light --default, dark --prefersdark;
 }

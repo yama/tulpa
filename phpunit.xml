@@ -3,6 +3,7 @@
          xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
          bootstrap="vendor/autoload.php"
          colors="true"
+         defaultTestSuite="Unit,Feature"
          failOnEmptyTestSuite="true"
          failOnIncomplete="true"
          failOnRisky="true"
@@ -16,8 +17,16 @@
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
         </testsuite>
+        <testsuite name="Arch">
+            <directory>tests/Arch</directory>
+        </testsuite>
+        <testsuite name="Browser">
+            <directory>tests/Browser</directory>
+        </testsuite>
     </testsuites>
-    <source>
+    <!-- @ で抑えた警告も failOnWarning の対象にする。既定では PHPUnit が数えず終了コードが 0 になる（Pest の集計行の
+         warnings には出る）。tests/Feature/StrictnessTest.php が確かめる -->
+    <source ignoreSuppressionOfPhpWarnings="true" ignoreSuppressionOfWarnings="true">
         <include>
             <directory>app</directory>
         </include>

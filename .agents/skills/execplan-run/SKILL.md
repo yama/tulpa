@@ -45,7 +45,7 @@ description: 了承済みの ExecPlan を単位ごとに自律実行する（選
 
 1. 作業ブランチの名前をファイル名から導く（`.agents/PLANS.md`「ExecPlanの保存場所」。PR を分けるなら末尾に `-pr<番号>`）
 2. 同じ名前のブランチが open PR 無しでリモートに残っていれば（`git ls-remote --heads origin <ブランチ>`）、作らずに止めて人に渡す（マージされていないブランチを消すのは人。`.agents/PLANS.md`「状態の表」の「PR を閉じてやり直す」）
-3. `git worktree add -b <ブランチ> .claude/worktrees/<ブランチ名から plan/ を除いたもの> refs/remotes/origin/main` で作り、以後はそのワークツリーで作業する。ワークツリーの初期化（`.env` のポートなど）は `docs/setup/development.md` に手順があれば従う（ExecPlan 006 で書かれる。それまでは要らない）
+3. `git worktree add -b <ブランチ> .claude/worktrees/<ブランチ名から plan/ を除いたもの> refs/remotes/origin/main` で作り、以後はそのワークツリーで作業する。Laravel のスイートが要る作業なら、`docs/setup/development.md`「ワークツリーの初期化」の手順で `vendor/` と `.env`（ほかと重ならないポート）を用意して Sail を起動する（ハーネスだけの作業なら要らない）
 4. 状態を「着手」の遷移どおりに変え（書き方は `execplan-update`）、`python3 .agents/scripts/plans.py lint` を通してコミットする
 5. 同期スクリプトがあれば Issue を作る（手順 5）
 6. **すぐ push して draft PR を作る**: `git push -u origin <ブランチ>` → `gh pr create --draft --base main --head <ブランチ> --label ai-generated`。本文に AI が作成したこと、対象の ExecPlan、Issue があれば `Closes #<Issue>`、見出し `## 判断待ち`（初めは「なし」）を書く。draft PR が作業中の印になる

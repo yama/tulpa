@@ -1,0 +1,6 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: nested-plugin: 入れ子の @plugin */
+@import 'tailwindcss' source(none);
+@source '../views';
+@layer x {
+    @plugin 'daisyui';
+}

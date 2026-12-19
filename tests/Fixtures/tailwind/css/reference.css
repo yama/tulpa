@@ -1,0 +1,4 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: reference: @reference でほかの CSS を読む */
+@import 'tailwindcss' source(none);
+@source '../views';
+@reference '../../other.css';

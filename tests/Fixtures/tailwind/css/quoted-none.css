@@ -1,0 +1,3 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: quoted-none: source('none')（引用符付きはパス none） */
+@import 'tailwindcss' source('none');
+@source '../views';

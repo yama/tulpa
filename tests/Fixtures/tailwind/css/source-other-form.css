@@ -1,0 +1,3 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: source-other-form: 同じ場所を別の書き方のパスで指す */
+@import 'tailwindcss' source(none);
+@source './../views';

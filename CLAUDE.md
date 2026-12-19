@@ -52,8 +52,18 @@ Claude Code エージェントへのエントリーポイントです。
 
 ## よく使うコマンド
 
-まだ Laravel は入っていない。**Laravel 導入後は Laravel Sail（Docker）で動かし、ホストへ PHP / Node を入れて回さない**
-（コマンドは ExecPlan 006 で導入時にここへ足す）。今あるのはハーネスのコマンドとテスト。
+**Laravel は Laravel Sail（Docker）で動かし、ホストへ PHP / Node を入れて回さない。**
+初回導入・ワークツリーの初期化・ビルド・困ったときは [docs/setup/development.md](docs/setup/development.md)。
+
+```bash
+bash scripts/sail-worktree-init.sh        # .env を作り、ほかと重ならないポートを割り当てる（.env があれば何もしない）
+./vendor/bin/sail up -d --wait            # 起動。止めるのは ./vendor/bin/sail stop（down -v は DB が消えるので使わない）
+./vendor/bin/sail artisan <コマンド>      # composer・npm・php も同じ形。config:cache・optimize は使わない
+./vendor/bin/sail npm run build           # CSS を変えたら実行し、public/build もコミットする
+./vendor/bin/sail pint                    # 整形（検査は verify.sh の laravel-pint）
+```
+
+検証とハーネス:
 
 ```bash
 python3 .agents/scripts/plans.py lint     # ExecPlan の書式・依存関係・Milestone の検査

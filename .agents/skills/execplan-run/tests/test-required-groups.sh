@@ -97,6 +97,24 @@ c_docs_php() { put docs/sample.php '<?php'; }
 case_range "docs/sample.php だけの変更は all（Pint が読む）" all c_docs_php
 c_dot_php() { put .agents/fixtures/x.php '<?php'; }
 case_range "ドットのディレクトリの下の *.php も all（狭い側）" all c_dot_php
+# 生成物（laravel-build）が読むパス。U6 で HARNESS_ONLY を見直したときの確認を固定する
+c_build_input() { put "$build_input" y; }
+for build_input in resources/css/app.css resources/views/layouts/app.blade.php public/build/manifest.json \
+                   package-lock.json vite.config.js .npmrc .nvmrc compose.yaml scripts/compare-build.sh \
+                   tests/Fixtures/tailwind/outside-scan.md; do
+  case_range "生成物に効くパス（$build_input）だけの変更は all" all c_build_input
+done
+# Arch（laravel-arch）と用語の検査（laravel-pest）が読むパス。U7 で HARNESS_ONLY を見直したときの確認を固定する
+c_arch_input() { put "$arch_input" y; }
+for arch_input in AGENTS.md phpunit.xml composer.json tests/Arch/ArchitectureTest.php tests/Fixtures/terms/a.txt \
+                  tests/Fixtures/Arch/Clean/Models/Post.php config/app.php routes/web.php; do
+  case_range "Arch と用語の検査が読むパス（$arch_input）だけの変更は all" all c_arch_input
+done
+# ブラウザテスト（laravel-browser）が読むパス。U8 で HARNESS_ONLY を見直したときの確認を固定する
+c_browser_input() { put "$browser_input" y; }
+for browser_input in package.json tests/Browser/x.txt tests/Fixtures/Browser/x.txt public/index.html .gitignore; do
+  case_range "ブラウザテストが読むパス（$browser_input）だけの変更は all" all c_browser_input
+done
 c_space() { put "docs/名前 に空白.md"; }
 case_range "空白や日本語を含むハーネスのパスは harness" harness c_space
 

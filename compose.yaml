@@ -5,6 +5,8 @@ services:
             dockerfile: Dockerfile
             args:
                 WWWGROUP: '${WWWGROUP}'
+                # Node のメジャー版。正本は .nvmrc（CI は actions/setup-node が読む）。一致は tests/Feature/FrontendBuildTest.php が確かめる
+                NODE_VERSION: '24'
         image: sail-8.3/app
         extra_hosts:
             - 'host.docker.internal:host-gateway'
@@ -17,6 +19,9 @@ services:
             XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
             XDEBUG_CONFIG: '${SAIL_XDEBUG_CONFIG:-client_host=host.docker.internal}'
             IGNITION_LOCAL_SITES_PATH: '${PWD}'
+            # Playwright のブラウザ（Pest Browser Testing）の置き場。Sail の既定（0 = node_modules の中）だと npm ci で消えるので、
+            # 作業ツリーの無視するディレクトリ（.gitignore）に置き、コンテナを作り直しても npm ci の後も残す。ホストでは実行しない
+            PLAYWRIGHT_BROWSERS_PATH: /var/www/html/.playwright-browsers
         volumes:
             - '.:/var/www/html'
         networks:

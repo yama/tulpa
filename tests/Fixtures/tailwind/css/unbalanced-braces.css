@@ -1,0 +1,4 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: unbalanced-braces: { } の釣り合いが取れない */
+@import 'tailwindcss' source(none);
+@source '../views';
+}

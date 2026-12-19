@@ -1,0 +1,6 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: comment-in-string: 文字列の中のコメントの記号で、その間の @source を隠す */
+@import 'tailwindcss' source(none);
+@source '../views';
+@plugin 'daisyui' { x: '/*'; }
+@source '../../docs';
+@theme { y: '*/'; }

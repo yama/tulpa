@@ -29,3 +29,8 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Pest Browser Testing（ExecPlan 006 U8）。Playwright のブラウザの置き場（compose.yaml の PLAYWRIGHT_BROWSERS_PATH）と、
+# 失敗時のスクリーンショット（Pest が tests/Browser/Screenshots に書く）。verify.sh は実行中に作業ツリーが変わると失敗にする
+/.playwright-browsers/
+/tests/Browser/Screenshots/
