@@ -1,6 +1,6 @@
 # GitHub の巡回で、PR のレビューの指摘と CI の失敗に自走で対応する（最小の巡回）
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `.agents/skills/github-patrol/`（新設）・`.agents/scripts/github_patrol.py` と `github_patrol_rules.py`・`.agents/scripts/tests/` の `test_github_patrol.py` と `test_github_patrol_rules.py`・`CLAUDE.md`（「よく使うコマンド」と「スキルとサブエージェント」に巡回の行を足すだけ）・`docs/context-loading-guide.md`（「3.7 開発ハーネス」に巡回のスキルを足すだけ）
 Excluded: `.agents/knowledge/agent-authority.md`（権限を緩めない）、`.agents/PLANS.md`、`.agents/skills/execplan-run/`（例外は、作業用のワークツリーへ `EnterWorktree` で移ることを書く手順 2・8 の文だけ）、`scripts/merge-pr.sh` と `scripts/verify.sh`、`.github/`、`.claude/`、`AGENTS.md`、GitHub の設定（ラベル・ブランチ保護・必須チェック・Actions の権限）、Issue の作成と巡回、PR の会話のコメントとレビューの本文の巡回、`main` の CI の巡回、GitHub 以外の連絡手段、業務ルールの決定
@@ -8,7 +8,7 @@ Excluded: `.agents/knowledge/agent-authority.md`（権限を緩めない）、`.
 Milestone: -
 Depends On: 004
 Approved: 2026-12-19 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -236,7 +236,23 @@ AI が決めてよいこと（`Decision Log` に書く）: サブコマンドと
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+できたこと（Purpose との照合）:
+
+- `collect` が、同じリポジトリの open な PR のレビュースレッドと CI の失敗、Codex が今の差分を見ていない PR を、状態と許される操作つきで出す。`apply` が、書く直前に読み直して1件ずつ書く
+- 本物の PR #26 で、CodeRabbit の指摘4件への対応と再レビューの依頼を、人が頼まずに終えた。うち1件は `merge-pr.sh` の本物の穴だった。続く2周では何も書かなかった
+- 完了の検証: `verify.sh --group harness` 通過（6c45ac9、dirty: false）
+
+残ったもの:
+
+- `/github-patrol` としての起動と、`EnterWorktree` で移る形に直した手順の通しは、`main` に入った後の新しいセッションで確かめる
+- `reopen`・`hold`・CI の失敗への本物の書き込みは、偽の `gh` でだけ確かめた
+- `merge-pr.sh` が保留の印を読むこと（「将来の検討」）
+
+学び:
+
+- 外の仕組みに合わせる判定は、書き写して一致を確かめるより、同じコードを呼ぶ方がよい。書き写した形は、規則が1回変わっただけで合わなくなった
+- 偽物のテストは、書いた後の世界まで変わるものにする。応答の文字列だけを差し替えたテストは、次の巡回で積み重なる返信を見逃した
+- 「気をつける」ための文は、スクリプトが止める形に直すほど短くなった（使用中のワークツリー・push の向き先・依頼の重複）
 
 ## Context and Orientation
 
