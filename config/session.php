@@ -35,7 +35,7 @@ return [
     // セッションのクッキーの名前。変えても安全性は上がらないので、通常は変えない
     'cookie' => env(
         'SESSION_COOKIE',
-        Str::slug((string) env('APP_NAME', 'laravel')).'-session'
+        Str::slug((string) env('APP_NAME', 'tulpa')).'-session'
     ),
 
     // セッションのクッキーが有効なパス。通常はアプリのルート
