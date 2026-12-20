@@ -7,8 +7,8 @@ Excluded: `Scope Boundary` の「やらないこと」、`docs/` と `AGENTS.md`
 レビュー強度: 厳格 — DB のスキーマとデータの閲覧権限を足すため
 Milestone: M1
 Depends On: 007
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-21 yamamoto
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
