@@ -143,7 +143,7 @@ test('待ちは5回目の失敗の時点から1分。最初の失敗からの1�
 test('待ちの確認から回数の加算までを、同じメールアドレスと IP の組では1件ずつ行う', function () {
     User::factory()->owner()->createOne(['email' => 'owner@example.com']);
     $mutexIsHeld = function (): bool {
-        $mutex = Cache::lock('login|owner@example.com|127.0.0.1|mutex', 30);
+        $mutex = Cache::lock(LoginRequest::throttleKey('owner@example.com', '127.0.0.1').'|mutex', 30);
 
         return ! ($mutex->get() && $mutex->release());
     };
@@ -159,7 +159,8 @@ test('待ちの確認から回数の加算までを、同じメールアドレ�
 
     (new SessionClient)->post('/login', ['email' => 'owner@example.com', 'password' => 'wrong-password']);
 
-    expect($held)->toHaveKeys(['照合', 'login|owner@example.com|127.0.0.1', 'login|owner@example.com|127.0.0.1|lock'])
+    $key = LoginRequest::throttleKey('owner@example.com', '127.0.0.1');
+    expect($held)->toHaveKeys(['照合', $key, $key.'|lock'])
         ->and($held)->not->toContain(false)
         ->and($mutexIsHeld())->toBeFalse();
 });
@@ -172,11 +173,11 @@ test('同じ組の別の照合が終わらなければ、正しいパスワー�
         $attempts++;
     });
     $client = new SessionClient;
-    $mutex = Cache::lock('login|owner@example.com|127.0.0.1|mutex', 30);
+    $mutex = Cache::lock(LoginRequest::throttleKey('owner@example.com', '127.0.0.1').'|mutex', 30);
     expect($mutex->get())->toBeTrue();
 
     $client->post('/login', ['email' => 'owner@example.com', 'password' => 'password'])->assertRedirect(route('login'));
-    $client->get('/login')->assertSee('秒待ってから、もう一度お試しください。');
+    $client->get('/login')->assertSee('ログインの処理が混み合っています。しばらく待ってから、もう一度お試しください。');
     expect($attempts)->toBe(0)->and($client->isAuthenticated())->toBeFalse();
 
     $mutex->release();
@@ -260,6 +261,17 @@ test('待たせているあいだも、別のメールアドレスと別の IP �
 
     expect($sameIp->isAuthenticated())->toBeTrue()
         ->and($otherIp->isAuthenticated())->toBeTrue();
+});
+
+test('RateLimiter が同じキーに縮める記号入りの別のメールアドレスも、巻き込まれない', function () {
+    User::factory()->owner()->createOne(['email' => 'aab@example.com']);
+    $client = new SessionClient;
+    for ($i = 0; $i < LoginRequest::MAX_ATTEMPTS; $i++) {
+        $client->post('/login', ['email' => 'a&b@example.com', 'password' => 'wrong-password']);
+    }
+
+    $client->post('/login', ['email' => 'aab@example.com', 'password' => 'password'])->assertRedirect(route('home'));
+    expect($client->isAuthenticated())->toBeTrue();
 });
 
 test('大文字の綴りの失敗は、同じメールアドレスの回数に数える', function () {

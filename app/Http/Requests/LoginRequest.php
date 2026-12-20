@@ -66,13 +66,13 @@ final class LoginRequest extends FormRequest
      */
     public function authenticate(): void
     {
-        $key = $this->throttleKey();
+        $key = self::throttleKey($this->string('email')->value(), (string) $this->ip());
 
         try {
             Cache::lock($key.'|mutex', self::MUTEX_TTL_SECONDS)
                 ->block(self::MUTEX_WAIT_SECONDS, fn () => $this->attempt($key));
         } catch (LockTimeoutException) {
-            throw $this->throttled(self::MUTEX_WAIT_SECONDS);
+            throw $this->rejected(__('auth.busy'));
         }
     }
 
@@ -86,7 +86,7 @@ final class LoginRequest extends FormRequest
         $lockKey = $key.'|lock';
 
         if (RateLimiter::tooManyAttempts($lockKey, 1)) {
-            throw $this->throttled(RateLimiter::availableIn($lockKey));
+            throw $this->rejected(__('auth.throttle', ['seconds' => RateLimiter::availableIn($lockKey)]));
         }
 
         $credentials = [
@@ -101,26 +101,23 @@ final class LoginRequest extends FormRequest
                 RateLimiter::hit($lockKey, self::DECAY_SECONDS);
             }
 
-            throw ValidationException::withMessages([
-                'email' => __('auth.failed'),
-            ])->redirectTo(route('login'));
+            throw $this->rejected(__('auth.failed'));
         }
 
         RateLimiter::clear($key);
     }
 
-    private function throttled(int $seconds): ValidationException
+    private function rejected(string $message): ValidationException
     {
-        return ValidationException::withMessages([
-            'email' => __('auth.throttle', ['seconds' => $seconds]),
-        ])->redirectTo(route('login'));
+        return ValidationException::withMessages(['email' => $message])->redirectTo(route('login'));
     }
 
     /**
-     * 失敗を数えるキー。メールアドレスは ASCII に限っているので、strtolower で大文字の綴りが同じキーになる
+     * 失敗を数えるキー。メールアドレスは ASCII に限っているので、strtolower で大文字の綴りが同じキーになる。
+     * RateLimiter はキーの & や引用符を変換して縮め、a&b と aab を同じキーにするので、英数字だけのハッシュにして渡す
      */
-    private function throttleKey(): string
+    public static function throttleKey(string $email, string $ip): string
     {
-        return 'login|'.strtolower($this->string('email')->value()).'|'.$this->ip();
+        return 'login|'.hash('sha256', strtolower($email).'|'.$ip);
     }
 }
