@@ -117,7 +117,8 @@ test('一覧（viewAny）は、オーナーとエージェントだけに許し�
 
 test('1件（view）は、オーナーとエージェントに全件、エンジニアに自分の Engineer とスキルシートだけを許し、ほかは 404', function (Closure $state, int $viewAny, array $view) {
     /** @var Closure(UserFactory): UserFactory $state */
-    $user = $state(User::factory())->createOne();
+    // users の id を engineers の id と離し、2つの id を取り違えた判定が偶然の一致で通らないようにする
+    $user = $state(User::factory())->createOne(['id' => 1_000_000]);
 
     $statuses = array_map(
         fn (Model $target): int => authorizeStatus($user, 'view', $target),
