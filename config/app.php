@@ -3,7 +3,7 @@
 return [
 
     // アプリ名。通知や画面でアプリ名を出すときに使う
-    'name' => env('APP_NAME', 'Laravel'),
+    'name' => env('APP_NAME', 'Tulpa'),
 
     // 実行環境（local・production など）。.env の APP_ENV で決める
     'env' => env('APP_ENV', 'production'),

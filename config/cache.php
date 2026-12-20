@@ -86,7 +86,7 @@ return [
     ],
 
     // キャッシュのキーの接頭辞。同じキャッシュを使う他のアプリとのキーの衝突を避ける
-    'prefix' => env('CACHE_PREFIX', Str::slug((string) env('APP_NAME', 'laravel')).'-cache-'),
+    'prefix' => env('CACHE_PREFIX', Str::slug((string) env('APP_NAME', 'tulpa')).'-cache-'),
 
     // キャッシュから復元してよいクラス。既定では PHP のクラスを復元しない（APP_KEY の漏洩時のガジェットチェーン攻撃を防ぐ）
     'serializable_classes' => false,
