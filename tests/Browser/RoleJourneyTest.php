@@ -54,12 +54,13 @@ const VISIBLE_NAVIGATIONS = <<<'JS'
 const NO_HORIZONTAL_OVERFLOW = 'document.documentElement.scrollWidth <= innerWidth';
 
 /**
- * 着いた画面を、パスと h1 で確かめる。入口の見出しはナビゲーションの項目と同じ文字なので、画面の中の文字では見分けられない
+ * 着いた画面を、パスと h1 と配色で確かめる。入口の見出しはナビゲーションの項目と同じ文字なので、画面の中の文字では見分けられない
  */
-function assertScreen(PendingAwaitablePage $page, string $path, string $heading): void
+function assertScreen(PendingAwaitablePage $page, string $path, string $heading, bool $dark): void
 {
     $page->assertPathIs($path)
         ->assertScript('[...document.querySelectorAll("h1")].map((h1) => h1.textContent.trim()).join()', $heading)
+        ->assertScript('getComputedStyle(document.documentElement).colorScheme', $dark ? 'dark' : 'light')
         ->assertScript(NO_HORIZONTAL_OVERFLOW);
     PageSmoke::assertClean($page);
     Readability::assertClean($page);
@@ -83,15 +84,16 @@ test('ログインして全項目を押して移り、範囲外の入口は 403 
     $entry = $items === [] ? '/client' : reset($items);
     $heading = $items === [] ? '稼働報告' : array_key_first($items);
 
-    $page = $size === $darkSize ? visit('/login')->inDarkMode() : visit('/login')->inLightMode();
+    $dark = $size === $darkSize;
+    $page = $dark ? visit('/login')->inDarkMode() : visit('/login')->inLightMode();
     $page->resize(...JOURNEY_SIZES[$size]);
-    assertScreen($page, '/login', config()->string('app.name'));
+    assertScreen($page, '/login', config()->string('app.name'), $dark);
     $page->assertSee('メールアドレス');
 
     $page->fill('email', (string) $email)
         ->fill('password', DevelopmentUserSeeder::PASSWORD)
         ->press('ログイン');
-    assertScreen($page, $entry, $heading);
+    assertScreen($page, $entry, $heading, $dark);
     $page->assertScript('document.querySelectorAll("nav, [role=navigation]").length > 0', $items !== [])
         ->assertScript(VISIBLE_NAVIGATIONS, match (true) {
             $items === [] => '',
@@ -103,12 +105,12 @@ test('ログインして全項目を押して移り、範囲外の入口は 403 
     foreach ([...array_slice($items, 1), ...array_slice($items, 0, 1)] as $label => $path) {
         forgetMemory();
         $page->click("nav:visible :text-is(\"{$label}\")");
-        assertScreen($page, $path, $label);
+        assertScreen($page, $path, $label, $dark);
     }
 
     forgetMemory();
     $page->navigate($forbidden);
-    assertScreen($page, $forbidden, 'このページは開けません');
+    assertScreen($page, $forbidden, 'このページは開けません', $dark);
     $page->assertTitle('このページは開けません')
         ->assertSee('このページを開く権限がありません。')
         ->assertDontSee($heading);
