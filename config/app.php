@@ -17,10 +17,13 @@ return [
     // PHP の日付・時刻の関数が使うタイムゾーン
     'timezone' => 'UTC',
 
-    // 翻訳・ローカライズの既定のロケールと、代わりに使うロケール・Faker のロケール
-    'locale' => env('APP_LOCALE', 'en'),
+    // 翻訳・ローカライズの既定のロケールと、代わりに使うロケール・Faker のロケール。
+    // 画面は日本語だけなので、ロケールは ja に固定し .env では変えない（ExecPlan 007 の Decision Log）。
+    // 使うメッセージだけを lang/ja/ に書く。代わりのロケールも ja にし、英語の文へは落とさない（書き漏れは本番以外で
+    // 例外になる。AppServiceProvider）
+    'locale' => 'ja',
 
-    'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
+    'fallback_locale' => 'ja',
 
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),
 

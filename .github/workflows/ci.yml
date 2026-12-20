@@ -134,13 +134,34 @@ jobs:
       - name: Verify
         run: bash scripts/verify.sh --suite laravel-pest
 
-  # Pest Browser Testing（laravel-browser。トップページを Playwright の Chromium で開く）。DB は使わない。
+  # Pest Browser Testing（laravel-browser。ログイン画面と、4ロールのログインからログアウトまでを Playwright の Chromium で通す）。
+  # ログインのテストが DB を使うので、pest のジョブと同じ形で MySQL 8.0 を立てる（ExecPlan 007 U6）。
   # ここで入れるのは Chromium が要る OS のパッケージだけで、Chromium 自体は verify.sh の laravel-browser が
   # package-lock.json の Playwright に合う版を入れる（ローカルの Sail と同じ手順）
   browser:
     name: browser
     timeout-minutes: 20
     runs-on: ubuntu-latest
+    services:
+      db:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: password
+          MYSQL_DATABASE: testing
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --protocol=tcp -ppassword"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    # 接続先はランナーから見た DB のサービス。DB 名は phpunit.xml が testing に固定する（force）ので、ここでは渡さない
+    env:
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USERNAME: root
+      DB_PASSWORD: password
     steps:
       - name: Checkout
         # actions/checkout v7.0.1
@@ -153,7 +174,7 @@ jobs:
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a
         with:
           php-version: "8.3"
-          extensions: sockets
+          extensions: sockets, pdo_mysql
           coverage: none
 
       - name: Install Composer dependencies

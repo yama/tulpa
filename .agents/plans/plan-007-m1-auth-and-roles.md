@@ -1,14 +1,14 @@
 # 4ロールがログインし、ロールの範囲の画面だけを開けるようにする
 
-Status: todo
+Status: done
 Autonomy Level: B（実行＋報告）
-Scope: `app/`（`Enums/UserRole.php`・`Models/User.php`・`Http/`・`Actions/`・`Console/Commands/`・`Providers/AppServiceProvider.php`）・`bootstrap/app.php`・`config/app.php`（ロケールだけ）・`config/filesystems.php`（`serve` だけ）・`.env.example`（ロケールの行だけ）・`lang/ja/`・`database/`（`users.role` のマイグレーション・Factory・Seeder）・`routes/web.php`・`resources/views/`・`public/build`・`tests/`・`.github/workflows/ci.yml`（`browser` のジョブに DB を足すだけ）・`docs/setup/development.md`（開発用ユーザー）・`docs/setup/installation.md`（最初のオーナーの作り方）
+Scope: `app/`（`Enums/UserRole.php`・`Models/User.php`・`Http/`・`Actions/`・`Console/Commands/`・`Providers/AppServiceProvider.php`）・`bootstrap/app.php`・`config/app.php`（ロケールだけ）・`config/filesystems.php`（`serve` だけ）・`.env.example`（ロケールの行だけ）・`lang/ja/`・`lang/ja.json`・`database/`（`users.role` のマイグレーション・Factory・Seeder）・`routes/web.php`・`resources/views/`・`public/build`・`tests/`・`.github/workflows/ci.yml`（`browser` のジョブに DB を足すだけ）・`docs/setup/development.md`（開発用ユーザー）・`docs/setup/installation.md`（最初のオーナーの作り方）
 Excluded: `Scope Boundary` の「やらないこと」、`docs/` の設計書と要件（触るのは作成と了承の PR だけで、実行中は触らない）、`AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`scripts/`
 レビュー強度: 厳格 — 認証・認可・権限境界を作り、既存のテーブルと CI を変えるため
 Milestone: M1
 Depends On: 006
-Approved: 2026-12-19 yamamoto
-Next Actor: AI
+Approved: 2026-12-20 yamamoto
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -86,19 +86,61 @@ AI が決めてよいこと: 名前、画面の文言、テストの分け方、
 
 書式は `.agents/PLANS.md`「Progress の書式」。1単位1チェックボックス。
 
-- [ ] U1: `User` にロールを持たせ、ロールごとの Factory の状態を作る
-- [ ] U2: ロールの制限と3つの入口を作り、全ルートを表と照合するテストを入れる
-- [ ] U3: ログイン・ログアウトと、ロールの入口への振り分けを作る
-- [ ] U4: 最初のオーナーを作る Artisan コマンドを作る
-- [ ] U5: 開発・テスト用の4ユーザーの Seeder を作る
-- [ ] U6: 4ロールのログインから拒否・ログアウトまでを、ブラウザテストと CI で確かめる
+- [x] U1: （2026-12-19 22:49 JST）`User` にロールを持たせ、ロールごとの Factory の状態を作った。`UserRole`・`users.role`（既定値なし）・4つの Factory の状態を足し、`Test User` を消した。`homeRouteName()` は入口と一緒に U2 で足す。検証: `scripts/verify.sh` 全スイート通過（f6a08d4、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2）。
+- [x] U2: （2026-12-19 23:35 JST）ロールの制限と3つの入口を作り、全ルートを表と照合するテストを入れた。入口は `/agent`（エージェントとオーナー）・`/engineer`・`/client`。Livewire の更新にもロールの制限をかけ、`local` の `serve` を切った。検証: `scripts/verify.sh` 全スイート通過（11819c8、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。U3 で反映）。
+- [x] U3: （2026-12-20 03:20 JST）ログイン・ログアウトと、ロールの入口への振り分けを作った。メールアドレスは 0x21〜0x7E だけを通し（タブの拒否も確かめた）、5回目の失敗から1分待たせ、訳の書き漏れを本番以外で例外にした。検証: `scripts/verify.sh` 全スイート通過（33c15c3、dirty: false）。レビュー: 1回目 不合格（修正必須1: 待ちの起点）、2回目 不合格（修正必須1: `lang/ja.json` が Scope の外 → 再了承）、3回目 合格（修正必須0・推奨2）。
+- [x] U4: （2026-12-20 04:37 JST）最初のオーナーを作る `tulpa:create-owner` を作った。パスワードは表示しない入力で2回聞き、`Password::defaults()`（12文字以上・72バイト以下）で検査し、ハッシュにしてから保存する。`handle()` のパスワードの引数は `#[SensitiveParameter]`。同時実行のロックは持たない（Decision Log）。`installation.md` に本番の `APP_ENV`・`APP_DEBUG`、`db:seed` を実行しないこと、パイプで渡さないことを書いた。検証: `scripts/verify.sh` 全スイート通過（c6546ae、dirty: false）。レビュー: 1回目 不合格（修正必須1: 例外のトレースにパスワード。推奨4）、2回目 不合格（修正必須1: `setAttribute` の枠に平文。推奨2）、3回目 合格（修正必須0・推奨0）。
+- [x] U5: （2026-12-20 04:56 JST）`DevelopmentUserSeeder` を作った。`tulpa.test` の4人（パスワードは `password`）を `firstOrNew` で作り、ロールは属性へ代入する。`local`・`testing` 以外では何も作る前に例外。`development.md` に4人の表とログインの方法を書き、表と Seeder の定数の食い違いをテストで止める。検証: `scripts/verify.sh` 全スイート通過（9c41762、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2: 既存の行の上書きを守るテストが無い、`email_verified_at` は受け入れ条件に無い。どちらも開発用のデータの細部で、受け入れ条件に関わらないので見送った）。
+- [x] U6: （2026-12-20 05:21 JST）4ロールの通し（ログイン → 自分の入口 → 範囲外の入口で 403 の画面 → ログアウト → 入口でログイン画面）を `tests/Browser/RoleJourneyTest.php` にし、各画面で `PageSmoke::assertClean()` を通した。CI の `browser` のジョブに MySQL 8.0 を足した。検証: `scripts/verify.sh` 全スイート通過（56d2387、dirty: false）。PR の CI は6チェックすべて成功。レビュー: 1回目 合格（修正必須0・推奨2: `forgetMemory()` が効かなくなっても通る、同じ2行が `SessionClient` と重複。どちらも受け入れ条件の外なので見送った）。
 
 ## Surprises & Discoveries
 
-（まだ無し）
+- 「未確認」の答え: Pest のブラウザ用サーバはテストと同じプロセスで同じカーネルを使う。`RefreshDatabase` のトランザクションの中のユーザーでログインでき、`array` のセッションも通信をまたいで残る。ただし認証のガードとセッションのオブジェクトもメモリのまま持ち越されるので、そのままではクッキーが壊れていても通る。段階の間で `forgetGuards()` と `session.store` の `flush()` を呼んで、クッキーで運ばれることを確かめる（U6。レビューの探針で2行とも要ると確認）。
+- `db:seed`（テストの `$this->seed()` も）は Seeder を `Model::unguarded()` の中で実行するので、Seeder の中では `create(['role' => …])` が通る。U5 の Seeder はロールを Factory の状態か属性への代入で付け、レビューで確かめる（U1 のレビュー）。
 
 ## Decision Log
 
+- Decision: ログインの失敗を数えるキーは、メールアドレスと IP の SHA-256 にする。順番待ちの時間切れは、秒数を言わない文（`auth.busy`）で断る。
+  Rationale: `RateLimiter` はキーの `&` や引用符を変換して縮め、`a&b@…` と `aab@…` を同じ回数に数えるので、別のアドレスを巻き込まない条件が崩れていた。時間切れの3秒はすでに待った時間で、残り時間ではない（どちらも CodeRabbit の指摘。独立レビューが事実と確認）。
+  Alternatives: `&` などを含むアドレスを検査で断る（正しいアドレスを使えなくする）。
+  Date/Author: 2026-12-20 / AI
+- Decision: ログインの「待ちの確認・照合・回数の加算」を、同じメールアドレスと IP の組では1件ずつ行う（`Cache::lock()`。順番を3秒まで待ち、来なければ照合せずに断る）。下の「`file` キャッシュでは同時の失敗が数え漏れる件は直さない」を取り消す。
+  Rationale: 見送りの理由が2つとも誤りだった（PR 全体の独立レビューの修正必須）。実測では同時60件で最大19回照合され、上限は5回でなく同時に動くワーカーの数で決まる。原因は加算の取りこぼしだけでなく、確認から加算までのあいだに別の要求の照合が入ること。既定の `file` ストアの排他で足り、`config/cache.php` は変えないので `Scope` の中。設計書 6.6 の「5回失敗したら1分待たせる」を守る。
+  Alternatives: 原子的な増分を持つストアに替える（確認と加算のあいだの照合は防げない）。順番を待たずにすぐ断る（二重送信した本人が断られやすい）。
+  Date/Author: 2026-12-20 / AI
+- Decision: CodeRabbit の指摘3件（PR #27）のうち、メールアドレスを配列で送るとログイン画面が 500 になる件と、403 の画面の戻りのリンクがダークモードで読みにくい件を直す。`file` キャッシュでは同時の失敗が数え漏れる件は直さない。
+  Rationale: 数え漏れは、同時に送ったときに5回を少し超えて試せるだけで、待たせる仕組み自体は効く（U3 のレビューでも把握していた）。直すには原子的な増分を持つキャッシュのストアか排他が要り、`config/cache.php` と本番のキャッシュの選び方（共有ホスティングの制約）に触るので、この ExecPlan の `Scope` の外。残課題に回す。
+  Alternatives: 失敗の回数を DB に持つ（`Scope` の外、設計書で決めること）。
+  Date/Author: 2026-12-20 / AI
+- Decision: Codex の指摘（ログイン画面の外側の余白と、`alert`・`input`・`btn` を Blade コンポーネントへ）のうち、外側の余白（`mb-6`）だけを直す。見出しとフォームを縦の並びの `gap-6` で空ける。UI 部品への切り出しは ExecPlan 008 に回す。
+  Rationale: 外側の余白は AGENTS.md の規約に反する。共通の UI 部品とレイアウト用コンポーネントは ExecPlan 008 の範囲（`mvp-implementation-roadmap.md`「008」）で、ログイン画面は 008 で作り直す仮の画面とビューの冒頭に書いてある。部品を今作ると 008 と二重になる。
+  Date/Author: 2026-12-20 / AI
+- Decision: `tulpa:create-owner` は、同時実行のロックを持たない。オーナーの有無は、コマンドの事前と作成の直前に確かめる。使用中のメールアドレスは、一意制約の例外を検査の誤りに置き換える1か所で止める。
+  Rationale: 受け入れ条件に同時実行は無く、端末から手で1回打つコマンド。`GET_LOCK` は MySQL 系に縛り、例外の経路（パスワードがトレースに残る、U4 の1回目のレビューの修正必須）を増やしていた。消すと約半分になる。同時に2回実行するとオーナーが2人できうる。
+  Alternatives: `GET_LOCK` とトランザクション（最初の実装）、`Cache::lock()`（プロセスが落ちると TTL まで残る）。
+  Date/Author: 2026-12-20 / AI
+- Decision: 同じ単位が3回不合格なら、実装役を Fable に替えて、もう3回まで回してよい。そのときは指摘を継ぎ足して直さず、まず受け入れ条件からその単位の作りを見直す。
+  Rationale: メンテナの指示（2026-12-20、統括役のセッション）。やり直しが続くのは場当たりの直しが積み重なっている恐れがあるため。
+  Date/Author: 2026-12-20 / メンテナ（転記: Claude）
+- Decision: `Scope` の再了承（`lang/ja.json`）は、`paused`・`human — 再了承` を経ずに `in_progress` のまま記録した。
+  Rationale: メンテナがセッションの中でその場で答えたため、止めて待つ時間が無かった。結果の状態は手順どおりと同じ（U3 の3回目のレビューの推奨で記録）。
+  Date/Author: 2026-12-20 / AI
+- Decision: メンテナが `Scope` に `lang/ja.json` を足すことを再了承した。`Approved` を `2026-12-20 yamamoto` にした（AI がメンテナの指示を転記）。指示の転記: https://github.com/yama/tulpa/pull/27#issuecomment-7871695957
+  Rationale: U3 で訳の書き漏れを本番以外で例外にした。入力の誤りのまとめの文とエラー画面の見出しは JSON の訳にしか置けず、`lang/ja/` の外だった（U3 の2回目のレビューの修正必須）。
+  Alternatives: `lang/` 全体を足す（範囲が広い）。足さずに、書き漏れを例外にする仕組みをやめる。
+  Date/Author: 2026-12-20 / メンテナ（転記: Claude）
+- Decision: ログインの失敗は、最初の失敗から60秒の間に数え、5回目に達したら、その時点から60秒待たせる（別のキーのロック）。
+  Rationale: 設計書 6.6 は「5回失敗したら1分待たせる」で、数える期間を決めていない。Laravel の `RateLimiter` の既定の窓（最初の失敗から）では、5回目が窓の終わりだと待ちがほぼ0秒になった（U3 の1回目のレビュー）。60秒あたり4回までは待たずに試せる。
+  Alternatives: 数える期間を長くする（別の定数が要り、設計書で決めること）。
+  Date/Author: 2026-12-20 / AI
+- Decision: 訳の無いキーは、`APP_ENV=production` 以外（ステージングを含む）で例外にする。`fallback_locale` は `ja`。`validation.custom`・`validation.values` だけは、検査の規則が上書きの有無を探すキーなので例外にしない。
+  Rationale: 英語の文が画面に黙って混ざるのを、注意書きでなくテストで止める。後の単位と ExecPlan は、`Password` 規則の文・`pagination.*`・Livewire の `#[Validate(as: …)]` などを使うときに訳を足す。
+  Alternatives: `fallback_locale` を `en` にして英語で出す（書き漏れに気づけない）。
+  Date/Author: 2026-12-20 / AI
+- Decision: 入口は `/agent`（`agent.dashboard`）・`/engineer`（`engineer.dashboard`）・`/client`（`client.dashboard`）。Livewire の `update`・`upload-file`・`preview-file` は表で「公開（理由付き）」にする。
+  Rationale: `update` には画面のルートの `auth` とロールの制限が persistent middleware でもう一度かかり、その登録を検査が確かめる。`upload-file`・`preview-file` は署名付き URL でなければ 401 になる。署名はユーザーに結び付かないので、`WithFileUploads` を使う ExecPlan で `auth` を足すかを決める。
+  Alternatives: 3つに `auth` を付ける。Livewire が足すルートのミドルウェアを変えることになり、設定の差し替えが要る。
+  Date/Author: 2026-12-19 / AI
 - Decision: メンテナがこの ExecPlan の着手を了承した。あわせて、オーナーの入口をエージェントと同じダッシュボードにすること、メールアドレスを ASCII に限ることが確定した。`Approved` を `2026-12-19 yamamoto`、`Next Actor` を `AI` にした（AI がメンテナの指示を転記）。
   Rationale: メンテナの指示（2026-12-19、統括役のセッションでの選択で「了承してマージ」と「ASCII に限る」を選んだ）。
   Date/Author: 2026-12-19 / メンテナ（転記: Claude）
@@ -138,7 +180,25 @@ AI が決めてよいこと: 名前、画面の文言、テストの分け方、
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+達成（全単位の受け入れ条件を満たした。各単位の検証とレビューは `Progress`）:
+- 4ロール（オーナー・エージェント・エンジニア・クライアント担当者）が同じ `/login` からログインし、自分の入口（`/agent`・`/engineer`・`/client`）へ着く。範囲外は 403、未ログインはログイン画面。ブラウザテストで4ロールを通し、CI の `browser` も MySQL 8.0 で動く。
+- 全ルートの「誰が開けるか」を `tests/Support/RouteAccess.php` の表で持ち、表に無いルートや制限の違うルートはテストが落ちる。
+- ログインは5回目の失敗から1分待たせる。メールアドレスは 0x21〜0x7E に限る。
+- 最初のオーナーは `tulpa:create-owner`（パスワードは表示しない入力で2回、12文字以上・72バイト以下、トレースとログに残さない）。開発用の4人は `DevelopmentUserSeeder`（`local`・`testing` だけ）。
+- 訳の書き漏れは本番以外で例外になる。
+
+残課題（後の ExecPlan と設計書へ）:
+- 停止したクライアント担当者のログインを拒む規則（ExecPlan 010）。セッションの寿命と端末を失くしたときの扱い（M2）。ログインの失敗を数える期間（今は60秒。設計書 6.6 が期間を決めていない）。
+- 同時に `tulpa:create-owner` を2回実行するとオーナーが2人できうる（Decision Log。AI の判断）。
+- NUL を含むパスワードは日本語の理由でなく例外で断る。M3 の画面では 500 になるので、そこで `Password::defaults()` に拒否を足すか決める。
+- 訳の書き漏れの例外は、同じプロセスで1回投げた後は止まる（M2 の長く動くワーカーで効く）。`pagination.*`・Livewire の `#[Validate(as: …)]` を使うときは訳を足す。
+- 見送った推奨: U5（既存の行の上書きを守るテスト、`email_verified_at`）、U6（`forgetMemory()` の効きを確かめる対照、`SessionClient` との重複）。
+
+学び:
+- 受け入れ条件に無い仕組み（U4 の `GET_LOCK`）は、例外の経路と検査を増やし、レビューの指摘を呼んだ。消すと半分になり、指摘も止まった。直しを継ぎ足す前に、受け入れ条件から作りを見直す（Decision Log のメンテナの指示）。
+- Sail の php.ini は例外の引数をトレースに残さないので、共有ホスティングの既定で起きる漏れがテストで見えなかった。秘密の値を扱う所は `ini_set` で既定に戻して確かめる。
+- 「少し超えるだけ」「`Scope` の外」という見送りの理由を、測らず、直し方も試さずに書き、両方とも誤りだった。見送るときは、影響を測り、範囲の中で直せないかを試してから書く。
+- Pest のブラウザ用サーバはテストと同じプロセスで動き、ログインの状態がメモリで運ばれる。段階の間でガードとセッションを捨てないと、クッキーを確かめたことにならない。
 
 ## Context and Orientation
 

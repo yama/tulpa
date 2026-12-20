@@ -61,8 +61,9 @@ function classSelector(string $class): string
     return '.'.preg_replace('/([^A-Za-z0-9_-])/', '\\\\$1', $class);
 }
 
-test('トップページが Livewire のスクリプトを読み込み、その URL は生成物（/build/）でなくサーバの配信', function () {
-    $html = stringOrFail(get('/')->assertOk()->getContent(), 'トップページの HTML');
+// 007 U3 で / がログインへの振り分けになったので、未ログインで開けるログイン画面で確かめる
+test('ログイン画面が Livewire のスクリプトを読み込み、その URL は生成物（/build/）でなくサーバの配信', function () {
+    $html = stringOrFail(get('/login')->assertOk()->getContent(), 'ログイン画面の HTML');
 
     preg_match_all('/<script\b[^>]*\bsrc="([^"]+)"/i', $html, $m);
     $livewire = array_values(array_filter($m[1], fn (string $src): bool => str_contains($src, 'livewire')));
