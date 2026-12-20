@@ -2,6 +2,8 @@
 
 namespace Tests\Support;
 
+use Illuminate\Filesystem\Filesystem;
+use Illuminate\View\Compilers\BladeCompiler;
 use RuntimeException;
 
 /**
@@ -76,8 +78,9 @@ final class ViewStyle
     }
 
     /**
-     * Blade のコメントを除いた本文。Blade と同じく、コメントは跡を残さず消す（cl{{-- --}}ass は class になる）。
-     * Blade は @verbatim と @php の中のコメントを消さないので、どちらかがあるファイルは、除く前と除いた後の両方を検査する。
+     * Blade のコメントを除いた本文。どこがコメントかは Blade 自身の処理に決めさせる（cl{{-- --}}ass は class になる。
+     *
+     * @verbatim と @php の中のコメントは消えない）。正規表現で真似ると、Blade とのずれが抜け道になる。
      */
     private static function body(string $path): string
     {
@@ -85,11 +88,15 @@ final class ViewStyle
         if ($contents === false) {
             throw new RuntimeException("{$path} を読めない");
         }
-        $withoutComments = self::replace('/{{--.*?--}}/s', '', $contents);
 
-        return str_contains($contents, '@verbatim') || str_contains($contents, '@php')
-            ? $contents."\n".$withoutComments
-            : $withoutComments;
+        return (new class(new Filesystem, sys_get_temp_dir()) extends BladeCompiler
+        {
+            /** compileString() の初めの2つの処理だけを行い、退避されたブロックを戻す */
+            public function withoutComments(string $contents): string
+            {
+                return $this->restoreRawContent($this->compileComments($this->storeUncompiledBlocks($contents)));
+            }
+        })->withoutComments($contents);
     }
 
     private static function replace(string $pattern, string $replacement, string $subject): string

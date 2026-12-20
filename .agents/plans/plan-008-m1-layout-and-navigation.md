@@ -98,7 +98,7 @@ AI が決めてよいこと: 部品の名前と属性、画面の文言、アイ
 ## Surprises & Discoveries
 
 - Observation: `@php` か `@verbatim` のあるファイルでは、単語の途中にコメントを挟んだ `class` と `style` が検査を抜けた。
-  Evidence: CodeRabbit の指摘（PR #29）。コメントを一切除かない分岐が原因。コメントを除く前と除いた後の両方を検査するようにし、フィクスチャを2つ足した。
+  Evidence: CodeRabbit の指摘（PR #29）。コメントを一切除かない分岐が原因。除く前と除いた後の両方を検査する直しでは、`@php` の中に `{{--` を置く形がまだ抜けた（PR 全体の2回目のレビューで不合格）。Blade の動きを正規表現で真似ていたのが元の原因なので、`BladeCompiler` 自身の処理でコメントを除く形に作り替えた。フィクスチャを5つ足した。
 - Observation: ブラウザのテストの `assertScript` などは、成り立つまで最大5秒やり直す。`assertNoAccessibilityIssues()` はやり直さず、自前で読み込みの終わりを待つ。
   Evidence: `pest-plugin-browser` の `AwaitableWebpage`。U4 の「待ちの無い確かめ」の指摘を見送った根拠（PR 全体のレビューで確認）。
 - Observation: `assertNoAccessibilityIssues()` だけでは、主ボタンの文字が読みにくくても通る。
