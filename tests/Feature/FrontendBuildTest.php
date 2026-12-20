@@ -1,13 +1,14 @@
 <?php
 
 use Tests\Support\TailwindSources;
+use Tests\Support\ViewStyle;
 
 use function Pest\Laravel\get;
 
 // フロントエンドの構成（ExecPlan 006 U6）を確かめる:
 // - Livewire（と同梱の Alpine.js）はサーバから配信し、Vite でバンドルしない
 // - 生成物（public/build。scripts/verify.sh の laravel-build が再ビルドとの一致を確かめる）に、レイアウトで使った daisyUI の
-//   意味の色クラスがあり、走査の範囲の外のクラスが無い
+//   意味の色クラスがあり、走査の範囲の外のクラスと、固定の色が無い
 // - Tailwind の走査の範囲は resources/css/app.css の source(none) と許可した @source だけ
 // - Node のメジャー版の正本 .nvmrc と、Sail のビルド引数が一致する
 
@@ -110,6 +111,22 @@ test('生成物の CSS にレイアウトで使った daisyUI の意味の色ク
         expect($css)->toContain(classSelector($class));
     }
 });
+
+test('生成物の CSS の色の変数は daisyUI の意味の色だけ', function () {
+    $css = builtCss();
+
+    expect($css)->toContain('--color-base-100')
+        ->and(ViewStyle::cssColorViolations($css))->toBe([]);
+});
+
+test('色の変数の検査がフィクスチャの固定の色を落とす', function (string $fixture, string $color) {
+    $css = stringOrFail(file_get_contents(base_path("tests/Fixtures/views/css/{$fixture}")), $fixture);
+
+    expect(ViewStyle::cssColorViolations($css))->toBe([$color]);
+})->with([
+    ['red.css', '--color-red-500'],
+    ['white.css', '--color-white'],
+]);
 
 test('走査の範囲の外のフィクスチャにだけあるクラスが生成物の CSS に無い', function () {
     $css = builtCss();

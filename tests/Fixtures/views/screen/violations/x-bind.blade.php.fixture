@@ -1,0 +1,1 @@
+<div x-data x-bind:class="{ 'mt-4': open }">本文</div>

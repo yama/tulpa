@@ -1,0 +1,1 @@
+<p x-data x-bind:style="{ color: '#fff' }">本文</p>

@@ -1,0 +1,6 @@
+{{--
+    画面には class="mt-4" のような指定を書かない
+--}}
+<x-page heading="クライアント">
+    <x-empty-state>準備中</x-empty-state>
+</x-page>

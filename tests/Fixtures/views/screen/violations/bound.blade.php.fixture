@@ -1,0 +1,1 @@
+<x-card :class="$wide ? 'mt-4' : ''">本文</x-card>

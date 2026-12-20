@@ -1,0 +1,1 @@
+<div wire:loading.class="opacity-50">本文</div>
