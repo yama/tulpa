@@ -1,0 +1,1 @@
+<x-card :style="$color">本文</x-card>

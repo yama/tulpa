@@ -1,0 +1,1 @@
+<p @style(['color:#fff' => true])>本文</p>

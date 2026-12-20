@@ -1,14 +1,15 @@
 <?php
 
 use Tests\Support\TailwindSources;
+use Tests\Support\ViewStyle;
 
 use function Pest\Laravel\get;
 
 // フロントエンドの構成（ExecPlan 006 U6）を確かめる:
 // - Livewire（と同梱の Alpine.js）はサーバから配信し、Vite でバンドルしない
 // - 生成物（public/build。scripts/verify.sh の laravel-build が再ビルドとの一致を確かめる）に、レイアウトで使った daisyUI の
-//   意味の色クラスがあり、走査の範囲の外のクラスが無い
-// - Tailwind の走査の範囲は resources/css/app.css の source(none) と許可した @source だけ
+//   意味の色クラスがあり、走査の範囲の外のクラスと、固定の色が無い
+// - Tailwind の走査の範囲は resources/css/app.css の source(none) と許可した @source だけ。テーマの変更は暗い表示の主ボタンの色だけ
 // - Node のメジャー版の正本 .nvmrc と、Sail のビルド引数が一致する
 
 /** レイアウトで使い、生成物にあるはずの daisyUI の意味の色クラス */
@@ -102,7 +103,7 @@ test('生成物のマニフェストのどの入口も Livewire・Alpine.js の�
 });
 
 test('生成物の CSS にレイアウトで使った daisyUI の意味の色クラスがある', function () {
-    $layout = file_get_contents(resource_path('views/layouts/app.blade.php'));
+    $layout = file_get_contents(resource_path('views/layouts/base.blade.php'));
     $css = builtCss();
 
     foreach (LAYOUT_COLOR_CLASSES as $class) {
@@ -110,6 +111,31 @@ test('生成物の CSS にレイアウトで使った daisyUI の意味の色ク
         expect($css)->toContain(classSelector($class));
     }
 });
+
+test('生成物の CSS の色の変数は daisyUI の意味の色だけ', function () {
+    $css = builtCss();
+
+    expect($css)->toContain('--color-base-100')
+        ->and(ViewStyle::cssColorViolations($css))->toBe([]);
+});
+
+test('暗い表示の規則は、端末の設定に追従する1つだけで、主ボタンの色を替えてある', function () {
+    $css = builtCss();
+
+    expect(preg_match('/--color-primary:\s*([^;]+);/', stringOrFail(file_get_contents(resource_path('css/app.css')), 'app.css'), $source))->toBe(1);
+    expect(preg_match_all('/@media \(prefers-color-scheme:\s*dark\)\s*\{([^{]+)\{([^}]*)\}/', $css, $m))->toBe(1);
+    expect($m[1])->toBe([':root:not([data-theme])']);
+    expect(str_replace('0.', '.', $m[2][0] ?? ''))->toContain('--color-primary:'.str_replace('0.', '.', $source[1] ?? '').';');
+});
+
+test('色の変数の検査がフィクスチャの固定の色を落とす', function (string $fixture, string $color) {
+    $css = stringOrFail(file_get_contents(base_path("tests/Fixtures/views/css/{$fixture}")), $fixture);
+
+    expect(ViewStyle::cssColorViolations($css))->toBe([$color]);
+})->with([
+    ['red.css', '--color-red-500'],
+    ['white.css', '--color-white'],
+]);
 
 test('走査の範囲の外のフィクスチャにだけあるクラスが生成物の CSS に無い', function () {
     $css = builtCss();
@@ -127,9 +153,9 @@ test('resources/css/app.css が source(none) で、@source は許可した一覧
     expect(TailwindSources::violations(resource_path('css/app.css')))->toBe([]);
 });
 
-test('Tailwind の走査の範囲の検査が許可した別の書き方を通す', function () {
-    expect(TailwindSources::violations(base_path('tests/Fixtures/tailwind/css/allowed-forms.css')))->toBe([]);
-});
+test('Tailwind の走査の範囲の検査が許可した別の書き方を通す', function (string $fixture) {
+    expect(TailwindSources::violations(base_path("tests/Fixtures/tailwind/css/{$fixture}")))->toBe([]);
+})->with(['allowed-forms.css', 'dark-theme.css']);
 
 test('Tailwind の走査の範囲の検査がフィクスチャの違反を落とす', function (string $fixture, string $expected) {
     $violations = TailwindSources::violations(base_path("tests/Fixtures/tailwind/css/{$fixture}"));
@@ -159,6 +185,23 @@ test('Tailwind の走査の範囲の検査がフィクスチャの違反を落�
     '@config' => ['config.css', '@config: 許可しない指定'],
     '@reference' => ['reference.css', '@reference: 許可しない指定'],
     'daisyui 以外の @plugin' => ['other-plugin.css', "@plugin '@tailwindcss/typography'"],
+    'daisyui/theme のほかのテーマ名' => ['theme-other-name.css', '@plugin \'daisyui/theme\' の name: "light": 許可しない宣言'],
+    'daisyui/theme のほかの変数' => ['theme-other-variable.css', '@plugin \'daisyui/theme\' の --color-secondary: oklch(55% 0.233 277.117): 許可しない宣言'],
+    'daisyui/theme のdefault' => ['theme-default.css', '@plugin \'daisyui/theme\' の default: true: 許可しない宣言'],
+    'daisyui/theme のroot' => ['theme-root.css', '@plugin \'daisyui/theme\' の root: ":host": 許可しない宣言'],
+    'daisyui/theme のprefersdark の欠け' => ['theme-no-prefersdark.css', '@plugin \'daisyui/theme\' の prefersdark: true が 0 個'],
+    'daisyui/theme のprefersdark: false' => ['theme-prefersdark-false.css', '@plugin \'daisyui/theme\' の prefersdark: false: 許可しない宣言'],
+    'daisyui/theme のname の欠け' => ['theme-no-name.css', '@plugin \'daisyui/theme\' の name: "dark" が 0 個'],
+    'daisyui/theme の色の欠け' => ['theme-no-color.css', '@plugin \'daisyui/theme\' の --color-primary: oklch(…) が 0 個'],
+    'daisyui/theme の同じ宣言の重複' => ['theme-duplicate.css', '@plugin \'daisyui/theme\' の --color-primary: oklch(…) が 2 個'],
+    'daisyui/theme の値の無い宣言' => ['theme-empty-value.css', '@plugin \'daisyui/theme\' の --color-primary:: 許可しない宣言'],
+    'daisyui/theme のoklch の数でない色' => ['theme-other-value.css', '@plugin \'daisyui/theme\' の --color-primary: var(--color-error): 許可しない宣言'],
+    'daisyui/theme の宣言の入れ子' => ['theme-nested.css', '許可しない宣言'],
+    'daisyui/theme の文字列の中の } で残りの宣言を隠す' => ['theme-brace-in-string.css', '@plugin \'daisyui/theme\' の root: ": 許可しない宣言'],
+    'daisyui/theme の中身が無い' => ['theme-no-block.css', '@plugin \'daisyui/theme\': { } の中身が無い'],
+    'daisyui/theme の2つ目' => ['theme-twice.css', '@plugin \'daisyui/theme\' が 2 個'],
+    'daisyui/theme の入れ子' => ['theme-in-layer.css', '@plugin \'daisyui/theme\': { } の中にある'],
+    'daisyui/theme の別のパス' => ['theme-subpath.css', '@plugin \'daisyui/theme/index.js\': 許可した一覧'],
     '大文字まじりの @Source' => ['uppercase.css', '@Source: 許可しない指定'],
     '閉じないコメント' => ['unclosed-comment.css', '閉じないコメント'],
     'ファイルが無い' => ['missing.css', '読めない'],

@@ -9,7 +9,17 @@
 
 @source '../views';
 
-/* 端末の設定に追従する: 既定は light、端末がダークモードなら dark */
+/* 端末の設定に追従する: 既定は light、端末がダークモードなら dark（下の daisyui/theme が出す。ここにも dark を書くと規則が二重になる） */
 @plugin 'daisyui' {
-    themes: light --default, dark --prefersdark;
+    themes: light --default;
+}
+
+/*
+ * 標準の dark の主ボタンは、文字とのコントラスト比が 4.12 で、WCAG 2 の AA（4.5）に届かない。明るさだけを 58% から 55% に
+ * 下げる（4.69）。ほかの値は標準の dark のまま。書ける形は tests/Support/TailwindSources.php が決める
+ */
+@plugin 'daisyui/theme' {
+    name: "dark";
+    prefersdark: true;
+    --color-primary: oklch(55% 0.233 277.117);
 }

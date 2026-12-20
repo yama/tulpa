@@ -1,7 +1,6 @@
-{{-- クライアント担当者用ダッシュボードの入口（ExecPlan 007 U2 の仮のもの。見出しとログアウトのボタンだけ。本番の画面は ExecPlan 008 以降） --}}
-<x-layouts::app title="クライアント担当者用ダッシュボード">
-    <main class="flex min-h-screen flex-col items-center justify-center gap-4 p-6">
-        <h1 class="text-2xl font-semibold">クライアント担当者用ダッシュボード</h1>
-        <x-logout-button />
-    </main>
+{{-- 稼働報告。クライアント担当者の入口（ui-and-screen-design.md「5.3」） --}}
+<x-layouts::app title="稼働報告">
+    <x-page heading="稼働報告">
+        <x-empty-state>準備中</x-empty-state>
+    </x-page>
 </x-layouts::app>

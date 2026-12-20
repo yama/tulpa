@@ -1,0 +1,9 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: theme-root: daisyui/theme のroot */
+@import 'tailwindcss' source(none);
+@source '../views';
+@plugin 'daisyui/theme' {
+    name: "dark";
+    prefersdark: true;
+    root: ":host";
+    --color-primary: oklch(55% 0.233 277.117);
+}

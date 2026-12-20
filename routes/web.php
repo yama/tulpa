@@ -20,14 +20,20 @@ Route::middleware('auth')->group(function () {
 
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
-    // ロールごとの入口（ExecPlan 007 U2 の仮のダッシュボード）。オーナーはエージェント用を使う（UserRole::homeRouteName()）
-    Route::view('/agent', 'agent.dashboard')
-        ->middleware(EnsureUserHasRole::any(UserRole::Agent, UserRole::Owner))
-        ->name('agent.dashboard');
+    // ロールごとの入口と、ナビゲーション（App\View\Navigation）の行き先。オーナーはエージェント用を使う（UserRole::homeRouteName()）。
+    // placeholder は中身をまだ作っていない画面。見出しは項目名と揃える
+    Route::middleware(EnsureUserHasRole::any(UserRole::Agent, UserRole::Owner))->group(function () {
+        Route::view('/agent', 'agent.dashboard')->name('agent.dashboard');
+        Route::view('/agent/clients', 'placeholder', ['heading' => 'クライアント'])->name('agent.clients.index');
+        Route::view('/agent/engineers', 'placeholder', ['heading' => 'エンジニア'])->name('agent.engineers.index');
+    });
 
-    Route::view('/engineer', 'engineer.dashboard')
-        ->middleware(EnsureUserHasRole::any(UserRole::Engineer))
-        ->name('engineer.dashboard');
+    Route::middleware(EnsureUserHasRole::any(UserRole::Engineer))->group(function () {
+        Route::view('/engineer', 'engineer.dashboard')->name('engineer.dashboard');
+        Route::view('/engineer/work-records', 'placeholder', ['heading' => '稼働'])->name('engineer.work-records.index');
+        Route::view('/engineer/contracts', 'placeholder', ['heading' => '契約'])->name('engineer.contracts.index');
+        Route::view('/engineer/profile', 'placeholder', ['heading' => 'プロフィール'])->name('engineer.profile');
+    });
 
     Route::view('/client', 'client.dashboard')
         ->middleware(EnsureUserHasRole::any(UserRole::ClientContact))

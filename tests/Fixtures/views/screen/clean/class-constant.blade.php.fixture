@@ -1,0 +1,5 @@
+@can('create', App\Models\User::class)
+    <x-page heading="クライアント">
+        <x-empty-state>準備中</x-empty-state>
+    </x-page>
+@endcan

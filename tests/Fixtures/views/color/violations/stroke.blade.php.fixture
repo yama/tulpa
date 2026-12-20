@@ -1,0 +1,1 @@
+<svg><path :stroke="$color" d="M0 0h24v24"/></svg>

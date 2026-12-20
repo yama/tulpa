@@ -1,0 +1,8 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: theme-empty-value: daisyui/theme の値の無い宣言 */
+@import 'tailwindcss' source(none);
+@source '../views';
+@plugin 'daisyui/theme' {
+    name: "dark";
+    prefersdark: true;
+    --color-primary:;
+}

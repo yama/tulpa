@@ -1,0 +1,2 @@
+{{-- style や dark: はコメントなら書ける --}}
+<div {{ $attributes->class(['bg-base-100 text-base-content', 'btn-primary' => $colors[User::class] ?? false]) }}>本文</div>

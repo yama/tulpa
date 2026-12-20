@@ -1,25 +1,51 @@
 {{--
-    最小の共通レイアウト（ExecPlan 006 U6）。生成物（public/build）の検査と Livewire の配信を確かめるためのもの。
-    本番品質のレイアウトと UI 部品は ExecPlan 008 で作る。
-    - CSS だけを Vite でビルドする。Livewire と同梱の Alpine.js はサーバから配信する（@livewireScripts。バンドルしない）
-    - 色は daisyUI の意味の色だけを使う。ダークモードは端末の設定に追従するテーマ（resources/css/app.css）
-    - Livewire 4 の既定のレイアウト（layouts::app）の置き場。Blade からは <x-layouts::app> で使う
+    ログイン後の画面のレイアウト。ヘッダーとナビゲーションを持つ。中身は <x-page> に入れる。
+    Livewire 4 の既定のレイアウト（layouts::app）でもあり、そのときは title が無いことがある。
+    - ナビゲーションは、広い画面（lg 以上）では左の列、狭い画面では下部のタブ。見えない側は display: none なので、読み上げも片方だけ
+    - タブは fixed でなく sticky にする。画面の下に付いたまま、本文の後ろに自分の高さ（端末の安全領域の分を含む）の
+      場所を取るので、本文の最後が隠れない
 --}}
-<!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+@php
+    $user = auth()->user();
+    $items = \App\View\Navigation::itemsFor($user->role);
+    $currentRoute = request()->route()?->getName();
+@endphp
+<x-layouts::base :title="$title ?? null">
+    <div class="flex min-h-screen flex-col">
+        <header class="flex items-center gap-4 border-b border-base-300 px-6 py-3">
+            <p class="font-semibold">{{ config('app.name') }}</p>
+            <p class="min-w-0 flex-1 truncate text-right text-sm">{{ $user->name }}</p>
+            <x-logout-button />
+        </header>
 
-        <title>{{ $title ?? config('app.name') }}</title>
+        <div class="flex flex-1">
+            @if ($items !== [])
+                <nav aria-label="メインナビゲーション" class="hidden w-56 shrink-0 border-r border-base-300 lg:block">
+                    <ul class="menu sticky top-0 w-full gap-1 p-4">
+                        @foreach ($items as $item)
+                            <li>
+                                <a href="{{ route($item['route']) }}" @if (\App\View\Navigation::isCurrent($item['route'], $currentRoute)) aria-current="page" @endif>
+                                    <x-icon :name="$item['icon']" />
+                                    {{ $item['label'] }}
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                </nav>
+            @endif
 
-        @vite('resources/css/app.css')
+            <div class="min-w-0 flex-1">{{ $slot }}</div>
+        </div>
 
-        @livewireStyles
-    </head>
-    <body class="min-h-screen bg-base-100 text-base-content">
-        {{ $slot }}
-
-        @livewireScripts
-    </body>
-</html>
+        @if ($items !== [])
+            <nav aria-label="メインナビゲーション" class="dock sticky lg:hidden">
+                @foreach ($items as $item)
+                    <a href="{{ route($item['route']) }}" @if (\App\View\Navigation::isCurrent($item['route'], $currentRoute)) aria-current="page" @endif>
+                        <x-icon :name="$item['icon']" />
+                        <span class="dock-label">{{ $item['label'] }}</span>
+                    </a>
+                @endforeach
+            </nav>
+        @endif
+    </div>
+</x-layouts::base>

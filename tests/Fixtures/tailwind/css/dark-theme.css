@@ -1,0 +1,8 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: dark-theme: daisyui/theme は、暗い表示の主ボタンの色だけの形なら、順と引用符を問わず許す */
+@import 'tailwindcss' source(none);
+@source '../views';
+@plugin "daisyui/theme" {
+    --color-primary: oklch(55% 0.233 277.117); /* 色 */
+    prefersdark: true;
+    name: 'dark'
+}

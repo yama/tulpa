@@ -1,0 +1,1 @@
+<div x-data x-init="$el.classList.add('mt-4')"></div>
