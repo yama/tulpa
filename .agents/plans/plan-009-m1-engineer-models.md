@@ -1,6 +1,6 @@
 # エンジニア・見込みエンジニア・スキルシートを保存し、見てよい人だけが取り出せるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Models/`・`app/Policies/`・`app/Providers/AppServiceProvider.php`・`database/`・`tests/`
 Excluded: `Scope Boundary` の「やらないこと」、`docs/` と `AGENTS.md`（触るのは作成と了承の PR だけで、実行中は触らない）、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`resources/`、`routes/`、`config/`、`composer.json`・`package.json` とロックファイル
@@ -8,7 +8,7 @@ Excluded: `Scope Boundary` の「やらないこと」、`docs/` と `AGENTS.md`
 Milestone: M1
 Depends On: 007
 Approved: 2026-12-21 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -116,7 +116,14 @@ AI が決めてよいこと: 列の型と長さ、索引、Factory と Seeder �
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+3単位とも完了した。どの単位も、独立レビューは1回目で合格した。PR 全体の `scripts/verify.sh` は全スイート通過（c7709a6、dirty: false）。
+
+- できたこと: 3つのモデルの保存と関連、開発用のサンプル、見てよい範囲の判定。画面は無い（011）
+- 後の ExecPlan へ渡すこと:
+  - `docs/setup/development.md` の `db:seed` の説明に、エンジニアのデータと見込みエンジニアを足す（010 の計画の PR）
+  - 判定に渡すモデルは、`Engineer` なら `user_id`、`SkillSheet` なら `engineer_id` を取り出しておく。取り出さないと、エンジニアの閲覧が本番以外で例外、本番で 404 になる（011）
+  - 編集・削除の拒否は、他人のデータでも 403 になる（Laravel の既定）。編集の画面を作るときに、`access-control-and-roles.md`「6.4」に合わせて 404 にする（M3）
+  - 本番の N+1 の警告は、行ごとに1件出る。ログが増えて困ったら、まとめ方を考える
 
 ## Context and Orientation
 
