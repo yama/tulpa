@@ -1,6 +1,6 @@
 # エンジニア・見込みエンジニア・スキルシートを保存し、見てよい人だけが取り出せるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Models/`・`app/Policies/`・`app/Providers/AppServiceProvider.php`・`database/`・`tests/`
 Excluded: `Scope Boundary` の「やらないこと」、`docs/` と `AGENTS.md`（触るのは作成と了承の PR だけで、実行中は触らない）、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`resources/`、`routes/`、`config/`、`composer.json`・`package.json` とロックファイル
