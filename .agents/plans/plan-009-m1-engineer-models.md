@@ -82,7 +82,7 @@ AI が決めてよいこと: 列の型と長さ、索引、Factory と Seeder �
 ## Progress
 
 - [x] U1: （2026-12-21 02:36 JST）3つのモデル・テーブル・Factory と、Eloquent の厳格な設定を足した。検証: `scripts/verify.sh` 全スイート通過（378ba44、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨1。テストの警告が実際のログに書かれる件は、U2 で `ProductionBoot` の側で直す）。
-- [ ] U2: 開発用のデータを作る
+- [x] U2: （2026-12-21 02:51 JST）開発用のエンジニア・スキルシート・見込みエンジニアを作る Seeder を足した。U1 の推奨（テストの警告の行き先）も直した。検証: `scripts/verify.sh` 全スイート通過（69d422d、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。`docs/setup/development.md` の `db:seed` の説明は Excluded なので、010 の計画の PR で直す。環境の制限の呼び忘れ対策は、開発用の Seeder が増えるときに見直す）。
 - [ ] U3: 見てよい範囲を Policy にする
 
 ## Surprises & Discoveries
