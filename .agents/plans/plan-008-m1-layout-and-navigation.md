@@ -1,6 +1,6 @@
 # 4ロールが、共通レイアウトとナビゲーションで画面を行き来できるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `resources/views/`・`resources/css/app.css`・`public/build`・`app/View/`・`routes/web.php`・`tests/`
 Excluded: `Scope Boundary` の「やらないこと」、`docs/` と `AGENTS.md`（触るのは作成と了承の PR だけで、実行中は触らない）、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`database/`、`package.json`・`composer.json` とロックファイル
