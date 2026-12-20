@@ -3,8 +3,10 @@
 namespace App\Http\Requests;
 
 use App\Models\User;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
@@ -15,6 +17,8 @@ use Illuminate\Validation\ValidationException;
  * - 失敗は、小文字に揃えたメールアドレスと IP の組で数え、MAX_ATTEMPTS 回目の失敗の時点から DECAY_SECONDS 秒待たせる。
  *   待ちは回数とは別のキー（…|lock）で持つ。RateLimiter::hit() のタイマーは最初の失敗で置かれるので、回数のキーで
  *   待たせると「最初の失敗から1分の残り」しか待たせられないため。回数は最初の失敗から DECAY_SECONDS 秒で消える
+ * - 待ちの確認・照合・回数の加算は、同じ組では1件ずつ行う（…|mutex）。同時に送られると、どれも加算の前の回数を見て
+ *   照合へ進み、MAX_ATTEMPTS 回を超えて試せるため。順番が MUTEX_WAIT_SECONDS 秒で来なければ、照合せずに断る
  * - 成功したら回数を消す
  * - 登録の有無で、文言と回数を変えない（どちらも auth.failed で、同じく1回に数える）
  * - 照合に渡すのはメールアドレスとパスワードだけ（role などの入力は使わない）。パスワードは old input に残らない
@@ -25,6 +29,12 @@ final class LoginRequest extends FormRequest
     public const MAX_ATTEMPTS = 5;
 
     public const DECAY_SECONDS = 60;
+
+    /** 順番を待つ上限。待つあいだワーカーを占めるので短くする */
+    private const MUTEX_WAIT_SECONDS = 3;
+
+    /** 処理が途中で落ちたときに、排他が自然に外れるまで */
+    private const MUTEX_TTL_SECONDS = 30;
 
     /**
      * 検査に通らないときに戻す先（直前の URL に左右されない）
@@ -57,12 +67,26 @@ final class LoginRequest extends FormRequest
     public function authenticate(): void
     {
         $key = $this->throttleKey();
+
+        try {
+            Cache::lock($key.'|mutex', self::MUTEX_TTL_SECONDS)
+                ->block(self::MUTEX_WAIT_SECONDS, fn () => $this->attempt($key));
+        } catch (LockTimeoutException) {
+            throw $this->throttled(self::MUTEX_WAIT_SECONDS);
+        }
+    }
+
+    /**
+     * 待ちの確認・照合・回数の加算。authenticate() の排他の中で呼ぶ
+     *
+     * @throws ValidationException
+     */
+    private function attempt(string $key): void
+    {
         $lockKey = $key.'|lock';
 
         if (RateLimiter::tooManyAttempts($lockKey, 1)) {
-            throw ValidationException::withMessages([
-                'email' => __('auth.throttle', ['seconds' => RateLimiter::availableIn($lockKey)]),
-            ])->redirectTo(route('login'));
+            throw $this->throttled(RateLimiter::availableIn($lockKey));
         }
 
         $credentials = [
@@ -83,6 +107,13 @@ final class LoginRequest extends FormRequest
         }
 
         RateLimiter::clear($key);
+    }
+
+    private function throttled(int $seconds): ValidationException
+    {
+        return ValidationException::withMessages([
+            'email' => __('auth.throttle', ['seconds' => $seconds]),
+        ])->redirectTo(route('login'));
     }
 
     /**

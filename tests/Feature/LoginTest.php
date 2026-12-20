@@ -5,10 +5,13 @@ use App\Http\Requests\LoginRequest;
 use App\Models\User;
 use Database\Factories\UserFactory;
 use Illuminate\Auth\Events\Attempting;
+use Illuminate\Cache\Events\RetrievingKey;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Sleep;
 use Tests\Support\SessionClient;
 
 use function Pest\Laravel\travel;
@@ -137,6 +140,50 @@ test('待ちは5回目の失敗の時点から1分。最初の失敗からの1�
     expect($client->isAuthenticated())->toBeTrue();
 });
 
+test('待ちの確認から回数の加算までを、同じメールアドレスと IP の組では1件ずつ行う', function () {
+    User::factory()->owner()->createOne(['email' => 'owner@example.com']);
+    $mutexIsHeld = function (): bool {
+        $mutex = Cache::lock('login|owner@example.com|127.0.0.1|mutex', 30);
+
+        return ! ($mutex->get() && $mutex->release());
+    };
+    $held = [];
+    Event::listen(Attempting::class, function () use (&$held, $mutexIsHeld) {
+        $held['照合'] = $mutexIsHeld();
+    });
+    Event::listen(RetrievingKey::class, function (RetrievingKey $event) use (&$held, $mutexIsHeld) {
+        if (str_starts_with($event->key, 'login|')) {
+            $held[$event->key] = ($held[$event->key] ?? true) && $mutexIsHeld();
+        }
+    });
+
+    (new SessionClient)->post('/login', ['email' => 'owner@example.com', 'password' => 'wrong-password']);
+
+    expect($held)->toHaveKeys(['照合', 'login|owner@example.com|127.0.0.1', 'login|owner@example.com|127.0.0.1|lock'])
+        ->and($held)->not->toContain(false)
+        ->and($mutexIsHeld())->toBeFalse();
+});
+
+test('同じ組の別の照合が終わらなければ、正しいパスワードでも照合せずに待つよう日本語で出す', function () {
+    User::factory()->owner()->createOne(['email' => 'owner@example.com']);
+    Sleep::fake(syncWithCarbon: true);
+    $attempts = 0;
+    Event::listen(Attempting::class, function () use (&$attempts) {
+        $attempts++;
+    });
+    $client = new SessionClient;
+    $mutex = Cache::lock('login|owner@example.com|127.0.0.1|mutex', 30);
+    expect($mutex->get())->toBeTrue();
+
+    $client->post('/login', ['email' => 'owner@example.com', 'password' => 'password'])->assertRedirect(route('login'));
+    $client->get('/login')->assertSee('秒待ってから、もう一度お試しください。');
+    expect($attempts)->toBe(0)->and($client->isAuthenticated())->toBeFalse();
+
+    $mutex->release();
+    $client->post('/login', ['email' => 'owner@example.com', 'password' => 'password'])->assertRedirect(route('home'));
+    expect($client->isAuthenticated())->toBeTrue();
+});
+
 test('失敗の回数は最初の失敗から1分で消え、61秒後にまた4回失敗しても、正しいパスワードでログインできる', function () {
     User::factory()->owner()->createOne(['email' => 'owner@example.com']);
     $client = new SessionClient;
@@ -182,7 +229,7 @@ test('メールアドレスを配列で送っても、ログイン画面は日�
 
     $client->post('/login', ['email' => ['owner@example.com'], 'password' => 'x'])->assertRedirect(route('login'));
 
-    $client->get('/login')->assertOk()->assertSee('メールアドレス')->assertDontSee('owner@example.com');
+    $client->get('/login')->assertOk()->assertSee('メールアドレスは文字列で入力してください。')->assertDontSee('owner@example.com');
     expect($client->isAuthenticated())->toBeFalse();
 });
 
