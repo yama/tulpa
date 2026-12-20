@@ -81,7 +81,7 @@ AI が決めてよいこと: 列の型と長さ、索引、Factory と Seeder �
 
 ## Progress
 
-- [ ] U1: 3つのモデル・テーブル・Factory を作り、互いに辿れるようにする
+- [x] U1: （2026-12-21 02:36 JST）3つのモデル・テーブル・Factory と、Eloquent の厳格な設定を足した。検証: `scripts/verify.sh` 全スイート通過（378ba44、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨1。テストの警告が実際のログに書かれる件は、U2 で `ProductionBoot` の側で直す）。
 - [ ] U2: 開発用のデータを作る
 - [ ] U3: 見てよい範囲を Policy にする
 
