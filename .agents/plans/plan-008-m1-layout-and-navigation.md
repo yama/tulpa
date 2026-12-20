@@ -70,10 +70,9 @@ AI が決めてよいこと: 部品の名前と属性、画面の文言、アイ
 - ナビゲーションの項目か、開けるロールを、設計書と違う形にしないと進めないとき
 - 画面のビューに `class` を許さないと作れない画面があるとき（規則は `AGENTS.md` にあり、実行中は変えない）
 - npm か Composer のパッケージを足さないと進めないとき
-- 006・007 の検査を、次の3つのほかに変えないと通らないとき
-  1. `RouteAccess` の表に、U3 の5つのルートの行を足す
-  2. `FrontendBuildTest` の「レイアウトに意味の色がある」の読み先を、`layouts/base` に替える（U2）
-  3. `TailwindSources` の許可リストに、暗い表示の主ボタンの色を変える指定を1つ足す（U4）
+- 既存のテストを、次の範囲を超えて変えないと通らないとき
+  - 守りの検査（`RouteAccess`・`TailwindSources`・`Terminology`・`TranslationTest`・`tests/Arch/`・`phpstan.neon` と `StaticAnalysisTest`）で変えてよいのは2つだけ。`RouteAccess` の表に U3 の5つのルートの行を足すことと、`TailwindSources` の許可リストに暗い表示の主ボタンの色の指定を1つ足すこと（U4）
+  - ほかのテスト（`FrontendBuildTest`・`LoginTest`・`tests/Browser/` など）は、画面の作り直しに合わせて、読むファイル・見出し・操作の手順を変えてよい。見る点は減らさない
 - `execplan-run`「ループの上限と止める条件」に当たるとき
 
 ## Quality Gates and Review
@@ -166,7 +165,7 @@ AI が決めてよいこと: 部品の名前と属性、画面の文言、アイ
 
 項目の一覧は `App\View\Navigation` の1か所に、ロールごとに持つ。`layouts/app` を、ヘッダー（アプリ名・利用者の名前・ログアウト）とナビゲーションの付いたログイン後の共通レイアウトにする。今いる画面の項目に `aria-current="page"` を付ける。今いるルートの名前が、項目のルート名と同じか、項目のルート名が `.index` で終わるときに `.index` を除いて `.` を付けた文字列で始まれば、その項目を今の項目とする（詳細画面でも親の項目に付く）。クライアント担当者の入口の見出しを「稼働報告」に変え、`RoleJourneyTest` の見出しの期待も合わせる。
 
-**U4 ブラウザの通し。** 狭い画面（スマートフォンの寸法）と広い画面、明るい表示と暗い表示で、4ロールの通しを確かめる。暗い表示の主ボタンの色は、`app.css` の `@plugin 'daisyui/theme'` で `dark` の `--color-primary` だけを変えて直す。`TailwindSources` には、この `dark` の `--color-primary` の指定だけを許す形で足す。
+**U4 ブラウザの通し。** 狭い画面（スマートフォンの寸法）と広い画面、明るい表示と暗い表示で、4ロールの通しを確かめる。暗い表示の主ボタンの色は、`app.css` の `@plugin 'daisyui/theme'` で直す。書くのは `name: "dark"`・`prefersdark: true`・`--color-primary` の3つだけ（`prefersdark` が無いと、端末の設定に追従する規則が出ない）。`TailwindSources` には、この3つだけの形を許すように足す。
 
 ## Concrete Steps
 
@@ -183,17 +182,17 @@ AI が決めてよいこと: 部品の名前と属性、画面の文言、アイ
 
 - [U1] 画面のビューの検査に次のフィクスチャを渡すと、どれも違反として報告される: `class="mt-4"`、`CLASS="btn"`、属性名と値の間に改行があるもの、`:class`、`x-bind:class`、`@class([...])`、`wire:loading.class`、部品に渡す `class`、単一ファイルの Livewire の `new class extends Component`
 - [U1] 同じ検査に、`@can('create', App\Models\User::class)` と部品だけの画面、Blade のコメントの中だけに `class` がある画面を渡すと、違反が無い。許すのはこの2つの形だけで、ほかの単語としての `class` は、上の例に無い書き方でも違反になる
-- [U1] 全ファイルの検査に `style="color:#fff"`・`<style>`・`dark:bg-base-100`・`bg-[#ffffff]`・`bg-(--x)`・`fill="#fff"` のフィクスチャを渡すと、どれも違反になる。`resources/views/` の全ファイルには違反が無い
+- [U1] 全ファイルの検査に `style="color:#fff"`・`:style`・`x-bind:style`・`@style([...])`・`<style>`・`dark:bg-base-100`・`bg-[#ffffff]`・`bg-(--x)`・`fill="#fff"` のフィクスチャを渡すと、どれも違反になる。`@livewireStyles` は違反にならず、`resources/views/` の全ファイルに違反が無い
 - [U1] 生成物の CSS の `--color-*` は、daisyUI の意味の色の20個の中だけにある。`--color-red-500` か `--color-white` を含む CSS のフィクスチャは違反になる
 - [U1] 各部品を描画すると、渡した文字がエスケープされて出る。入力欄は、ラベルと結び付き、誤りがあるときだけ `aria-invalid="true"` と誤りの文が付く
 - [U2] すべての画面のビューに、画面のビューの検査の違反が無い。検査した画面のファイルは1つ以上ある
-- [U2] 007 のログインのテスト（`LoginTest`・`LoginPageTest`）と `FrontendBuildTest`・`RoleJourneyTest` が、見る点を減らさずに通る
+- [U2] 007 のログインのテスト（`LoginTest`・`LoginPageTest`）と `FrontendBuildTest`・`RoleJourneyTest` が、見る点を減らさずに通る（ブラウザのテストは `--suite laravel-browser`）
 - [U3] 5つのルートは、`Plan of Work` に書いたロールで 200、ほかのロールで 403、未ログインで `/login` へ送られる（4ロール×5つのルートの全組み合わせ。期待するロールはテストに直に書き、ルートの表からは作らない。表と制限の両方を間違えたときに気づくため）
 - [U3] ナビゲーションの項目は、エージェントとオーナーがダッシュボード・クライアント・エンジニア、エンジニアがホーム・稼働・契約・プロフィールで、この順に出る。クライアント担当者の画面には、ナビゲーションの要素が無い
 - [U3] 各ロールの全項目を順に開くとすべて 200 で、`aria-current="page"` はその画面の項目にだけ付く。`agent.clients.` で始まる別の名前のルートを足したテスト用の画面でも、「クライアント」の項目に付く
 - [U4] `bash scripts/verify.sh --suite laravel-browser` が終了コード 0。4ロールそれぞれが、狭い画面と広い画面で「ログイン → 全項目を押して移る → 範囲外の画面で 403 → ログアウト」を通る。クライアント担当者は項目が無いので、ナビゲーションが無いことを見る。各画面で `PageSmoke::assertClean()` が通る
 - [U4] ナビゲーションのある3ロールでは、狭い画面で下部、広い画面で左にあり、見えているのは片方だけ（要素の位置を測る）。狭い画面で一番下まで送ったとき、本文の最後がタブに隠れない。横のはみ出しは4ロールとも無い
-- [U4] `TailwindSources` の検査が、`dark` の `--color-primary` だけを変える `@plugin 'daisyui/theme'` を通す。ほかのテーマ名、ほかの変数、ほかの `@plugin` のフィクスチャは落ちる
+- [U4] `TailwindSources` の検査が、`Plan of Work` の3つだけを書いた `@plugin 'daisyui/theme'` を通す。ほかのテーマ名、ほかの変数、ほかのオプション（`default`・`root`）、`prefersdark` の欠け、ほかの `@plugin` のフィクスチャは落ちる
 - [U4] ログイン（誤りの文が出た状態を含む）・403・入口・行き先の画面が、明るい表示と暗い表示の両方で `assertNoAccessibilityIssues()` を通る
 - [U4] `bash scripts/verify.sh` が全スイート通過で終了コード 0。PR の CI の全チェックが成功する
 
