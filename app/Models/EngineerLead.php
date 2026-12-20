@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\EngineerLeadFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+// 見込みエンジニア（登録フォームから入った、正式登録の前の人）
+#[Fillable(['name', 'email', 'profile_text', 'skills'])]
+class EngineerLead extends Model
+{
+    /** @use HasFactory<EngineerLeadFactory> */
+    use HasFactory;
+
+    /**
+     * この見込みから正式登録されたエンジニア
+     *
+     * @return HasOne<Engineer, $this>
+     */
+    public function engineer(): HasOne
+    {
+        return $this->hasOne(Engineer::class);
+    }
+}

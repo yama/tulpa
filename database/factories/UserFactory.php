@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\UserRole;
+use App\Models\Engineer;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -62,9 +63,19 @@ class UserFactory extends Factory
     }
 
     /**
-     * エンジニアにする
+     * エンジニアにする。保存すると Engineer も1件できる
      */
     public function engineer(): static
+    {
+        return $this->engineerRoleOnly()->afterCreating(function (User $user): void {
+            Engineer::factory()->for($user)->create();
+        });
+    }
+
+    /**
+     * ロールだけをエンジニアにし、Engineer は作らない（EngineerFactory と、Engineer を自分で付けるテストで使う）
+     */
+    public function engineerRoleOnly(): static
     {
         return $this->role(UserRole::Engineer);
     }

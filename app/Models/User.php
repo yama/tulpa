@@ -8,6 +8,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -34,6 +35,16 @@ class User extends Authenticatable
     public static function emailRules(): array
     {
         return ['bail', 'required', 'string', 'max:255', 'regex:/\A[\x21-\x7E]+\z/', 'email'];
+    }
+
+    /**
+     * エンジニアとしてのプロフィール（エンジニアのロールのユーザーだけが持つ）
+     *
+     * @return HasOne<Engineer, $this>
+     */
+    public function engineer(): HasOne
+    {
+        return $this->hasOne(Engineer::class);
     }
 
     /**
