@@ -91,13 +91,14 @@ AI が決めてよいこと: 部品の名前と属性、画面の文言、アイ
 書式は `.agents/PLANS.md`「Progress の書式」。1単位1チェックボックス。
 
 - [x] U1: （2026-12-20 22:38 JST）ビューと配色の検査（`ViewStyle`）と、7つの UI 部品を作った。画面のビューの検査は、実物には U2 でかける。検証: `scripts/verify.sh` 全スイート通過（022611e、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨3。`classList`・`className` の抜け道は U2 で直す。PHP の式の誤検出と `aria-describedby` の重なりは、当たる画面が無いので見送った）。
-- [ ] U2: ログイン・403・3つの入口を部品で作り直し、すべての画面のビューに検査をかける
+- [x] U2: （2026-12-20 22:53 JST）レイアウトを `base`・`guest`・`app` に分け、ログイン・403・3つの入口を部品だけで作り直した。画面のビューの検査を全ファイルにかけ、`classList`・`className` の抜け道をふさいだ。検証: `scripts/verify.sh` 全スイート通過（e74cf55、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨1。`title` の無い `layouts::app` のテストは U3 で足す）。
 - [ ] U3: 行き先のルートとナビゲーションを作り、ログイン後の画面を共通レイアウトに載せる
 - [ ] U4: 画面の幅と配色を変えて、4ロールの通しをブラウザで確かめる
 
 ## Surprises & Discoveries
 
-（実装中に書く）
+- Observation: ログイン画面の見出しに「Laravel」と出る。
+  Evidence: `.env.example` の `APP_NAME=Laravel`（U2 の画像で確認）。`Scope` の外なので、別の PR で直す。
 
 ## Decision Log
 
