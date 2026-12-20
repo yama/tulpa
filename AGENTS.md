@@ -122,8 +122,8 @@ class WorkReportService
 - Livewire の通信を増やさない。入力のたびに送信しない（`wire:model` は既定の遅延送信のまま。`.live` は理由があるときだけ）、`wire:poll` を使わない、一覧・集計は必要になってから読み込む
 - Alpine.jsはインラインで書く（別ファイルに分離しない）
 - 業務データの状態は JavaScript で持たない。状態はサーバーに持たせる
-- 共通の見た目は Blade コンポーネントにまとめ、画面ごとに Tailwind のクラスを書き散らさない。daisyUI のクラスもコンポーネントの中で使う
-- 余白はレイアウト用コンポーネント（ページ・節・縦の並び）に集め、画面のビューで外側の余白クラス（`m-*`・`mt-*` など）を書かない（テストで検査する）
+- 画面のビュー（`resources/views/` の `components/` と `layouts/` 以外）に `class` を書かない。見た目と余白は Blade コンポーネントが持ち、画面はそれを並べる。`style` はどのビューにも書かない（テストで検査する。検査は ExecPlan 008 で作る）
+- Livewire は、クラス（`app/Livewire/`）とビュー（`resources/views/livewire/`）に分けて書く。単一ファイルの方式は使わない
 - 色は daisyUI の意味の色（`bg-base-100`・`text-base-content`・`btn-primary` など）で指定し、`dark:` や固定の色を書かない。ダークモードはテーマの切り替えで実現する
 
 ---
