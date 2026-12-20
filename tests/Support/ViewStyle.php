@@ -7,8 +7,8 @@ use RuntimeException;
 /**
  * ビューに、見た目の指定が決まった場所だけにあるかを検査する（AGENTS.md「フロントエンド」。ExecPlan 008 U1）。
  *
- * - 画面のビュー（resources/views/ の components/ と layouts/ 以外）: 単語としての class を書かない。
- *   許すのは、PHP のクラス名を取る User::class の形だけ
+ * - 画面のビュー（resources/views/ の components/ と layouts/ 以外）: 単語としての class・className・classList を
+ *   書かない。許すのは、PHP のクラス名を取る User::class の形だけ
  * - すべてのビュー: 単語としての style、dark:、値を直に書くクラス、currentColor・none 以外の fill と stroke を書かない
  * - 生成物の CSS: --color-* は daisyUI の意味の色だけ（Tailwind の固定の色を使うと --color-red-500 などが増える）
  *
@@ -47,7 +47,7 @@ final class ViewStyle
     {
         $body = self::replace(self::CLASS_CONSTANT, 'X', self::body($path));
 
-        return self::matches($path, $body, ['class' => '/\bclass\b/i']);
+        return self::matches($path, $body, ['class' => '/\bclass(?:Name|List)?\b/i']);
     }
 
     /**

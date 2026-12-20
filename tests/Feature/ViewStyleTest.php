@@ -1,9 +1,10 @@
 <?php
 
 use Illuminate\Support\Facades\File;
+use Symfony\Component\Finder\SplFileInfo;
 use Tests\Support\ViewStyle;
 
-// ビューに書いてよい見た目の指定の検査（ExecPlan 008 U1）。検査が働くことは tests/Fixtures/views/ の各ファイルで確かめる。
+// ビューに書いてよい見た目の指定の検査（ExecPlan 008 U1・U2）。検査が働くことは tests/Fixtures/views/ の各ファイルで確かめる。
 // 生成物の CSS の色は tests/Feature/FrontendBuildTest.php で確かめる。
 
 test('画面のビューの検査が、class の書き方のどれも違反にする', function (string $fixture) {
@@ -21,6 +22,8 @@ test('画面のビューの検査が、class の書き方のどれも違反に�
     'wire:loading.class' => 'wire-loading',
     '部品に渡す class' => 'component',
     '部品に渡す ::class（Alpine の :class になる）' => 'double-colon',
+    'Alpine の $el.classList' => 'class-list',
+    'Alpine の $el.className' => 'class-name',
     '単一ファイルの Livewire' => 'single-file-livewire',
     '単語の途中のコメント' => 'split-by-comment',
     '@verbatim の中のコメント（Blade は消さない）' => 'comment-in-verbatim',
@@ -64,5 +67,18 @@ test('resources/views/ のすべてのファイルに、style と固定の色が
 
     foreach ($files as $file) {
         expect(ViewStyle::colorViolations($file->getPathname()))->toBe([]);
+    }
+});
+
+test('画面のビュー（components/ と layouts/ 以外のすべて）に、class が無い', function () {
+    // 見る場所でなく除く場所を決め、新しいディレクトリが黙って漏れないようにする
+    $screens = array_filter(
+        File::allFiles(resource_path('views'), hidden: true),
+        fn (SplFileInfo $file): bool => preg_match('#\A(?:components|layouts)/#', $file->getRelativePathname()) !== 1,
+    );
+    expect($screens)->not->toBe([]);
+
+    foreach ($screens as $file) {
+        expect(ViewStyle::screenViolations($file->getPathname()))->toBe([]);
     }
 });

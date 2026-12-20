@@ -103,7 +103,7 @@ test('生成物のマニフェストのどの入口も Livewire・Alpine.js の�
 });
 
 test('生成物の CSS にレイアウトで使った daisyUI の意味の色クラスがある', function () {
-    $layout = file_get_contents(resource_path('views/layouts/app.blade.php'));
+    $layout = file_get_contents(resource_path('views/layouts/base.blade.php'));
     $css = builtCss();
 
     foreach (LAYOUT_COLOR_CLASSES as $class) {

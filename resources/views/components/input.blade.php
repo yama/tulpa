@@ -3,7 +3,7 @@
     送り直しのときは直前の値を戻す。文字列でない値（配列など）とパスワードは戻さない
 --}}
 @props(['name', 'label', 'type'])
-<div class="flex flex-col gap-1">
+<div class="flex flex-col gap-2">
     <label class="flex flex-col gap-1">
         <span>{{ $label }}</span>
         <input
