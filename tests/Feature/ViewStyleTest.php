@@ -26,6 +26,7 @@ test('画面のビューの検査が、class の書き方のどれも違反に�
     'Alpine の $el.className' => 'class-name',
     '単一ファイルの Livewire' => 'single-file-livewire',
     '単語の途中のコメント' => 'split-by-comment',
+    '@php のあるファイルの、単語の途中のコメント' => 'split-by-comment-with-php',
     '@verbatim の中のコメント（Blade は消さない）' => 'comment-in-verbatim',
     '@php をまたぐコメント（Blade は間を消さない）' => 'comment-across-php',
 ]);
@@ -48,6 +49,7 @@ test('すべてのビューの検査が、style と固定の色を違反にす�
     'x-bind:style' => ['x-bind', 'style'],
     '@style([...])' => ['directive', 'style'],
     '<style>' => ['element', 'style'],
+    '@php のあるファイルの、単語の途中のコメント' => ['split-by-comment-with-php', 'style'],
     'dark:bg-base-100' => ['dark', 'dark:'],
     'bg-[#ffffff]' => ['square-brackets', '値を直に書くクラス'],
     'bg-(--x)' => ['parentheses', '値を直に書くクラス'],

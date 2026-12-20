@@ -77,7 +77,7 @@ final class ViewStyle
 
     /**
      * Blade のコメントを除いた本文。Blade と同じく、コメントは跡を残さず消す（cl{{-- --}}ass は class になる）。
-     * Blade は @verbatim と @php の中のコメントを消さないので、どちらかがあるファイルはコメントも検査する。
+     * Blade は @verbatim と @php の中のコメントを消さないので、どちらかがあるファイルは、除く前と除いた後の両方を検査する。
      */
     private static function body(string $path): string
     {
@@ -85,11 +85,11 @@ final class ViewStyle
         if ($contents === false) {
             throw new RuntimeException("{$path} を読めない");
         }
-        if (str_contains($contents, '@verbatim') || str_contains($contents, '@php')) {
-            return $contents;
-        }
+        $withoutComments = self::replace('/{{--.*?--}}/s', '', $contents);
 
-        return self::replace('/{{--.*?--}}/s', '', $contents);
+        return str_contains($contents, '@verbatim') || str_contains($contents, '@php')
+            ? $contents."\n".$withoutComments
+            : $withoutComments;
     }
 
     private static function replace(string $pattern, string $replacement, string $subject): string

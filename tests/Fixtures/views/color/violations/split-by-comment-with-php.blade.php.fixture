@@ -1,0 +1,2 @@
+@php $x = 1; @endphp
+<div st{{-- --}}yle="color:#fff">本文</div>
