@@ -27,7 +27,6 @@ uses(RefreshDatabase::class);
  */
 function logsInProduction(Closure $callback): array
 {
-    config(['logging.default' => 'null']);
     /** @var ArrayObject<int, array{string, string, array<mixed>}> $logs */
     $logs = new ArrayObject;
     Event::listen(function (MessageLogged $event) use ($logs): void {

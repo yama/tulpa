@@ -4,9 +4,7 @@ namespace Database\Seeders;
 
 use App\Enums\UserRole;
 use App\Models\User;
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
-use RuntimeException;
 
 /**
  * 開発・テスト用に、4ロールのユーザーを1人ずつ作る（ExecPlan 007 U5）。
@@ -15,7 +13,7 @@ use RuntimeException;
  * local・testing 以外の環境では、何も作る前に例外で止まる（本番の最初のオーナーは tulpa:create-owner で作る）。
  * 何度実行しても4人のまま（メールアドレスで探し、あれば上書きする）。
  */
-class DevelopmentUserSeeder extends Seeder
+class DevelopmentUserSeeder extends DevelopmentSeeder
 {
     /**
      * 4人に共通のパスワード
@@ -37,9 +35,7 @@ class DevelopmentUserSeeder extends Seeder
      */
     public function run(): void
     {
-        if (! app()->environment(['local', 'testing'])) {
-            throw new RuntimeException('開発用のユーザーは、APP_ENV が local か testing のときだけ作る（今は「'.app()->environment().'」）');
-        }
+        $this->ensureDevelopmentEnvironment('開発用のユーザー');
 
         $password = Hash::make(self::PASSWORD);
 
