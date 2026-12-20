@@ -62,9 +62,9 @@ test('入口に、そのロールの見出しが出る', function (string $entry
 
     actingAs($user)->get(route($entry))->assertOk()->assertSee("<h1 class=\"text-2xl font-semibold\">{$heading}</h1>", false);
 })->with([
-    'エージェント用' => ['agent.dashboard', fn (UserFactory $factory): UserFactory => $factory->agent(), 'エージェント用ダッシュボード'],
-    'エンジニア用' => ['engineer.dashboard', fn (UserFactory $factory): UserFactory => $factory->engineer(), 'エンジニア用ダッシュボード'],
-    'クライアント担当者用' => ['client.dashboard', fn (UserFactory $factory): UserFactory => $factory->clientContact(), 'クライアント担当者用ダッシュボード'],
+    'エージェント用' => ['agent.dashboard', fn (UserFactory $factory): UserFactory => $factory->agent(), 'ダッシュボード'],
+    'エンジニア用' => ['engineer.dashboard', fn (UserFactory $factory): UserFactory => $factory->engineer(), 'ホーム'],
+    'クライアント担当者用' => ['client.dashboard', fn (UserFactory $factory): UserFactory => $factory->clientContact(), '稼働報告'],
 ]);
 
 test('範囲外の入口では、開けないことと / へのリンクを日本語で出す', function () {
@@ -75,7 +75,7 @@ test('範囲外の入口では、開けないことと / へのリンクを日�
         ->assertSee('このページは開けません')
         ->assertSee('このページを開く権限がありません。')
         ->assertSee('<a href="'.url('/').'"', false)
-        ->assertDontSee('エージェント用ダッシュボード');
+        ->assertDontSee('ダッシュボード');
 });
 
 test('未ログインなら、ロールの制限は認証の例外になり、画面を返さない', function () {

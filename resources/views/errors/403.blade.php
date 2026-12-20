@@ -4,6 +4,6 @@
 --}}
 <x-layouts::guest title="このページは開けません" heading="このページは開けません">
     <p>このページを開く権限がありません。</p>
-    <p><x-link :href="url('/')">自分のダッシュボードへ戻る</x-link></p>
+    <p><x-link :href="url('/')">最初の画面へ戻る</x-link></p>
     <x-logout-button />
 </x-layouts::guest>

@@ -40,20 +40,25 @@ test('ログインの入力の誤りは、1回ずつ、その入力欄に結び�
     }
 });
 
-test('入口は、見出しと「準備中」を出す', function (UserRole $role, string $path, string $heading) {
+test('入口と行き先の画面は、見出しと「準備中」を出す', function (UserRole $role, string $path, string $heading) {
     $html = (string) actingAs(User::factory()->makeOne(['role' => $role]))->get($path)->assertOk()->assertSee('準備中')->getContent();
 
     assertOneHeading($html, $heading);
     expect($html)->toContain("<title>{$heading}</title>");
 })->with([
-    [UserRole::Agent, '/agent', 'エージェント用ダッシュボード'],
-    [UserRole::Engineer, '/engineer', 'エンジニア用ダッシュボード'],
-    [UserRole::ClientContact, '/client', 'クライアント担当者用ダッシュボード'],
+    [UserRole::Agent, '/agent', 'ダッシュボード'],
+    [UserRole::Agent, '/agent/clients', 'クライアント'],
+    [UserRole::Agent, '/agent/engineers', 'エンジニア'],
+    [UserRole::Engineer, '/engineer', 'ホーム'],
+    [UserRole::Engineer, '/engineer/work-records', '稼働'],
+    [UserRole::Engineer, '/engineer/contracts', '契約'],
+    [UserRole::Engineer, '/engineer/profile', 'プロフィール'],
+    [UserRole::ClientContact, '/client', '稼働報告'],
 ]);
 
 test('403 の画面は、見出しと、自分の入口へ戻るリンクを出す', function () {
     $html = (string) actingAs(User::factory()->engineer()->makeOne())->get('/agent')->assertForbidden()
-        ->assertSee('href="'.url('/').'"', false)->assertSee('自分のダッシュボードへ戻る')->getContent();
+        ->assertSee('href="'.url('/').'"', false)->assertSee('最初の画面へ戻る')->getContent();
 
     assertOneHeading($html, 'このページは開けません');
 });

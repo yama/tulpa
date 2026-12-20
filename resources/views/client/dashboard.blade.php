@@ -1,7 +1,6 @@
-{{-- クライアント担当者用ダッシュボード --}}
-<x-layouts::app title="クライアント担当者用ダッシュボード">
-    <x-page heading="クライアント担当者用ダッシュボード">
+{{-- 稼働報告。クライアント担当者の入口（ui-and-screen-design.md「5.3」） --}}
+<x-layouts::app title="稼働報告">
+    <x-page heading="稼働報告">
         <x-empty-state>準備中</x-empty-state>
-        <x-logout-button />
     </x-page>
 </x-layouts::app>

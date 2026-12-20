@@ -27,10 +27,10 @@ function forgetMemory(): void
 }
 
 dataset('journeys', [
-    'オーナー' => [UserRole::Owner, '/agent', 'エージェント用ダッシュボード', '/engineer'],
-    'エージェント' => [UserRole::Agent, '/agent', 'エージェント用ダッシュボード', '/client'],
-    'エンジニア' => [UserRole::Engineer, '/engineer', 'エンジニア用ダッシュボード', '/agent'],
-    'クライアント担当者' => [UserRole::ClientContact, '/client', 'クライアント担当者用ダッシュボード', '/engineer'],
+    'オーナー' => [UserRole::Owner, '/agent', 'ダッシュボード', '/engineer'],
+    'エージェント' => [UserRole::Agent, '/agent', 'ダッシュボード', '/client'],
+    'エンジニア' => [UserRole::Engineer, '/engineer', 'ホーム', '/agent'],
+    'クライアント担当者' => [UserRole::ClientContact, '/client', '稼働報告', '/engineer'],
 ]);
 
 test('ログインして自分の入口に着き、範囲外の入口は 403 の画面で、ログアウトすると入口を開いてもログイン画面になる', function (UserRole $role, string $entry, string $heading, string $forbidden) {

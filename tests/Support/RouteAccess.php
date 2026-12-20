@@ -99,7 +99,12 @@ final class RouteAccess
             'GET|HEAD /up' => self::public('ヘルスチェック（Laravel）。死活監視が未ログインで開く。業務のデータを出さない'),
 
             'GET|HEAD /agent' => self::roles(UserRole::Agent, UserRole::Owner),
+            'GET|HEAD /agent/clients' => self::roles(UserRole::Agent, UserRole::Owner),
+            'GET|HEAD /agent/engineers' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /engineer' => self::roles(UserRole::Engineer),
+            'GET|HEAD /engineer/work-records' => self::roles(UserRole::Engineer),
+            'GET|HEAD /engineer/contracts' => self::roles(UserRole::Engineer),
+            'GET|HEAD /engineer/profile' => self::roles(UserRole::Engineer),
             'GET|HEAD /client' => self::roles(UserRole::ClientContact),
 
             "GET|HEAD {$livewire}/{$livewireScript}" => self::public('Livewire のスクリプト。ログイン画面でも読む。パッケージに同梱のファイルで、データを含まない'),
