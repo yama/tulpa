@@ -7,8 +7,8 @@ Excluded: `Scope Boundary` の「やらないこと」、`docs/` と `AGENTS.md`
 レビュー強度: 厳格 — ロールで制限するルートを足し、守りの検査を足して変えるため
 Milestone: M1
 Depends On: 007
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-20 yamamoto
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -101,6 +101,9 @@ AI が決めてよいこと: 部品の名前と属性、画面の文言、アイ
 
 ## Decision Log
 
+- Decision: メンテナがこの ExecPlan の着手を了承した。`Approved` を `2026-12-20 yamamoto`、`Next Actor` を `AI` にした（AI がメンテナの指示を転記）。
+  Rationale: メンテナの指示（2026-12-20、統括役のセッション。下の AI の決定を一覧で示し、「進めて」と答えた）。
+  Date/Author: 2026-12-20 / メンテナ（転記: Claude）
 - Decision: 画面のビューには `class` を一切書かせない。許すのは PHP のクラス名を取る `::class` だけ。`style` は部品にも書かせない。
   Rationale: 「daisyUI のクラス」「外側の余白」「固定の色」を別々に数え上げる検査は、一覧の漏れを黙って通す。書かせないと決めれば1つの規則で全部を止められ、後の画面も同じ部品で揃う。覆すなら `AGENTS.md` の1行と検査を変える。
   Alternatives: 余白のクラスだけを拒否する（daisyUI と色は別の検査が要る）。許すクラスの一覧を持つ（画面を足すたびに一覧が伸びる）。
