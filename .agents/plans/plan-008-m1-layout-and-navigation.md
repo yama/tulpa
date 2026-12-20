@@ -1,6 +1,6 @@
 # 4ロールが、共通レイアウトとナビゲーションで画面を行き来できるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `resources/views/`・`resources/css/app.css`・`public/build`・`app/View/`・`routes/web.php`・`tests/`
 Excluded: `Scope Boundary` の「やらないこと」、`docs/` と `AGENTS.md`（触るのは作成と了承の PR だけで、実行中は触らない）、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`database/`、`package.json`・`composer.json` とロックファイル
@@ -8,7 +8,7 @@ Excluded: `Scope Boundary` の「やらないこと」、`docs/` と `AGENTS.md`
 Milestone: M1
 Depends On: 007
 Approved: 2026-12-20 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -93,15 +93,25 @@ AI が決めてよいこと: 部品の名前と属性、画面の文言、アイ
 - [x] U1: （2026-12-20 22:38 JST）ビューと配色の検査（`ViewStyle`）と、7つの UI 部品を作った。画面のビューの検査は、実物には U2 でかける。検証: `scripts/verify.sh` 全スイート通過（022611e、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨3。`classList`・`className` の抜け道は U2 で直す。PHP の式の誤検出と `aria-describedby` の重なりは、当たる画面が無いので見送った）。
 - [x] U2: （2026-12-20 22:53 JST）レイアウトを `base`・`guest`・`app` に分け、ログイン・403・3つの入口を部品だけで作り直した。画面のビューの検査を全ファイルにかけ、`classList`・`className` の抜け道をふさいだ。検証: `scripts/verify.sh` 全スイート通過（e74cf55、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨1。`title` の無い `layouts::app` のテストは U3 で足す）。
 - [x] U3: （2026-12-20 23:12 JST）行き先の5つのルートと、ヘッダーとナビゲーションの付いた共通レイアウトを作った。項目は `App\View\Navigation` の1か所で、狭い画面のタブと広い画面の列が同じ一覧から描く。検証: `scripts/verify.sh` 全スイート通過（4adc8cd、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。ブラウザのテストで h1 を見るのは U4 で直す。未ログインで共通レイアウトを描くと例外になる件は、ルートの表が `auth` を求めるので変えない）。
-- [ ] U4: 画面の幅と配色を変えて、4ロールの通しをブラウザで確かめる
+- [x] U4: （2026-12-20 23:55 JST）4ロールの通しを、狭い画面と広い画面、明るい表示と暗い表示で確かめるテストにした。暗い表示の主ボタンの色を 55% に下げ（コントラスト比 4.12 → 4.69）、`TailwindSources` にその3つの宣言だけを許した。検証: `scripts/verify.sh` 全スイート通過（eb35244、dirty: false）。PR の CI は6チェックすべて成功。レビュー: 1回目 合格（修正必須0・推奨2。通しの中で配色を確かめる件は eb35244 で取り入れた。待ちの無い確かめという指摘は、`AwaitableWebpage` が成功するまで再試行するので当たらない）。
 
 ## Surprises & Discoveries
 
+- Observation: `assertNoAccessibilityIssues()` だけでは、主ボタンの文字が読みにくくても通る。
+  Evidence: axe は、地に画像のある文字のコントラストを「判定できない」に分け、Pest はそれを違反に数えない。daisyUI のボタンと誤りの表示は、見えないざらつきの画像を常に地に持つ。直す前の色（4.12）でも通った（U4）。`Tests\Support\Readability` が飾りを外してから検査し、判定できない文字が残れば失敗にする。
+- 「未確認」の答え: `resize()` は途中で使える。`inDarkMode()` は `visit()` の直後だけで、途中で呼ぶと別のページが開く。配色ごとにテストを分けた（U4）。
 - Observation: ログイン画面の見出しに「Laravel」と出る。
   Evidence: `.env.example` の `APP_NAME=Laravel`（U2 の画像で確認）。`Scope` の外なので、別の PR で直す。
 
 ## Decision Log
 
+- Decision: `@plugin 'daisyui'` の `themes` から `dark --prefersdark` を外し、暗い表示の規則は `daisyui/theme` だけが出す。
+  Rationale: 両方に書くと、標準の `dark` と直した `dark` の規則が二重に出る。ほかの色の値は標準のままで、生成物の差は `--color-primary` だけ（U4 のレビューで確認）。
+  Date/Author: 2026-12-20 / AI
+- Decision: 通しのテストは、画面の幅と配色を組み合わせて回数を抑える。各ロールが、一方の幅を明るい表示、もう一方を暗い表示で通る。
+  Rationale: どの画面も両方の配色で1回ずつ見られる。ブラウザのスイートは約32秒から約51秒になった。
+  Alternatives: 4ロール×2つの幅×2つの配色の全組み合わせ（時間がほぼ倍で、見る画面は増えない）。
+  Date/Author: 2026-12-20 / AI
 - Decision: 入口の見出しを、ナビゲーションの項目名と同じ「ダッシュボード」「ホーム」にする。403 の画面のリンクは「最初の画面へ戻る」にする。
   Rationale: 幅 390 で「エージェント用ダッシュボード」が途中で折り返した（U3 の画像で確認）。クライアント担当者の入口は稼働報告で、ダッシュボードは無い。
   Date/Author: 2026-12-20 / AI
@@ -143,7 +153,21 @@ AI が決めてよいこと: 部品の名前と属性、画面の文言、アイ
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+達成（全単位の受け入れ条件を満たした。各単位の検証とレビューは `Progress`）:
+- ログイン後のどの画面にも、ヘッダーとナビゲーションが出る。狭い画面は下部のタブ、広い画面は左の列。クライアント担当者には出さない。
+- 画面のビューは部品を並べるだけで、`class` を書くとテストが落ちる。固定の色・`style`・`dark:` は全ビューで落ちる。
+- 4ロールの通しを、2つの幅と2つの配色で確かめる。暗い表示の主ボタンも読める。
+
+残課題:
+- アプリ名が「Laravel」と出る（`APP_NAME` の初期値）。別の PR で直す。
+- 一覧（表）・選択欄・複数行の入力欄・通知表示の部品は 011 で作る。
+- 入力欄の部品は、配列の名前（`items[0]`）と、呼び出し側が渡す `aria-describedby` に対応しない。使う画面が出たら直す。
+- `TailwindSources` は、`@plugin 'daisyui'` の `themes` の中身を検査しない（006 から）。
+- ヘッダーと左の列の区切り線は、暗い表示ではほとんど見えない。
+
+学び:
+- 検査の道具を選ぶときは、悪い例で落ちることを先に確かめる。計画で決めた検査は、直したい問題そのものを見落としていた。
+- 書いてはいけないものを数え上げず「画面のビューに `class` を書かない」と決めたので、検査は1つの正規表現で済み、レビューの指摘も少なかった。
 
 ## Context and Orientation
 
