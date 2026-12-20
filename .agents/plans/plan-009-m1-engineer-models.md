@@ -131,8 +131,8 @@ AI が決めてよいこと: 列の型と長さ、索引、Factory と Seeder �
 
 ## Plan of Work
 
-**U1**: 業務のモデルが初めて入るので、先に `AppServiceProvider` で Eloquent の厳格な設定を有効にする。まとめて読んだ行の、読み込んでいない関連へのアクセス（N+1）、一括代入できない属性の代入、取り出していない列へのアクセスが例外になる。本番では、Laravel の `handle…ViolationUsing` で、例外の代わりに警告のログ（モデルと、関連か列の名前。値は書かない）を残して続ける。
-`engineer_leads`・`engineers`・`skill_sheets` のマイグレーションと、`EngineerLead`・`Engineer`・`SkillSheet` のモデル・Factory を作る。列と関連は `Interfaces and Dependencies`。外部キーは、参照されている行の削除を拒否する。持ち主と参照の列（`user_id`・`engineer_lead_id`・`engineer_id`）は、`User` の `role` と同じく一括代入の対象にしない（許可リストの `Fillable` に書かない。拒否リストの `Guarded` は使わない）。`Engineer` には一括代入できる列が無いので、Laravel は環境によらず例外にする。`User` に `engineer` の関連を足す。
+**U1**: 業務のモデルが初めて入るので、先に `AppServiceProvider` で Eloquent の厳格な設定を有効にする。まとめて読んだ行の、読み込んでいない関連へのアクセス（N+1）、一括代入できない属性の代入、取り出していない列へのアクセスが例外になる。本番では、Laravel の `handle…ViolationUsing` で、例外の代わりに警告のログ（モデルと、関連か列の名前。値は書かない）を残して続ける。この登録は `Model` の静的な値で、一度入れると残るので、本番以外の起動では3つとも null に戻す。
+`engineer_leads`・`engineers`・`skill_sheets` のマイグレーションと、`EngineerLead`・`Engineer`・`SkillSheet` のモデル・Factory を作る。列と関連は `Interfaces and Dependencies`。外部キーは、参照されている行の削除を拒否する。持ち主と参照の列（`user_id`・`engineer_lead_id`・`engineer_id`）は、`User` の `role` と同じく一括代入の対象にしない（許可リストの `Fillable` に書かない。拒否リストの `Guarded` は使わない）。`Engineer` は一括代入できる列が無いので、許可リストが空になる。`User` に `engineer` の関連を足す。
 `UserFactory` の `engineer()` で保存したユーザーは `Engineer` を1件持つ。Eloquent のイベントは使わない（Factory の `afterCreating` は Eloquent のイベントではないので使える）。`EngineerFactory` のユーザーに `engineer()` を使うと `Engineer` が二重にできるので、`UserFactory` に、ロールだけがエンジニアで `Engineer` を持たない状態を別に作り、そちらを使う。U3 のテストもこの状態を使う。すでに `Engineer` を持つユーザーを渡して `Engineer` を作るのは誤った使い方で、一意の制約の例外のままにする。
 
 **U2**: 新しい Seeder で、開発用のエンジニアの `Engineer` とスキルシート、その元になった見込みエンジニア、まだ正式登録していない見込みエンジニアを作り、`DatabaseSeeder` から呼ぶ。環境の制限と、何度実行しても増えないことは `DevelopmentUserSeeder` と同じにする。
@@ -160,7 +160,8 @@ AI が決めてよいこと: 列の型と長さ、索引、Factory と Seeder �
 - [U1] 同じメールアドレスの見込みエンジニアを2件保存できる
 - [U1] `Engineer` のいるユーザー、`Engineer` の元になった見込み、スキルシートのある `Engineer` を消そうとすると、DB の制約の例外になり、どの行も残る
 - [U1] `Engineer` の `user_id`・`engineer_lead_id`、`SkillSheet` の `engineer_id`、`User` の `role` を一括代入しようとすると例外になる
-- [U1] 環境が `production` なら、`SkillSheet` の `engineer_id` と `User` の `role` の一括代入は、例外にならず、値が入らず、警告のログに残る。`Engineer` の2つの列は `production` でも例外になる
+- [U1] 環境が `production` なら、同じ4つの列の一括代入は、例外にならず、値が入らず、警告のログに残る
+- [U1] `production` で起動した後に、元の環境で起動をやり直すと、また例外になる
 - [U1] 2件の `Engineer` をまとめて読み、読み込んでいない `user` に触ると例外になり、先に読み込んでおけば通る。環境が `production` なら、読み込んでいなくても正しい `user` が返り、警告のログに残る
 - [U1] 取り出していない列に触ると例外になる。環境が `production` なら null が返り、警告のログに残る
 - [U1] 警告のログに、モデルと、関連か列の名前が出る。代入しようとした値は出ない
