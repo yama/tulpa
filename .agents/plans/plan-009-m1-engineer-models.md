@@ -36,7 +36,7 @@ GitHub: 未同期
 
 やることは `Plan of Work` のとおり。やらないこと:
 
-- 画面・ルート（011）。登録・編集・正式登録への移行の処理（M3）
+- 画面・ルート（011）。登録・編集・正式登録への移行の処理と、それを誰に許すか（M3）
 - `EngineerLead` の `status`・担当者・初回連絡・面談・リマインダーの列と `InterviewNote`（M3 で該当のフローと一緒に入れる）
 - `Engineer` の `hourly_rate`・`invoice_no`、銀行口座（Phase 2）
 - 「稼働中」の判定（契約から導くので 010 以降）。稼働中の列は持たない
@@ -60,10 +60,10 @@ AI が決めてよいこと: 列の型と長さ、索引、Factory と Seeder �
 
 止めて人に渡す条件:
 
-- 見てよい範囲を、`access-control-and-roles.md`「4」と違う形にしないと進めないとき
+- 見てよい範囲を、`access-control-and-roles.md`「4」（補足を含む）と違う形にしないと進めないとき
 - `Interfaces and Dependencies` の表に無い列を足さないと進めないとき
 - Composer のパッケージを足さないと進めないとき
-- 既存のテストの見る点を減らすか（`User` の `role` の一括代入のテストが、厳格な設定で「捨てられる」から「例外になる」に変わるのは、減らすことに当たらない）、守りの検査（`tests/Arch/`・`phpstan.neon`・`StaticAnalysisTest`・`RouteAccess`・`Terminology`）を変えないと通らないとき
+- 既存のテストの見る点を減らすか（`User` の `role` の一括代入のテストが、厳格な設定で「捨てられる」から「例外になる」に変わるのは、減らすことに当たらない。捨てられることは、`production` の条件で見続ける）、守りの検査（`tests/Arch/`・`phpstan.neon`・`StaticAnalysisTest`・`RouteAccess`・`Terminology`）を変えないと通らないとき
 - `execplan-run`「ループの上限と止める条件」に当たるとき
 
 ## Quality Gates and Review
@@ -74,15 +74,15 @@ AI が決めてよいこと: 列の型と長さ、索引、Factory と Seeder �
 
 - 他人のデータを取り出せる抜け道。`Engineer` の無いエンジニアのロールのユーザー、ロールと `Engineer` が食い違うユーザーで、判定が緩い側に倒れないか
 - 403 と 404 の使い分けが「6.4」どおりか
-- 厳格な設定が、本番で例外を出さないか
+- 厳格な設定の違反が、本番で例外にならず、ログに残るか。ログに属性の値（氏名など）が出ないか
 - 一括代入で、持ち主（`user_id`・`engineer_id`）や見込みへの参照を変えられないか
 - Factory がどちら向きに作っても、1人のユーザーに `Engineer` が1件だけか
 - 先の ExecPlan で使うかもしれない列・メソッドを足していないか
 
 ## Progress
 
-- [ ] U1: 3つのモデルとテーブルを作り、互いに辿れるようにする
-- [ ] U2: エンジニアのユーザーが必ず `Engineer` を持つよう、Factory と開発用データをそろえる
+- [ ] U1: 3つのモデル・テーブル・Factory を作り、互いに辿れるようにする
+- [ ] U2: 開発用のデータを作る
 - [ ] U3: 見てよい範囲を Policy にする
 
 ## Surprises & Discoveries
@@ -91,9 +91,9 @@ AI が決めてよいこと: 列の型と長さ、索引、Factory と Seeder �
 
 ## Decision Log
 
-- Decision: Eloquent の厳格な設定（`Model::shouldBeStrict`）を、本番以外で有効にする。
-  Rationale: `AGENTS.md` の「N+1問題を避ける」と Fail Fast を、読み手の注意でなく仕組みで守る。業務のモデルが増えてから入れると、直す所が多くなる。本番で例外にすると、見落としが利用者の画面を止める。
-  Alternatives: 本番でも例外にする。011 の画面ができてから入れる（010 のモデルまで違反が溜まる）。
+- Decision: Eloquent の厳格な設定（`Model::shouldBeStrict`）を有効にし、本番では例外の代わりに警告のログを残す。
+  Rationale: `AGENTS.md` の「N+1問題を避ける」と Fail Fast を、読み手の注意でなく仕組みで守る。業務のモデルが増えてから入れると、直す所が多くなる。本番で例外にすると、見落としが利用者の画面を止める。黙って通すと `AGENTS.md`「隠蔽の禁止」に反する（Codex の指摘）。
+  Alternatives: 本番でも例外にする。本番では設定を切る（違反に気づけない）。011 の画面ができてから入れる（010 のモデルまで違反が溜まる）。
   Date/Author: 2026-12-21 / AI
 - Decision: スキルシートはエンジニア1人に1件で、上書きする。
   Rationale: 要件定義書 7.2 の `SkillSheet` は `updated_at` を持ち、版の列が無い。`data-model.md`「5」の履歴を残す対象にも入っていない。
@@ -110,7 +110,7 @@ AI が決めてよいこと: 列の型と長さ、索引、Factory と Seeder �
   Rationale: 両方に持つと食い違う。要件定義書 7.2 の `Engineer` にも無い。
   Date/Author: 2026-12-21 / AI
 - Decision: 見込みエンジニアの Policy は、本人（その見込みから正式登録されたエンジニア）も拒否する。
-  Rationale: 本人に見せてよいのは「入力内容のみ」で、行全体ではない。M3 で担当者や面談の列が入ると、行の閲覧を許した判定がそのまま漏れになる。本人の画面は M3 で作るので、そのとき入力内容だけを見せる形で足す（ロードマップの M3 の 7 に条件を書いた）。
+  Rationale: 本人に見せてよいのは「入力内容のみ」で、行全体ではない。M3 で担当者や面談の列が入ると、行の閲覧を許した判定がそのまま漏れになる。本人の画面は M3 で作るので、そのとき入力内容だけを見せる形で足す（`access-control-and-roles.md`「4」の補足と、ロードマップの M3 の 7 に書いた）。
   Alternatives: 今から本人の閲覧を許す（使う画面が無く、後で漏れの元になる）。
   Date/Author: 2026-12-21 / AI
 
@@ -131,13 +131,13 @@ AI が決めてよいこと: 列の型と長さ、索引、Factory と Seeder �
 
 ## Plan of Work
 
-**U1**: 業務のモデルが初めて入るので、先に Eloquent の厳格な設定を本番以外で有効にする。まとめて読んだ行の、読み込んでいない関連へのアクセス（N+1）、一括代入できない属性の代入、取り出していない列へのアクセスが例外になる。本番では例外にせず、これまでどおり動く。
-`engineer_leads`・`engineers`・`skill_sheets` のマイグレーションと、`EngineerLead`・`Engineer`・`SkillSheet` のモデル・Factory を作る。列と関連は `Interfaces and Dependencies`。外部キーは、参照されている行の削除を拒否する。持ち主と参照の列（`user_id`・`engineer_lead_id`・`engineer_id`）は、`User` の `role` と同じく一括代入の対象にしない。`User` に `engineer` の関連を足す。
+**U1**: 業務のモデルが初めて入るので、先に `AppServiceProvider` で Eloquent の厳格な設定を有効にする。まとめて読んだ行の、読み込んでいない関連へのアクセス（N+1）、一括代入できない属性の代入、取り出していない列へのアクセスが例外になる。本番では、Laravel の `handle…ViolationUsing` で、例外の代わりに警告のログ（モデルと、関連か列の名前。値は書かない）を残して続ける。
+`engineer_leads`・`engineers`・`skill_sheets` のマイグレーションと、`EngineerLead`・`Engineer`・`SkillSheet` のモデル・Factory を作る。列と関連は `Interfaces and Dependencies`。外部キーは、参照されている行の削除を拒否する。持ち主と参照の列（`user_id`・`engineer_lead_id`・`engineer_id`）は、`User` の `role` と同じく一括代入の対象にしない（許可リストの `Fillable` に書かない。拒否リストの `Guarded` は使わない）。`Engineer` には一括代入できる列が無いので、Laravel は環境によらず例外にする。`User` に `engineer` の関連を足す。
+`UserFactory` の `engineer()` で保存したユーザーは `Engineer` を1件持つ。Eloquent のイベントは使わない（Factory の `afterCreating` は Eloquent のイベントではないので使える）。`EngineerFactory` のユーザーに `engineer()` を使うと `Engineer` が二重にできるので、`UserFactory` に、ロールだけがエンジニアで `Engineer` を持たない状態を別に作り、そちらを使う。U3 のテストもこの状態を使う。すでに `Engineer` を持つユーザーを渡して `Engineer` を作るのは誤った使い方で、一意の制約の例外のままにする。
 
-**U2**: `UserFactory` の `engineer()` で保存したユーザーが `Engineer` を1件持つようにする。`EngineerFactory` から作ったときも、ユーザーはエンジニアのロールで、`Engineer` は1件だけ。Eloquent のイベントは使わない（Factory の `afterCreating` は Eloquent のイベントではないので使える）。
-開発用のデータは、新しい Seeder で、開発用のエンジニアの `Engineer` とスキルシート、その元になった見込みエンジニア、まだ正式登録していない見込みエンジニアを作り、`DatabaseSeeder` から呼ぶ。環境の制限と、何度実行しても増えないことは `DevelopmentUserSeeder` と同じにする。
+**U2**: 新しい Seeder で、開発用のエンジニアの `Engineer` とスキルシート、その元になった見込みエンジニア、まだ正式登録していない見込みエンジニアを作り、`DatabaseSeeder` から呼ぶ。環境の制限と、何度実行しても増えないことは `DevelopmentUserSeeder` と同じにする。
 
-**U3**: `EngineerPolicy`・`EngineerLeadPolicy`・`SkillSheetPolicy` に `viewAny`（一覧）と `view`（1件）を作る。作成・編集・削除は画面が無いので書かない（書かない操作は、Laravel がすべて拒否する）。
+**U3**: `EngineerPolicy`・`EngineerLeadPolicy`・`SkillSheetPolicy` に `viewAny`（一覧）と `view`（1件）を作る。作成・編集・削除は画面が無いので書かない（書かない操作は、Laravel がすべて拒否する）。403 と 404 は `can()` では見分けられないので、テストはルートで使うときと同じ形（テストの中だけのルートで `Gate::authorize()` を呼ぶ）で、応答の番号を見る。
 
 ## Concrete Steps
 
@@ -152,25 +152,30 @@ AI が決めてよいこと: 列の型と長さ、索引、Factory と Seeder �
 
 どれも Feature テストで確かめ、`bash scripts/verify.sh` が通る。
 
-- [U1] 正常系の通し: 見込みエンジニアを保存し、エンジニアのロールのユーザーにその見込みを元にした `Engineer` を付け、スキルシートを付ける。DB から読み直すと、ユーザー → `Engineer` → スキルシート、`Engineer` → 元の見込み、見込み → `Engineer` と辿れ、保存した値が日本語を含めて同じ
+`production` の条件は、環境を `production` にして `AppServiceProvider` の起動をやり直した結果で確かめ、終わったら元に戻す（`tests/Feature/TranslationTest.php` の本番のテストと同じ形。`Model` の設定をテストが直に切り替えない）。
+
+- [U1] 正常系の通し: 見込みエンジニアを保存し、`Engineer` をまだ持たないエンジニアのロールのユーザーに、その見込みを元にした `Engineer` を付け、スキルシートを付ける。DB から読み直すと、ユーザー → `Engineer` → スキルシート、`Engineer` → 元の見込み、見込み → `Engineer` と辿れ、保存した値が日本語を含めて同じ
 - [U1] 見込みの無い `Engineer` と、スキルシートの無い `Engineer` を保存でき、関連は null になる
 - [U1] 同じユーザーに2件目の `Engineer`、同じ見込みに2件目の `Engineer`、同じ `Engineer` に2件目のスキルシートを保存すると、DB の制約の例外になる
 - [U1] 同じメールアドレスの見込みエンジニアを2件保存できる
 - [U1] `Engineer` のいるユーザー、`Engineer` の元になった見込み、スキルシートのある `Engineer` を消そうとすると、DB の制約の例外になり、どの行も残る
-- [U1] `user_id`・`engineer_lead_id`・`engineer_id` を一括代入しようとすると例外になる。環境が `production` なら例外にならず、値も入らない
-- [U1] 2件の `Engineer` をまとめて読み、読み込んでいない `user` に触ると例外になり、先に読み込んでおけば通る。環境が `production` なら、読み込んでいなくても例外にならない
+- [U1] `Engineer` の `user_id`・`engineer_lead_id`、`SkillSheet` の `engineer_id`、`User` の `role` を一括代入しようとすると例外になる
+- [U1] 環境が `production` なら、`SkillSheet` の `engineer_id` と `User` の `role` の一括代入は、例外にならず、値が入らず、警告のログに残る。`Engineer` の2つの列は `production` でも例外になる
+- [U1] 2件の `Engineer` をまとめて読み、読み込んでいない `user` に触ると例外になり、先に読み込んでおけば通る。環境が `production` なら、読み込んでいなくても正しい `user` が返り、警告のログに残る
+- [U1] 取り出していない列に触ると例外になる。環境が `production` なら null が返り、警告のログに残る
+- [U1] 警告のログに、モデルと、関連か列の名前が出る。代入しようとした値は出ない
 - [U1] 3つのテーブルの列が `Interfaces and Dependencies` の表と過不足なく一致する
 - [U1] マイグレーションを全部戻して、もう一度実行できる
-- [U2] `User::factory()->engineer()->create()` の後、`engineers` は1件で、そのユーザーのもの。`Engineer::factory()->create()` の後も `users`・`engineers` は1件ずつで、ロールはエンジニア。人数を指定して作っても1人に1件ずつ
-- [U2] `owner()`・`agent()`・`clientContact()` で作ったユーザーは `Engineer` を持たない
+- [U1] `User::factory()->engineer()->create()` の後、`engineers` は1件で、そのユーザーのもの。`Engineer::factory()->create()` の後も `users`・`engineers` は1件ずつで、ロールはエンジニア。人数を指定して作っても1人に1件ずつ
+- [U1] `owner()`・`agent()`・`clientContact()` で作ったユーザーは `Engineer` を持たない
 - [U2] `DatabaseSeeder` を2回実行しても件数が変わらず、開発用のエンジニアに `Engineer`・スキルシート・元の見込みがあり、正式登録していない見込みもいる
 - [U2] 環境が `local`・`testing` 以外なら、新しい Seeder を直に実行しても例外になり、どのテーブルにも行が増えない
-- [U3] `viewAny` は、3つのモデルとも、オーナーとエージェントに許し、エンジニアとクライアント担当者に 403 で拒否する
+- [U3] `viewAny` は、3つのモデルとも、オーナーとエージェントに許し、エンジニアとクライアント担当者には応答が 403 になる
 - [U3] `view` は、オーナーとエージェントに、3つのモデルの全件を許す
-- [U3] エンジニアの `view` は、自分の `Engineer` と自分のスキルシートに許し、別のエンジニアのものは 404 で拒否する
-- [U3] 見込みエンジニアの `view` は、エンジニアに 404 で拒否する。自分の元になった見込みでも同じ
-- [U3] クライアント担当者の `view` は、3つのモデルとも 404 で拒否する
-- [U3] `Engineer` の無いエンジニアのロールのユーザーと、`Engineer` は自分のものだがロールがクライアント担当者のユーザーは、どの `view` も 404 で拒否される
+- [U3] エンジニアの `view` は、自分の `Engineer` と自分のスキルシートに許し、別のエンジニアのものは応答が 404 になる
+- [U3] 見込みエンジニアの `view` は、エンジニアには応答が 404 になる。自分の元になった見込みでも同じ
+- [U3] クライアント担当者の `view` は、3つのモデルとも応答が 404 になる
+- [U3] `Engineer` の無いエンジニアのロールのユーザーと、`Engineer` は自分のものだがロールがクライアント担当者のユーザーは、どの `view` も応答が 404 になる
 - [U3] `create`・`update`・`delete` は、3つのモデルとも4ロールすべてに拒否する
 
 ## Idempotence and Recovery
