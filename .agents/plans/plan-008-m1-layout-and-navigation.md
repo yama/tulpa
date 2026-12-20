@@ -2,9 +2,9 @@
 
 Status: todo
 Autonomy Level: B（実行＋報告）
-Scope: `resources/views/`・`resources/css/app.css`・`public/build`・`app/View/`・`app/Enums/UserRole.php`・`routes/web.php`・`lang/`・`tests/`
+Scope: `resources/views/`・`resources/css/app.css`・`public/build`・`app/View/`・`routes/web.php`・`tests/`
 Excluded: `Scope Boundary` の「やらないこと」、`docs/` と `AGENTS.md`（触るのは作成と了承の PR だけで、実行中は触らない）、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`database/`、`package.json`・`composer.json` とロックファイル
-レビュー強度: 厳格 — ロールで制限するルートを足すため
+レビュー強度: 厳格 — ロールで制限するルートを足し、守りの検査を足して変えるため
 Milestone: M1
 Depends On: 007
 Approved: 未
@@ -39,9 +39,10 @@ GitHub: 未同期
 やることは `Plan of Work` のとおり。やらないこと:
 
 - 行き先の画面の中身。クライアント・エンジニア・契約は 011、稼働記録と稼働報告は M2、スキルシートは M3
-- 一覧（表）・選択欄・複数行の入力欄の部品。使う画面がまだ無いので、011 で最初の画面と一緒に作る（ロードマップの 011 に条件を足した）
+- 一覧（表）・選択欄・複数行の入力欄・通知表示の部品。使う画面がまだ無いので、011 で最初の画面と一緒に作る（ロードマップの 011 に条件を足した）
 - オーナーだけの画面（招待・設定）とその項目（M3）
 - テーマを手で切り替える機能。端末の設定に追従するだけ
+- 404・419・500 などの画面。Laravel の標準のまま残す
 - PWA（M3）、`wire:navigate` による画面遷移
 
 ## Open Questions Check
@@ -69,7 +70,10 @@ AI が決めてよいこと: 部品の名前と属性、画面の文言、アイ
 - ナビゲーションの項目か、開けるロールを、設計書と違う形にしないと進めないとき
 - 画面のビューに `class` を許さないと作れない画面があるとき（規則は `AGENTS.md` にあり、実行中は変えない）
 - npm か Composer のパッケージを足さないと進めないとき
-- 006・007 の検査（走査の範囲、ルートの表、Arch、Larastan）を緩めないと通らないとき。許す書き方を1つ足し、ほかを拒否し続けることは「緩める」に数えない
+- 006・007 の検査を、次の3つのほかに変えないと通らないとき
+  1. `RouteAccess` の表に、U3 の5つのルートの行を足す
+  2. `FrontendBuildTest` の「レイアウトに意味の色がある」の読み先を、`layouts/base` に替える（U2）
+  3. `TailwindSources` の許可リストに、暗い表示の主ボタンの色を変える指定を1つ足す（U4）
 - `execplan-run`「ループの上限と止める条件」に当たるとき
 
 ## Quality Gates and Review
@@ -98,10 +102,14 @@ AI が決めてよいこと: 部品の名前と属性、画面の文言、アイ
 
 ## Decision Log
 
-- Decision: 画面のビューには、`class` と `style` を一切書かせない。許すのは PHP のクラス名を取る `::class` だけ。
+- Decision: 画面のビューには `class` を一切書かせない。許すのは PHP のクラス名を取る `::class` だけ。`style` は部品にも書かせない。
   Rationale: 「daisyUI のクラス」「外側の余白」「固定の色」を別々に数え上げる検査は、一覧の漏れを黙って通す。書かせないと決めれば1つの規則で全部を止められ、後の画面も同じ部品で揃う。覆すなら `AGENTS.md` の1行と検査を変える。
   Alternatives: 余白のクラスだけを拒否する（daisyUI と色は別の検査が要る）。許すクラスの一覧を持つ（画面を足すたびに一覧が伸びる）。
   Date/Author: 2026-12-20 / AI（計画作成時）
+- Decision: Livewire は、PHP のクラス（`app/Livewire/`）とビュー（`resources/views/livewire/`）に分ける方式で書く。Livewire 4 の既定の単一ファイルの方式は使わない。
+  Rationale: 単一ファイルは `new class extends Component` で始まり、上の検査と両立しない。分けておけば、PHP の側は Larastan と Arch の検査の対象になり、ビューの側は検査の例外が要らない。この計画では Livewire の画面を作らないので、使い始めるのは 011 から。
+  Alternatives: 検査に `new class` の例外を足す（例外の中の書き方をさらに見分ける検査が要る）。
+  Date/Author: 2026-12-20 / AI（計画作成時。`AGENTS.md` に反映）
 - Decision: ナビゲーションは、どのロールも「狭い画面では下部のタブ、広い画面では左の列」にする。項目の一覧は1つで、見せ方だけを CSS で替える。
   Rationale: 設計書はエンジニアのスマートフォンと、エージェントの PC だけを決めていた。残りも同じ仕組みにすれば、開閉するメニューも JavaScript も要らない。エージェントの項目は Phase 3 でも5つで、タブに収まる。
   Alternatives: エージェントの狭い画面を、開閉するメニューにする（開く手間が増え、仕組みが2つになる）。オーナーの設定などで項目が5つを超えたら、そのとき見直す。
@@ -145,20 +153,20 @@ AI が決めてよいこと: 部品の名前と属性、画面の文言、アイ
 
 ## Plan of Work
 
-**U1 検査と部品。** `tests/Support/ViewStyle.php` に2つの検査を作る。1つ目は画面のビューの検査。Blade のコメントを除いた本文に、単語としての `class` か `style` があれば違反にする（大文字と小文字を区別しない。`::class` は除く）。2つ目は `resources/views/` の全ファイルの色の検査で、`dark:`、角括弧や丸括弧で値を直に書くクラス（`bg-[#fff]`・`bg-(--x)`）、`currentColor`・`none` 以外の `fill` と `stroke` を違反にする。固定の色は、生成物の CSS の `--color-*` が daisyUI の20個だけであることで止める。違反のフィクスチャは `tests/Fixtures/views/` に置く。
+**U1 検査と部品。** `tests/Support/ViewStyle.php` に2つの検査を作る。1つ目は画面のビューの検査。Blade のコメントを除いた本文に、単語としての `class` があれば違反にする（大文字と小文字を区別しない。`::class` は除く）。2つ目は `resources/views/` の全ファイルの検査で、単語としての `style`、`dark:`、角括弧や丸括弧で値を直に書くクラス（`bg-[#fff]`・`bg-(--x)`）、`currentColor`・`none` 以外の `fill` と `stroke` を違反にする。固定の色は、生成物の CSS の `--color-*` が daisyUI の20個だけであることで止める。違反のフィクスチャは `tests/Fixtures/views/` に置く。
 
-部品は次を作る。ボタン、入力欄（ラベルと誤りの文を含む）、通知表示、カード、空状態、ページ（見出しと本文の幅・余白）、縦の並び、リンク。`logout-button` はボタンの部品を使う形に直す。
+部品は次を作る。ボタン・入力欄（ラベルと誤りの文を含む）・カード・縦の並び・リンク（U2 のログインと 403 で使う）、空状態・ページ（見出しと本文の幅・余白）（U2 の入口と U3 の画面で使う）。`logout-button` はボタンの部品を使う形に直す。
 
-**U2 画面の作り直し。** レイアウトを、HTML の枠（`layouts/base`）と、ログイン前や 403 で使う中央寄せのもの（`layouts/guest`）に分ける。5つの画面のビューを部品だけで書き直し、画面のビューの検査を全ファイルにかける。入力の誤りは、その入力欄と結び付けて読み上げられるようにする。ログインの動きと文言は変えない。暗い表示の主ボタンの色も、ここで調整する。
+**U2 画面の作り直し。** レイアウトを、HTML の枠（`layouts/base`）と、ログイン前や 403 で使う中央寄せのもの（`layouts/guest`）に分ける。5つの画面のビューを部品だけで書き直し、画面のビューの検査を全ファイルにかける。入力の誤りは、その入力欄と結び付けて読み上げられるようにする。ログインの動きと文言は変えない。`FrontendBuildTest` の読み先を `layouts/base` に替える。
 
 **U3 ナビゲーション。** 次の5つのルートと、見出しと空状態（「準備中」）だけの画面を作り、ルートの表に行を足す。
 
 - エージェントとオーナー: `/agent/clients`（`agent.clients.index`）、`/agent/engineers`（`agent.engineers.index`）
 - エンジニア: `/engineer/work-records`（`engineer.work-records.index`）、`/engineer/contracts`（`engineer.contracts.index`）、`/engineer/profile`（`engineer.profile`）
 
-項目の一覧は `App\View\Navigation` の1か所に、ロールごとに持つ。`layouts/app` を、ヘッダー（アプリ名・利用者の名前・ログアウト）とナビゲーションの付いたログイン後の共通レイアウトにする。今いる画面の項目に `aria-current="page"` を付ける。詳細画面など下の階層にいるときも、親の項目を今の項目として示す。クライアント担当者の入口の見出しを「稼働報告」に変える。
+項目の一覧は `App\View\Navigation` の1か所に、ロールごとに持つ。`layouts/app` を、ヘッダー（アプリ名・利用者の名前・ログアウト）とナビゲーションの付いたログイン後の共通レイアウトにする。今いる画面の項目に `aria-current="page"` を付ける。今いるルートの名前が、項目のルート名と同じか、項目のルート名が `.index` で終わるときに `.index` を除いて `.` を付けた文字列で始まれば、その項目を今の項目とする（詳細画面でも親の項目に付く）。クライアント担当者の入口の見出しを「稼働報告」に変え、`RoleJourneyTest` の見出しの期待も合わせる。
 
-**U4 ブラウザの通し。** 狭い画面（スマートフォンの寸法）と広い画面、明るい表示と暗い表示で、4ロールの通しを確かめる。
+**U4 ブラウザの通し。** 狭い画面（スマートフォンの寸法）と広い画面、明るい表示と暗い表示で、4ロールの通しを確かめる。暗い表示の主ボタンの色は、`app.css` の `@plugin 'daisyui/theme'` で `dark` の `--color-primary` だけを変えて直す。`TailwindSources` には、この `dark` の `--color-primary` の指定だけを許す形で足す。
 
 ## Concrete Steps
 
@@ -173,18 +181,19 @@ AI が決めてよいこと: 部品の名前と属性、画面の文言、アイ
 
 `[U1]`〜`[U3]` は `bash scripts/verify.sh --suite laravel-pest` の中の恒久のテストで確かめ、終了コード 0 で合格とする。
 
-- [U1] 画面のビューの検査に次のフィクスチャを渡すと、どれも違反として報告される: `class="mt-4"`、`CLASS="btn"`、属性名と値の間に改行があるもの、`:class`、`x-bind:class`、`@class([...])`、`wire:loading.class`、部品に渡す `class`、`style="..."`、`<style>`
-- [U1] 同じ検査に、`@can('create', App\Models\User::class)` と部品だけの画面、Blade のコメントの中だけに `class` がある画面を渡すと、違反が無い
-- [U1] 色の検査に `dark:bg-base-100`・`bg-[#ffffff]`・`bg-(--x)`・`fill="#fff"` のフィクスチャを渡すと、どれも違反になる。`resources/views/` の全ファイルには違反が無い
+- [U1] 画面のビューの検査に次のフィクスチャを渡すと、どれも違反として報告される: `class="mt-4"`、`CLASS="btn"`、属性名と値の間に改行があるもの、`:class`、`x-bind:class`、`@class([...])`、`wire:loading.class`、部品に渡す `class`、単一ファイルの Livewire の `new class extends Component`
+- [U1] 同じ検査に、`@can('create', App\Models\User::class)` と部品だけの画面、Blade のコメントの中だけに `class` がある画面を渡すと、違反が無い。許すのはこの2つの形だけで、ほかの単語としての `class` は、上の例に無い書き方でも違反になる
+- [U1] 全ファイルの検査に `style="color:#fff"`・`<style>`・`dark:bg-base-100`・`bg-[#ffffff]`・`bg-(--x)`・`fill="#fff"` のフィクスチャを渡すと、どれも違反になる。`resources/views/` の全ファイルには違反が無い
 - [U1] 生成物の CSS の `--color-*` は、daisyUI の意味の色の20個の中だけにある。`--color-red-500` か `--color-white` を含む CSS のフィクスチャは違反になる
 - [U1] 各部品を描画すると、渡した文字がエスケープされて出る。入力欄は、ラベルと結び付き、誤りがあるときだけ `aria-invalid="true"` と誤りの文が付く
 - [U2] すべての画面のビューに、画面のビューの検査の違反が無い。検査した画面のファイルは1つ以上ある
-- [U2] 007 のログインのテスト（`tests/Feature/LoginTest.php`）が、期待を弱めずに通る
-- [U3] 5つのルートは、`Plan of Work` に書いたロールで 200、ほかのロールで 403、未ログインで `/login` へ送られる（4ロール×5つのルートの全組み合わせ。期待はルートの表から作る）
+- [U2] 007 のログインのテスト（`LoginTest`・`LoginPageTest`）と `FrontendBuildTest`・`RoleJourneyTest` が、見る点を減らさずに通る
+- [U3] 5つのルートは、`Plan of Work` に書いたロールで 200、ほかのロールで 403、未ログインで `/login` へ送られる（4ロール×5つのルートの全組み合わせ。期待するロールはテストに直に書き、ルートの表からは作らない。表と制限の両方を間違えたときに気づくため）
 - [U3] ナビゲーションの項目は、エージェントとオーナーがダッシュボード・クライアント・エンジニア、エンジニアがホーム・稼働・契約・プロフィールで、この順に出る。クライアント担当者の画面には、ナビゲーションの要素が無い
 - [U3] 各ロールの全項目を順に開くとすべて 200 で、`aria-current="page"` はその画面の項目にだけ付く。`agent.clients.` で始まる別の名前のルートを足したテスト用の画面でも、「クライアント」の項目に付く
-- [U4] `bash scripts/verify.sh --suite laravel-browser` が終了コード 0。4ロールそれぞれが、狭い画面と広い画面で「ログイン → 全項目を押して移る → 範囲外の画面で 403 → ログアウト」を通る。各画面で `PageSmoke::assertClean()` が通る
-- [U4] 狭い画面ではナビゲーションが下部、広い画面では左にあり、見えているのは片方だけ（要素の位置を測る）。狭い画面で一番下まで送ったとき、本文の最後がタブに隠れない。横のはみ出しが無い
+- [U4] `bash scripts/verify.sh --suite laravel-browser` が終了コード 0。4ロールそれぞれが、狭い画面と広い画面で「ログイン → 全項目を押して移る → 範囲外の画面で 403 → ログアウト」を通る。クライアント担当者は項目が無いので、ナビゲーションが無いことを見る。各画面で `PageSmoke::assertClean()` が通る
+- [U4] ナビゲーションのある3ロールでは、狭い画面で下部、広い画面で左にあり、見えているのは片方だけ（要素の位置を測る）。狭い画面で一番下まで送ったとき、本文の最後がタブに隠れない。横のはみ出しは4ロールとも無い
+- [U4] `TailwindSources` の検査が、`dark` の `--color-primary` だけを変える `@plugin 'daisyui/theme'` を通す。ほかのテーマ名、ほかの変数、ほかの `@plugin` のフィクスチャは落ちる
 - [U4] ログイン（誤りの文が出た状態を含む）・403・入口・行き先の画面が、明るい表示と暗い表示の両方で `assertNoAccessibilityIssues()` を通る
 - [U4] `bash scripts/verify.sh` が全スイート通過で終了コード 0。PR の CI の全チェックが成功する
 
@@ -203,8 +212,8 @@ DB を変えないので、どの手順も繰り返せる。生成物の差分�
 依存パッケージは足さない。
 
     Tests\Support\ViewStyle
-        static screenViolations(string $path): array    // 画面のビューの class・style
-        static colorViolations(string $path): array     // ビューの固定の色と dark:
+        static screenViolations(string $path): array    // 画面のビューの class
+        static colorViolations(string $path): array     // 全ビューの style・固定の色・dark:
         static cssColorViolations(string $css): array   // 生成物の --color-*
 
     App\View\Navigation
