@@ -88,6 +88,8 @@ Tulpa は 1 エージェント会社での利用を前提とし、複雑な権�
 | WorkRecord | 全件可 | 関連案件を閲覧可 | 自分の記録のみ編集可 | 不可 |
 | WorkReport | 全件可 | 全件可 | 自分の報告のみ編集・提出可 | 自社案件分のみ確認可 |
 | PaymentNotice / Invoice | 全件可 | Phase 2 以降可 | Phase 2 以降、自分の支払通知のみ閲覧可 | 不可 |
+| Engineer | 全件可 | 全件可 | 自分のプロフィールのみ閲覧可 | 不可（稼働報告に載せる識別情報だけを見せる） |
+| SkillSheet | 全件閲覧可 | 全件閲覧可 | 自分のスキルシートのみ閲覧・編集可 | 不可 |
 | EngineerLead | 全件可 | 全件可 | 自分が登録者本人である場合の入力内容のみ可 | 不可 |
 | InterviewNote | 全件可 | 全件可 | `audience=engineer` のみ閲覧可。内部メモは不可 | 不可 |
 | PublicProfile | 全件可 | Phase 3 以降、関連エンジニア分可 | Phase 3 以降、自分のみ設定可 | 公開 URL のみ閲覧可 |
