@@ -1,0 +1,18 @@
+<?php
+
+namespace App\Policies;
+
+use App\Models\EngineerLead;
+use App\Models\User;
+use Illuminate\Auth\Access\Response;
+
+class EngineerLeadPolicy extends EngineerDataPolicy
+{
+    /**
+     * 本人（この見込みから正式登録されたエンジニア）にも見せない。本人向けの表示は、M3 で入力内容だけを見せる形で足す
+     */
+    public function view(User $user, EngineerLead $engineerLead): Response
+    {
+        return $this->allowView($user, isOwn: false);
+    }
+}
