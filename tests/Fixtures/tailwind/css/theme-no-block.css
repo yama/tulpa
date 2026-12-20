@@ -1,0 +1,4 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: theme-no-block: daisyui/theme の中身が無い */
+@import 'tailwindcss' source(none);
+@source '../views';
+@plugin 'daisyui/theme';

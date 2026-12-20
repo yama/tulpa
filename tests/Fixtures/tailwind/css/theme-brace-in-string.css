@@ -1,0 +1,10 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: theme-brace-in-string: daisyui/theme の文字列の中の } で残りの宣言を隠す */
+@import 'tailwindcss' source(none);
+@source '../views';
+@plugin 'daisyui/theme' {
+    name: "dark";
+    prefersdark: true;
+    --color-primary: oklch(55% 0.233 277.117);
+    root: "}";
+    default: true;
+}

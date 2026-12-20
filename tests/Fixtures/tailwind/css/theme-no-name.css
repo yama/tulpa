@@ -1,0 +1,7 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: theme-no-name: daisyui/theme のname の欠け */
+@import 'tailwindcss' source(none);
+@source '../views';
+@plugin 'daisyui/theme' {
+    prefersdark: true;
+    --color-primary: oklch(55% 0.233 277.117);
+}

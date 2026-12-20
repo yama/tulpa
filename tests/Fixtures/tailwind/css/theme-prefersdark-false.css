@@ -1,0 +1,8 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: theme-prefersdark-false: daisyui/theme のprefersdark: false */
+@import 'tailwindcss' source(none);
+@source '../views';
+@plugin 'daisyui/theme' {
+    name: "dark";
+    prefersdark: false;
+    --color-primary: oklch(55% 0.233 277.117);
+}

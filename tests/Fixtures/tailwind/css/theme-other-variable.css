@@ -1,0 +1,9 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: theme-other-variable: daisyui/theme のほかの変数 */
+@import 'tailwindcss' source(none);
+@source '../views';
+@plugin 'daisyui/theme' {
+    name: "dark";
+    prefersdark: true;
+    --color-primary: oklch(55% 0.233 277.117);
+    --color-secondary: oklch(55% 0.233 277.117);
+}

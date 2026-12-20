@@ -15,6 +15,7 @@ namespace Tests\Support;
  * - @import はちょうど1つで、'tailwindcss' を source(none) で読むものだけ（source の中身は引用符を外さず none と完全一致）
  * - 文字列の外の「source(」（大文字小文字を問わない）は、その @import の1回だけ（ほかの引数・宣言・セレクタにあれば違反）
  * - @source・@plugin の引数は、引用符1組で囲んだ中身（別の引用符・空白を含まない）が許可した一覧と完全一致するものだけ
+ * - @plugin 'daisyui/theme' は、暗い表示の主ボタンの色を替える DARK_THEME の3つの宣言だけを、1回ずつ書いた1つだけ（ExecPlan 008 U4）
  * コメント（/* … *\/）の中は読まない。
  */
 final class TailwindSources
@@ -24,6 +25,16 @@ final class TailwindSources
 
     /** 許す @plugin */
     public const PLUGINS = ['daisyui'];
+
+    /** 中身が DARK_THEME のときだけ許す @plugin */
+    private const THEME_PLUGIN = 'daisyui/theme';
+
+    /** 暗い表示の主ボタンの色を替える宣言（これだけを、1回ずつ。順は問わない）。色は oklch の数だけ */
+    private const DARK_THEME = [
+        'name: "dark"' => '/\Aname\s*:\s*([\'"])dark\1\z/',
+        'prefersdark: true' => '/\Aprefersdark\s*:\s*true\z/',
+        '--color-primary: oklch(…)' => '/\A--color-primary\s*:\s*oklch\(\d+(?:\.\d+)?% \d+(?:\.\d+)? \d+(?:\.\d+)?\)\z/',
+    ];
 
     /**
      * @return list<string> 違反の一覧
@@ -67,7 +78,8 @@ final class TailwindSources
         }
 
         $imports = 0;
-        foreach (self::atRules($body, $isCode) as [$name, $args, $atDepth]) {
+        $themes = 0;
+        foreach (self::atRules($body, $isCode) as [$name, $args, $atDepth, $end]) {
             if (in_array($name, ['import', 'source', 'plugin'], true) && $atDepth !== 0) {
                 $violations[] = "@{$name} {$args}: { } の中にある（トップレベルだけを許す）";
             }
@@ -85,6 +97,11 @@ final class TailwindSources
                     }
                     break;
                 case 'plugin':
+                    if (self::quoted($args) === self::THEME_PLUGIN) {
+                        $themes++;
+                        array_push($violations, ...self::themeViolations(substr($body, $end)));
+                        break;
+                    }
                     if (! in_array(self::quoted($args), self::PLUGINS, true)) {
                         $violations[] = "@plugin {$args}: 許可した一覧（".implode(', ', self::PLUGINS).'）に無い';
                     }
@@ -96,6 +113,44 @@ final class TailwindSources
 
         if ($imports !== 1) {
             $violations[] = "@import が {$imports} 個（'tailwindcss' を source(none) で読む1つだけ）";
+        }
+
+        if ($themes > 1) {
+            $violations[] = "@plugin '".self::THEME_PLUGIN."' が {$themes} 個（1つまで）";
+        }
+
+        return $violations;
+    }
+
+    /**
+     * @plugin 'daisyui/theme' の中身が DARK_THEME の宣言だけか。文字列の中の ; や } で早く切れても、許した形に合わない
+     * 切れ端が残るので違反になる。
+     *
+     * @param  string  $rest  引数の直後からの本文
+     * @return list<string>
+     */
+    private static function themeViolations(string $rest): array
+    {
+        $plugin = "@plugin '".self::THEME_PLUGIN."'";
+        if (preg_match('/\A\{([^}]*)\}/', $rest, $m) !== 1) {
+            return ["{$plugin}: { } の中身が無い"];
+        }
+
+        $violations = [];
+        $counts = array_fill_keys(array_keys(self::DARK_THEME), 0);
+        foreach (array_filter(array_map(trim(...), explode(';', $m[1])), fn (string $d): bool => $d !== '') as $declaration) {
+            $matched = array_keys(array_filter(self::DARK_THEME, fn (string $form): bool => preg_match($form, $declaration) === 1));
+            if ($matched === []) {
+                $violations[] = "{$plugin} の {$declaration}: 許可しない宣言";
+            }
+            foreach ($matched as $form) {
+                $counts[$form]++;
+            }
+        }
+        foreach ($counts as $form => $count) {
+            if ($count !== 1) {
+                $violations[] = "{$plugin} の {$form} が {$count} 個（ちょうど1つ）";
+            }
         }
 
         return $violations;
@@ -159,10 +214,10 @@ final class TailwindSources
 
     /**
      * 文字列の外の @ ごとに、名前（@ の直後の英数字・-・_）と引数（文字列の外の ; か { まで。空白を1つにまとめる）と、
-     * その位置の { } の深さ（文字列の外だけを数える）を返す。
+     * その位置の { } の深さ（文字列の外だけを数える）、引数の終わり（; か { の位置）を返す。
      *
      * @param  list<bool>  $isCode
-     * @return list<array{string, string, int}>
+     * @return list<array{string, string, int, int}>
      */
     private static function atRules(string $body, array $isCode): array
     {
@@ -192,7 +247,7 @@ final class TailwindSources
             }
             $args = trim((string) preg_replace('/\s+/', ' ', substr($body, $j, $k - $j)));
 
-            $rules[] = [$name, $args, $depth];
+            $rules[] = [$name, $args, $depth, $k];
             $i = $j - 1;
         }
 

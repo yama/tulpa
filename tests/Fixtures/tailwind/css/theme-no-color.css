@@ -1,0 +1,7 @@
+/* 検査のフィクスチャ（tests/Feature/FrontendBuildTest.php）: theme-no-color: daisyui/theme の色の欠け */
+@import 'tailwindcss' source(none);
+@source '../views';
+@plugin 'daisyui/theme' {
+    name: "dark";
+    prefersdark: true;
+}
