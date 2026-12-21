@@ -14,7 +14,7 @@
 #   `--human-instructed` でマージするときは、`origin/main` まで最新にした `main` のワークツリーから実行する
 # - 比較先: fetch した `origin/main` が、gh の向き先（origin の URL から求めた owner/name）の main と
 #   同じコミットでなければ止まる（insteadOf で fetch の取得先だけを別のリポジトリへ向けさせないため）
-# - `--human-instructed` は「人が決めること」1・2 の判定だけを外す。条件 2〜6 は確かめる
+# - `--human-instructed` は「人が決めること」1・2 と条件 7（重要の追加条件）の判定だけを外す。条件 2〜6 は確かめる
 # - 守りのパスの一覧・期待するチェック名・自動レビューはこのファイルに持つ。
 #   **環境変数で変える口は作らない**（比較先や一覧を差し替えて自分を通せないため）。
 #   `agent-authority.md` の一覧と一致することは scripts/tests/test-merge-pr.sh が確かめる
@@ -49,6 +49,7 @@ import json
 import re
 import subprocess
 import sys
+import types
 
 # --- このファイルに持つ一覧（環境変数で変えない） -------------------------------
 
@@ -112,7 +113,6 @@ ORIGIN_URL = re.compile(r"(?:https://github\.com/|ssh://git@github\.com/|git@git
 WRITE_PERMISSIONS = ("admin", "write")
 PLAN_FILE = re.compile(r"^\.agents/plans/plan-[^/]*\.md$")
 PLAN_BRANCH = re.compile(r"^(?:plan|execplan)/([0-9]{3})-")
-STRENGTH_LINE = re.compile(r"^レビュー強度:\s*(\S.*)$", re.MULTILINE)
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 FILES_LIMIT = 3000          # pulls/<番号>/files が返す上限
 CHECKS_LIMIT = 100          # gh pr view の statusCheckRollup が返す上限
@@ -721,12 +721,66 @@ def protected(path):
     return False
 
 
-def strict_at(rev, path):
-    out = file_at(rev, path)   # その版に無ければ None。それ以外の git の失敗は Stop
-    if out is None:
-        return False
-    match = STRENGTH_LINE.search(out)
-    return bool(match and match.group(1).strip().startswith("厳格"))
+PLANS_SCRIPT = ".agents/scripts/plans.py"
+PLANS_MODULE = {}
+
+
+def plans_module():
+    """origin/main の plans.py を読み込む（作業ブランチで書き換えた読み方で自分を通さないため）。
+    無い・plan_view が無い・読み込めないときは None（結び付く ExecPlan は読めないとして人のマージにする）"""
+    if "loaded" not in PLANS_MODULE:
+        PLANS_MODULE["loaded"] = None
+        src = file_at(COMPARE_REF, PLANS_SCRIPT)
+        if src is None:
+            notes.append("%s に %s が無い（結び付く ExecPlan は読めないとして人のマージ）" % (COMPARE_NAME, PLANS_SCRIPT))
+        else:
+            module = types.ModuleType("merge_pr_plans")
+            module.__file__ = "%s:%s" % (COMPARE_NAME, PLANS_SCRIPT)
+            sys.modules[module.__name__] = module   # dataclass が自分のモジュールを引くため
+            try:
+                exec(compile(src, module.__file__, "exec"), module.__dict__)
+            except BaseException as error:   # 読み込めない（SystemExit も含む）ことは表示して人のマージへ倒す
+                notes.append("%s を読み込めない（%s）" % (module.__file__, error))
+                module = None
+            if module is not None and callable(getattr(module, "plan_view", None)):
+                PLANS_MODULE["loaded"] = module
+            elif module is not None:
+                notes.append("%s に plan_view が無い（結び付く ExecPlan は読めないとして人のマージ）" % module.__file__)
+    return PLANS_MODULE["loaded"]
+
+
+def plan_view(rev, path):
+    """その版の ExecPlan を plans.py の plan_view で読んだ結果。その版に無ければ None。読めなければ "unreadable" """
+    text = file_at(rev, path)
+    if text is None:
+        return None
+    module = plans_module()
+    if module is None:
+        return "unreadable"
+    view = module.plan_view(path, text)
+    if view["problems"] or view["strength"] is None:
+        return "unreadable"
+    return view
+
+
+def under(path, entries):
+    """entries のどれかの中にあるか（`/` で終わるものは配下、それ以外はそのファイルだけ）"""
+    return any(path.startswith(e) if e.endswith("/") else path == e for e in entries)
+
+
+def check_important(plan, base, paths, plans):
+    """重要の ExecPlan に結び付く PR を AI がマージしてよいか（agent-authority.md「自律マージの条件」7）。欠けた理由の一覧。
+    値は origin/main（人のマージで入った版）からだけ読む。ExecPlan の中身が了承の範囲から出ていないかは独立レビューが見る"""
+    if base is None or base["strength"] != "重要":
+        return ["ExecPlan %s が %s で重要ではない（人の了承が main に入っていない）" % (plan, COMPARE_NAME)]
+    reasons = []
+    if base["status"] == "done" or (base["next_actor"] or "").startswith("human"):
+        reasons.append("ExecPlan %s は %s で %s・%s（終わったものと人の判断を待つものは人がマージする）"
+                       % (plan, COMPARE_NAME, base["status"], base["next_actor"]))
+    outside = sorted(p for p in paths if p not in plans and (not under(p, base["scope"]) or under(p, base["excluded"])))
+    if outside:
+        reasons.append("ExecPlan %s の Scope の外か Excluded のファイルを変えている（%s）" % (plan, "、".join(outside)))
+    return reasons
 
 
 def check_human_needed():
@@ -753,15 +807,29 @@ def check_human_needed():
         for rev in (COMPARE_REF, HEAD):
             listing = git("ls-tree", "-r", "--name-only", rev, "--", ".agents/plans")
             plans |= {p for p in listing.splitlines() if p.startswith(prefix) and p.endswith(".md")}
-    strict = sorted(p for p in plans if strict_at(COMPARE_REF, p) or strict_at(HEAD, p))
+    views = {p: (plan_view(COMPARE_REF, p), plan_view(HEAD, p)) for p in sorted(plans)}
+    unreadable = [p for p, pair in views.items() if "unreadable" in pair]
+    if unreadable:
+        reasons.append("plans.py で読めない ExecPlan に結び付く（lint の問題があるか、強度が無い: %s）" % "、".join(unreadable))
+    strengths = {p: {v["strength"] for v in pair if isinstance(v, dict)} for p, pair in views.items()}
+    strict = sorted(p for p in plans if "厳格" in strengths[p])
     if strict:
         reasons.append("レビュー強度が厳格の ExecPlan に結び付く（%s）" % "、".join(strict))
+    important = sorted(p for p in plans if "重要" in strengths[p] and p not in strict and p not in unreadable)
+    for plan in important:
+        reasons.extend(check_important(plan, views[plan][0], paths, plans))
 
-    # 合格が無いときは独立レビューの欠けとして表示済み。強度は合格コメントからだけ読む
+    # 合格が無いときは独立レビューの欠けとして表示済み。強度は合格コメントからだけ読む。
+    # 重要の ExecPlan の PR は、独立レビューも 重要 と判定したときだけ AI がマージする（範囲から出ていれば厳格と書く）。
+    # 重要と判定した PR は、人が了承した重要の ExecPlan に結び付くときだけ（ExecPlan の無い重要の PR は人がマージする）
     strength = STRENGTH["value"]
     if STRENGTH["passed"] and strength is None:
         reasons.append("合格コメントに「強度:」の行が無い")
-    elif STRENGTH["passed"] and strength != "標準":
+    elif STRENGTH["passed"] and important and strength != "重要":
+        reasons.append("重要の ExecPlan に結び付くのに、合格コメントの強度が %s" % strength)
+    elif STRENGTH["passed"] and strength == "重要" and not important:
+        reasons.append("合格コメントの強度が 重要 で、人が了承した重要の ExecPlan に結び付かない")
+    elif STRENGTH["passed"] and strength not in ("標準", "重要"):
         reasons.append("合格コメントの強度が %s" % strength)
 
     if not reasons:

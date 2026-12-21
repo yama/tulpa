@@ -162,10 +162,12 @@ class RepoTestCase(unittest.TestCase):
 
 
 class LintStrictApprovalTest(RepoTestCase):
-    """厳格の ExecPlan を AI が了承したらエラー（PLANS.md「レビュー強度」）。"""
+    """重要・厳格の ExecPlan を AI が了承したらエラー（PLANS.md「レビュー強度」）。"""
 
     def plan(self, strength: str, approved: str) -> str:
-        return make_plan(approved=approved).replace("レビュー強度: 標準 — テスト用", f"レビュー強度: {strength}")
+        # 重要の Scope・Excluded はパスの列だけ（PLANS.md「レビュー強度」）。ほかの強度でも同じ形にして揃える
+        return make_plan(approved=approved, header_override={"Scope": "`app/`", "Excluded": "なし"}).replace(
+            "レビュー強度: 標準 — テスト用", f"レビュー強度: {strength}")
 
     def test_strict_approved_by_ai_fails(self) -> None:
         for approver in ("AI", "AI（独立レビュー合格）"):
@@ -173,12 +175,82 @@ class LintStrictApprovalTest(RepoTestCase):
                 self.write("plan-003-a.md", self.plan("厳格 — テスト用", f"2026-12-16 {approver}"))
                 self.assert_lint_fails("厳格の ExecPlan を AI が了承している")
 
+    def test_important_approved_by_ai_fails(self) -> None:
+        for approver in ("AI", "AI（独立レビュー合格）"):
+            with self.subTest(approver=approver):
+                self.write("plan-003-a.md", self.plan("重要 — テスト用", f"2026-12-16 {approver}"))
+                self.assert_lint_fails("重要の ExecPlan を AI が了承している")
+
     def test_standard_approved_by_ai_and_strict_by_human_pass(self) -> None:
-        for strength, approver in (("標準 — テスト用", "AI（独立レビュー合格）"), ("厳格 — テスト用", "someone")):
+        for strength, approver in (("標準 — テスト用", "AI（独立レビュー合格）"), ("重要 — テスト用", "someone"),
+                                   ("厳格 — テスト用", "someone")):
             with self.subTest(strength=strength):
                 self.write("plan-003-a.md", self.plan(strength, f"2026-12-16 {approver}"))
                 code, out, _ = self.run_cli("lint")
                 self.assertEqual(code, 0, out)
+
+
+class LintImportantFormatTest(RepoTestCase):
+    """重要の ExecPlan の Scope・Excluded はパスの列だけ（merge-pr.sh が読む）。"""
+
+    def important(self, **header: str) -> str:
+        base = {"レビュー強度": "重要 — テスト用", "Scope": "`app/`・`tests/`", "Excluded": "`docs/`"}
+        base.update(header)
+        return make_plan(status="in_progress", approved="2026-12-21 someone", header_override=base)
+
+    def test_path_lists_pass(self) -> None:
+        for excluded in ("`docs/`", "なし", "`docs/`・`config/auth.php`"):
+            with self.subTest(excluded=excluded):
+                self.write("plan-003-a.md", self.important(Excluded=excluded))
+                code, out, _ = self.run_cli("lint")
+                self.assertEqual(code, 0, out)
+
+    def test_prose_fails(self) -> None:
+        for key, value in (("Scope", "`app/`（`app/Auth/` を除く）"), ("Scope", "テスト"), ("Scope", "なし"),
+                           ("Excluded", "`docs/`、`config/`"), ("Excluded", "`Scope Boundary` の「やらないこと」")):
+            with self.subTest(key=key, value=value):
+                self.write("plan-003-a.md", self.important(**{key: value}))
+                self.assert_lint_fails(f"重要の ExecPlan の {key} はバッククォートのパスを")
+
+    def test_standard_and_strict_keep_prose(self) -> None:
+        for strength in ("標準 — テスト用", "厳格 — テスト用"):
+            with self.subTest(strength=strength):
+                self.write("plan-003-a.md", self.important(**{"レビュー強度": strength, "Scope": "`app/`（一部）"}))
+                code, out, _ = self.run_cli("lint")
+                self.assertEqual(code, 0, out)
+
+
+class PlanViewTest(unittest.TestCase):
+    """plan_view（merge-pr.sh の自律マージの判定が読む値。agent-authority.md）。"""
+
+    HEADER = {"レビュー強度": "重要 — テスト用", "Scope": "`app/`・`tests/`", "Excluded": "`docs/`"}
+
+    def view(self, text: str) -> dict:
+        return plans.plan_view(".agents/plans/plan-003-a.md", text)
+
+    def test_reads_values(self) -> None:
+        v = self.view(make_plan(status="in_progress", approved="2026-12-21 someone", header_override=self.HEADER))
+        self.assertEqual(v["problems"], [])
+        self.assertEqual((v["strength"], v["approved"], v["status"], v["next_actor"]), ("重要", "2026-12-21 someone", "in_progress", "AI"))
+        self.assertEqual((v["scope"], v["excluded"]), (["app/", "tests/"], ["docs/"]))
+
+    def test_header_and_body_problems(self) -> None:
+        done = make_plan(status="done", approved="2026-12-21 someone", header_override=self.HEADER)
+        unit2 = "- [x] U2: （2026-12-16 11:00 JST）次の単位"
+        cases = {
+            "Scope に散文": ("`app/`・`tests/`", "app 以下"),
+            "単位の行を消して done": (unit2 + "\n", ""),
+            "受け入れ条件の無い単位を足して done": (unit2, unit2 + "\n- [x] U3: （2026-12-16 12:00 JST）足した単位"),
+            "未完了の単位が残る done": (unit2, "- [ ] U2: 次の単位"),
+        }
+        self.assertEqual(self.view(done)["problems"], [])
+        for name, (old, new) in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(done.count(old), 1, old)
+                self.assertTrue(self.view(done.replace(old, new))["problems"])
+
+    def test_unknown_strength_is_none(self) -> None:
+        self.assertIsNone(self.view(make_plan(header_override={"レビュー強度": "重要じゃない — テスト用"}))["strength"])
 
 
 class LintValidTest(RepoTestCase):
