@@ -1,6 +1,6 @@
 # クライアント・担当者・案件・契約を保存し、契約の規則を守って登録・変更できるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Models/`・`app/Enums/`・`app/Actions/`・`app/Exceptions/`・`app/Policies/`・`database/`・`tests/`・`lang/ja.json`・`docs/setup/development.md`（開発用のデータの説明だけ）
 Excluded: `Scope Boundary` の「やらないこと」、`docs/`（上の1つを除く）と `AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`resources/`、`routes/`、`config/`、`app/Http/`、`app/Providers/`、`composer.json`・`package.json` とロックファイル
@@ -8,7 +8,7 @@ Excluded: `Scope Boundary` の「やらないこと」、`docs/`（上の1つを
 Milestone: M1
 Depends On: 009
 Approved: 2026-12-21 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -133,7 +133,16 @@ AI が決めてよいこと: 列の型と長さ、索引、操作のクラスと
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+5単位とも完了した。どの単位も、独立レビューは1回目で合格した。U5 の推奨で、Seeder の再実行のテスト（月が変わった後・途中で止まった後）を最後に足した。
+
+- できたこと: クライアント・担当者・案件・契約の保存と関連、契約の登録・条件の変更・途中終了の操作（4.3・4.4 の規則を守る）、見てよい範囲の判定、開発用のサンプル。画面は無い（011）
+- 後の ExecPlan へ渡すこと:
+  - 操作を呼ぶ画面は、操作を外側のトランザクションで包まない（`Decision Log` の範囲の読み取りの前提）。操作は渡された契約を書き換えないので、呼んだ後は読み直す（011）
+  - 列の上限（単価は符号なし32ビット、精算幅・支払いサイトは符号なし16ビット）を超える値は、規則の文ではなく DB の例外になる。入力の検査で上限をどう扱うかは、画面と一緒に決める（011）
+  - 開発者が契約を手で作り変えた後に `db:seed` を流すと、Seeder の条件の変更が規則の例外で止まることがある。画面ができたときに、説明を足すか飛ばすかを決める（011）
+  - Policy の土台の名前は `EngineerDataPolicy` のまま、クライアント・担当者・案件・契約も継承している。名前を変えるなら 009 のファイルと一緒に変える
+- 設計書が決めていない点（人の判断）:
+  - 条件の変更で、新しい終了日を旧契約の終了日より後（延長）にも前（短縮）にもできる。4.3 は新しい終了日の範囲を決めていない
 
 ## Context and Orientation
 
