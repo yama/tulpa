@@ -14,8 +14,9 @@ return [
     // アプリの URL。Artisan のコマンドが URL を組み立てるときに使うので、アプリのルートを設定する
     'url' => env('APP_URL', 'http://localhost'),
 
-    // PHP の日付・時刻の関数が使うタイムゾーン
-    'timezone' => 'UTC',
+    // PHP の日付・時刻の関数が使うタイムゾーン。「今日」（稼働中・開始前の修正の判定）を日本時間の日付にするため
+    // Asia/Tokyo に固定し、DB 接続の time_zone（config/database.php）も +09:00 に揃える（ExecPlan 011 の Decision Log）
+    'timezone' => 'Asia/Tokyo',
 
     // 翻訳・ローカライズの既定のロケールと、代わりに使うロケール・Faker のロケール。
     // 画面は日本語だけなので、ロケールは ja に固定し .env では変えない（ExecPlan 007 の Decision Log）。

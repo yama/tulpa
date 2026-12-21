@@ -3,6 +3,7 @@
 use App\Enums\UserRole;
 use App\Http\Middleware\EnsureUserHasRole;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
@@ -186,4 +187,30 @@ test('ロールの制限を Livewire の persistent middleware から外すと�
 test('公開の行には理由が要り、ロールの行にはロールが要る', function () {
     expect(fn () => RouteAccess::public(' '))->toThrow(LogicException::class)
         ->and(fn () => RouteAccess::roles())->toThrow(LogicException::class);
+});
+
+test('ロールの制限のあるルートでは、ロールの制限がルートのモデルの結び付けより先にかかる', function () {
+    // 後だと、範囲外のロールに存在しない id は 404、存在する id は 403 を返し、id の有無が漏れる（access-control-and-roles.md「6.4」。
+    // bootstrap/app.php のミドルウェアの優先順。ExecPlan 011 U2）
+    $router = app('router');
+    $checked = 0;
+    $misordered = [];
+    foreach ($router->getRoutes()->getRoutes() as $route) {
+        $middleware = array_values(array_map(
+            fn (string $name): string => explode(':', $name, 2)[0],
+            array_filter($router->gatherRouteMiddleware($route), 'is_string'),
+        ));
+        $role = array_search(EnsureUserHasRole::class, $middleware, true);
+        $bindings = array_search(SubstituteBindings::class, $middleware, true);
+        if ($role === false || $bindings === false) {
+            continue;
+        }
+        $checked++;
+        if ($role > $bindings) {
+            $misordered[] = RouteAccess::key($route);
+        }
+    }
+
+    expect($checked)->toBeGreaterThan(0)
+        ->and($misordered)->toBe([]);
 });

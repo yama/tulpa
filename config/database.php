@@ -38,6 +38,9 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
+            // 接続の time_zone。アプリの時間帯（config/app.php の Asia/Tokyo）と揃え、TIMESTAMP の列と CURRENT_TIMESTAMP を
+            // 日本時間にする（ExecPlan 011 の Decision Log）。日本は夏時間が無いので固定の差で書く（時間帯の表が無い DB でも効く）
+            'timezone' => '+09:00',
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
@@ -58,6 +61,9 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
+            // 接続の time_zone。アプリの時間帯（config/app.php の Asia/Tokyo）と揃え、TIMESTAMP の列と CURRENT_TIMESTAMP を
+            // 日本時間にする（ExecPlan 011 の Decision Log）。日本は夏時間が無いので固定の差で書く（時間帯の表が無い DB でも効く）
+            'timezone' => '+09:00',
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],

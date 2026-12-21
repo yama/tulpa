@@ -1,15 +1,21 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Models\Client;
+use App\Models\Project;
 use App\Models\User;
 use App\View\Navigation;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Blade;
-use Illuminate\Support\Facades\Route;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\get;
 
 // ログイン後の共通レイアウトとナビゲーション（ExecPlan 008 U3）。画面の幅ごとの見え方はブラウザのテストで確かめる
+
+// 詳細の画面のテストが、本物のクライアント・案件の行を作る（ExecPlan 011 U2・U3）
+uses(RefreshDatabase::class);
 
 /** ナビゲーションの数（狭い画面のタブと、広い画面の列） */
 const NAVIGATION_COUNT = 2;
@@ -86,15 +92,24 @@ test('クライアント担当者の画面には、ナビゲーションの要�
         ->and($html)->not->toContain('role="navigation"');
 });
 
-test('詳細の画面でも、親の項目にだけ aria-current が付く', function () {
-    Route::view('/agent/clients/1', 'placeholder', ['heading' => 'テスト用の詳細'])->middleware(['web', 'auth'])->name('agent.clients.show');
+// 詳細・登録・編集の画面（ExecPlan 011 U2 で、仮のルートを本物のルートに置き換えた。U3 で案件の画面を足した）
+test('詳細の画面でも、親の項目にだけ aria-current が付く', function (string $name, Closure $parameters, UserRole $role) {
+    /** @var Closure(): (Model|array<never>) $parameters */
+    $path = route($name, $parameters(), absolute: false);
 
-    expect(navigations(pageHtml(UserRole::Agent, '/agent/clients/1')))->toBe(array_fill(0, NAVIGATION_COUNT, [
+    expect(navigations(pageHtml($role, $path)))->toBe(array_fill(0, NAVIGATION_COUNT, [
         ['ダッシュボード', '/agent', ''],
         ['クライアント', '/agent/clients', 'page'],
         ['エンジニア', '/agent/engineers', ''],
     ]));
-});
+})->with([
+    'クライアントの詳細' => ['agent.clients.show', fn (): Client => Client::factory()->createOne()],
+    'クライアントの登録' => ['agent.clients.create', fn (): array => []],
+    'クライアントの編集' => ['agent.clients.edit', fn (): Client => Client::factory()->createOne()],
+    '案件の登録' => ['agent.clients.projects.create', fn (): Client => Client::factory()->createOne()],
+    '案件の詳細' => ['agent.clients.projects.show', fn (): Project => Project::factory()->createOne()],
+    '案件の編集' => ['agent.clients.projects.edit', fn (): Project => Project::factory()->createOne()],
+])->with([UserRole::Owner, UserRole::Agent]);
 
 test('今の項目は、ルート名の一致か、.index を除いた接頭辞で決まる', function (string $item, ?string $current, bool $expected) {
     expect(Navigation::isCurrent($item, $current))->toBe($expected);

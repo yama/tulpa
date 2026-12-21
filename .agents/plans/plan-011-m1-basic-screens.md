@@ -1,8 +1,8 @@
 # クライアント → 案件 → 契約を画面で登録・閲覧でき、エンジニアが自分の契約を見られるようにする
 
-Status: todo
+Status: paused
 Autonomy Level: B（実行＋報告）
-Scope: `app/Http/`・`app/Actions/`・`app/Policies/`・`app/Enums/`・`app/Models/`（メソッドの追加だけ）・`app/View/`・`resources/views/`・`public/build`・`routes/web.php`・`config/app.php`・`config/database.php`（どちらも時間帯だけ）・`database/seeders/`・`database/factories/`・`lang/`・`tests/`・`docs/setup/development.md`（開発用のデータの説明だけ）
+Scope: `app/Http/`・`app/Actions/`・`app/Policies/`・`app/Enums/`・`app/Models/`（メソッドの追加だけ）・`app/View/`・`resources/views/`・`public/build`・`routes/web.php`・`bootstrap/app.php`（ミドルウェアの優先順だけ）・`config/app.php`・`config/database.php`（どちらも時間帯だけ）・`database/seeders/`・`database/factories/`・`lang/`・`tests/`・`docs/setup/development.md`（開発用のデータの説明だけ）
 Excluded: `Scope Boundary` の「やらないこと」、`docs/`（上の1つを除く）と `AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`config/`（2つのファイルの時間帯を除く）、`database/migrations/`、`composer.json`・`package.json` とロックファイル
 レビュー強度: 厳格 — 画面で契約の業務ルールを扱い、ロールと持ち主で閲覧と操作を制限するルートと Policy を足すため
 Milestone: M1
@@ -106,9 +106,9 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
 
 書式は `.agents/PLANS.md`「Progress の書式」。
 
-- [ ] U1: アプリと DB 接続の時間帯を日本時間にする
-- [ ] U2: 表・複数行の入力欄・通知表示・項目の並びの部品と、クライアントの一覧・作成・詳細・編集の画面を足す
-- [ ] U3: 選択欄の部品と、案件の作成・詳細・編集の画面を足す
+- [x] U1: （2026-12-21 21:55 JST）アプリの時間帯を Asia/Tokyo、MySQL・MariaDB の接続の時間帯を +09:00 にした。検証: `scripts/verify.sh` 全スイート通過（9ac7cbc、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。時間帯の影響は `Surprises & Discoveries` に書いた。CURRENT_TIMESTAMP の差の許容は害が無いのでそのまま）。
+- [x] U2: （2026-12-21 23:52 JST）表・複数行の入力欄・通知表示・項目の並び・見出しのまとまりの部品と、クライアントの一覧・登録・詳細・編集の画面、ClientPolicy の create・update を作った。ロールの制限をルートのモデルの結び付けより先にかけた（`bootstrap/app.php`。メンテナの再了承で Scope に足した）。検証: `scripts/verify.sh` 全スイート通過（99e946c、dirty: false）。レビュー: 1回目 不合格（修正必須2・推奨4。範囲外のロールが存在しない id で 404 を受け取り id の有無が漏れる、ScreenTest から移した見出しの検査で `<main` が1つを見なくなった）、2回目 合格（修正必須0・推奨3。編集の誤りの `aria-invalid` は U3 で足す、通知の値の型の例外は書くのがコントローラーだけなので見送る、再了承は PR の本文に書く）。
+- [x] U3: （2026-12-22 00:30 JST）選択欄の部品と、案件の登録（クライアントの詳細から）・詳細・編集の画面、クライアントの詳細の案件の一覧、ProjectPolicy の create・update、ProjectStatus::label() を作った。検証: `scripts/verify.sh` 全スイート通過（3a6820f、dirty: false）。レビュー: 1回目 不合格（修正必須1・推奨4。編集で単価の片方のキーを省くと下限 ≤ 上限の比べをすり抜けて保存できた）、2回目 合格（修正必須0・推奨3。lang の行の並びは直した、任意の欄にキーを求める判断は `Decision Log` に書いた、ビューの上限の数を Request の定数から渡すのは受け入れ条件の外なので見送る）。PR2 は PR1 のマージ後。
 - [ ] U4: 契約の登録と詳細の画面を足す（次回更新日・続きを始められる日、エンジニアがいないときの表示を含む）
 - [ ] U5: 条件の変更と途中終了の画面を足す
 - [ ] U6: 開始前の修正の操作と画面を足し、手で作り変えた契約の後でも開発用の Seeder が止まらないようにする
@@ -118,7 +118,10 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
 
 ## Surprises & Discoveries
 
-（なし）
+- ビューに daisyUI の部品の名前と同じ語（`status` など）を書くと、Tailwind が拾って生成物にその部品が入る（U2）。`.status` は `--color-black` を使うので FrontendBuildTest の色の検査で気づいた。通知のロールの名前とセッションのキーを PHP の側（`App\View\Notice`）へ置いて避けた。U3 以降でビューに `status` を書くと再び入りうる。
+  Evidence: U2 の実装でビルドの後に FrontendBuildTest が落ち、語をビューから除くと通った。
+- 時間帯の変更の影響（U1）: 時刻の列はすべて `TIMESTAMP` で、DB の中では UTC で持つ。UTC の接続で書いた既存の行も、+09:00 の接続で読めば同じ時点を指し、表示が日本時間になるだけ（実機の既存の行では未確認。開発用の DB は `migrate:fresh --seed` で作り直せる）。日付の列（契約の `start_date`・`end_date`）は時間帯の影響を受けない。変わるのは「今日」を使う箇所で、開発用の Seeder の起点の月が日本時間の 0〜9時に切り替わる（意図どおり）。ログイン制限は秒数で持つので変わらない。
+  Evidence: U1 の独立レビュー（コードとマイグレーションの読み）。DB 接続の時間帯を消すと `@@session.time_zone` が `SYSTEM` になり、`unix_timestamp(created_at)` と CURRENT_TIMESTAMP が 32400 秒ずれることを、実装のときに確かめた。`created_at` の文字列の往復は、DB 接続の時間帯が無くても一致する（Laravel がアプリの時間帯の文字列で書いて読むため）ので、DB の設定は `@@session.time_zone` などのテストでしか検出できない。
 
 ## Decision Log
 
@@ -133,7 +136,7 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
   Rationale: 規則を2か所に書くと食い違う。上限は規則ではなく保存できる範囲で、超えると DB の例外になる（010 の引き継ぎ）。16000文字は、4バイトの文字だけでも `text`（65535バイト）に収まる長さ。
   Alternatives: 業務で使いうる上限（例: 単価1億円）を置く（数字の根拠が設計書に無い）。
   Date/Author: 2026-12-21 / AI（計画作成時）
-- Decision: 案件の入力の規則（稼働率は1以上、単価レンジは下限 ≤ 上限）は `project-contract-lifecycle.md` 3 に従い、フォームのリクエストで確かめる。稼働率の上限は列の上限（255）だけ。255 を超える稼働率を保存するには列の変更が要り、この計画では扱わない（メンテナに了承のときに確かめる）。
+- Decision: 案件の入力の規則（稼働率は1以上、単価レンジは下限 ≤ 上限）は `project-contract-lifecycle.md` 3 に従い、フォームのリクエストで確かめる。稼働率の上限は列の上限（255）だけ。255 を超える稼働率を保存するには列の変更が要り、この計画では扱わない（2026-12-21 の了承で確認済み）。
   Rationale: 案件には契約のような操作のクラスが無く、規則を確かめる場所がフォームのリクエストだけ。
   Date/Author: 2026-12-21 / AI（メンテナの決定を設計書に書いた後）
 - Decision: エンジニアに見せる案件の項目は、エンジニアの契約の詳細の画面に出す。エンジニア向けの案件の画面は作らず、`ProjectPolicy::view` はエンジニアに 404 のまま。
@@ -166,6 +169,17 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
 - Decision: エンジニアの一覧の画面に、見込みエンジニアの一覧を並べる。出すのは、まだエンジニアに結ばれていない見込みエンジニアだけ。一覧はページを送らない。
   Rationale: ナビゲーションの項目は「エンジニア」だけ（`ui-and-screen-design.md` 5.2）。正式登録した人はエンジニアとして出る。M1 の件数は Seeder の分だけ。件数が増えたらページ送りを足す。
   Date/Author: 2026-12-21 / AI（計画作成時）
+- Decision: 了承のときにメンテナが確かめた AI の判断は3つ。開始前の修正で開始日を今日より前へ直せる（登録と同じ規則の帰結。`project-contract-lifecycle.md` 4.3）、稼働率の保存の上限は列の型の 255、後ろの契約が月の途中に始まる場合も2つの日と続きの契約を並べて出す。
+  Rationale: 設計書の決定（7.14）に無く、計画を作るときに AI が置いた判断だったため。
+  Date/Author: 2026-12-21 / yamamoto（了承）
+- Decision: `Scope` に `bootstrap/app.php`（ミドルウェアの優先順だけ）を足す。ロールの制限のミドルウェアを、ルートのモデルの結び付け（`SubstituteBindings`）より前に走らせ、範囲外のロールには存在しない id でも 403 を返す（`access-control-and-roles.md` 6.4。存在を漏らさない）。
+  Rationale: U2 の独立レビューの修正必須。結び付けが先に走ると、範囲外のロールが存在しない id で 404、存在する id で 403 を受け取り、id の有無を見分けられる。優先順の1か所で直すと、U3 以降の案件・契約のルートも同じに守られる。
+  Alternatives: 各コントローラーでモデルを自分で探す（Scope は変えないが、ルートごとに書く必要があり、書き忘れると同じ漏れが起きる）。
+  Date/Author: 2026-12-21 / yamamoto（作業中の再了承。Claude Code の会話で「bootstrap に1行足す」を選んだ指示を AI が転記）
+- Decision: 入力の検査で、任意の欄（案件の概要・必要スキル・単価の下限と上限・勤務地・稼働率、クライアントの住所・社内用メモ）にもキーがあることを求める（`present`）。空の値は今までどおり空として保存する。
+  Rationale: キーを省いた編集の本文では、省いた列が今の値のまま残る。単価の片方を省くと、下限 ≤ 上限の比べが行われず、保存済みの片方と逆転した値が保存できた（U3 の独立レビュー）。画面のフォームは全欄を必ず送るので、画面の操作には影響しない。業務の規則でなく入力の形の規則で、U2 の完了済みのクライアントの入力でも、キーを省いた要求が通らなくなる。
+  Alternatives: 省いたキーを空として補う（黙って値を消すことになり、Fail Fast に反する）。比べのときだけ保存済みの値を読む（キーを省いた列が黙って残る形は変わらない）。
+  Date/Author: 2026-12-22 / AI（U3）
 
 ## Outcomes & Retrospective
 

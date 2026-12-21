@@ -105,17 +105,19 @@ function allClientContractData(array $prefixes, int $status): array
     return $view;
 }
 
-// ユーザーの作り方・viewAny の応答・view の応答
+// ユーザーの作り方・viewAny の応答・view の応答・作成と編集を許すか（ExecPlan 011。CLIENT_CONTRACT_EDITABLE_MODELS のモデルで）
 dataset('見る人', [
     'オーナー' => [
         fn (UserFactory $factory): UserFactory => $factory->owner(),
         200,
         allClientContractData(['別人の '], 200),
+        true,
     ],
     'エージェント' => [
         fn (UserFactory $factory): UserFactory => $factory->agent(),
         200,
         allClientContractData(['別人の '], 200),
+        true,
     ],
     'エンジニア' => [
         fn (UserFactory $factory): UserFactory => $factory->engineer(),
@@ -125,21 +127,25 @@ dataset('見る人', [
             '自分の契約の Contract（agent_engineer）' => 200,
             '自分の契約の Contract（client_engineer_direct）' => 200,
         ],
+        false,
     ],
     'Engineer の無いエンジニア' => [
         fn (UserFactory $factory): UserFactory => $factory->engineerRoleOnly(),
         403,
         allClientContractData(['別人の '], 404),
+        false,
     ],
     'クライアント担当者' => [
         fn (UserFactory $factory): UserFactory => $factory->clientContact(),
         403,
         allClientContractData(['別人の ', '自社の '], 404),
+        false,
     ],
     'Engineer を持つクライアント担当者' => [
         fn (UserFactory $factory): UserFactory => $factory->clientContact()->has(Engineer::factory()),
         403,
         allClientContractData(['別人の ', '自分の契約の ', '自社の '], 404),
+        false,
     ],
 ]);
 
@@ -167,15 +173,21 @@ test('1件（view）は、オーナーとエージェントに全件、エンジ
     expect($statuses)->toBe($view);
 })->with('見る人');
 
-test('作成・編集・削除は、自分の行でも、どのロールにも許さない', function (Closure $state) {
+// 作成・編集を許すモデル（ExecPlan 011。U2 でクライアント、U3 で案件。access-control-and-roles.md「3.1」「3.2」）。
+// 許すロールは「見る人」の4つ目の値。エンジニアの自分の契約の案件の view が 404 のままなことは、上の view の表が確かめる
+const CLIENT_CONTRACT_EDITABLE_MODELS = [Client::class, Project::class];
+
+test('作成・編集は、オーナーとエージェントにクライアントと案件だけを許し、ほかは自分の行でも 403。削除はどのロールにも許さない', function (Closure $state, int $viewAny, array $view, bool $isEditor) {
     /** @var Closure(UserFactory): UserFactory $state */
     $user = $state(User::factory())->createOne();
 
     foreach (CLIENT_CONTRACT_MODELS as $model) {
-        expect(PolicyProbe::status($user, 'create', $model))->toBe(403, $model);
+        $expected = $isEditor && in_array($model, CLIENT_CONTRACT_EDITABLE_MODELS, true) ? 200 : 403;
+        expect(PolicyProbe::status($user, 'create', $model))->toBe($expected, $model);
     }
     foreach (clientContractDataFor($user) as $name => $target) {
-        expect(PolicyProbe::status($user, 'update', $target))->toBe(403, $name)
+        $expected = $isEditor && in_array($target::class, CLIENT_CONTRACT_EDITABLE_MODELS, true) ? 200 : 403;
+        expect(PolicyProbe::status($user, 'update', $target))->toBe($expected, $name)
             ->and(PolicyProbe::status($user, 'delete', $target))->toBe(403, $name);
     }
 })->with('見る人');

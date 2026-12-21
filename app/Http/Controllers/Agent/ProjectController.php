@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Http\Controllers\Agent;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\ProjectRequest;
+use App\Models\Client;
+use App\Models\Project;
+use App\View\Notice;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
+
+/**
+ * 案件の登録・詳細・編集（ExecPlan 011 U3。requirements.md「3.3」「4.5.2」）。
+ *
+ * ルートのロールの制限（オーナーとエージェント）に加えて、どの操作も Policy を通す（登録と編集は ProjectRequest）。
+ * 持ち主のクライアントはルートから取り、本文の client_id は使わない。編集でクライアントは変えない。削除は作らない（ExecPlan 011 の Scope Boundary）
+ */
+final class ProjectController extends Controller
+{
+    public function create(Client $client): View
+    {
+        Gate::authorize('create', Project::class);
+
+        return view('agent.projects.create', ['client' => $client]);
+    }
+
+    public function store(ProjectRequest $request, Client $client): RedirectResponse
+    {
+        $project = $client->projects()->create($request->validated());
+
+        return redirect()->route('agent.clients.projects.show', $project)->with(Notice::SESSION_KEY, '案件を登録しました。');
+    }
+
+    public function show(Project $project): View
+    {
+        Gate::authorize('view', $project);
+
+        $project->load(['client' => fn ($query) => $query->select(['id', 'name'])]);
+
+        return view('agent.projects.show', ['project' => $project]);
+    }
+
+    public function edit(Project $project): View
+    {
+        Gate::authorize('update', $project);
+
+        $project->load(['client' => fn ($query) => $query->select(['id', 'name'])]);
+
+        return view('agent.projects.edit', ['project' => $project]);
+    }
+
+    public function update(ProjectRequest $request, Project $project): RedirectResponse
+    {
+        $project->update($request->validated());
+
+        return redirect()->route('agent.clients.projects.show', $project)->with(Notice::SESSION_KEY, '変更を保存しました。');
+    }
+}
