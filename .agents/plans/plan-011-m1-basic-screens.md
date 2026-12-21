@@ -1,6 +1,6 @@
 # クライアント → 案件 → 契約を画面で登録・閲覧でき、エンジニアが自分の契約を見られるようにする
 
-Status: in_progress
+Status: paused
 Autonomy Level: B（実行＋報告）
 Scope: `app/Http/`・`app/Actions/`・`app/Policies/`・`app/Enums/`・`app/Models/`（メソッドの追加だけ）・`app/View/`・`resources/views/`・`public/build`・`routes/web.php`・`bootstrap/app.php`（ミドルウェアの優先順だけ）・`config/app.php`・`config/database.php`（どちらも時間帯だけ）・`database/seeders/`・`database/factories/`・`lang/`・`tests/`・`docs/setup/development.md`（開発用のデータの説明だけ）
 Excluded: `Scope Boundary` の「やらないこと」、`docs/`（上の1つを除く）と `AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`config/`（2つのファイルの時間帯を除く）、`database/migrations/`、`composer.json`・`package.json` とロックファイル
@@ -111,7 +111,7 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
 - [x] U3: （2026-12-22 00:30 JST）選択欄の部品と、案件の登録（クライアントの詳細から）・詳細・編集の画面、クライアントの詳細の案件の一覧、ProjectPolicy の create・update、ProjectStatus::label() を作った。検証: `scripts/verify.sh` 全スイート通過（3a6820f、dirty: false）。レビュー: 1回目 不合格（修正必須1・推奨4。編集で単価の片方のキーを省くと下限 ≤ 上限の比べをすり抜けて保存できた）、2回目 合格（修正必須0・推奨3。lang の行の並びは直した、任意の欄にキーを求める判断は `Decision Log` に書いた、ビューの上限の数を Request の定数から渡すのは受け入れ条件の外なので見送る）。PR2 は PR1 のマージ後。
 - [x] U4: （2026-12-22 01:27 JST）案件の詳細からの契約の登録と契約の詳細の画面、ContractPolicy の create、ContractPartyType::label()、Contract の次回更新日・続きを始められる日・続きの契約のメソッド、案件とクライアントの詳細の契約の一覧を作った。U3 で見送った「入力欄の上限の数を Request の定数から渡す」を、PR1 の全体レビューの推奨に従ってクライアント・案件・契約の画面に入れた（値は変わらない）。検証: `scripts/verify.sh` 全スイート通過（8062ec5、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。一覧を2件以上で開くテストは U5 で足す、見送りの取り下げはこの行に書いた）。
 - [x] U5: （2026-12-22 02:02 JST）契約の条件の変更と途中終了の画面、ContractPolicy の update を作った。操作は外側のトランザクションで包まず、返り値から移り先と通知を作る。検証: `scripts/verify.sh` 全スイート通過（9c190b7、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。詳細の画面のコメントの直しと、拒否の経路のトランザクションの回数のテストは U6 で直す）。
-- [ ] U6: 開始前の修正の操作と画面を足し、手で作り変えた契約の後でも開発用の Seeder が止まらないようにする
+- [x] U6: （2026-12-22 02:33 JST）開始前の契約の修正（CorrectContract と画面）、`ContractRules::lockAndReload` の engineer_id の照合、DevelopmentClientSeeder の再実行の判定、development.md の1文を作った。U5 のレビューの推奨（詳細の画面のコメント、拒否の経路のトランザクションの回数のテスト。毎月1日の規則はトランザクションの前に拒否されるので回数は 0）も直した。検証: `scripts/verify.sh` 全スイート通過（f461743、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。本文の project_id の判断は `Decision Log` に書いた、コマンドなしで Seeder を呼ぶと警告が黙る件は `artisan db:seed` の経路で出るので見送る）。PR3 は PR2 のマージ後。
 - [ ] U7: エンジニアと見込みエンジニアの一覧・詳細の画面を足す
 - [ ] U8: エンジニア本人の契約の一覧・詳細の画面を足す
 - [ ] U9: エージェントの登録からエンジニアの閲覧までをブラウザで通す
@@ -183,6 +183,10 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
   Rationale: キーを省いた編集の本文では、省いた列が今の値のまま残る。単価の片方を省くと、下限 ≤ 上限の比べが行われず、保存済みの片方と逆転した値が保存できた（U3 の独立レビュー）。画面のフォームは全欄を必ず送るので、画面の操作には影響しない。業務の規則でなく入力の形の規則で、U2 の完了済みのクライアントの入力でも、キーを省いた要求が通らなくなる。
   Alternatives: 省いたキーを空として補う（黙って値を消すことになり、Fail Fast に反する）。比べのときだけ保存済みの値を読む（キーを省いた列が黙って残る形は変わらない）。
   Date/Author: 2026-12-22 / AI（U3）
+- Decision: 開始前の修正では、案件を本文の `project_id`（`exists`）から取る。選択肢は全クライアントの全案件で、「件名（クライアント名）」と出す。
+  Rationale: `project-contract-lifecycle.md` 4.3 で開始前は全項目（案件を含む）を直せると決まっており、本文から受け取るほかに無い。`Quality Gates and Review` の「持ち主と参照の値を本文から取っていないか」の例外にあたる。`ContractPolicy` の create・update はロールだけの判定で全案件に登録できるので、付け替えで権限は広がらない。同じクライアントの案件に絞るのは設計書に無い制限なので入れない。
+  Alternatives: 同じクライアントの案件だけを選択肢にする（設計書に無い業務の制限を足すことになる）。
+  Date/Author: 2026-12-22 / AI（U6）
 
 ## Outcomes & Retrospective
 
