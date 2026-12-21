@@ -51,7 +51,7 @@ bash scripts/sail-worktree-init.sh
 # 4. アプリケーションキーを作り、DB を作る
 ./vendor/bin/sail artisan key:generate
 ./vendor/bin/sail artisan migrate
-./vendor/bin/sail artisan db:seed   # 開発用の4ユーザーを作る（下の「開発用のユーザー」）
+./vendor/bin/sail artisan db:seed   # 開発用の4ユーザーと、エンジニアのデータを作る（下の「開発用のユーザー」）
 
 # 5. Node.js の依存を入れる（ビルドとブラウザテストに使う）
 ./vendor/bin/sail npm ci
@@ -75,6 +75,8 @@ bash scripts/sail-worktree-init.sh
 - オーナーとエージェントはエージェント用の入口（`/agent`）、エンジニアは `/engineer`、クライアント担当者は `/client` に着きます。ほかのロールの入口は 403 です
 - `APP_ENV` が `local`・`testing` 以外だと、何も作らずに例外で止まります。本番の最初のオーナーは `tulpa:create-owner` で作ります（[installation.md](installation.md)）
 - この表は `tests/Feature/DevelopmentUserSeederTest.php` が Seeder の値と突き合わせます。変えるときは両方を変えます
+- あわせて、エンジニア（`engineer@tulpa.test`）のプロフィール・スキルシート・元の見込みエンジニアと、まだ正式登録していない見込みエンジニア2人を作ります（`database/seeders/DevelopmentEngineerSeeder.php`）。見込みエンジニアはログインできません
+- あわせて、クライアント1社と、その担当者（`client@tulpa.test` に結ぶ）・案件1件、エンジニアのその案件の契約（エージェント - エンジニア間は条件を一度変えた2件、エージェント - クライアント間は1件。期間は最初に実行した月の3か月前の1日から1年）を作ります（`database/seeders/DevelopmentClientSeeder.php`）
 
 確認のコマンド:
 

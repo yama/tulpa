@@ -7,9 +7,10 @@ use App\Models\User;
 use Illuminate\Auth\Access\Response;
 
 /**
- * エンジニアに関するデータを見てよい範囲の、共通の判定（access-control-and-roles.md「4」）。
+ * 見てよい範囲の共通の判定（access-control-and-roles.md「4」）。オーナーとエージェントは全件、ほかのロールは一覧が 403、1件が 404。
+ * エンジニアのデータの Policy のほか、クライアント・クライアント担当者・案件・契約の Policy も継承する（名前はエンジニアのデータの由来のまま）。
  *
- * - オーナーとエージェントは全件を見てよい。ほかのロールは、一覧は 403、他人のデータは 404（同じく「6.4」）
+ * - 1件は、子の Policy が本人のデータと判定したもの（$isOwn）だけを、ロールがエンジニアのときに見せる（「6.4」）
  * - 作成・編集・削除は書かない（書かない操作は、Laravel がすべて拒否する）
  */
 abstract class EngineerDataPolicy
