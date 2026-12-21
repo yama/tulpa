@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Enums\ProjectStatus;
 use App\Models\Client;
 use App\Models\Project;
+use App\View\ProjectDisplay;
 use Closure;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
@@ -24,7 +25,10 @@ use LogicException;
  */
 final class ProjectRequest extends FormRequest
 {
-    /** 単価レンジの列（unsignedInteger）の上限 */
+    /** 単価レンジの列（unsignedInteger）の下限。業務の規則ではなく保存の制約（負の値を保存できない） */
+    public const RATE_MIN = 0;
+
+    /** 単価レンジの列（unsignedInteger）の上限。業務の規則ではなく保存の制約 */
     public const RATE_MAX = 4294967295;
 
     /** 稼働率の列（unsignedTinyInteger）の上限。業務の規則ではなく保存の制約 */
@@ -51,22 +55,25 @@ final class ProjectRequest extends FormRequest
      */
     public function rules(): array
     {
-        $rate = ['bail', 'nullable', 'integer', 'min:0', 'max:'.self::RATE_MAX];
+        // 任意の欄も present でキーを求める（空は null で送る）。キーを省いた編集は、validated() に無い列が今の値のまま残り、
+        // 単価レンジの比べを素通りして下限 > 上限を保存できてしまうため（U3 の独立レビュー）
+        $rate = ['bail', 'present', 'nullable', 'integer', 'min:'.self::RATE_MIN, 'max:'.self::RATE_MAX];
 
         return [
             'title' => ['required', 'string', 'max:'.ClientRequest::STRING_MAX],
-            'description' => ['nullable', 'string', 'max:'.ClientRequest::TEXT_MAX],
-            'skills' => ['nullable', 'string', 'max:'.ClientRequest::TEXT_MAX],
+            'description' => ['present', 'nullable', 'string', 'max:'.ClientRequest::TEXT_MAX],
+            'skills' => ['present', 'nullable', 'string', 'max:'.ClientRequest::TEXT_MAX],
             'rate_min' => $rate,
             'rate_max' => $rate,
-            'location' => ['nullable', 'string', 'max:'.ClientRequest::STRING_MAX],
-            'utilization_rate' => ['bail', 'nullable', 'integer', 'min:1', 'max:'.self::UTILIZATION_RATE_MAX],
-            'status' => ['required', Rule::enum(ProjectStatus::class)],
+            'location' => ['present', 'nullable', 'string', 'max:'.ClientRequest::STRING_MAX],
+            'utilization_rate' => ['bail', 'present', 'nullable', 'integer', 'min:1', 'max:'.self::UTILIZATION_RATE_MAX],
+            ProjectDisplay::STATE_FIELD => ['required', Rule::enum(ProjectStatus::class)],
         ];
     }
 
     /**
-     * 単価レンジの下限と上限を比べる。どちらかが空か、どちらかに誤りがあれば比べない（その欄の誤りの文が先に出る）
+     * 単価レンジの下限と上限を比べる。どちらかが空か、どちらかに誤りがあれば比べない（その欄の誤りの文が先に出る）。
+     * 下限 > 上限なら、両方の欄に同じ文を付ける（どちらを直してもよい）
      *
      * @return list<Closure(Validator): void>
      */
@@ -80,6 +87,7 @@ final class ProjectRequest extends FormRequest
 
                 if ($this->filled('rate_min') && $this->filled('rate_max') && $this->integer('rate_min') > $this->integer('rate_max')) {
                     $validator->errors()->add('rate_min', self::RATE_RANGE_MESSAGE);
+                    $validator->errors()->add('rate_max', self::RATE_RANGE_MESSAGE);
                 }
             },
         ];
@@ -91,7 +99,7 @@ final class ProjectRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'status.required' => '状態を選んでください。',
+            ProjectDisplay::STATE_FIELD.'.required' => '状態を選んでください。',
         ];
     }
 
@@ -108,7 +116,7 @@ final class ProjectRequest extends FormRequest
             'rate_max' => '単価レンジの上限',
             'location' => '勤務地',
             'utilization_rate' => '稼働率',
-            'status' => '状態',
+            ProjectDisplay::STATE_FIELD => '状態',
         ];
     }
 }

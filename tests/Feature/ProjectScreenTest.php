@@ -397,6 +397,66 @@ test('誤りの入力で編集すると、誤りの文が出て、値は変わ�
         ->and(projectRows())->toBe($before);
 })->with('invalid project input');
 
+test('単価レンジの下限が上限より大きいと、下限と上限の両方の欄に誤りの印と文が付く', function () {
+    $client = Client::factory()->createOne();
+    actingAs(projectEditor());
+
+    $html = (string) from(route('agent.clients.projects.create', $client))->followingRedirects()
+        ->post(route('agent.clients.projects.store', $client), [...PROJECT_INPUT, 'rate_min' => '800001', 'rate_max' => '800000'])
+        ->assertOk()->getContent();
+
+    foreach (['rate_min', 'rate_max'] as $field) {
+        expect($html)->toContain('aria-invalid="true" aria-describedby="error-'.$field.'"')
+            ->and($html)->toContain('<p id="error-'.$field.'" role="alert" class="alert alert-error">'.ProjectRequest::RATE_RANGE_MESSAGE.'</p>');
+    }
+    expect(Project::query()->count())->toBe(0);
+});
+
+// 本文から省いた欄（任意の欄も、キーが無ければ誤り。省いた列が今の値のまま残るのを防ぐ）
+dataset('omitted project field', [
+    '概要' => ['description', '概要の欄がありません。'],
+    '必要スキル' => ['skills', '必要スキルの欄がありません。'],
+    '単価レンジの下限' => ['rate_min', '単価レンジの下限の欄がありません。'],
+    '単価レンジの上限' => ['rate_max', '単価レンジの上限の欄がありません。'],
+    '勤務地' => ['location', '勤務地の欄がありません。'],
+    '稼働率' => ['utilization_rate', '稼働率の欄がありません。'],
+]);
+
+test('任意の欄のキーを本文から省くと、登録でも編集でも誤りの文が出て、行は増えず変わらない', function (string $field, string $message) {
+    $client = Client::factory()->createOne();
+    $project = Project::factory()->createOne();
+    $before = projectRows();
+    $input = PROJECT_INPUT;
+    unset($input[$field]);
+    actingAs(projectEditor());
+
+    from(route('agent.clients.projects.create', $client))->followingRedirects()
+        ->post(route('agent.clients.projects.store', $client), $input)
+        ->assertOk()->assertSee($message);
+    from(route('agent.clients.projects.edit', $project))->followingRedirects()
+        ->put(route('agent.clients.projects.update', $project), $input)
+        ->assertOk()->assertSee($message);
+
+    expect(projectRows())->toBe($before);
+})->with('omitted project field');
+
+test('単価レンジの片方を省いた編集で、保存済みの片方と逆転する値を送っても、保存されない', function (string $omitted, array $sent) {
+    /** @var array<string, string> $sent */
+    $project = Project::factory()->createOne(['rate_min' => 500000, 'rate_max' => 700000]);
+    $before = projectRows();
+    actingAs(projectEditor());
+
+    put(route('agent.clients.projects.update', $project), [
+        'title' => '変えた案件名', 'description' => null, 'skills' => null, 'location' => null, 'utilization_rate' => null,
+        'status' => 'active', ...$sent,
+    ])->assertSessionHasErrors($omitted);
+
+    expect(projectRows())->toBe($before);
+})->with([
+    '上限を省いて下限 900000' => ['rate_max', ['rate_min' => '900000']],
+    '下限を省いて上限 400000' => ['rate_min', ['rate_max' => '400000']],
+]);
+
 test('単価レンジの下限と上限の比べは、片方に誤りがあれば出さず、その欄の誤りの文だけを出す', function () {
     $client = Client::factory()->createOne();
     actingAs(projectEditor());

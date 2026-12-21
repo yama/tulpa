@@ -42,8 +42,10 @@ final class ClientRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:'.self::STRING_MAX],
-            'address' => ['nullable', 'string', 'max:'.self::STRING_MAX],
-            'notes' => ['nullable', 'string', 'max:'.self::TEXT_MAX],
+            // 任意の欄も present でキーを求める（空は null で送る）。キーを省いた編集で、その列が黙って今の値のまま残らないようにする
+            // （ProjectRequest と揃える。ExecPlan 011 U3）
+            'address' => ['present', 'nullable', 'string', 'max:'.self::STRING_MAX],
+            'notes' => ['present', 'nullable', 'string', 'max:'.self::TEXT_MAX],
         ];
     }
 

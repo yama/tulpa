@@ -213,6 +213,26 @@ test('誤りの入力で編集すると、誤りの文が出て、値は変わ�
         ->and(clientRows())->toBe($before);
 })->with('invalid client input');
 
+test('住所・社内用メモのキーを本文から省くと、登録でも編集でも誤りの文が出て、行は増えず変わらない', function (string $field, string $message) {
+    $client = Client::factory()->createOne();
+    $before = clientRows();
+    $input = CLIENT_INPUT;
+    unset($input[$field]);
+    actingAs(clientEditor());
+
+    from(route('agent.clients.create'))->followingRedirects()
+        ->post(route('agent.clients.store'), $input)
+        ->assertOk()->assertSee($message);
+    from(route('agent.clients.edit', $client))->followingRedirects()
+        ->put(route('agent.clients.update', $client), $input)
+        ->assertOk()->assertSee($message);
+
+    expect(clientRows())->toBe($before);
+})->with([
+    '住所' => ['address', '住所の欄がありません。'],
+    '社内用メモ' => ['notes', '社内用メモの欄がありません。'],
+]);
+
 test('誤りの後の編集の画面は、今の値でなく直前の入力を出す（空にして送った欄も空のまま）', function () {
     $client = Client::factory()->createOne(['name' => '元の名前', 'address' => '元の住所']);
     actingAs(clientEditor());
