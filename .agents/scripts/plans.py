@@ -54,8 +54,10 @@ STATE_RECORD_KEYS = ("Status", "Approved", "Next Actor", "GitHub")
 # 重要の ExecPlan の Scope・Excluded は、バッククォートで囲んだパスを `・` で並べた列だけ（Excluded は `なし` も可）。
 # 機械が読む値に散文を混ぜない（除く理由などは `## Scope Boundary` に書く）
 PATH_LIST_RE = re.compile(r"^`[^`\s]+`(?:・`[^`\s]+`)*$")
-# 列の各パスは正規の形だけ（`./`・先頭の `/`・`..`・`//` を拒む。merge-pr.sh は文字列で前方一致するので、同じ場所を別の書き方にさせない）
-PATH_ENTRY_RE = re.compile(r"^(?!/)(?!.*//)(?!(?:.*/)?\.\.?(?:/|$))[^`\s]+$")
+# 列の各パスは、英数字と `.`・`_`・`-` の区間を `/` で区切った形だけ（ディレクトリは末尾に `/`）。`.`・`..` の区間は不可。
+# 使える文字を列挙して、`./`・先頭の `/`・`//`・glob（`*` など）のように merge-pr.sh の前方一致と食い違う書き方を全部拒む
+PATH_SEGMENT = r"(?!\.\.?(?:/|$))[A-Za-z0-9._-]+"
+PATH_ENTRY_RE = re.compile(rf"^{PATH_SEGMENT}(?:/{PATH_SEGMENT})*/?$")
 
 # --exclude-in-flight で open PR を取る上限。取得件数がこれに達したら、取りこぼしの恐れがあるので止める
 GH_PR_LIMIT = 1000

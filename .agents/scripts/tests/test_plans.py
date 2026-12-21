@@ -199,7 +199,7 @@ class LintImportantFormatTest(RepoTestCase):
         return make_plan(status="in_progress", approved="2026-12-21 someone", header_override=base)
 
     def test_path_lists_pass(self) -> None:
-        for excluded in ("`docs/`", "なし", "`docs/`・`config/auth.php`"):
+        for excluded in ("`docs/`", "なし", "`docs/`・`config/auth.php`", "`.github/workflows/ci.yml`・`app/.env`"):
             with self.subTest(excluded=excluded):
                 self.write("plan-003-a.md", self.important(Excluded=excluded))
                 code, out, _ = self.run_cli("lint")
@@ -209,7 +209,9 @@ class LintImportantFormatTest(RepoTestCase):
         for key, value in (("Scope", "`app/`（`app/Auth/` を除く）"), ("Scope", "テスト"), ("Scope", "なし"),
                            ("Excluded", "`docs/`、`config/`"), ("Excluded", "`Scope Boundary` の「やらないこと」"),
                            ("Scope", "`./app/`"), ("Scope", "`/app/`"), ("Excluded", "`app/../config/`"),
-                           ("Excluded", "`app//Legacy/`"), ("Excluded", "`./app/Legacy/`"), ("Scope", "`app/./x.php`")):
+                           ("Excluded", "`app//Legacy/`"), ("Excluded", "`./app/Legacy/`"), ("Scope", "`app/./x.php`"),
+                           ("Excluded", "`app/Legacy/*`"), ("Excluded", "`app/**/X.php`"), ("Scope", "`app\\Models/`"),
+                           ("Excluded", "`docs/`・`./app/Legacy/`"), ("Scope", "`app/`・`/tests/`")):
             with self.subTest(key=key, value=value):
                 self.write("plan-003-a.md", self.important(**{key: value}))
                 self.assert_lint_fails(f"重要の ExecPlan の {key} はバッククォートのパスを")
