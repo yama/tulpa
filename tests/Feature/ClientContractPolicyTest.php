@@ -53,7 +53,7 @@ function clientWithContracts(array &$ids, string $prefix, ?Engineer $engineer, ?
 
 /**
  * 別人のクライアント・担当者・案件・契約を作り、ユーザーが Engineer を持てば自分の契約（とその案件・クライアント・担当者）を、
- * ロールがクライアント担当者なら自社のクライアント・自分の担当者の行・自社の案件を作る。
+ * ロールがクライアント担当者なら自社のクライアント・自分の担当者の行・自社の案件と、その案件の別人のエンジニアの契約を作る。
  * 一覧から取り出した形（読み込んでいない関連に触ると例外になる）で、名前ごとに1件を返す
  *
  * @return array<string, Model>
@@ -66,7 +66,8 @@ function clientContractDataFor(User $user): array
         clientWithContracts($ids, '自分の契約の ', $user->engineer);
     }
     if ($user->role === UserRole::ClientContact) {
-        clientWithContracts($ids, '自社の ', null, $user);
+        // 自社の案件に別人のエンジニアの契約を置き、担当者に自社の案件の契約を見せる判定が通らないことを確かめる
+        clientWithContracts($ids, '自社の ', Engineer::factory()->createOne(), $user);
     }
 
     /** @var array<class-string<Model>, Collection<int, Model>> $loaded */
@@ -96,10 +97,8 @@ function allClientContractData(array $prefixes, int $status): array
         foreach (['Client', 'ClientContact', 'Project'] as $model) {
             $view[$prefix.$model] = $status;
         }
-        if ($prefix !== '自社の ') {
-            foreach (ContractPartyType::cases() as $type) {
-                $view[$prefix.'Contract（'.$type->value.'）'] = $status;
-            }
+        foreach (ContractPartyType::cases() as $type) {
+            $view[$prefix.'Contract（'.$type->value.'）'] = $status;
         }
     }
 
