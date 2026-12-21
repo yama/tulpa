@@ -272,3 +272,14 @@
 反映先:
 
 - [access-control-and-roles.md](./access-control-and-roles.md) の 6.6
+
+### 7.13 契約条件の値と、条件を変える日
+
+状態: `解消済み`（2026-12-21 メンテナ決定）
+
+- 単価は月額・税抜。支払いサイトは月末締めの日数。期間中に条件を変えるときの開始日は毎月1日に限る
+- 採らなかった案: 月額と時給を契約ごとに選ぶ、税込で登録する、税抜と税込を契約ごとに選ぶ、支払いサイトを自由な文章で持つ、条件を変える日を何日でもよくする
+
+反映先:
+
+- [workflows/project-contract-lifecycle.md](./workflows/project-contract-lifecycle.md) の 4.3・4.4
