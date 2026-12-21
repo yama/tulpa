@@ -54,6 +54,8 @@ STATE_RECORD_KEYS = ("Status", "Approved", "Next Actor", "GitHub")
 # 重要の ExecPlan の Scope・Excluded は、バッククォートで囲んだパスを `・` で並べた列だけ（Excluded は `なし` も可）。
 # 機械が読む値に散文を混ぜない（除く理由などは `## Scope Boundary` に書く）
 PATH_LIST_RE = re.compile(r"^`[^`\s]+`(?:・`[^`\s]+`)*$")
+# 列の各パスは正規の形だけ（`./`・先頭の `/`・`..`・`//` を拒む。merge-pr.sh は文字列で前方一致するので、同じ場所を別の書き方にさせない）
+PATH_ENTRY_RE = re.compile(r"^(?!/)(?!.*//)(?!(?:.*/)?\.\.?(?:/|$))[^`\s]+$")
 
 # --exclude-in-flight で open PR を取る上限。取得件数がこれに達したら、取りこぼしの恐れがあるので止める
 GH_PR_LIMIT = 1000
@@ -365,7 +367,9 @@ def check_header(plan: Plan) -> None:
     if h.get("レビュー強度", "").startswith("重要"):
         for key in ("Scope", "Excluded"):
             value = h.get(key, "")
-            if key in h and not (PATH_LIST_RE.match(value) or (key == "Excluded" and value == "なし")):
+            ok = (PATH_LIST_RE.match(value) and all(PATH_ENTRY_RE.match(e) for e in re.findall(r"`([^`]+)`", value))) \
+                or (key == "Excluded" and value == "なし")
+            if key in h and not ok:
                 plan.add(ln[key], RULE_STRENGTH,
                          f"重要の ExecPlan の {key} はバッククォートのパスを `・` で並べた列だけにする"
                          f"{'（または `なし`）' if key == 'Excluded' else ''}。理由や例外は `## Scope Boundary` に書く")

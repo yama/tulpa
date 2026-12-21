@@ -65,6 +65,9 @@ LEGACY_HDR='"レビュー強度": "重要 — テスト", "Scope": "`app/`", "Ex
 mkplan "{\"status\": \"in_progress\", \"approved\": \"2026-12-21 yama\", \"header_override\": {$LEGACY_HDR}}" >"$repo/.agents/plans/plan-020-legacy.md"
 WAIT_PROGRESS='"progress": ["- [x] U1: （2026-12-21 10:00 JST）最初の単位", "- [ ] U2: 次の単位"]'
 mkplan "{\"status\": \"paused\", \"approved\": \"2026-12-21 yama\", \"next_actor\": \"human — 再了承: 受け入れ条件を緩める\", $WAIT_PROGRESS, \"header_override\": {$IMP_HDR}}" >"$repo/.agents/plans/plan-021-wait.md"
+# 022 は Excluded のディレクトリを `/` なしで書いた重要（Excluded は配下も除く向きに読む）
+NOSLASH_HDR='"レビュー強度": "重要 — テスト", "Scope": "`app/`", "Excluded": "`app/Legacy`"'
+mkplan "{\"status\": \"in_progress\", \"approved\": \"2026-12-21 yama\", \"header_override\": {$NOSLASH_HDR}}" >"$repo/.agents/plans/plan-022-noslash.md"
 echo base >"$repo/docs/a.md"
 "${G[@]}" -C "$repo" add -A
 "${G[@]}" -C "$repo" commit -qm base
@@ -171,6 +174,7 @@ SHA_IMP_LANG=$(imp_branch plan/004-lang $P4 "$(done4)" app/x.php lang/ja.php)
 SHA_IMP_AUTH=$(imp_branch plan/004-auth $P4 "$(done4)" app/x.php app/Policies/XPolicy.php)
 DOWN_HDR='"レビュー強度": "標準 — 下げた", "Scope": "`app/`・`tests/`", "Excluded": "`docs/`"'
 SHA_IMP_DOWN=$(imp_branch plan/004-down $P4 "$(mkplan "{\"status\": \"done\", \"approved\": \"2026-12-21 yama\", \"header_override\": {$DOWN_HDR}}")" app/x.php lang/ja.php)
+SHA_IMP_NOSLASH=$(imp_branch plan/022-ns .agents/plans/plan-022-noslash.md "$(mkplan "{\"status\": \"done\", \"approved\": \"2026-12-21 yama\", \"header_override\": {$NOSLASH_HDR}}")" app/x.php app/Legacy/x.php)
 U2_DONE='- [x] U2: （2026-12-16 11:00 JST）次の単位'
 SHA_IMP_UNIT_DROP=$(imp_branch plan/004-unit-drop $P4 "$(done4 $'\n'"$U2_DONE" '')" app/x.php)
 SHA_IMP_UNIT_ADD=$(imp_branch plan/004-unit-add $P4 "$(done4 "$U2_DONE" "$U2_DONE"$'\n- [x] U3: （2026-12-16 12:00 JST）足した単位')" app/x.php)
@@ -525,6 +529,8 @@ elif case.startswith("imp-") or case in ("strict-ff", "strict-ls", "window-out",
         "imp-strict": ([P4, "app/x.php"], "重要"),
         "imp-comment-strict": ([P4, "app/x.php", "tests/XTest.php"], "厳格"),
         "imp-down": ([P4, "app/x.php"], "標準"),
+        "imp-down-imp": ([P4, "app/x.php"], "重要"),
+        "imp-noslash": ([".agents/plans/plan-022-noslash.md", "app/x.php", "app/Legacy/x.php"], "重要"),
         "imp-down-out": ([P4, "app/x.php", "lang/ja.php"], "標準"),
         "imp-comment-standard": ([P4, "app/x.php", "tests/XTest.php"], "標準"),
         "imp-new": ([".agents/plans/plan-010-new.md"], "重要"),
@@ -989,10 +995,12 @@ run imp-auth "$SHA_IMP_AUTH" plan/004-auth 5;          expect_merge "Scope の�
 human_case "Excluded のファイルを変える" imp-out "$SHA_IMP_OUT" plan/004-out "Excluded のファイルを変えている（docs/a.md）"
 human_case "Scope の外（Excluded でもない）のファイルを変える" imp-lang "$SHA_IMP_LANG" plan/004-lang "Excluded のファイルを変えている（lang/ja.php）"
 human_case "Scope の中の Excluded（app/Legacy/）のファイルを変える" imp-legacy "$SHA_IMP_LEGACY" plan/020-legacy "Excluded のファイルを変えている（app/Legacy/x.php）"
+human_case "Excluded に / なしで書いたディレクトリの配下を変える" imp-noslash "$SHA_IMP_NOSLASH" plan/022-ns "Excluded のファイルを変えている（app/Legacy/x.php）"
 human_case "Scope に書いたファイルの名前の続き（config/app.phpx）は外" imp-file-x "$SHA_FILE_X" plan/018-x "Excluded のファイルを変えている（config/app.phpx）"
 human_case "重要から厳格へ上げる" imp-strict "$SHA_IMP_STRICT" plan/004-strict "レビュー強度が厳格の ExecPlan に結び付く"
 # 重要かどうかと Scope は origin/main から読む（head で標準に下げても、main の重要の判定と Scope で止まる）
 human_case "main で重要の ExecPlan を head で標準に下げ、合格コメントも強度: 標準" imp-down "$SHA_IMP_DOWN" plan/004-down "重要の ExecPlan に結び付くのに"
+human_case "main で重要の ExecPlan を head で標準に下げ、合格コメントは強度: 重要" imp-down-imp "$SHA_IMP_DOWN" plan/004-down "ExecPlan のレビュー強度を変えている"
 human_case "head で標準に下げ、Scope の外も変える" imp-down-out "$SHA_IMP_DOWN" plan/004-down "Excluded のファイルを変えている（lang/ja.php）"
 human_case "重要の ExecPlan に結び付くのに合格コメントが強度: 標準" imp-comment-standard "$SHA_IMP" plan/004-imp "合格コメントの強度が 標準"
 human_case "重要の ExecPlan に結び付くのに合格コメントが強度: 厳格" imp-comment-strict "$SHA_IMP" plan/004-imp "合格コメントの強度が 厳格"

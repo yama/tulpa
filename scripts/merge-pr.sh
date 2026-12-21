@@ -763,9 +763,11 @@ def plan_view(rev, path):
     return view
 
 
-def under(path, entries):
-    """entries のどれかの中にあるか（`/` で終わるものは配下、それ以外はそのファイルだけ）"""
-    return any(path.startswith(e) if e.endswith("/") else path == e for e in entries)
+def under(path, entries, subtree=False):
+    """entries のどれかの中にあるか（`/` で終わるものは配下、それ以外はそのファイルだけ）。
+    subtree なら `/` の無いものも配下を含める（Excluded は止める向きに読む）"""
+    return any(path.startswith(e) if e.endswith("/") else (path == e or (subtree and path.startswith(e + "/")))
+               for e in entries)
 
 
 def check_important(plan, base, paths, plans):
@@ -777,7 +779,7 @@ def check_important(plan, base, paths, plans):
     if base["status"] == "done" or (base["next_actor"] or "").startswith("human"):
         reasons.append("ExecPlan %s は %s で %s・%s（終わったものと人の判断を待つものは人がマージする）"
                        % (plan, COMPARE_NAME, base["status"], base["next_actor"]))
-    outside = sorted(p for p in paths if p not in plans and (not under(p, base["scope"]) or under(p, base["excluded"])))
+    outside = sorted(p for p in paths if p not in plans and (not under(p, base["scope"]) or under(p, base["excluded"], subtree=True)))
     if outside:
         reasons.append("ExecPlan %s の Scope の外か Excluded のファイルを変えている（%s）" % (plan, "、".join(outside)))
     return reasons
@@ -816,6 +818,11 @@ def check_human_needed():
     if strict:
         reasons.append("レビュー強度が厳格の ExecPlan に結び付く（%s）" % "、".join(strict))
     important = sorted(p for p in plans if "重要" in strengths[p] and p not in strict and p not in unreadable)
+    # 強度を変える PR は、変更前と変更後のどちらかが重要なら人がマージする（agent-authority.md「人が決めること」1。厳格は上で止まる）
+    changed = sorted(p for p in important if all(isinstance(v, dict) for v in views[p])
+                     and views[p][0]["strength"] != views[p][1]["strength"])
+    if changed:
+        reasons.append("ExecPlan のレビュー強度を変えている（%s）" % "、".join(changed))
     for plan in important:
         reasons.extend(check_important(plan, views[plan][0], paths, plans))
 

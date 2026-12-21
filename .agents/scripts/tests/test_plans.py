@@ -207,7 +207,9 @@ class LintImportantFormatTest(RepoTestCase):
 
     def test_prose_fails(self) -> None:
         for key, value in (("Scope", "`app/`（`app/Auth/` を除く）"), ("Scope", "テスト"), ("Scope", "なし"),
-                           ("Excluded", "`docs/`、`config/`"), ("Excluded", "`Scope Boundary` の「やらないこと」")):
+                           ("Excluded", "`docs/`、`config/`"), ("Excluded", "`Scope Boundary` の「やらないこと」"),
+                           ("Scope", "`./app/`"), ("Scope", "`/app/`"), ("Excluded", "`app/../config/`"),
+                           ("Excluded", "`app//Legacy/`"), ("Excluded", "`./app/Legacy/`"), ("Scope", "`app/./x.php`")):
             with self.subTest(key=key, value=value):
                 self.write("plan-003-a.md", self.important(**{key: value}))
                 self.assert_lint_fails(f"重要の ExecPlan の {key} はバッククォートのパスを")
