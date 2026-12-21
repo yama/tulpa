@@ -49,6 +49,7 @@ import json
 import re
 import subprocess
 import sys
+import types
 
 # --- このファイルに持つ一覧（環境変数で変えない） -------------------------------
 
@@ -720,106 +721,46 @@ def protected(path):
     return False
 
 
-HEADER_LINE = re.compile(r"^([^:\n]+):[ \t]*(.*)$")
-# 了承の範囲を決める状態行の項目（PLANS.md「了承の効力」）。重要の PR では origin/main と head で同じでなければならない
-APPROVED_SCOPE_KEYS = ("Autonomy Level", "Scope", "Excluded", "レビュー強度", "Depends On")
-# 了承の範囲を決める節（PLANS.md「了承の効力」）。重要の PR では origin/main と head で同じでなければならない
-APPROVED_SECTIONS = ("Autonomy and Stop Conditions",)
-# ファイル全体から強度の行を探すときは、Python の splitlines() が行の区切りと見なす文字をすべて区切りにする。
-# 改ページ（\f）や U+2028 を入れて状態行の窓（3〜12行目）から強度を押し出しても、厳格・重要を見落とさないため
-ANY_LINE_BREAK = re.compile(r"\r\n|[\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]")
-STRENGTH_WORDS = ("厳格", "重要", "標準")
+PLANS_SCRIPT = ".agents/scripts/plans.py"
+# 重要でも人のマージにする、認証・認可のパス（PLANS.md「レビュー強度」の厳格 1。Scope が `app/` のように広くても、ここに触れたら人）
+AUTH_PATHS = ["app/Policies/", "app/Http/Middleware/", "routes/", "bootstrap/app.php", "config/auth.php"]
+# 重要の自律マージを許す head の ExecPlan の状態（PLANS.md「状態の表」の「全単位の完了」と「PR 分割の区切り」）
+MERGEABLE_STATES = [("done", "なし"), ("paused", "AI")]
+PLANS_MODULE = {}
 
 
-def plan_lines(text):
-    """plans.py と同じ行の分け方（`\r\n` を `\n` にしてから `\n` だけで分ける）"""
-    return text.replace("\r\n", "\n").split("\n")
+def plans_module():
+    """origin/main の plans.py を読み込む（作業ブランチで書き換えた読み方で自分を通さないため）。
+    無い・approval_view が無い・読み込めないときは None（結び付く ExecPlan は読めないとして人のマージにする）"""
+    if "loaded" not in PLANS_MODULE:
+        PLANS_MODULE["loaded"] = None
+        src = file_at(COMPARE_REF, PLANS_SCRIPT)
+        if src is not None:
+            module = types.ModuleType("merge_pr_plans")
+            module.__file__ = "%s:%s" % (COMPARE_NAME, PLANS_SCRIPT)
+            sys.modules[module.__name__] = module   # dataclass が自分のモジュールを引くため
+            try:
+                exec(compile(src, module.__file__, "exec"), module.__dict__)
+            except Exception as error:   # 読み込めないことは表示して人のマージへ倒す
+                notes.append("%s を読み込めない（%s）" % (module.__file__, error))
+                module = None
+            if module is not None and callable(getattr(module, "approval_view", None)):
+                PLANS_MODULE["loaded"] = module
+    return PLANS_MODULE["loaded"]
 
 
-def plan_header(rev, path):
-    """その版の ExecPlan の状態行（3〜12行目の「項目: 値」）。その版に無ければ None"""
-    out = file_at(rev, path)
-    if out is None:
+def plan_view(rev, path):
+    """その版の ExecPlan を plans.py の approval_view で読んだ結果。その版に無ければ None。読めなければ "unreadable" """
+    text = file_at(rev, path)
+    if text is None:
         return None
-    header = {}
-    for line in plan_lines(out)[2:12]:
-        match = HEADER_LINE.match(line)
-        if match and match.group(1).strip() not in header:
-            header[match.group(1).strip()] = match.group(2).strip()
-    return header
-
-
-def strength_of(header):
-    """状態行のレビュー強度の先頭の語（標準・重要・厳格）。読めなければ None"""
-    if header is None:
-        return None
-    value = header.get("レビュー強度", "")
-    for word in STRENGTH_WORDS:
-        if value.startswith(word):
-            return word
-    return None
-
-
-def plan_strengths(rev, path):
-    """その版の ExecPlan から読める強度の集合と、状態行で強度を読めたか（その版に無ければ (set(), True)）。
-    状態行（plans.py と同じ読み方）に加え、ファイル全体の `レビュー強度:` で始まる行をどの区切りでも探し、
-    見つかった語をすべて入れる（どちらかが厳格なら厳格として扱う側に倒す）"""
-    out = file_at(rev, path)
-    if out is None:
-        return set(), True
-    found = set()
-    header_word = strength_of(plan_header(rev, path))
-    if header_word:
-        found.add(header_word)
-    for line in ANY_LINE_BREAK.split(out):
-        match = re.match(r"\s*レビュー強度:\s*(\S+)", line)
-        if match:
-            found |= {w for w in STRENGTH_WORDS if match.group(1).startswith(w)}
-    return found, header_word is not None
-
-
-# コードフェンス（plans.py の FENCE_OPEN_RE・FENCE_CLOSE_RE と同じ）。フェンスの中の見出しは見出しと数えない
-FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}(?!.*`)|~{3,})")
-FENCE_CLOSE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
-
-
-def outside_fence(lines):
-    """コードフェンスの外の行だけを (行番号, 行) で返す"""
-    fence = None
-    for i, line in enumerate(lines):
-        if fence is None:
-            opened = FENCE_OPEN.match(line)
-            if opened:
-                fence = opened.group(1)
-                continue
-            yield i, line
-        else:
-            closed = FENCE_CLOSE.match(line)
-            if closed and closed.group(1)[0] == fence[0] and len(closed.group(1)) >= len(fence):
-                fence = None
-
-
-def plan_section(rev, path, title):
-    """その版の ExecPlan の `## <title>` の節の本文（フェンスの外の見出しだけを数える）。
-    無ければ None。同じ見出しの行がフェンスの内外を問わず2つ以上あれば "DUPLICATE"（比べられないので人のマージへ倒す）"""
-    out = file_at(rev, path)
-    if out is None:
-        return None
-    lines = plan_lines(out)
-    heading = "## " + title
-    if sum(1 for line in ANY_LINE_BREAK.split(out) if line.strip() == heading) > 1:
-        return "DUPLICATE"
-    headings = [(i, line) for i, line in outside_fence(lines) if line.startswith("## ")]
-    start = next((i for i, line in headings if line.strip() == heading), None)
-    if start is None:
-        return None
-    end = next((i for i, _ in headings if i > start), len(lines))
-    return "\n".join(lines[start + 1:end])
-
-
-def excluded_paths(header):
-    """Excluded にバッククォートで書いたパス（/ で終わるものは配下すべて）"""
-    return re.findall(r"`([^`\s]+)`", header.get("Excluded", ""))
+    module = plans_module()
+    if module is None:
+        return "unreadable"
+    view = module.approval_view(path, text)
+    if view["problems"] or view["strength"] is None:
+        return "unreadable"
+    return view
 
 
 def human_approved(value):
@@ -828,58 +769,42 @@ def human_approved(value):
     return bool(match and not match.group(1).startswith("AI"))
 
 
-def scope_paths(header):
-    """Scope に書いたパス（バッククォートで囲んだもの）。`/` で終わるものは配下すべて"""
-    return re.findall(r"`([^`\s]+)`", header.get("Scope", ""))
+def under(path, entries):
+    """entries のどれかの中にあるか（`/` で終わるものは配下、それ以外はそのファイルだけ）"""
+    return any(path.startswith(e) if e.endswith("/") else path == e for e in entries)
 
 
-def in_scope(path, entries):
-    for entry in entries:
-        if entry.endswith("/"):
-            if path.startswith(entry):
-                return True
-        elif path == entry:
-            return True
-    return False
-
-
-def check_important(plan, paths, plan_files):
-    """重要の ExecPlan に結び付く PR を AI がマージしてよいか（agent-authority.md「自律マージの条件」7）。欠けた理由の一覧"""
+def check_important(plan, base, head, paths, plans):
+    """重要の ExecPlan に結び付く PR を AI がマージしてよいか（agent-authority.md「自律マージの条件」7）。欠けた理由の一覧。
+    値は origin/main（人のマージで入った版）からだけ読み、head は origin/main と比べるだけにする"""
+    if len(plans) != 1:
+        return ["重要の ExecPlan の PR が、ほかの ExecPlan にも結び付く（%s）" % "、".join(sorted(plans))]
+    if base is None:
+        return ["重要の ExecPlan %s が %s に無い（了承が main に入っていない）" % (plan, COMPARE_NAME)]
     reasons = []
-    base = plan_header(COMPARE_REF, plan)
-    head = plan_header(HEAD, plan)
-    if base is None or head is None:
-        return ["重要の ExecPlan %s が %s か head に無い（了承が main に入っていない）" % (plan, COMPARE_NAME)]
-    if strength_of(base) != "重要" or strength_of(head) != "重要":
-        reasons.append("ExecPlan %s の状態行の強度が %s と head の両方で重要ではない（状態行が重要のときだけ AI がマージする）"
-                       % (plan, COMPARE_NAME))
-    if (head.get("Next Actor") or "").startswith("human"):
-        reasons.append("重要の ExecPlan %s が head で人の判断を待っている（Next Actor: %s）" % (plan, head.get("Next Actor")))
-    if base.get("Status") == "done":
-        reasons.append("重要の ExecPlan %s は %s で done（終わった ExecPlan に後から結び付く PR は人がマージする）"
-                       % (plan, COMPARE_NAME))
-    if not human_approved(base.get("Approved")):
-        reasons.append("重要の ExecPlan %s を人が了承していない（%s の Approved: %s）"
-                       % (plan, COMPARE_NAME, base.get("Approved")))
-    if base.get("Approved") != head.get("Approved"):
-        reasons.append("重要の ExecPlan %s の Approved を変えている（了承のやり直しは人がマージする）" % plan)
-    changed = [k for k in APPROVED_SCOPE_KEYS if base.get(k) != head.get(k)]
-    for title in APPROVED_SECTIONS:
-        before, after = plan_section(COMPARE_REF, plan, title), plan_section(HEAD, plan, title)
-        if "DUPLICATE" in (before, after) or before != after:
-            changed.append("## " + title)
-    if changed:
-        reasons.append("重要の ExecPlan %s の了承の範囲（%s）を変えている" % (plan, "・".join(changed)))
-    entries = scope_paths(base)
-    if not entries:
-        reasons.append("重要の ExecPlan %s の Scope からパスを読めない" % plan)
-    else:
-        outside = sorted(p for p in paths if p not in plan_files and not in_scope(p, entries))
-        if outside:
-            reasons.append("重要の ExecPlan %s の Scope の外のファイルを変えている（%s）" % (plan, "、".join(outside)))
-        excluded = sorted(p for p in paths if p not in plan_files and in_scope(p, excluded_paths(base)))
-        if excluded:
-            reasons.append("重要の ExecPlan %s の Excluded のファイルを変えている（%s）" % (plan, "、".join(excluded)))
+    if base["strength"] != "重要" or head is None or head["strength"] != "重要":
+        reasons.append("ExecPlan %s の強度が %s と head の両方で重要ではない" % (plan, COMPARE_NAME))
+    if not human_approved(base["approved"]):
+        reasons.append("ExecPlan %s を人が了承していない（%s の Approved: %s）" % (plan, COMPARE_NAME, base["approved"]))
+    if base["status"] == "done" or (base["next_actor"] or "").startswith("human"):
+        reasons.append("ExecPlan %s は %s で %s・%s（終わったものと人の判断を待つものは人がマージする）"
+                       % (plan, COMPARE_NAME, base["status"], base["next_actor"]))
+    if head is not None:
+        if (head["status"], head["next_actor"]) not in MERGEABLE_STATES:
+            reasons.append("ExecPlan %s は head で %s・%s（AI がマージするのは done・なし か paused・AI のときだけ）"
+                           % (plan, head["status"], head["next_actor"]))
+        if head["approved_text"] != base["approved_text"]:
+            reasons.append("ExecPlan %s の了承の範囲（状態の3項目と記録の節の本文のほか）を変えている" % plan)
+        cancelled = sorted(set(head["cancelled"]) - set(base["cancelled"]))
+        if cancelled:
+            reasons.append("ExecPlan %s の単位をやめている（%s）" % (plan, "、".join(cancelled)))
+    others = [p for p in paths if p not in plans]
+    outside = sorted(p for p in others if not under(p, base["scope"]) or under(p, base["excluded"]))
+    if outside:
+        reasons.append("ExecPlan %s の Scope の外か Excluded のファイルを変えている（%s）" % (plan, "、".join(outside)))
+    auth = sorted(p for p in others if under(p, AUTH_PATHS))
+    if auth:
+        reasons.append("認証・認可のファイルを変えている（%s）" % "、".join(auth))
     return reasons
 
 
@@ -907,25 +832,20 @@ def check_human_needed():
         for rev in (COMPARE_REF, HEAD):
             listing = git("ls-tree", "-r", "--name-only", rev, "--", ".agents/plans")
             plans |= {p for p in listing.splitlines() if p.startswith(prefix) and p.endswith(".md")}
-    strengths, unreadable = {}, []
-    for p in sorted(plans):
-        strengths[p] = set()
-        for rev in (COMPARE_REF, HEAD):
-            words, readable = plan_strengths(rev, p)
-            strengths[p] |= words
-            if not readable and p not in unreadable:
-                unreadable.append(p)
+    views = {p: (plan_view(COMPARE_REF, p), plan_view(HEAD, p)) for p in sorted(plans)}
+    unreadable = [p for p, pair in views.items() if "unreadable" in pair]
     if unreadable:
-        reasons.append("状態行（3〜12行目）からレビュー強度を読めない ExecPlan に結び付く（%s）" % "、".join(unreadable))
+        reasons.append("plans.py で読めない ExecPlan に結び付く（lint の問題があるか、強度が無い: %s）" % "、".join(unreadable))
+    strengths = {p: {v["strength"] for v in pair if isinstance(v, dict)} for p, pair in views.items()}
     strict = sorted(p for p in plans if "厳格" in strengths[p])
     if strict:
         reasons.append("レビュー強度が厳格の ExecPlan に結び付く（%s）" % "、".join(strict))
-    important = sorted(p for p in plans if "重要" in strengths[p] and p not in strict)
+    important = sorted(p for p in plans if "重要" in strengths[p] and p not in strict and p not in unreadable)
     for plan in important:
-        reasons.extend(check_important(plan, paths, plans))
+        reasons.extend(check_important(plan, views[plan][0], views[plan][1], paths, plans))
 
     # 合格が無いときは独立レビューの欠けとして表示済み。強度は合格コメントからだけ読む。
-    # 重要は、了承した人が居る ExecPlan に結び付くときだけ AI がマージしてよい（ExecPlan の無い重要の PR は人がマージする）
+    # 重要は、人が了承した重要の ExecPlan に結び付くときだけ AI がマージしてよい（ExecPlan の無い重要の PR は人がマージする）
     strength = STRENGTH["value"]
     if STRENGTH["passed"] and strength is None:
         reasons.append("合格コメントに「強度:」の行が無い")

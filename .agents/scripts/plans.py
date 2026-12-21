@@ -51,6 +51,18 @@ REVISION_BASE_REF = "origin/main"  # この参照に無いコミットを数え�
 # 了承の記録と同期で変わる状態行。これだけを変えるコミットは中身の直しではないので数えない
 STATE_RECORD_KEYS = ("Status", "Approved", "Next Actor", "GitHub")
 
+# 了承の範囲（PLANS.md「了承の効力」）の外にあるもの。作業中に変わってよいのは状態行のこの3項目の値と、記録の節の本文だけ。
+# approval_view がこれらを除いた残りを返し、merge-pr.sh が origin/main と head で1文字でも違えば人のマージにする
+APPROVAL_FREE_KEYS = ("Status", "Next Actor", "GitHub")
+RECORD_SECTIONS = ("Progress", "Surprises & Discoveries", "Decision Log", "Outcomes & Retrospective")
+# 重要の ExecPlan の Scope・Excluded は、バッククォートで囲んだパスを `・` で並べた列だけ（Excluded は `なし` も可）。
+# 機械が読む値に散文を混ぜない（除く理由などは `## Scope Boundary` に書く）
+PATH_LIST_RE = re.compile(r"^`[^`\s]+`(?:・`[^`\s]+`)*$")
+# 行の区切りに見える制御文字と Unicode の行区切り（タブ・改行・復帰は除く）。読み手ごとに行の数え方が変わるので、どの ExecPlan にも置かない
+INVISIBLE_BREAK_RE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\x85\u2028\u2029]")
+# やめた単位（PLANS.md「Progress の書式」: `- [x] U<n>: （日時）やめた。理由: …`）
+CANCELLED_RE = re.compile(r"^（[^）]*）\s*やめた")
+
 # --exclude-in-flight で open PR を取る上限。取得件数がこれに達したら、取りこぼしの恐れがあるので止める
 GH_PR_LIMIT = 1000
 GH_FIXTURE_ENV = "PLANS_GH_PR_LIST_FIXTURE"
@@ -253,6 +265,7 @@ def parse_plan(path: str, text: str) -> Plan:
     name = Path(path).name
     m = FILENAME_RE.match(name)
     lines = split_lines(text)
+    invisible = [i + 1 for i, line in enumerate(lines) if INVISIBLE_BREAK_RE.search(line)]
     title = lines[0][2:].strip() if lines and lines[0].startswith("# ") else ""
     plan = Plan(path=path, id=m.group(1) if m else None, title=title)
 
@@ -260,6 +273,8 @@ def parse_plan(path: str, text: str) -> Plan:
         plan.add(1, RULE_FILENAME, f"ファイル名 `{name}` が `plan-{{連番3桁}}-{{英小文字・数字・ハイフン}}.md` の形ではない")
     if not title:
         plan.add(1, RULE_HEADER, "1行目が `# タイトル` ではない")
+    for lineno in invisible:
+        plan.add(lineno, RULE_HEADER, "制御文字や Unicode の行区切り（改ページ・U+2028 など）を置かない（読み手ごとに行の数え方が変わる）")
 
     # 状態行: 2行目は空行、3〜12行目に10項目を順に置く
     if len(lines) < 2 or lines[1] != "":
@@ -358,6 +373,13 @@ def check_header(plan: Plan) -> None:
             plan.add(ln[key], RULE_HEADER, f"{key} を空や `-` にしない")
     for lineno in plan.extra_header_lines:
         plan.add(lineno, RULE_HEADER, "状態行の項目は3〜12行目に1つずつ置く（重複している）")
+    if h.get("レビュー強度", "").startswith("重要"):
+        for key in ("Scope", "Excluded"):
+            value = h.get(key, "")
+            if key in h and not (PATH_LIST_RE.match(value) or (key == "Excluded" and value == "なし")):
+                plan.add(ln[key], RULE_STRENGTH,
+                         f"重要の ExecPlan の {key} はバッククォートのパスを `・` で並べた列だけにする"
+                         f"{'（または `なし`）' if key == 'Excluded' else ''}。理由や例外は `## Scope Boundary` に書く")
     if "レビュー強度" in h and not (STRENGTH_RE.match(h["レビュー強度"]) or placeholder_ok("レビュー強度")):
         plan.add(ln["レビュー強度"], RULE_HEADER, "レビュー強度は `標準 — 理由`・`重要 — 理由`・`厳格 — 理由` のどれか")
     if "Milestone" in h and not (MILESTONE_RE.match(h["Milestone"]) or h["Milestone"] == "-"):
@@ -561,6 +583,45 @@ def check_collection(plans: list[Plan], milestones: set[str]) -> list[Problem]:
                         Problem(p.path, p.header_lines.get("Depends On", 1), RULE_DEPENDS, "依存が循環している: " + " → ".join(cycle))
                     )
     return problems
+
+
+def approval_view(path: str, text: str) -> dict:
+    """1本の ExecPlan を、merge-pr.sh の自律マージの条件 7（agent-authority.md）のために読む。git は呼ばない。
+
+    problems は、その1ファイルの lint の問題（ほかの ExecPlan・ロードマップとの照合は含めない）。
+    approved_text は、状態行の APPROVAL_FREE_KEYS の値と RECORD_SECTIONS の本文（見出し行は残す）を除いた残り。
+    これが変われば了承の範囲を変えたことになる。読み方は lint と同じ parse_plan だけを使う（読み手を2つにしない）。
+    """
+    plan = parse_plan(path, text)
+    check_header(plan)
+    check_body(plan)
+    lines = split_lines(text)
+    kept = list(lines)
+    for key in APPROVAL_FREE_KEYS:
+        lineno = plan.header_lines.get(key)
+        if lineno:
+            kept[lineno - 1] = f"{key}: "
+    headings = sorted(plan.sections.values())
+    dropped: set[int] = set()
+    for name in RECORD_SECTIONS:
+        start = plan.sections.get(name)
+        if start is None:
+            continue
+        following = next((h for h in headings if h > start), len(lines) + 1)
+        dropped.update(range(start, following - 1))  # 見出しの次の行から、次の見出しの手前まで（0始まり）
+    h = plan.header
+    strength = h.get("レビュー強度", "").split(" — ")[0]
+    return {
+        "problems": [str(p) for p in plan.problems],
+        "strength": strength if strength in ("標準", "重要", "厳格") else None,
+        "approved": h.get("Approved"),
+        "status": h.get("Status"),
+        "next_actor": h.get("Next Actor"),
+        "scope": re.findall(r"`([^`\s]+)`", h.get("Scope", "")),
+        "excluded": re.findall(r"`([^`\s]+)`", h.get("Excluded", "")),
+        "cancelled": sorted(u["id"] for u in plan.units if u["id"] and u["done"] and CANCELLED_RE.match(u["text"])),
+        "approved_text": "\n".join(line for i, line in enumerate(kept) if i not in dropped),
+    }
 
 
 def lint_texts(files: dict[str, str], roadmap_text: str | None) -> list[Problem]:
