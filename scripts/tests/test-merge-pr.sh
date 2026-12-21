@@ -34,11 +34,32 @@ mkdir -p "$repo/scripts" "$repo/.agents/plans" "$repo/docs"
 cp "$SRC" "$repo/scripts/merge-pr.sh"
 printf '# 001\n\nStatus: in_progress\nレビュー強度: 標準 — テスト\n' >"$repo/.agents/plans/plan-001-standard.md"
 printf '# 002\n\nStatus: in_progress\nレビュー強度: 厳格 — テスト\n' >"$repo/.agents/plans/plan-002-strict.md"
-# 004 は人が了承した重要、005 は AI が了承した重要（lint が拒むはずの形。merge-pr.sh でも数えない）
-IMP_BODY=$'# 004\n\nStatus: in_progress\nScope: `app/`・`tests/`\nExcluded: `docs/`\nレビュー強度: 重要 — テスト\nDepends On: なし\nApproved: 2026-12-21 yama\n\n## Progress\n\n- [ ] U1: テスト'
-printf '%s\n' "$IMP_BODY" >"$repo/.agents/plans/plan-004-important.md"
-printf '%s\n' "${IMP_BODY//2026-12-21 yama/2026-12-21 AI（独立レビュー合格）}" >"$repo/.agents/plans/plan-005-ai-approved.md"
-sed -i 's/^# 004$/# 005/' "$repo/.agents/plans/plan-005-ai-approved.md"
+# 重要の ExecPlan（agent-authority.md「自律マージの条件」7）。004 は人が了承した重要（状態行は plans.py と同じ3〜12行目の10項目）。
+# ほかは 004 から1か所だけ変えた形で、どれも AI はマージしない:
+#   005 AI の了承（lint が拒むはずの形）・006 main で done・007 Scope が13行目より後にだけある・
+#   008 Approved が13行目より後にだけある・010 Scope にバッククォートのパスが無い・011 Approved: 未・
+#   012 Approved の形が違う・013 レビュー強度が読めない・016 実在しない日付の了承・017 状態行に Scope が2つ
+IMP_BODY=$'# 004\n\nStatus: todo\nAutonomy Level: B\nScope: `app/`・`tests/`・`resources/views/x.blade.php`\nExcluded: `docs/`\nレビュー強度: 重要 — テスト\nMilestone: M1\nDepends On: なし\nApproved: 2026-12-21 yama\nNext Actor: AI\nGitHub: 未同期\n\n## Autonomy and Stop Conditions\n\n金額の計算式を変えたくなったら止める。\n\n## Progress\n\n- [ ] U1: テスト\n\n## Validation and Acceptance\n\n- [U1] テストが通る\n- [U1] 金額が税込で表示される'
+IMP_SCOPE='Scope: `app/`・`tests/`・`resources/views/x.blade.php`'
+imp_plan() { # imp_plan <連番-名前> <中身>: main に置く重要の ExecPlan
+  printf '%s\n' "${2/'# 004'/"# ${1%%-*}"}" >"$repo/.agents/plans/plan-$1.md"
+}
+imp_plan 004-important "$IMP_BODY"
+imp_plan 005-ai-approved "${IMP_BODY//2026-12-21 yama/2026-12-21 AI（独立レビュー合格）}"
+IMP_DONE_BASE=${IMP_BODY/Status: todo/Status: done}
+imp_plan 006-done "${IMP_DONE_BASE/Next Actor: AI/Next Actor: なし}"
+# 007・008: 3〜12行目の項目を「メモ: 」に替え、本文（13行目より後）にだけ置く。状態行をファイル全体から読めば通ってしまう
+IMP_LATE_SCOPE=${IMP_BODY/"$IMP_SCOPE"/'メモ: 範囲は本文'}
+imp_plan 007-scope-late "${IMP_LATE_SCOPE/'## Progress'/"$IMP_SCOPE"$'\n\n## Progress'}"
+IMP_LATE_APPROVED=${IMP_BODY/Approved: 2026-12-21 yama/'メモ: 了承は本文'}
+imp_plan 008-approved-late "${IMP_LATE_APPROVED/'## Progress'/$'Approved: 2026-12-21 yama\n\n## Progress'}"
+imp_plan 010-scope-no-path "${IMP_BODY/"$IMP_SCOPE"/'Scope: app 配下とテスト'}"
+IMP_UNAPPROVED=${IMP_BODY/Approved: 2026-12-21 yama/Approved: 未}
+imp_plan 011-unapproved "${IMP_UNAPPROVED/Next Actor: AI/Next Actor: human — 着手の了承}"
+imp_plan 012-approved-form "${IMP_BODY/Approved: 2026-12-21 yama/Approved: 2026/12/21 yama}"
+imp_plan 013-strength-unreadable "${IMP_BODY/レビュー強度: 重要 — テスト/レビュー強度: 標準 テスト}"
+imp_plan 016-approved-bad-date "${IMP_BODY/Approved: 2026-12-21 yama/Approved: 2026-02-30 yama}"
+imp_plan 017-scope-twice "${IMP_BODY/Milestone: M1/'Scope: `docs/`'}"
 echo base >"$repo/docs/a.md"
 "${G[@]}" -C "$repo" add -A
 "${G[@]}" -C "$repo" commit -qm base
@@ -130,14 +151,75 @@ imp_branch() { # imp_branch <名前> <ExecPlan> <ExecPlan の中身> <変える�
   "${G[@]}" -C "$repo" rev-parse HEAD
   "${G[@]}" -C "$repo" checkout -q main
 }
-IMP_DONE=${IMP_BODY/'- [ ] U1: テスト'/'- [x] U1: （2026-12-21 10:00 JST）テスト'}
-SHA_IMP=$(imp_branch plan/004-imp .agents/plans/plan-004-important.md "$IMP_DONE" app/x.php tests/XTest.php)
-SHA_IMP_OUT=$(imp_branch plan/004-out .agents/plans/plan-004-important.md "$IMP_DONE" app/x.php docs/a.md)
-SHA_IMP_SCOPE=$(imp_branch plan/004-scope .agents/plans/plan-004-important.md "${IMP_DONE/'Scope: `app/`・`tests/`'/'Scope: `app/`・`tests/`・`docs/`'}" app/x.php)
-SHA_IMP_APPROVED=$(imp_branch plan/004-approved .agents/plans/plan-004-important.md "${IMP_DONE/2026-12-21 yama/2026-12-22 yama}" app/x.php)
-SHA_IMP_STRICT=$(imp_branch plan/004-strict .agents/plans/plan-004-important.md "${IMP_DONE/重要 — テスト/厳格 — 上げた}" app/x.php)
-SHA_IMP_RELAX=$(imp_branch plan/004-relax .agents/plans/plan-004-important.md "${IMP_DONE/重要 — テスト/標準 — 下げた}" app/x.php)
+IMP_TICK=${IMP_BODY/'- [ ] U1: テスト'/'- [x] U1: （2026-12-21 10:00 JST）テスト'}
+IMP_TICK=${IMP_TICK/Status: todo/Status: done}
+IMP_DONE=${IMP_TICK/Next Actor: AI/Next Actor: なし}
+IMP_PLAN=.agents/plans/plan-004-important.md
+SHA_IMP=$(imp_branch plan/004-imp "$IMP_PLAN" "$IMP_DONE" app/x.php tests/XTest.php resources/views/x.blade.php)
+SHA_IMP_OUT=$(imp_branch plan/004-out "$IMP_PLAN" "$IMP_DONE" app/x.php docs/a.md)
+SHA_IMP_SCOPE=$(imp_branch plan/004-scope "$IMP_PLAN" "${IMP_DONE/"$IMP_SCOPE"/"$IMP_SCOPE"'・`docs/`'}" app/x.php)
+SHA_IMP_APPROVED=$(imp_branch plan/004-approved "$IMP_PLAN" "${IMP_DONE/2026-12-21 yama/2026-12-22 yama}" app/x.php)
+SHA_IMP_STRICT=$(imp_branch plan/004-strict "$IMP_PLAN" "${IMP_DONE/重要 — テスト/厳格 — 上げた}" app/x.php)
+SHA_IMP_RELAX=$(imp_branch plan/004-relax "$IMP_PLAN" "${IMP_DONE/重要 — テスト/標準 — 下げた}" app/x.php)
 SHA_IMP_AI=$(imp_branch plan/005-ai .agents/plans/plan-005-ai-approved.md "$(sed 's/- \[ \] U1: テスト/- [x] U1: （2026-12-21 10:00 JST）テスト/' "$repo/.agents/plans/plan-005-ai-approved.md")" app/x.php)
+# 了承の範囲の状態行（Autonomy Level・Excluded・Depends On）を1つずつ変える
+SHA_IMP_AUTONOMY=$(imp_branch plan/004-autonomy "$IMP_PLAN" "${IMP_DONE/Autonomy Level: B/Autonomy Level: A}" app/x.php)
+SHA_IMP_EXCLUDED=$(imp_branch plan/004-excluded "$IMP_PLAN" "${IMP_DONE/'Excluded: `docs/`'/'Excluded: `docs/x.md`'}" app/x.php)
+SHA_IMP_DEPENDS=$(imp_branch plan/004-depends "$IMP_PLAN" "${IMP_DONE/Depends On: なし/Depends On: 001}" app/x.php)
+# 止める条件の節と受け入れ条件（足すのは了承の範囲、消す・書き換えるのは再了承）
+SHA_IMP_STOP=$(imp_branch plan/004-stop "$IMP_PLAN" "${IMP_DONE/金額の計算式を変えたくなったら止める。/金額の計算式は AI が決めてよい。}" app/x.php)
+SHA_IMP_ACC_DEL=$(imp_branch plan/004-acc-del "$IMP_PLAN" "${IMP_DONE/$'\n- [U1] 金額が税込で表示される'/}" app/x.php)
+SHA_IMP_ACC_EDIT=$(imp_branch plan/004-acc-edit "$IMP_PLAN" "${IMP_DONE/金額が税込で表示される/金額が表示される}" app/x.php)
+SHA_IMP_ACC_ADD=$(imp_branch plan/004-acc-add "$IMP_PLAN" "$IMP_DONE"$'\n- [U1] 端数は切り捨てる' app/x.php)
+# head で paused・human（人の判断待ち）
+IMP_PAUSED=${IMP_DONE/Status: done/Status: paused}
+SHA_IMP_PAUSED=$(imp_branch plan/004-paused "$IMP_PLAN" "${IMP_PAUSED/Next Actor: なし/Next Actor: human — 再了承: 範囲を広げる}" app/x.php)
+# head が区切り（paused・AI）なら通る。作業中（in_progress・AI）・着手前（todo）は止まる
+SHA_IMP_BREAK=$(imp_branch plan/004-break "$IMP_PLAN" "${IMP_PAUSED/Next Actor: なし/Next Actor: AI}" app/x.php)
+IMP_WORKING=${IMP_DONE/Status: done/Status: in_progress}
+SHA_IMP_WORKING=$(imp_branch plan/004-working "$IMP_PLAN" "${IMP_WORKING/Next Actor: なし/Next Actor: AI}" app/x.php)
+SHA_IMP_TODO=$(imp_branch plan/004-todo "$IMP_PLAN" "${IMP_TICK/Status: done/Status: todo}" app/x.php)
+# Scope の項目が `/` で終わらなければ完全一致（`resources/views/x.blade.php` は `.bak` を含まない）・認証・認可のパス
+SHA_IMP_BAK=$(imp_branch plan/004-bak "$IMP_PLAN" "$IMP_DONE" resources/views/x.blade.php.bak)
+SHA_IMP_AUTH=$(imp_branch plan/004-auth "$IMP_PLAN" "$IMP_DONE" app/Policies/XPolicy.php)
+# main に無い重要の ExecPlan: 足す・消す・リネームする
+SHA_IMP_NEW=$(imp_branch plan/014-new .agents/plans/plan-014-new.md "${IMP_DONE/'# 004'/'# 014'}" app/x.php)
+"${G[@]}" -C "$repo" checkout -q -b plan/004-delete main
+"${G[@]}" -C "$repo" rm -q "$IMP_PLAN"; echo delete >"$repo/app.txt"
+"${G[@]}" -C "$repo" add -A; "${G[@]}" -C "$repo" commit -qm delete; "${G[@]}" -C "$repo" push -q origin plan/004-delete
+SHA_IMP_DELETE=$("${G[@]}" -C "$repo" rev-parse HEAD)
+"${G[@]}" -C "$repo" checkout -q -b feature/imp-rename main
+"${G[@]}" -C "$repo" mv "$IMP_PLAN" .agents/plans/plan-015-renamed.md
+"${G[@]}" -C "$repo" commit -qm rename; "${G[@]}" -C "$repo" push -q origin feature/imp-rename
+SHA_IMP_RENAME=$("${G[@]}" -C "$repo" rev-parse HEAD)
+"${G[@]}" -C "$repo" checkout -q main
+# main の ExecPlan に作業ブランチの名前で結び付き、head では状態だけを全単位の完了（done・なし）にする（006〜017）
+imp_side() { # imp_side <連番-名前> → SHA
+  imp_branch "plan/$1" ".agents/plans/plan-$1.md" \
+    "$(sed 's/^Status: todo$/Status: done/; s/^Next Actor: .*/Next Actor: なし/' "$repo/.agents/plans/plan-$1.md")" app/x.php
+}
+SHA_IMP_DONE_BASE=$(imp_side 006-done)
+SHA_IMP_SCOPE_LATE=$(imp_side 007-scope-late)
+SHA_IMP_APPROVED_LATE=$(imp_side 008-approved-late)
+SHA_IMP_NO_PATH=$(imp_side 010-scope-no-path)
+SHA_IMP_UNAPPROVED=$(imp_side 011-unapproved)
+SHA_IMP_FORM=$(imp_side 012-approved-form)
+SHA_IMP_UNREADABLE=$(imp_side 013-strength-unreadable)
+SHA_IMP_BAD_DATE=$(imp_side 016-approved-bad-date)
+SHA_IMP_TWICE=$(imp_side 017-scope-twice)
+# 偽の gh が返す変更ファイル（場合<TAB>ファイル[<TAB>リネーム元]）。書いていない imp- の場合は 004 と app/x.php
+P=.agents/plans
+{
+  printf 'imp-ok\t%s\n' "$IMP_PLAN" app/x.php tests/XTest.php resources/views/x.blade.php
+  printf 'imp-out\t%s\n' "$IMP_PLAN" app/x.php docs/a.md
+  printf 'imp-ai\t%s\n' "$P/plan-005-ai-approved.md" app/x.php
+  printf 'imp-bak\t%s\n' "$IMP_PLAN" resources/views/x.blade.php.bak
+  printf 'imp-auth\t%s\n' "$IMP_PLAN" app/Policies/XPolicy.php
+  printf 'imp-new\t%s\n' "$P/plan-014-new.md" app/x.php
+  printf 'imp-rename\t%s\t%s\n' "$P/plan-015-renamed.md" "$IMP_PLAN"
+  printf 'imp-rename\t%s\n' app/x.php
+  printf 'imp-side\t%s\n' app/x.php
+} >"$WORK/imp-files.tsv"
 
 # --- 偽の gh --------------------------------------------------------------------------
 # 準備に失敗したら直ちに中止する（偽の gh が置けないと、PATH の後ろの本物の gh が呼ばれる）
@@ -460,10 +542,11 @@ elif case in ("strict-touch", "strict-relax"):
 elif case == "strict-new": files = [{"filename": ".agents/plans/plan-003-new.md", "status": "added"}]
 elif case == "strict-raise": files = [{"filename": ".agents/plans/plan-001-standard.md"}]
 elif case.startswith("imp-"):
-    plan_file = ".agents/plans/plan-005-ai-approved.md" if case == "imp-ai" else ".agents/plans/plan-004-important.md"
-    files = [{"filename": plan_file}, {"filename": "app/x.php"}]
-    if case == "imp-ok": files.append({"filename": "tests/XTest.php"})
-    if case == "imp-out": files.append({"filename": "docs/a.md"})
+    # 変更ファイルは $WORK/imp-files.tsv の「場合<TAB>ファイル[<TAB>リネーム元]」の行。無ければ 004 と app/x.php
+    rows = [line.rstrip("\n").split("\t") for line in open(os.path.join(os.path.dirname(os.path.dirname(out)), "imp-files.tsv"), encoding="utf-8")]
+    files = [dict(zip(("filename", "previous_filename"), row[1:])) for row in rows if row[0] == case]
+    if not files:
+        files = [{"filename": ".agents/plans/plan-004-important.md"}, {"filename": "app/x.php"}]
     comments[1]["body"] = judge("合格", head, "強度: 厳格" if case == "imp-comment-strict" else "強度: 重要")
 elif case == "strength-important": comments[1]["body"] = judge("合格", head, "強度: 重要")
 elif case == "pass-trailing":
@@ -900,7 +983,8 @@ human_case "ExecPlan に結び付かず合格コメントが強度: 厳格" stre
 human_case "合格コメントに強度: の行が無い" strength-missing "$SHA_X" feature/x
 
 echo "== 重要の ExecPlan: 人の了承があり、了承の範囲から出ていなければ AI がマージする"
-run imp-ok "$SHA_IMP" plan/004-imp 5;              expect_merge "人が了承した重要の ExecPlan の Scope の中だけを変える" "$SHA_IMP"
+run imp-ok "$SHA_IMP" plan/004-imp 5;              expect_merge "人が了承した重要の ExecPlan の Scope の中だけを変える（Scope のファイルと完全一致を含む）" "$SHA_IMP"
+run imp-acc-add "$SHA_IMP_ACC_ADD" plan/004-acc-add 5; expect_merge "受け入れ条件を足すだけなら了承の範囲" "$SHA_IMP_ACC_ADD"
 human_case "重要の ExecPlan の Scope の外を変える" imp-out "$SHA_IMP_OUT" plan/004-out
 human_case "重要の ExecPlan の Scope を広げる" imp-scope "$SHA_IMP_SCOPE" plan/004-scope
 human_case "重要の ExecPlan の Approved を書き換える" imp-approved "$SHA_IMP_APPROVED" plan/004-approved
@@ -911,6 +995,47 @@ human_case "重要の ExecPlan でも合格コメントが強度: 厳格" imp-co
 human_case "ExecPlan に結び付かず合格コメントが強度: 重要" strength-important "$SHA_X" feature/x
 run imp-out "$SHA_IMP_OUT" plan/004-out 5;         expect_stop "Scope の外のファイルを表示する" "docs/a.md"
 run imp-ai "$SHA_IMP_AI" plan/005-ai 5;            expect_stop "AI の了承は数えない" "人が了承していない"
+
+echo "== 重要: 了承の範囲（状態行・止める条件・受け入れ条件）を変える PR は人がマージする"
+run imp-autonomy "$SHA_IMP_AUTONOMY" plan/004-autonomy 5; expect_stop "Autonomy Level を変える" "了承の範囲（Autonomy Level）"
+run imp-excluded "$SHA_IMP_EXCLUDED" plan/004-excluded 5; expect_stop "Excluded を変える" "了承の範囲（Excluded）"
+run imp-depends "$SHA_IMP_DEPENDS" plan/004-depends 5;    expect_stop "Depends On を変える" "了承の範囲（Depends On）"
+human_case "止める条件の節を変える" imp-stop "$SHA_IMP_STOP" plan/004-stop
+run imp-stop "$SHA_IMP_STOP" plan/004-stop 5;             expect_stop "止める条件の節の変更を表示する" "Autonomy and Stop Conditions"
+human_case "受け入れ条件を消す" imp-acc-del "$SHA_IMP_ACC_DEL" plan/004-acc-del
+run imp-acc-edit "$SHA_IMP_ACC_EDIT" plan/004-acc-edit 5; expect_stop "受け入れ条件を書き換える（緩める）" "金額が税込で表示される"
+
+echo "== 重要: 状態が了承の効力の外なら人がマージする"
+human_case "main で done の重要の ExecPlan に結び付く" imp-side "$SHA_IMP_DONE_BASE" plan/006-done
+run imp-side "$SHA_IMP_DONE_BASE" plan/006-done 5;        expect_stop "main で done を表示する" "done"
+run imp-break "$SHA_IMP_BREAK" plan/004-break 5;         expect_merge "head が PR 分割の区切り（paused・AI）" "$SHA_IMP_BREAK"
+human_case "head で paused・human" imp-paused "$SHA_IMP_PAUSED" plan/004-paused
+run imp-paused "$SHA_IMP_PAUSED" plan/004-paused 5;       expect_stop "paused・human を表示する" "paused・human — 再了承"
+human_case "head で in_progress・AI（作業中）" imp-working "$SHA_IMP_WORKING" plan/004-working
+run imp-working "$SHA_IMP_WORKING" plan/004-working 5;    expect_stop "in_progress・AI を表示する" "in_progress・AI"
+human_case "head で todo（着手前）" imp-todo "$SHA_IMP_TODO" plan/004-todo
+
+echo "== 重要: 了承を読めないものは数えない"
+human_case "main で Approved: 未" imp-side "$SHA_IMP_UNAPPROVED" plan/011-unapproved
+human_case "Approved の形が違う（2026/12/21）" imp-side "$SHA_IMP_FORM" plan/012-approved-form
+human_case "Approved が実在しない日付" imp-side "$SHA_IMP_BAD_DATE" plan/016-approved-bad-date
+human_case "Approved が13行目より後にだけある" imp-side "$SHA_IMP_APPROVED_LATE" plan/008-approved-late
+human_case "Scope が13行目より後にだけある" imp-side "$SHA_IMP_SCOPE_LATE" plan/007-scope-late
+run imp-side "$SHA_IMP_SCOPE_LATE" plan/007-scope-late 5; expect_stop "3〜12行目に無い Scope は読めない" "Scope を読めない"
+human_case "状態行に Scope が2つある" imp-side "$SHA_IMP_TWICE" plan/017-scope-twice
+human_case "Scope にバッククォートのパスが無い" imp-side "$SHA_IMP_NO_PATH" plan/010-scope-no-path
+run imp-side "$SHA_IMP_NO_PATH" plan/010-scope-no-path 5; expect_stop "Scope のパスを読めないと表示する" "Scope からパス"
+human_case "結び付く ExecPlan のレビュー強度を読めない" imp-side "$SHA_IMP_UNREADABLE" plan/013-strength-unreadable
+run imp-side "$SHA_IMP_UNREADABLE" plan/013-strength-unreadable 5; expect_stop "読めない強度を表示する" "レビュー強度を読めない"
+
+echo "== 重要: main に無い ExecPlan・前方一致・認証・認可のパス"
+human_case "重要の ExecPlan を足す PR" imp-new "$SHA_IMP_NEW" plan/014-new
+human_case "重要の ExecPlan を消す PR" imp-delete "$SHA_IMP_DELETE" plan/004-delete
+human_case "重要の ExecPlan をリネームする PR" imp-rename "$SHA_IMP_RENAME" feature/imp-rename
+human_case "Scope のファイルの後ろに続く名前（.bak）を変える" imp-bak "$SHA_IMP_BAK" plan/004-bak
+run imp-bak "$SHA_IMP_BAK" plan/004-bak 5;                expect_stop "前方一致で Scope に入れない" "x.blade.php.bak"
+human_case "Scope の中でも認証・認可のパスを変える" imp-auth "$SHA_IMP_AUTH" plan/004-auth
+run imp-auth "$SHA_IMP_AUTH" plan/004-auth 5;             expect_stop "認証・認可のパスを表示する" "app/Policies/XPolicy.php"
 run protected-101 "$SHA_X" feature/x 5
 case "$out" in *".github/workflows/x.yml"*) ok "101件目の守りのパスを表示（ページングして全件を見た）" ;; *) ng "101件目の守りのパスを表示しない" "$out" ;; esac
 
@@ -965,6 +1090,12 @@ PY
 have=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "protected" {print $2}' | sort)
 if [ -n "$want" ] && [ "$want" = "$have" ]; then ok "守りのパスが agent-authority.md の一覧と一致（$(printf '%s\n' "$have" | wc -l) 件）"
 else ng "守りのパスが agent-authority.md と違う" "$(diff <(printf '%s\n' "$want") <(printf '%s\n' "$have"))"; fi
+auth=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "auth" {print $2}' | sort)
+want_auth=$(sed -n '/^## 自律マージの条件/,/^## /p' "$authority" | grep -m 1 -E '^7\. ' | python3 -I -c 'import re, sys
+m = re.search(r"認証・認可のパス（([^）]*)）", sys.stdin.read())
+print("\n".join(sorted(re.findall(r"`([^`]+)`", m.group(1)))) if m else "")')
+if [ -n "$auth" ] && [ "$auth" = "$want_auth" ]; then ok "認証・認可のパスが agent-authority.md の条件7と一致（$(grep -c . <<<"$auth") 件）"
+else ng "認証・認可のパスが agent-authority.md の条件7と違う" "$(diff <(printf '%s\n' "$want_auth") <(printf '%s\n' "$auth"))"; fi
 checks=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "check" {print $2}')
 conditions=$(sed -n '/^## 自律マージの条件/,/^## /p' "$authority")
 cond3=$(grep -m 1 -E '^3\. ' <<<"$conditions")
