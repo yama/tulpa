@@ -778,17 +778,48 @@ def plan_strengths(rev, path):
     return found, header_word is not None
 
 
+# コードフェンス（plans.py の FENCE_OPEN_RE・FENCE_CLOSE_RE と同じ）。フェンスの中の見出しは見出しと数えない
+FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}(?!.*`)|~{3,})")
+FENCE_CLOSE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
+
+
+def outside_fence(lines):
+    """コードフェンスの外の行だけを (行番号, 行) で返す"""
+    fence = None
+    for i, line in enumerate(lines):
+        if fence is None:
+            opened = FENCE_OPEN.match(line)
+            if opened:
+                fence = opened.group(1)
+                continue
+            yield i, line
+        else:
+            closed = FENCE_CLOSE.match(line)
+            if closed and closed.group(1)[0] == fence[0] and len(closed.group(1)) >= len(fence):
+                fence = None
+
+
 def plan_section(rev, path, title):
-    """その版の ExecPlan の `## <title>` の節の本文（無ければ None）"""
+    """その版の ExecPlan の `## <title>` の節の本文（フェンスの外の見出しだけを数える）。
+    無ければ None。同じ見出しの行がフェンスの内外を問わず2つ以上あれば "DUPLICATE"（比べられないので人のマージへ倒す）"""
     out = file_at(rev, path)
     if out is None:
         return None
     lines = plan_lines(out)
-    start = next((i for i, line in enumerate(lines) if line.strip() == "## " + title), None)
+    heading = "## " + title
+    if sum(1 for line in ANY_LINE_BREAK.split(out) if line.strip() == heading) > 1:
+        return "DUPLICATE"
+    headings = [(i, line) for i, line in outside_fence(lines) if line.startswith("## ")]
+    start = next((i for i, line in headings if line.strip() == heading), None)
     if start is None:
         return None
-    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    end = next((i for i, _ in headings if i > start), len(lines))
     return "\n".join(lines[start + 1:end])
+
+
+def excluded_paths(header):
+    """Excluded にバッククォートで書いたパス（/ で終わるものは配下すべて）"""
+    return re.findall(r"`([^`\s]+)`", header.get("Excluded", ""))
 
 
 def human_approved(value):
@@ -819,15 +850,22 @@ def check_important(plan, paths, plan_files):
     head = plan_header(HEAD, plan)
     if base is None or head is None:
         return ["重要の ExecPlan %s が %s か head に無い（了承が main に入っていない）" % (plan, COMPARE_NAME)]
-    if strength_of(base) != strength_of(head):
-        reasons.append("重要の ExecPlan %s のレビュー強度を変えている" % plan)
+    if strength_of(base) != "重要" or strength_of(head) != "重要":
+        reasons.append("ExecPlan %s の状態行の強度が %s と head の両方で重要ではない（状態行が重要のときだけ AI がマージする）"
+                       % (plan, COMPARE_NAME))
+    if base.get("Status") == "done":
+        reasons.append("重要の ExecPlan %s は %s で done（終わった ExecPlan に後から結び付く PR は人がマージする）"
+                       % (plan, COMPARE_NAME))
     if not human_approved(base.get("Approved")):
         reasons.append("重要の ExecPlan %s を人が了承していない（%s の Approved: %s）"
                        % (plan, COMPARE_NAME, base.get("Approved")))
     if base.get("Approved") != head.get("Approved"):
         reasons.append("重要の ExecPlan %s の Approved を変えている（了承のやり直しは人がマージする）" % plan)
     changed = [k for k in APPROVED_SCOPE_KEYS if base.get(k) != head.get(k)]
-    changed += ["## " + t for t in APPROVED_SECTIONS if plan_section(COMPARE_REF, plan, t) != plan_section(HEAD, plan, t)]
+    for title in APPROVED_SECTIONS:
+        before, after = plan_section(COMPARE_REF, plan, title), plan_section(HEAD, plan, title)
+        if "DUPLICATE" in (before, after) or before != after:
+            changed.append("## " + title)
     if changed:
         reasons.append("重要の ExecPlan %s の了承の範囲（%s）を変えている" % (plan, "・".join(changed)))
     entries = scope_paths(base)
@@ -837,6 +875,9 @@ def check_important(plan, paths, plan_files):
         outside = sorted(p for p in paths if p not in plan_files and not in_scope(p, entries))
         if outside:
             reasons.append("重要の ExecPlan %s の Scope の外のファイルを変えている（%s）" % (plan, "、".join(outside)))
+        excluded = sorted(p for p in paths if p not in plan_files and in_scope(p, excluded_paths(base)))
+        if excluded:
+            reasons.append("重要の ExecPlan %s の Excluded のファイルを変えている（%s）" % (plan, "、".join(excluded)))
     return reasons
 
 

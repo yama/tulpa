@@ -43,6 +43,12 @@ sed -i 's/^# 004$/# 005/' "$repo/.agents/plans/plan-005-ai-approved.md"
 # 009 は Scope にバッククォートのパスが無い重要
 printf '# 006%s\n\nStatus: in_progress\nレビュー強度: 厳格 — 改ページ\n' "$(printf '\f%.0s' {1..12})" >"$repo/.agents/plans/plan-006-ff.md"
 printf '%s\n' "${IMP_BODY/'Scope: `app/`・`tests/`'/Scope: app 以下}" | sed 's/^# 004$/# 009/' >"$repo/.agents/plans/plan-009-noscope.md"
+# 013 は人の名前の了承の標準。014 は節のある重要。016 は題に改ページを12個入れた重要。017 は done の重要
+printf '%s\n' "${IMP_BODY/重要 — テスト/標準 — テスト}" | sed 's/^# 004$/# 013/' >"$repo/.agents/plans/plan-013-std.md"
+SEC_BODY="$IMP_BODY"$'\n\n## Autonomy and Stop Conditions\n\n- 個人情報の列を消す前に止まる\n\n## Decision Log\n\n- なし'
+printf '%s\n' "${SEC_BODY/'# 004'/'# 014'}" >"$repo/.agents/plans/plan-014-sec.md"
+printf '%s\n' "${IMP_BODY/'# 004'/"# 016$(printf '\f%.0s' {1..12})"}" >"$repo/.agents/plans/plan-016-ff.md"
+printf '%s\n' "${IMP_BODY/'Status: in_progress'/'Status: done'}" | sed 's/^# 004$/# 017/' >"$repo/.agents/plans/plan-017-done.md"
 echo base >"$repo/docs/a.md"
 "${G[@]}" -C "$repo" add -A
 "${G[@]}" -C "$repo" commit -qm base
@@ -149,6 +155,13 @@ SHA_IMP_RAISE=$(branch feature/imp-raise .agents/plans/plan-001-standard.md $'# 
 SHA_IMP_NEW=$(branch feature/imp-new .agents/plans/plan-010-new.md "${IMP_BODY/'# 004'/'# 010'}")
 SHA_IMP_NS=$(imp_branch plan/009-ns .agents/plans/plan-009-noscope.md "$(cat "$repo/.agents/plans/plan-009-noscope.md")" app/x.php)
 SHA_FF=$(branch plan/006-ff docs/a.md ff-work)
+SHA_E1=$(imp_branch plan/013-e1 .agents/plans/plan-013-std.md "$(cat "$repo/.agents/plans/plan-013-std.md")"$'\n\n## Decision Log\n\nレビュー強度: 重要 — 本文の行' app/x.php)
+SEC_FENCED="${SEC_BODY/'# 004'/'# 014'}"
+SEC_FENCED=${SEC_FENCED/$'## Autonomy and Stop Conditions\n\n- 個人情報の列を消す前に止まる'/$'```text\n## Autonomy and Stop Conditions\n\n- 個人情報の列を消す前に止まる\n\n## x\n```\n\n## Autonomy and Stop Conditions\n\n- 止まらない'}
+SHA_FENCE=$(imp_branch plan/014-fence .agents/plans/plan-014-sec.md "$SEC_FENCED" app/x.php)
+SHA_BODYSTRICT=$(branch feature/body-strict .agents/plans/plan-015-body.md $'# 015\n\nStatus: draft\nレビュー強度: 標準 — 状態行\n\n## Decision Log\n\nレビュー強度: 厳格 — 本文の行')
+SHA_IMP_FF=$(imp_branch plan/016-ff .agents/plans/plan-016-ff.md "$(cat "$repo/.agents/plans/plan-016-ff.md")" app/x.php)
+SHA_DONE=$(imp_branch plan/017-d .agents/plans/plan-017-done.md "$(cat "$repo/.agents/plans/plan-017-done.md")" app/x.php)
 SHA_LS=$(branch feature/new-ls .agents/plans/plan-011-ls.md "# 011$(printf '\u2028%.0s' {1..12})"$'\n\nStatus: draft\nレビュー強度: 厳格 — U+2028')
 SHA_OUT=$(branch feature/new-out .agents/plans/plan-012-out.md "# 012"$'\n\n'"$(printf 'Status: draft\n'; printf '注記: %s\n' {1..12}; printf 'レビュー強度: 標準 — 窓の外')")
 
@@ -472,7 +485,7 @@ elif case in ("strict-touch", "strict-relax"):
     files = [{"filename": ".agents/plans/plan-002-strict.md"}]
 elif case == "strict-new": files = [{"filename": ".agents/plans/plan-003-new.md", "status": "added"}]
 elif case == "strict-raise": files = [{"filename": ".agents/plans/plan-001-standard.md"}]
-elif case.startswith("imp-") or case in ("strict-ff", "strict-ls", "window-out"):
+elif case.startswith("imp-") or case in ("strict-ff", "strict-ls", "window-out", "body-strict"):
     P4, P5 = ".agents/plans/plan-004-important.md", ".agents/plans/plan-005-ai-approved.md"
     imp_cases = {   # 場合: (変更ファイル, 合格コメントの強度)
         "imp-ok": ([P4, "app/x.php", "tests/XTest.php"], "重要"),
@@ -493,6 +506,11 @@ elif case.startswith("imp-") or case in ("strict-ff", "strict-ls", "window-out")
         "strict-ff": (["docs/a.md"], "標準"),
         "strict-ls": ([".agents/plans/plan-011-ls.md"], "標準"),
         "window-out": ([".agents/plans/plan-012-out.md"], "標準"),
+        "imp-e1": ([".agents/plans/plan-013-std.md", "app/x.php"], "重要"),
+        "imp-fence": ([".agents/plans/plan-014-sec.md", "app/x.php"], "重要"),
+        "body-strict": ([".agents/plans/plan-015-body.md"], "標準"),
+        "imp-ff": (["app/x.php"], "重要"),
+        "imp-done": (["app/x.php"], "重要"),
     }
     names, strength = imp_cases[case]
     files = [{"filename": n} for n in names]
@@ -957,6 +975,15 @@ human_case "main の厳格の ExecPlan の題に改ページを12個入れる" s
 human_case "題に U+2028 を12個入れた厳格の ExecPlan を足す" strict-ls "$SHA_LS" feature/new-ls
 human_case "強度の行が状態行の窓（3〜12行目）の外にある" window-out "$SHA_OUT" feature/new-out
 run window-out "$SHA_OUT" feature/new-out 5;       expect_stop "窓の外の強度は読めないと表示する" "レビュー強度を読めない"
+human_case "状態行は標準で、本文に厳格の行がある" body-strict "$SHA_BODYSTRICT" feature/body-strict
+run imp-ff "$SHA_IMP_FF" plan/016-ff 5;            expect_merge "題に改ページを入れた重要の ExecPlan でも、状態行を plans.py と同じに読んでマージする" "$SHA_IMP_FF"
+
+echo "== 重要の抜け道を塞ぐ"
+human_case "人の名前で了承した標準の ExecPlan の本文に重要の行を足す" imp-e1 "$SHA_E1" plan/013-e1
+run imp-e1 "$SHA_E1" plan/013-e1 5;                 expect_stop "状態行が重要でないと表示する" "両方で重要ではない"
+human_case "コードフェンスに節の写しを置き、本物の節を変える" imp-fence "$SHA_FENCE" plan/014-fence
+human_case "done の重要の ExecPlan にブランチ名で結び付く" imp-done "$SHA_DONE" plan/017-d
+run imp-out "$SHA_IMP_OUT" plan/004-out 5;         expect_stop "Excluded のファイルを表示する" "Excluded のファイルを変えている"
 run protected-101 "$SHA_X" feature/x 5
 case "$out" in *".github/workflows/x.yml"*) ok "101件目の守りのパスを表示（ページングして全件を見た）" ;; *) ng "101件目の守りのパスを表示しない" "$out" ;; esac
 
