@@ -2,7 +2,7 @@
 
 Status: in_progress
 Autonomy Level: B（実行＋報告）
-Scope: `app/Http/`・`app/Actions/`・`app/Policies/`・`app/Enums/`・`app/Models/`（メソッドの追加だけ）・`app/View/`・`resources/views/`・`public/build`・`routes/web.php`・`config/app.php`・`config/database.php`（どちらも時間帯だけ）・`database/seeders/`・`database/factories/`・`lang/`・`tests/`・`docs/setup/development.md`（開発用のデータの説明だけ）
+Scope: `app/Http/`・`app/Actions/`・`app/Policies/`・`app/Enums/`・`app/Models/`（メソッドの追加だけ）・`app/View/`・`resources/views/`・`public/build`・`routes/web.php`・`bootstrap/app.php`（ミドルウェアの優先順だけ）・`config/app.php`・`config/database.php`（どちらも時間帯だけ）・`database/seeders/`・`database/factories/`・`lang/`・`tests/`・`docs/setup/development.md`（開発用のデータの説明だけ）
 Excluded: `Scope Boundary` の「やらないこと」、`docs/`（上の1つを除く）と `AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`config/`（2つのファイルの時間帯を除く）、`database/migrations/`、`composer.json`・`package.json` とロックファイル
 レビュー強度: 厳格 — 画面で契約の業務ルールを扱い、ロールと持ち主で閲覧と操作を制限するルートと Policy を足すため
 Milestone: M1
@@ -170,6 +170,10 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
 - Decision: 了承のときにメンテナが確かめた AI の判断は3つ。開始前の修正で開始日を今日より前へ直せる（登録と同じ規則の帰結。`project-contract-lifecycle.md` 4.3）、稼働率の保存の上限は列の型の 255、後ろの契約が月の途中に始まる場合も2つの日と続きの契約を並べて出す。
   Rationale: 設計書の決定（7.14）に無く、計画を作るときに AI が置いた判断だったため。
   Date/Author: 2026-12-21 / yamamoto（了承）
+- Decision: `Scope` に `bootstrap/app.php`（ミドルウェアの優先順だけ）を足す。ロールの制限のミドルウェアを、ルートのモデルの結び付け（`SubstituteBindings`）より前に走らせ、範囲外のロールには存在しない id でも 403 を返す（`access-control-and-roles.md` 6.4。存在を漏らさない）。
+  Rationale: U2 の独立レビューの修正必須。結び付けが先に走ると、範囲外のロールが存在しない id で 404、存在する id で 403 を受け取り、id の有無を見分けられる。優先順の1か所で直すと、U3 以降の案件・契約のルートも同じに守られる。
+  Alternatives: 各コントローラーでモデルを自分で探す（Scope は変えないが、ルートごとに書く必要があり、書き忘れると同じ漏れが起きる）。
+  Date/Author: 2026-12-21 / yamamoto（作業中の再了承。Claude Code の会話で「bootstrap に1行足す」を選んだ指示を AI が転記）
 
 ## Outcomes & Retrospective
 
