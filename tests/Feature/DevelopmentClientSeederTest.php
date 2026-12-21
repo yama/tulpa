@@ -143,6 +143,29 @@ test('agent_engineer の契約が1件だけのときに月を進めて再実行�
     '年をまたぐ' => ['2026-12-31', '2027-02-01'],
 ]);
 
+test('agent_client の契約だけを作って止まった後に月を進めて再実行すると、agent_engineer の契約も同じ期間で作られる', function () {
+    $seed = fn (): int => Artisan::call('db:seed', ['--class' => DatabaseSeeder::class, '--no-interaction' => true]);
+
+    travelTo(CarbonImmutable::parse('2026-05-20'));
+    expect($seed())->toBe(0);
+
+    // agent_engineer の契約を消し、agent_client の契約だけを作って止まった状態にする
+    $agentClient = Contract::query()->where('contract_party_type', ContractPartyType::AgentClient)->sole();
+    Contract::query()->where('contract_party_type', ContractPartyType::AgentEngineer)->get()->each->delete();
+
+    travelTo(CarbonImmutable::parse('2026-06-03'));
+    expect($seed())->toBe(0);
+
+    $agentEngineer = Contract::query()
+        ->where('contract_party_type', ContractPartyType::AgentEngineer)
+        ->orderBy('start_date')
+        ->get();
+    // 起点は今日から求め直した月（2026-03-01）ではなく、残っていた agent_client の開始日
+    expect($agentEngineer)->toHaveCount(2)
+        ->and($agentEngineer[0]->start_date->toDateString())->toBe($agentClient->start_date->toDateString())
+        ->and($agentEngineer[1]->end_date->toDateString())->toBe($agentClient->end_date->toDateString());
+});
+
 test('環境が local・testing 以外なら、直に実行しても例外になり、どのテーブルにも行が増えない', function (string $environment) {
     // 開発用のユーザーとエンジニアがいて、環境の制限だけが止める状態にする
     Artisan::call('db:seed', ['--class' => DevelopmentUserSeeder::class, '--no-interaction' => true]);

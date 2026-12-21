@@ -86,7 +86,16 @@ class DevelopmentClientSeeder extends DevelopmentSeeder
      */
     private function seedContracts(Engineer $engineer, Project $project): void
     {
-        $start = CarbonImmutable::today()->startOfMonth()->subMonths(3);
+        // 期間の起点は、どれかの契約が既にあればその最初の開始日（途中で止まった後の再実行でも、最初に実行した月に揃える）。
+        // 無ければ、今月の3か月前の1日
+        $earliest = Contract::query()
+            ->where('project_id', $project->id)
+            ->where('engineer_id', $engineer->id)
+            ->orderBy('start_date')
+            ->first();
+        $start = $earliest !== null
+            ? CarbonImmutable::parse($earliest->start_date->toDateString())
+            : CarbonImmutable::today()->startOfMonth()->subMonths(3);
         $end = $start->addYear()->subDay();
 
         $existing = fn (ContractPartyType $type) => Contract::query()
