@@ -1,13 +1,16 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Http\Requests\ClientRequest;
 use App\Models\Client;
 use App\Models\ClientContact;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\PageHeading;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\from;
@@ -52,18 +55,6 @@ function clientRequest(string $method, string $url, array $data = []): TestRespo
 }
 
 /**
- * 応答の HTML の、見出し（h1）の文字
- *
- * @param  TestResponse<Response>  $response
- */
-function clientScreenHeading(TestResponse $response): string
-{
-    expect(preg_match_all('#<h1[^>]*>(.*?)</h1>#s', (string) $response->getContent(), $matches))->toBe(1);
-
-    return $matches[1][0];
-}
-
-/**
  * クライアントの行（比べる列だけ）
  *
  * @return list<array<string, mixed>>
@@ -92,10 +83,15 @@ test('クライアントの画面は、オーナーとエージェントだけ�
     actingAs(clientEditor($role));
     $response = clientRequest($method, $url, CLIENT_INPUT);
 
-    if (in_array($role, CLIENT_SCREEN_ROLES, true)) {
-        expect($response->getStatusCode())->toBeIn([200, 302]);
-    } else {
+    if (! in_array($role, CLIENT_SCREEN_ROLES, true)) {
         $response->assertForbidden();
+    } elseif ($method === 'get') {
+        $response->assertOk();
+    } else {
+        // 登録・編集は、保存したクライアントの詳細へ移る（ログイン画面へ送られたのではない）
+        $saved = $withClient ? $client : Client::query()->whereKeyNot($client->id)->sole();
+        $response->assertRedirect(route('agent.clients.show', $saved));
+        expect($response->headers->get('Location'))->not->toContain('/login');
     }
 })->with('client routes')->with(UserRole::cases());
 
@@ -144,8 +140,8 @@ test('登録すると詳細へ移り、通知表示と保存した値が出て�
         ->assertSee('<p role="status" class="alert alert-success">クライアントを登録しました。</p>', false)
         ->assertSee(e(CLIENT_INPUT['address']), false)
         ->assertSee(e(CLIENT_INPUT['notes']), false);
-    expect(clientScreenHeading($show))->toBe(e(CLIENT_INPUT['name']))
-        ->and((string) $show->getContent())->not->toContain('<b>');
+    PageHeading::assertOne((string) $show->getContent(), CLIENT_INPUT['name']);
+    expect((string) $show->getContent())->not->toContain('<b>');
 
     // 通知は1回だけ（もう一度開くと出ない）
     get(route('agent.clients.show', $client))->assertOk()->assertDontSee('role="status"', false);
@@ -264,7 +260,49 @@ test('一覧の見出しとタイトルは「クライアント」', function ()
 
     $response = get(route('agent.clients.index'))->assertOk()->assertSee('<title>クライアント</title>', false);
 
-    expect(clientScreenHeading($response))->toBe('クライアント');
+    PageHeading::assertOne((string) $response->getContent(), 'クライアント');
+});
+
+/**
+ * 画面の中の、action が $action のフォーム（ただ1つ）の、隠し入力の名前と値。レイアウトのログアウトのフォームは数えない
+ *
+ * @param  TestResponse<Response>  $response
+ * @return array<string, string>
+ */
+function clientFormHiddenInputs(TestResponse $response, string $action): array
+{
+    $document = new DOMDocument;
+    $document->loadHTML('<?xml encoding="UTF-8">'.$response->getContent(), LIBXML_NOERROR);
+    $xpath = new DOMXPath($document);
+    $forms = $xpath->query('//form[@method="POST"][@action="'.$action.'"]');
+    expect($forms === false ? 0 : $forms->length)->toBe(1);
+
+    $inputs = [];
+    foreach ($xpath->query('//form[@action="'.$action.'"]//input[@type="hidden"]') ?: [] as $input) {
+        if ($input instanceof DOMElement) {
+            $inputs[$input->getAttribute('name')] = $input->getAttribute('value');
+        }
+    }
+
+    return $inputs;
+}
+
+test('登録の画面は、CSRF のトークンを付けて、登録のルートへ POST で送るフォームを出す', function () {
+    actingAs(clientEditor());
+
+    $inputs = clientFormHiddenInputs(get(route('agent.clients.create'))->assertOk(), route('agent.clients.store'));
+
+    expect(array_keys($inputs))->toBe(['_token'])
+        ->and($inputs['_token'])->toBe(session()->token());
+});
+
+test('編集の画面は、CSRF のトークンと PUT の指定を付けて、そのクライアントの編集のルートへ送るフォームを出す', function () {
+    $client = Client::factory()->createOne();
+    actingAs(clientEditor());
+
+    $inputs = clientFormHiddenInputs(get(route('agent.clients.edit', $client))->assertOk(), route('agent.clients.update', $client));
+
+    expect($inputs)->toBe(['_token' => session()->token(), '_method' => 'PUT']);
 });
 
 test('存在しないクライアントの詳細・編集の画面・編集は 404 で、行は増えない', function (string $method, string $name) {
@@ -289,4 +327,15 @@ test('登録と編集で、本文の id・日時は使わない', function () {
     $created = Client::query()->whereKeyNot($other->id)->sole();
     expect($created->created_at?->year)->not->toBe(2000)
         ->and($other->refresh()->name)->not->toBe(CLIENT_INPUT['name']);
+});
+
+test('ClientRequest を、クライアントを結び付けないルート（{client} が文字列のまま）で使うと、登録の判定に落とさず例外にする', function () {
+    Route::put('/client-request-probe/{client}', fn (ClientRequest $request): string => 'ok')->middleware(['web', 'auth']);
+    actingAs(clientEditor());
+
+    $response = put('/client-request-probe/1', CLIENT_INPUT);
+
+    $response->assertInternalServerError();
+    expect($response->exception)->toBeInstanceOf(LogicException::class)
+        ->and($response->exception?->getMessage())->toBe('ClientRequest を、クライアントを結び付けないルートで使っている');
 });

@@ -6,11 +6,12 @@ use App\Models\Client;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
+use LogicException;
 
 /**
  * クライアントの登録と編集の入力（ExecPlan 011 U2）。
  *
- * - 権限は入力の検査の前に Policy で判定する（登録は create、編集はルートのクライアントの update）
+ * - 権限は入力の検査の前に Policy で判定する（ルートにクライアントが無ければ create、あれば update、ほかの値は例外）
  * - 確かめるのは型と列の上限だけ（ExecPlan 011 の Decision Log）。文字列の列は255文字、text の列は16000文字
  */
 final class ClientRequest extends FormRequest
@@ -23,11 +24,15 @@ final class ClientRequest extends FormRequest
 
     public function authorize(): Response
     {
+        // 登録のルートにはクライアントが無く、編集のルートには結び付けたクライアントがある。ほかの値は使い方の誤りなので、
+        // 登録の判定に落とさず例外にする
         $client = $this->route('client');
 
-        return $client instanceof Client
-            ? Gate::inspect('update', $client)
-            : Gate::inspect('create', Client::class);
+        return match (true) {
+            $client === null => Gate::inspect('create', Client::class),
+            $client instanceof Client => Gate::inspect('update', $client),
+            default => throw new LogicException('ClientRequest を、クライアントを結び付けないルートで使っている'),
+        };
     }
 
     /**
