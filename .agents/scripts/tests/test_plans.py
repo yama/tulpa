@@ -162,7 +162,7 @@ class RepoTestCase(unittest.TestCase):
 
 
 class LintStrictApprovalTest(RepoTestCase):
-    """厳格の ExecPlan を AI が了承したらエラー（PLANS.md「レビュー強度」）。"""
+    """重要・厳格の ExecPlan を AI が了承したらエラー（PLANS.md「レビュー強度」）。"""
 
     def plan(self, strength: str, approved: str) -> str:
         return make_plan(approved=approved).replace("レビュー強度: 標準 — テスト用", f"レビュー強度: {strength}")
@@ -173,8 +173,15 @@ class LintStrictApprovalTest(RepoTestCase):
                 self.write("plan-003-a.md", self.plan("厳格 — テスト用", f"2026-12-16 {approver}"))
                 self.assert_lint_fails("厳格の ExecPlan を AI が了承している")
 
+    def test_important_approved_by_ai_fails(self) -> None:
+        for approver in ("AI", "AI（独立レビュー合格）"):
+            with self.subTest(approver=approver):
+                self.write("plan-003-a.md", self.plan("重要 — テスト用", f"2026-12-16 {approver}"))
+                self.assert_lint_fails("重要の ExecPlan を AI が了承している")
+
     def test_standard_approved_by_ai_and_strict_by_human_pass(self) -> None:
-        for strength, approver in (("標準 — テスト用", "AI（独立レビュー合格）"), ("厳格 — テスト用", "someone")):
+        for strength, approver in (("標準 — テスト用", "AI（独立レビュー合格）"), ("重要 — テスト用", "someone"),
+                                   ("厳格 — テスト用", "someone")):
             with self.subTest(strength=strength):
                 self.write("plan-003-a.md", self.plan(strength, f"2026-12-16 {approver}"))
                 code, out, _ = self.run_cli("lint")

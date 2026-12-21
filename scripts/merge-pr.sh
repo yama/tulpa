@@ -14,7 +14,7 @@
 #   `--human-instructed` でマージするときは、`origin/main` まで最新にした `main` のワークツリーから実行する
 # - 比較先: fetch した `origin/main` が、gh の向き先（origin の URL から求めた owner/name）の main と
 #   同じコミットでなければ止まる（insteadOf で fetch の取得先だけを別のリポジトリへ向けさせないため）
-# - `--human-instructed` は「人が決めること」1・2 の判定だけを外す。条件 2〜6 は確かめる
+# - `--human-instructed` は「人が決めること」1・2 と条件 7（重要の追加条件）の判定だけを外す。条件 2〜6 は確かめる
 # - 守りのパスの一覧・期待するチェック名・自動レビューはこのファイルに持つ。
 #   **環境変数で変える口は作らない**（比較先や一覧を差し替えて自分を通せないため）。
 #   `agent-authority.md` の一覧と一致することは scripts/tests/test-merge-pr.sh が確かめる
@@ -112,7 +112,6 @@ ORIGIN_URL = re.compile(r"(?:https://github\.com/|ssh://git@github\.com/|git@git
 WRITE_PERMISSIONS = ("admin", "write")
 PLAN_FILE = re.compile(r"^\.agents/plans/plan-[^/]*\.md$")
 PLAN_BRANCH = re.compile(r"^(?:plan|execplan)/([0-9]{3})-")
-STRENGTH_LINE = re.compile(r"^レビュー強度:\s*(\S.*)$", re.MULTILINE)
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 FILES_LIMIT = 3000          # pulls/<番号>/files が返す上限
 CHECKS_LIMIT = 100          # gh pr view の statusCheckRollup が返す上限
@@ -721,12 +720,81 @@ def protected(path):
     return False
 
 
-def strict_at(rev, path):
-    out = file_at(rev, path)   # その版に無ければ None。それ以外の git の失敗は Stop
+HEADER_LINE = re.compile(r"^([^:\n]+):[ \t]*(.*)$")
+# 了承の範囲を決める状態行の項目（PLANS.md「了承の効力」）。重要の PR では origin/main と head で同じでなければならない
+APPROVED_SCOPE_KEYS = ("Autonomy Level", "Scope", "Excluded", "レビュー強度", "Depends On")
+
+
+def plan_header(rev, path):
+    """その版の ExecPlan の状態行（3〜12行目の「項目: 値」）。その版に無ければ None"""
+    out = file_at(rev, path)
     if out is None:
-        return False
-    match = STRENGTH_LINE.search(out)
-    return bool(match and match.group(1).strip().startswith("厳格"))
+        return None
+    header = {}
+    for line in out.splitlines()[2:12]:
+        match = HEADER_LINE.match(line)
+        if match and match.group(1) not in header:
+            header[match.group(1).strip()] = match.group(2).strip()
+    return header
+
+
+def strength_of(header):
+    """状態行のレビュー強度の先頭の語（標準・重要・厳格）。読めなければ None"""
+    if header is None:
+        return None
+    value = header.get("レビュー強度", "")
+    for word in ("厳格", "重要", "標準"):
+        if value.startswith(word):
+            return word
+    return None
+
+
+def human_approved(value):
+    """`YYYY-MM-DD 了承者` で、了承者が AI でないもの（`未` と AI の了承は数えない）"""
+    match = re.fullmatch(r"\d{4}-\d{2}-\d{2} (\S.*)", value or "")
+    return bool(match and not match.group(1).startswith("AI"))
+
+
+def scope_paths(header):
+    """Scope に書いたパス（バッククォートで囲んだもの）。`/` で終わるものは配下すべて"""
+    return re.findall(r"`([^`\s]+)`", header.get("Scope", ""))
+
+
+def in_scope(path, entries):
+    for entry in entries:
+        if entry.endswith("/"):
+            if path.startswith(entry):
+                return True
+        elif path == entry:
+            return True
+    return False
+
+
+def check_important(plan, paths, plan_files):
+    """重要の ExecPlan に結び付く PR を AI がマージしてよいか（agent-authority.md「自律マージの条件」7）。欠けた理由の一覧"""
+    reasons = []
+    base = plan_header(COMPARE_REF, plan)
+    head = plan_header(HEAD, plan)
+    if base is None or head is None:
+        return ["重要の ExecPlan %s が %s か head に無い（了承が main に入っていない）" % (plan, COMPARE_NAME)]
+    if strength_of(base) != strength_of(head):
+        reasons.append("重要の ExecPlan %s のレビュー強度を変えている" % plan)
+    if not human_approved(base.get("Approved")):
+        reasons.append("重要の ExecPlan %s を人が了承していない（%s の Approved: %s）"
+                       % (plan, COMPARE_NAME, base.get("Approved")))
+    if base.get("Approved") != head.get("Approved"):
+        reasons.append("重要の ExecPlan %s の Approved を変えている（了承のやり直しは人がマージする）" % plan)
+    changed = [k for k in APPROVED_SCOPE_KEYS if base.get(k) != head.get(k)]
+    if changed:
+        reasons.append("重要の ExecPlan %s の了承の範囲（%s）を変えている" % (plan, "・".join(changed)))
+    entries = scope_paths(base)
+    if not entries:
+        reasons.append("重要の ExecPlan %s の Scope からパスを読めない" % plan)
+    else:
+        outside = sorted(p for p in paths if p not in plan_files and not in_scope(p, entries))
+        if outside:
+            reasons.append("重要の ExecPlan %s の Scope の外のファイルを変えている（%s）" % (plan, "、".join(outside)))
+    return reasons
 
 
 def check_human_needed():
@@ -753,15 +821,22 @@ def check_human_needed():
         for rev in (COMPARE_REF, HEAD):
             listing = git("ls-tree", "-r", "--name-only", rev, "--", ".agents/plans")
             plans |= {p for p in listing.splitlines() if p.startswith(prefix) and p.endswith(".md")}
-    strict = sorted(p for p in plans if strict_at(COMPARE_REF, p) or strict_at(HEAD, p))
+    strengths = {p: {strength_of(plan_header(COMPARE_REF, p)), strength_of(plan_header(HEAD, p))} for p in plans}
+    strict = sorted(p for p in plans if "厳格" in strengths[p])
     if strict:
         reasons.append("レビュー強度が厳格の ExecPlan に結び付く（%s）" % "、".join(strict))
+    important = sorted(p for p in plans if "重要" in strengths[p] and p not in strict)
+    for plan in important:
+        reasons.extend(check_important(plan, paths, plans))
 
-    # 合格が無いときは独立レビューの欠けとして表示済み。強度は合格コメントからだけ読む
+    # 合格が無いときは独立レビューの欠けとして表示済み。強度は合格コメントからだけ読む。
+    # 重要は、了承した人が居る ExecPlan に結び付くときだけ AI がマージしてよい（ExecPlan の無い重要の PR は人がマージする）
     strength = STRENGTH["value"]
     if STRENGTH["passed"] and strength is None:
         reasons.append("合格コメントに「強度:」の行が無い")
-    elif STRENGTH["passed"] and strength != "標準":
+    elif STRENGTH["passed"] and strength == "重要" and not important:
+        reasons.append("合格コメントの強度が 重要 で、人が了承した重要の ExecPlan に結び付かない")
+    elif STRENGTH["passed"] and strength not in ("標準", "重要"):
         reasons.append("合格コメントの強度が %s" % strength)
 
     if not reasons:

@@ -11,7 +11,7 @@ Status: todo
 Autonomy Level: B（実行＋報告）
 Scope: {触ってよい範囲}
 Excluded: {触らない範囲}
-レビュー強度: {標準 / 厳格} — {理由}
+レビュー強度: {標準 / 重要 / 厳格} — {理由}
 Milestone: {M0 / M1 / … / -}
 Depends On: {先に main へ入っている必要がある ExecPlan の連番 / なし}
 Approved: 未

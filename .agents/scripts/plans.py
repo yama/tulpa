@@ -112,7 +112,7 @@ LEGACY_PLACEHOLDER = "-"
 
 FILENAME_RE = re.compile(r"^plan-(\d{3})-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$")
 AUTONOMY_RE = re.compile(r"^[ABC](（.+）)?$")
-STRENGTH_RE = re.compile(r"^(標準|厳格) — \S.*$")
+STRENGTH_RE = re.compile(r"^(標準|重要|厳格) — \S.*$")
 MILESTONE_RE = re.compile(r"^M\d+$")
 DEPENDS_RE = re.compile(r"^\d{3}(, \d{3})*$")
 APPROVED_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \S+$")
@@ -359,7 +359,7 @@ def check_header(plan: Plan) -> None:
     for lineno in plan.extra_header_lines:
         plan.add(lineno, RULE_HEADER, "状態行の項目は3〜12行目に1つずつ置く（重複している）")
     if "レビュー強度" in h and not (STRENGTH_RE.match(h["レビュー強度"]) or placeholder_ok("レビュー強度")):
-        plan.add(ln["レビュー強度"], RULE_HEADER, "レビュー強度は `標準 — 理由` か `厳格 — 理由`")
+        plan.add(ln["レビュー強度"], RULE_HEADER, "レビュー強度は `標準 — 理由`・`重要 — 理由`・`厳格 — 理由` のどれか")
     if "Milestone" in h and not (MILESTONE_RE.match(h["Milestone"]) or h["Milestone"] == "-"):
         plan.add(ln["Milestone"], RULE_MILESTONE, "Milestone は `M<数字>` か `-`")
     if "Depends On" in h and not (h["Depends On"] == "なし" or DEPENDS_RE.match(h["Depends On"])):
@@ -372,8 +372,9 @@ def check_header(plan: Plan) -> None:
         if not ok:
             plan.add(ln["Approved"], RULE_HEADER, "Approved は `未` か `YYYY-MM-DD 了承者`（実在する日付）")
         elif (APPROVED_RE.match(ap) and ap.split(" ", 1)[1].startswith("AI")
-              and h.get("レビュー強度", "").startswith("厳格")):
-            plan.add(ln["Approved"], RULE_STRENGTH, "厳格の ExecPlan を AI が了承している（厳格の了承・再了承は人だけ）")
+              and h.get("レビュー強度", "").startswith(("重要", "厳格"))):
+            plan.add(ln["Approved"], RULE_STRENGTH,
+                     "%sの ExecPlan を AI が了承している（重要・厳格の了承・再了承は人だけ）" % h["レビュー強度"][:2])
     if "Next Actor" in h:
         na = h["Next Actor"]
         if not (na in ("AI", "なし") or NEXT_HUMAN_RE.match(na)):

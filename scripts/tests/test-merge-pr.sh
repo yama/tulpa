@@ -34,6 +34,11 @@ mkdir -p "$repo/scripts" "$repo/.agents/plans" "$repo/docs"
 cp "$SRC" "$repo/scripts/merge-pr.sh"
 printf '# 001\n\nStatus: in_progress\nレビュー強度: 標準 — テスト\n' >"$repo/.agents/plans/plan-001-standard.md"
 printf '# 002\n\nStatus: in_progress\nレビュー強度: 厳格 — テスト\n' >"$repo/.agents/plans/plan-002-strict.md"
+# 004 は人が了承した重要、005 は AI が了承した重要（lint が拒むはずの形。merge-pr.sh でも数えない）
+IMP_BODY=$'# 004\n\nStatus: in_progress\nScope: `app/`・`tests/`\nExcluded: `docs/`\nレビュー強度: 重要 — テスト\nDepends On: なし\nApproved: 2026-12-21 yama\n\n## Progress\n\n- [ ] U1: テスト'
+printf '%s\n' "$IMP_BODY" >"$repo/.agents/plans/plan-004-important.md"
+printf '%s\n' "${IMP_BODY//2026-12-21 yama/2026-12-21 AI（独立レビュー合格）}" >"$repo/.agents/plans/plan-005-ai-approved.md"
+sed -i 's/^# 004$/# 005/' "$repo/.agents/plans/plan-005-ai-approved.md"
 echo base >"$repo/docs/a.md"
 "${G[@]}" -C "$repo" add -A
 "${G[@]}" -C "$repo" commit -qm base
@@ -112,6 +117,27 @@ SHA_RELAX=$(branch feature/relax .agents/plans/plan-002-strict.md $'# 002\n\nSta
 # head 側だけが厳格: 新しい厳格の ExecPlan を足す PR と、標準から厳格へ上げる PR
 SHA_NEWSTRICT=$(branch feature/new-strict .agents/plans/plan-003-new.md $'# 003\n\nStatus: draft\nレビュー強度: 厳格 — 新しい')
 SHA_RAISE=$(branch feature/raise .agents/plans/plan-001-standard.md $'# 001\n\nStatus: in_progress\nレビュー強度: 厳格 — 上げた')
+
+# 重要の ExecPlan（agent-authority.md「自律マージの条件」7）
+imp_branch() { # imp_branch <名前> <ExecPlan> <ExecPlan の中身> <変えるファイル…> → SHA
+  local name=$1 plan=$2 body=$3; shift 3
+  "${G[@]}" -C "$repo" checkout -q -b "$name" main
+  printf '%s\n' "$body" >"$repo/$plan"
+  for f in "$@"; do mkdir -p "$repo/$(dirname "$f")"; echo "$name" >"$repo/$f"; done
+  "${G[@]}" -C "$repo" add -A
+  "${G[@]}" -C "$repo" commit -qm "$name"
+  "${G[@]}" -C "$repo" push -q origin "$name"
+  "${G[@]}" -C "$repo" rev-parse HEAD
+  "${G[@]}" -C "$repo" checkout -q main
+}
+IMP_DONE=${IMP_BODY/'- [ ] U1: テスト'/'- [x] U1: （2026-12-21 10:00 JST）テスト'}
+SHA_IMP=$(imp_branch plan/004-imp .agents/plans/plan-004-important.md "$IMP_DONE" app/x.php tests/XTest.php)
+SHA_IMP_OUT=$(imp_branch plan/004-out .agents/plans/plan-004-important.md "$IMP_DONE" app/x.php docs/a.md)
+SHA_IMP_SCOPE=$(imp_branch plan/004-scope .agents/plans/plan-004-important.md "${IMP_DONE/'Scope: `app/`・`tests/`'/'Scope: `app/`・`tests/`・`docs/`'}" app/x.php)
+SHA_IMP_APPROVED=$(imp_branch plan/004-approved .agents/plans/plan-004-important.md "${IMP_DONE/2026-12-21 yama/2026-12-22 yama}" app/x.php)
+SHA_IMP_STRICT=$(imp_branch plan/004-strict .agents/plans/plan-004-important.md "${IMP_DONE/重要 — テスト/厳格 — 上げた}" app/x.php)
+SHA_IMP_RELAX=$(imp_branch plan/004-relax .agents/plans/plan-004-important.md "${IMP_DONE/重要 — テスト/標準 — 下げた}" app/x.php)
+SHA_IMP_AI=$(imp_branch plan/005-ai .agents/plans/plan-005-ai-approved.md "$(sed 's/- \[ \] U1: テスト/- [x] U1: （2026-12-21 10:00 JST）テスト/' "$repo/.agents/plans/plan-005-ai-approved.md")" app/x.php)
 
 # --- 偽の gh --------------------------------------------------------------------------
 # 準備に失敗したら直ちに中止する（偽の gh が置けないと、PATH の後ろの本物の gh が呼ばれる）
@@ -433,6 +459,13 @@ elif case in ("strict-touch", "strict-relax"):
     files = [{"filename": ".agents/plans/plan-002-strict.md"}]
 elif case == "strict-new": files = [{"filename": ".agents/plans/plan-003-new.md", "status": "added"}]
 elif case == "strict-raise": files = [{"filename": ".agents/plans/plan-001-standard.md"}]
+elif case.startswith("imp-"):
+    plan_file = ".agents/plans/plan-005-ai-approved.md" if case == "imp-ai" else ".agents/plans/plan-004-important.md"
+    files = [{"filename": plan_file}, {"filename": "app/x.php"}]
+    if case == "imp-ok": files.append({"filename": "tests/XTest.php"})
+    if case == "imp-out": files.append({"filename": "docs/a.md"})
+    comments[1]["body"] = judge("合格", head, "強度: 厳格" if case == "imp-comment-strict" else "強度: 重要")
+elif case == "strength-important": comments[1]["body"] = judge("合格", head, "強度: 重要")
 elif case == "pass-trailing":
     # 1行目に余計な語が続く（「合格 <head> ではない」）。判定として読まない
     comments[1]["body"] = PREFIX + "合格 %s ではない\n強度: 標準" % head
@@ -865,6 +898,19 @@ human_case "新しい厳格の ExecPlan を足す（head 側だけが厳格）" 
 human_case "標準から厳格へ上げる（head 側だけが厳格）" strict-raise "$SHA_RAISE" feature/raise
 human_case "ExecPlan に結び付かず合格コメントが強度: 厳格" strength-strict "$SHA_X" feature/x
 human_case "合格コメントに強度: の行が無い" strength-missing "$SHA_X" feature/x
+
+echo "== 重要の ExecPlan: 人の了承があり、了承の範囲から出ていなければ AI がマージする"
+run imp-ok "$SHA_IMP" plan/004-imp 5;              expect_merge "人が了承した重要の ExecPlan の Scope の中だけを変える" "$SHA_IMP"
+human_case "重要の ExecPlan の Scope の外を変える" imp-out "$SHA_IMP_OUT" plan/004-out
+human_case "重要の ExecPlan の Scope を広げる" imp-scope "$SHA_IMP_SCOPE" plan/004-scope
+human_case "重要の ExecPlan の Approved を書き換える" imp-approved "$SHA_IMP_APPROVED" plan/004-approved
+human_case "重要から厳格へ上げる" imp-strict "$SHA_IMP_STRICT" plan/004-strict
+human_case "重要から標準へ下げる" imp-relax "$SHA_IMP_RELAX" plan/004-relax
+human_case "AI が了承した重要の ExecPlan" imp-ai "$SHA_IMP_AI" plan/005-ai
+human_case "重要の ExecPlan でも合格コメントが強度: 厳格" imp-comment-strict "$SHA_IMP" plan/004-imp
+human_case "ExecPlan に結び付かず合格コメントが強度: 重要" strength-important "$SHA_X" feature/x
+run imp-out "$SHA_IMP_OUT" plan/004-out 5;         expect_stop "Scope の外のファイルを表示する" "docs/a.md"
+run imp-ai "$SHA_IMP_AI" plan/005-ai 5;            expect_stop "AI の了承は数えない" "人が了承していない"
 run protected-101 "$SHA_X" feature/x 5
 case "$out" in *".github/workflows/x.yml"*) ok "101件目の守りのパスを表示（ページングして全件を見た）" ;; *) ng "101件目の守りのパスを表示しない" "$out" ;; esac
 
