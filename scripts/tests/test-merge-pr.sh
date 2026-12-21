@@ -60,6 +60,11 @@ mkplan "{\"status\": \"in_progress\", $STRICT_HDR}" '# テスト用の ExecPlan'
 mkplan '{"status": "in_progress", "header_override": {"Scope": "`app/`", "Excluded": "なし"}}' >"$repo/.agents/plans/plan-013-std.md"
 mkplan "$IMP_DONE" >"$repo/.agents/plans/plan-017-done.md"
 mkplan "{\"status\": \"in_progress\", \"approved\": \"2026-12-21 yama\", \"header_override\": {\"レビュー強度\": \"重要 — テスト\", \"Scope\": \"\`config/app.php\`・\`app/\`\", \"Excluded\": \"なし\"}}" >"$repo/.agents/plans/plan-018-file.md"
+# 020 は Scope の中に Excluded のある重要。021 は main で人の再了承を待つ重要
+LEGACY_HDR='"レビュー強度": "重要 — テスト", "Scope": "`app/`", "Excluded": "`app/Legacy/`"'
+mkplan "{\"status\": \"in_progress\", \"approved\": \"2026-12-21 yama\", \"header_override\": {$LEGACY_HDR}}" >"$repo/.agents/plans/plan-020-legacy.md"
+WAIT_PROGRESS='"progress": ["- [x] U1: （2026-12-21 10:00 JST）最初の単位", "- [ ] U2: 次の単位"]'
+mkplan "{\"status\": \"paused\", \"approved\": \"2026-12-21 yama\", \"next_actor\": \"human — 再了承: 受け入れ条件を緩める\", $WAIT_PROGRESS, \"header_override\": {$IMP_HDR}}" >"$repo/.agents/plans/plan-021-wait.md"
 echo base >"$repo/docs/a.md"
 "${G[@]}" -C "$repo" add -A
 "${G[@]}" -C "$repo" commit -qm base
@@ -166,6 +171,12 @@ SHA_IMP_INPROG=$(imp_branch plan/004-inprog $P4 "" app/x.php)
 SHA_IMP_OUT=$(imp_branch plan/004-out $P4 "$(done4)" app/x.php docs/a.md)
 SHA_IMP_LANG=$(imp_branch plan/004-lang $P4 "$(done4)" app/x.php lang/ja.php)
 SHA_IMP_AUTH=$(imp_branch plan/004-auth $P4 "$(done4)" app/x.php app/Policies/XPolicy.php)
+SHA_IMP_AUTH_MW=$(imp_branch plan/004-auth-mw $P4 "$(done4)" app/Http/Middleware/X.php)
+SHA_IMP_AUTH_ROUTES=$(imp_branch plan/004-auth-routes $P4 "$(done4)" routes/web.php)
+SHA_IMP_AUTH_BOOT=$(imp_branch plan/004-auth-boot $P4 "$(done4)" bootstrap/app.php)
+SHA_IMP_AUTH_CONF=$(imp_branch plan/004-auth-conf $P4 "$(done4)" config/auth.php)
+SHA_IMP_LEGACY=$(imp_branch plan/020-legacy .agents/plans/plan-020-legacy.md "$(mkplan "{\"status\": \"done\", \"approved\": \"2026-12-21 yama\", \"header_override\": {$LEGACY_HDR}}")" app/x.php app/Legacy/x.php)
+SHA_IMP_WAITBASE=$(imp_branch plan/021-w .agents/plans/plan-021-wait.md "$(mkplan "{\"status\": \"paused\", \"approved\": \"2026-12-21 yama\", $WAIT_PROGRESS, \"header_override\": {$IMP_HDR}}")" app/x.php)
 SHA_IMP_SCOPE=$(imp_branch plan/004-scope $P4 "$(done4 '`app/`・`tests/`' '`app/`・`tests/`・`lang/`')" app/x.php)
 SHA_IMP_EXCL=$(imp_branch plan/004-excl $P4 "$(done4 'Excluded: `docs/`' 'Excluded: `docs/`・`lang/`')" app/x.php)
 SHA_IMP_APPROVED=$(imp_branch plan/004-approved $P4 "$(done4 '2026-12-21 yama' '2026-12-22 yama')" app/x.php)
@@ -521,6 +532,12 @@ elif case.startswith("imp-") or case in ("strict-ff", "strict-ls", "window-out",
         "imp-out": ([P4, "app/x.php", "docs/a.md"], "重要"),
         "imp-lang": ([P4, "app/x.php", "lang/ja.php"], "重要"),
         "imp-auth": ([P4, "app/x.php", "app/Policies/XPolicy.php"], "重要"),
+        "imp-auth-mw": ([P4, "app/Http/Middleware/X.php"], "重要"),
+        "imp-auth-routes": ([P4, "routes/web.php"], "重要"),
+        "imp-auth-boot": ([P4, "bootstrap/app.php"], "重要"),
+        "imp-auth-conf": ([P4, "config/auth.php"], "重要"),
+        "imp-legacy": ([".agents/plans/plan-020-legacy.md", "app/x.php", "app/Legacy/x.php"], "重要"),
+        "imp-waitbase": ([".agents/plans/plan-021-wait.md", "app/x.php"], "重要"),
         "imp-scope": ([P4, "app/x.php"], "重要"),
         "imp-excl": ([P4, "app/x.php"], "重要"),
         "imp-approved": ([P4, "app/x.php"], "重要"),
@@ -997,6 +1014,16 @@ human_case "Scope の外（Excluded でもない）のファイルを変える" 
 run imp-lang "$SHA_IMP_LANG" plan/004-lang 5;          expect_stop "Scope の外のファイルを表示する" "Excluded のファイルを変えている（lang/ja.php）"
 human_case "Scope の中でも認証・認可のファイルを変える" imp-auth "$SHA_IMP_AUTH" plan/004-auth
 run imp-auth "$SHA_IMP_AUTH" plan/004-auth 5;          expect_stop "認証・認可のファイルを表示する" "認証・認可のファイルを変えている（app/Policies/XPolicy.php）"
+for auth in "mw app/Http/Middleware/X.php" "routes routes/web.php" "boot bootstrap/app.php" "conf config/auth.php"; do
+  read -r key path <<<"$auth"; var=SHA_IMP_AUTH_$(printf '%s' "$key" | tr a-z A-Z)
+  human_case "認証・認可のファイル $path を変える" "imp-auth-$key" "${!var}" "plan/004-auth-$key" "認証・認可のファイルを変えている（$path）"
+done
+# merge-pr.sh の認証・認可のパスは agent-authority.md 条件 7 の列と同じ
+code_auth=$(grep -o '^AUTH_PATHS = \[.*\]' "$REPO_ROOT/scripts/merge-pr.sh" | grep -o '"[^"]*"' | tr -d '"' | sort | tr '\n' ' ')
+doc_auth=$(grep -o '認証・認可のパス（[^）]*）' "$REPO_ROOT/.agents/knowledge/agent-authority.md" | head -1 | grep -o '`[^`]*`' | tr -d '`' | sort | tr '\n' ' ')
+if [ -n "$code_auth" ] && [ "$code_auth" = "$doc_auth" ]; then ok "認証・認可のパスが merge-pr.sh と agent-authority.md で同じ"
+else ng "認証・認可のパスが merge-pr.sh と agent-authority.md で違う" "コード: $code_auth / 文書: $doc_auth"; fi
+human_case "Scope の中の Excluded（app/Legacy/）のファイルを変える" imp-legacy "$SHA_IMP_LEGACY" plan/020-legacy "Excluded のファイルを変えている（app/Legacy/x.php）"
 human_case "Scope に書いたファイルの名前の続き（config/app.phpx）は外" imp-file-x "$SHA_FILE_X" plan/018-x
 human_case "Scope を広げる" imp-scope "$SHA_IMP_SCOPE" plan/004-scope
 human_case "Excluded を変える" imp-excl "$SHA_IMP_EXCL" plan/004-excl
@@ -1014,6 +1041,7 @@ run imp-accept "$SHA_IMP_ACCEPT" plan/004-accept 5;    expect_stop "了承の範
 human_case "単位をやめる" imp-cancel "$SHA_IMP_CANCEL" plan/004-cancel
 run imp-cancel "$SHA_IMP_CANCEL" plan/004-cancel 5;    expect_stop "やめた単位を表示する" "単位をやめている（U2）"
 human_case "head で人の再了承を待つ" imp-wait "$SHA_IMP_WAIT" plan/004-wait
+human_case "main で人の再了承を待つ ExecPlan を、head で paused・AI に戻す" imp-waitbase "$SHA_IMP_WAITBASE" plan/021-w "終わったものと人の判断を待つもの"
 human_case "ほかの ExecPlan にも結び付く" imp-two "$SHA_IMP_TWO" plan/004-two "ほかの ExecPlan にも結び付く"
 human_case "合格コメントが強度: 厳格" imp-comment-strict "$SHA_IMP" plan/004-imp
 human_case "ExecPlan に結び付かず合格コメントが強度: 重要" strength-important "$SHA_X" feature/x
@@ -1023,6 +1051,25 @@ human_case "人の名前で了承した標準の ExecPlan の本文に重要の�
 human_case "main で done の重要の ExecPlan にブランチ名で結び付く" imp-donebase "$SHA_IMP_DONEBASE" plan/017-d "終わったものと人の判断を待つもの"
 human_case "Scope に散文の混じる重要の ExecPlan（lint が拒む）" imp-prose "$SHA_IMP_PROSE" feature/imp-prose
 run imp-prose "$SHA_IMP_PROSE" feature/imp-prose 5;    expect_stop "lint を通らない ExecPlan は読めないと表示する" "plans.py で読めない"
+
+echo "== origin/main の plans.py が読めなければ、厳格も重要も人のマージ"
+for broken in missing no-view syntax exit late-error; do
+  "${G[@]}" -C "$repo" checkout -q main
+  case $broken in
+    missing) "${G[@]}" -C "$repo" rm -q .agents/scripts/plans.py ;;
+    no-view) sed -i 's/^def approval_view(/def approval_view_gone(/' "$repo/.agents/scripts/plans.py" ;;
+    syntax) printf 'def (\n' >>"$repo/.agents/scripts/plans.py" ;;
+    exit) sed -i '1a import sys; sys.exit(0)' "$repo/.agents/scripts/plans.py" ;;
+    late-error) printf '\nraise RuntimeError("approval_view を定義した後で失敗する")\n' >>"$repo/.agents/scripts/plans.py" ;;   # 関数はあるが読み込みは失敗
+  esac
+  "${G[@]}" -C "$repo" commit -qam "break plans.py: $broken"
+  "${G[@]}" -C "$repo" push -q origin main
+  human_case "plans.py が読めない（$broken）: 厳格の ExecPlan" strict-branch "$SHA_PLAN" plan/002-strict "plans.py で読めない"
+  human_case "plans.py が読めない（$broken）: 重要の ExecPlan" imp-ok "$SHA_IMP" plan/004-imp "plans.py で読めない"
+  "${G[@]}" -C "$repo" revert --no-edit HEAD >/dev/null
+  "${G[@]}" -C "$repo" push -q origin main
+done
+run imp-ok "$SHA_IMP" plan/004-imp 5;               expect_merge "plans.py を戻せば重要の PR をマージする" "$SHA_IMP"
 
 echo "== ExecPlan は plans.py の読み方だけで読む"
 human_case "main の厳格の ExecPlan の題に改ページを入れる" strict-ff "$SHA_FF" plan/006-ff

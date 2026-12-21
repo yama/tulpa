@@ -38,6 +38,7 @@ model: inherit
 - ExecPlan の受け入れ条件・`Scope`・`Excluded`・止める条件の削除や緩和（再了承が要る変更。`.agents/PLANS.md`「了承の効力」）
 - 権限規定と食い違う操作（条件を確かめないマージ、`main` への push、了承前のリモート操作）
 - PR 全体のレビューでは、閉じたスレッドの対応が妥当か。不当な見送りは修正必須にする
+- 重要の ExecPlan の PR では、機械（`merge-pr.sh` の条件 7）が見ない点: 記録の節（`Progress` の単位の説明・`Decision Log`）での実質的な緩和、完了とした単位が受け入れ条件を満たすか、書式どおりでない書き方でやめた単位、認証・認可のパスの網（`agent-authority.md` 条件 7）の外にある認可の変更（ロール・ユーザーのモデル・FormRequest の `authorize` など）
 
 ## 返す形
 

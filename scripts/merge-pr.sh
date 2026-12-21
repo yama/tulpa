@@ -741,7 +741,7 @@ def plans_module():
             sys.modules[module.__name__] = module   # dataclass が自分のモジュールを引くため
             try:
                 exec(compile(src, module.__file__, "exec"), module.__dict__)
-            except Exception as error:   # 読み込めないことは表示して人のマージへ倒す
+            except BaseException as error:   # 読み込めない（SystemExit も含む）ことは表示して人のマージへ倒す
                 notes.append("%s を読み込めない（%s）" % (module.__file__, error))
                 module = None
             if module is not None and callable(getattr(module, "approval_view", None)):
@@ -763,12 +763,6 @@ def plan_view(rev, path):
     return view
 
 
-def human_approved(value):
-    """`YYYY-MM-DD 了承者` で、了承者が AI でないもの（`未` と AI の了承は数えない）"""
-    match = re.fullmatch(r"\d{4}-\d{2}-\d{2} (\S.*)", value or "")
-    return bool(match and not match.group(1).startswith("AI"))
-
-
 def under(path, entries):
     """entries のどれかの中にあるか（`/` で終わるものは配下、それ以外はそのファイルだけ）"""
     return any(path.startswith(e) if e.endswith("/") else path == e for e in entries)
@@ -784,8 +778,6 @@ def check_important(plan, base, head, paths, plans):
     reasons = []
     if base["strength"] != "重要" or head is None or head["strength"] != "重要":
         reasons.append("ExecPlan %s の強度が %s と head の両方で重要ではない" % (plan, COMPARE_NAME))
-    if not human_approved(base["approved"]):
-        reasons.append("ExecPlan %s を人が了承していない（%s の Approved: %s）" % (plan, COMPARE_NAME, base["approved"]))
     if base["status"] == "done" or (base["next_actor"] or "").startswith("human"):
         reasons.append("ExecPlan %s は %s で %s・%s（終わったものと人の判断を待つものは人がマージする）"
                        % (plan, COMPARE_NAME, base["status"], base["next_actor"]))
