@@ -1,6 +1,6 @@
 # クライアント → 案件 → 契約を画面で登録・閲覧でき、エンジニアが自分の契約を見られるようにする
 
-Status: in_progress
+Status: paused
 Autonomy Level: B（実行＋報告）
 Scope: `app/Http/`・`app/Actions/`・`app/Policies/`・`app/Enums/`・`app/Models/`（メソッドの追加だけ）・`app/View/`・`resources/views/`・`public/build`・`routes/web.php`・`bootstrap/app.php`（ミドルウェアの優先順だけ）・`config/app.php`・`config/database.php`（どちらも時間帯だけ）・`database/seeders/`・`database/factories/`・`lang/`・`tests/`・`docs/setup/development.md`（開発用のデータの説明だけ）
 Excluded: `Scope Boundary` の「やらないこと」、`docs/`（上の1つを除く）と `AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`config/`（2つのファイルの時間帯を除く）、`database/migrations/`、`composer.json`・`package.json` とロックファイル
@@ -108,7 +108,7 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
 
 - [x] U1: （2026-12-21 21:55 JST）アプリの時間帯を Asia/Tokyo、MySQL・MariaDB の接続の時間帯を +09:00 にした。検証: `scripts/verify.sh` 全スイート通過（9ac7cbc、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。時間帯の影響は `Surprises & Discoveries` に書いた。CURRENT_TIMESTAMP の差の許容は害が無いのでそのまま）。
 - [x] U2: （2026-12-21 23:52 JST）表・複数行の入力欄・通知表示・項目の並び・見出しのまとまりの部品と、クライアントの一覧・登録・詳細・編集の画面、ClientPolicy の create・update を作った。ロールの制限をルートのモデルの結び付けより先にかけた（`bootstrap/app.php`。メンテナの再了承で Scope に足した）。検証: `scripts/verify.sh` 全スイート通過（99e946c、dirty: false）。レビュー: 1回目 不合格（修正必須2・推奨4。範囲外のロールが存在しない id で 404 を受け取り id の有無が漏れる、ScreenTest から移した見出しの検査で `<main` が1つを見なくなった）、2回目 合格（修正必須0・推奨3。編集の誤りの `aria-invalid` は U3 で足す、通知の値の型の例外は書くのがコントローラーだけなので見送る、再了承は PR の本文に書く）。
-- [ ] U3: 選択欄の部品と、案件の作成・詳細・編集の画面を足す
+- [x] U3: （2026-12-22 00:30 JST）選択欄の部品と、案件の登録（クライアントの詳細から）・詳細・編集の画面、クライアントの詳細の案件の一覧、ProjectPolicy の create・update、ProjectStatus::label() を作った。検証: `scripts/verify.sh` 全スイート通過（3a6820f、dirty: false）。レビュー: 1回目 不合格（修正必須1・推奨4。編集で単価の片方のキーを省くと下限 ≤ 上限の比べをすり抜けて保存できた）、2回目 合格（修正必須0・推奨3。lang の行の並びは直した、任意の欄にキーを求める判断は `Decision Log` に書いた、ビューの上限の数を Request の定数から渡すのは受け入れ条件の外なので見送る）。PR2 は PR1 のマージ後。
 - [ ] U4: 契約の登録と詳細の画面を足す（次回更新日・続きを始められる日、エンジニアがいないときの表示を含む）
 - [ ] U5: 条件の変更と途中終了の画面を足す
 - [ ] U6: 開始前の修正の操作と画面を足し、手で作り変えた契約の後でも開発用の Seeder が止まらないようにする
@@ -176,6 +176,10 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
   Rationale: U2 の独立レビューの修正必須。結び付けが先に走ると、範囲外のロールが存在しない id で 404、存在する id で 403 を受け取り、id の有無を見分けられる。優先順の1か所で直すと、U3 以降の案件・契約のルートも同じに守られる。
   Alternatives: 各コントローラーでモデルを自分で探す（Scope は変えないが、ルートごとに書く必要があり、書き忘れると同じ漏れが起きる）。
   Date/Author: 2026-12-21 / yamamoto（作業中の再了承。Claude Code の会話で「bootstrap に1行足す」を選んだ指示を AI が転記）
+- Decision: 入力の検査で、任意の欄（案件の概要・必要スキル・単価の下限と上限・勤務地・稼働率、クライアントの住所・社内用メモ）にもキーがあることを求める（`present`）。空の値は今までどおり空として保存する。
+  Rationale: キーを省いた編集の本文では、省いた列が今の値のまま残る。単価の片方を省くと、下限 ≤ 上限の比べが行われず、保存済みの片方と逆転した値が保存できた（U3 の独立レビュー）。画面のフォームは全欄を必ず送るので、画面の操作には影響しない。業務の規則でなく入力の形の規則で、U2 の完了済みのクライアントの入力でも、キーを省いた要求が通らなくなる。
+  Alternatives: 省いたキーを空として補う（黙って値を消すことになり、Fail Fast に反する）。比べのときだけ保存済みの値を読む（キーを省いた列が黙って残る形は変わらない）。
+  Date/Author: 2026-12-22 / AI（U3）
 
 ## Outcomes & Retrospective
 
