@@ -1,6 +1,6 @@
 # クライアント・担当者・案件・契約を保存し、契約の規則を守って登録・変更できるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Models/`・`app/Enums/`・`app/Actions/`・`app/Exceptions/`・`app/Policies/`・`database/`・`tests/`・`lang/ja.json`・`docs/setup/development.md`（開発用のデータの説明だけ）
 Excluded: `Scope Boundary` の「やらないこと」、`docs/`（上の1つを除く）と `AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`resources/`、`routes/`、`config/`、`app/Http/`、`app/Providers/`、`composer.json`・`package.json` とロックファイル
