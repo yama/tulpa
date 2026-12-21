@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 // 正式登録されたエンジニア。氏名とメールアドレスは User が持つ。
@@ -45,5 +46,15 @@ class Engineer extends Model
     public function skillSheet(): HasOne
     {
         return $this->hasOne(SkillSheet::class);
+    }
+
+    /**
+     * エンジニアの契約（案件・当事者の組み合わせ・期間ごと）
+     *
+     * @return HasMany<Contract, $this>
+     */
+    public function contracts(): HasMany
+    {
+        return $this->hasMany(Contract::class);
     }
 }

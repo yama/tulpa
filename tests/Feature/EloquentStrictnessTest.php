@@ -1,8 +1,12 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Models\Client;
+use App\Models\ClientContact;
+use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
+use App\Models\Project;
 use App\Models\SkillSheet;
 use App\Models\User;
 use Illuminate\Database\Eloquent\MassAssignmentException;
@@ -51,6 +55,31 @@ dataset('一括代入できない列', [
     ],
     'SkillSheet の engineer_id' => [
         fn (): Model => SkillSheet::factory()->createOne(),
+        'engineer_id',
+        fn (): int => Engineer::factory()->createOne()->id,
+    ],
+    'ClientContact の client_id' => [
+        fn (): Model => ClientContact::factory()->createOne(),
+        'client_id',
+        fn (): int => Client::factory()->createOne()->id,
+    ],
+    'ClientContact の user_id' => [
+        fn (): Model => ClientContact::factory()->for(User::factory()->clientContact())->createOne(),
+        'user_id',
+        fn (): int => User::factory()->clientContact()->createOne()->id,
+    ],
+    'Project の client_id' => [
+        fn (): Model => Project::factory()->createOne(),
+        'client_id',
+        fn (): int => Client::factory()->createOne()->id,
+    ],
+    'Contract の project_id' => [
+        fn (): Model => Contract::factory()->createOne(),
+        'project_id',
+        fn (): int => Project::factory()->createOne()->id,
+    ],
+    'Contract の engineer_id' => [
+        fn (): Model => Contract::factory()->createOne(),
         'engineer_id',
         fn (): int => Engineer::factory()->createOne()->id,
     ],
