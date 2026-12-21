@@ -1,6 +1,6 @@
 # クライアント → 案件 → 契約を画面で登録・閲覧でき、エンジニアが自分の契約を見られるようにする
 
-Status: paused
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Http/`・`app/Actions/`・`app/Policies/`・`app/Enums/`・`app/Models/`（メソッドの追加だけ）・`app/View/`・`resources/views/`・`public/build`・`routes/web.php`・`bootstrap/app.php`（ミドルウェアの優先順だけ）・`config/app.php`・`config/database.php`（どちらも時間帯だけ）・`database/seeders/`・`database/factories/`・`lang/`・`tests/`・`docs/setup/development.md`（開発用のデータの説明だけ）
 Excluded: `Scope Boundary` の「やらないこと」、`docs/`（上の1つを除く）と `AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`config/`（2つのファイルの時間帯を除く）、`database/migrations/`、`composer.json`・`package.json` とロックファイル
@@ -176,6 +176,7 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
   Rationale: U2 の独立レビューの修正必須。結び付けが先に走ると、範囲外のロールが存在しない id で 404、存在する id で 403 を受け取り、id の有無を見分けられる。優先順の1か所で直すと、U3 以降の案件・契約のルートも同じに守られる。
   Alternatives: 各コントローラーでモデルを自分で探す（Scope は変えないが、ルートごとに書く必要があり、書き忘れると同じ漏れが起きる）。
   Date/Author: 2026-12-21 / yamamoto（作業中の再了承。Claude Code の会話で「bootstrap に1行足す」を選んだ指示を AI が転記）
+  確認: 2026-12-22 に PR #38 のマージの指示（再了承を含む）でメンテナが確認した（PR #38 の AI のコメント https://github.com/yama/tulpa/pull/38#issuecomment-7917897846）。
 - Decision: 入力の検査で、任意の欄（案件の概要・必要スキル・単価の下限と上限・勤務地・稼働率、クライアントの住所・社内用メモ）にもキーがあることを求める（`present`）。空の値は今までどおり空として保存する。
   Rationale: キーを省いた編集の本文では、省いた列が今の値のまま残る。単価の片方を省くと、下限 ≤ 上限の比べが行われず、保存済みの片方と逆転した値が保存できた（U3 の独立レビュー）。画面のフォームは全欄を必ず送るので、画面の操作には影響しない。業務の規則でなく入力の形の規則で、U2 の完了済みのクライアントの入力でも、キーを省いた要求が通らなくなる。
   Alternatives: 省いたキーを空として補う（黙って値を消すことになり、Fail Fast に反する）。比べのときだけ保存済みの値を読む（キーを省いた列が黙って残る形は変わらない）。
