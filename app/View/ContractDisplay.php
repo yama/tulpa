@@ -10,10 +10,34 @@ use Illuminate\Support\Collection;
 use LogicException;
 
 /**
- * 契約の画面に出す値（ExecPlan 011 U4）。日付・金額・精算幅・支払いサイトの表記と、選択欄の選択肢を返す
+ * 契約の画面に出す値（ExecPlan 011 U4・U5）。日付・金額・精算幅・支払いサイト・見出しの表記と、選択欄の選択肢を返す
  */
 final class ContractDisplay
 {
+    /**
+     * 契約の画面（詳細・条件の変更・途中終了）の見出しと項目に出す関連を読み込む（出す列だけ）。渡した契約に読み込んで返す
+     */
+    public static function loadForScreen(Contract $contract): Contract
+    {
+        return $contract->load([
+            'project' => fn ($query) => $query->select(['id', 'client_id', 'title']),
+            'project.client' => fn ($query) => $query->select(['id', 'name']),
+            'engineer' => fn ($query) => $query->select(['id', 'user_id']),
+            'engineer.user' => fn ($query) => $query->select(['id', 'name']),
+        ]);
+    }
+
+    /**
+     * 契約の画面の見出し（「案件名の契約（エンジニアの氏名）」。loadForScreen() で読み込んだ契約）
+     */
+    public static function heading(Contract $contract): string
+    {
+        $project = $contract->project ?? throw new LogicException("契約 {$contract->id} の案件が無い");
+        $user = $contract->engineer->user ?? throw new LogicException("契約 {$contract->id} のエンジニアのユーザーが無い");
+
+        return $project->title.'の契約（'.$user->name.'）';
+    }
+
     /**
      * 当事者の組み合わせの選択肢（値 => 表記。ContractPartyType の並び順）
      *

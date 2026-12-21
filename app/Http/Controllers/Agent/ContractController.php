@@ -9,6 +9,7 @@ use App\Http\Requests\ContractRequest;
 use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\Project;
+use App\View\ContractDisplay;
 use App\View\Notice;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
@@ -62,15 +63,8 @@ final class ContractController extends Controller
     {
         Gate::authorize('view', $contract);
 
-        $contract->load([
-            'project' => fn ($query) => $query->select(['id', 'client_id', 'title']),
-            'project.client' => fn ($query) => $query->select(['id', 'name']),
-            'engineer' => fn ($query) => $query->select(['id', 'user_id']),
-            'engineer.user' => fn ($query) => $query->select(['id', 'name']),
-        ]);
-
         return view('agent.contracts.show', [
-            'contract' => $contract,
+            'contract' => ContractDisplay::loadForScreen($contract),
             'following' => $contract->followingContract(),
         ]);
     }

@@ -658,3 +658,29 @@ test('ContractRequest を、案件だけを結び付けるルートの外で使�
     '{project} と {contract} が文字列のまま' => ['/contract-request-probe/{project}/{contract}'],
     'どちらも無い' => ['/contract-request-probe-none'],
 ]);
+
+test('案件とクライアントの詳細の契約の一覧は、エンジニアの違う複数の契約を開始日の順に出し、関連の読み込みで例外にならない', function (UserRole $role) {
+    // 関連を一度に読み込まないと、2件以上の一覧で遅延読み込みの例外になる（厳格な Eloquent の設定。U4 の独立レビューの推奨）
+    $client = Client::factory()->createOne();
+    $project = Project::factory()->for($client)->createOne(['title' => '並びの案件']);
+    $names = ['3人目 七月', '2人目 四月', '1人目 一月'];
+    $periods = [['2027-07-01', '2027-09-30'], ['2027-04-01', '2027-06-30'], ['2027-01-01', '2027-03-31']];
+    // 開始日の逆の順に作る（id の順と開始日の順を逆にする）
+    foreach ($names as $index => $name) {
+        $engineer = Engineer::factory()->for(User::factory()->engineerRoleOnly()->state(['name' => $name]))->createOne();
+        Contract::factory()->for($project)->for($engineer)->createOne(['start_date' => $periods[$index][0], 'end_date' => $periods[$index][1]]);
+    }
+    actingAs(contractScreenEditor($role));
+
+    $expected = [
+        '2027年1月1日〜2027年3月31日', '1人目 一月',
+        '2027年4月1日〜2027年6月30日', '2人目 四月',
+        '2027年7月1日〜2027年9月30日', '3人目 七月',
+    ];
+    get(route('agent.clients.projects.show', $project))->assertOk()->assertSeeInOrder($expected);
+    get(route('agent.clients.show', $client))->assertOk()->assertSeeInOrder([
+        '2027年1月1日〜2027年3月31日', '並びの案件', '1人目 一月',
+        '2027年4月1日〜2027年6月30日', '並びの案件', '2人目 四月',
+        '2027年7月1日〜2027年9月30日', '並びの案件', '3人目 七月',
+    ]);
+})->with(CONTRACT_SCREEN_ROLES);

@@ -33,4 +33,13 @@ class ContractPolicy extends EngineerDataPolicy
     {
         return $this->allowEdit($user);
     }
+
+    /**
+     * 契約を作り変える（条件の変更・途中終了。開始前の修正は ExecPlan 011 U6）のは、オーナーとエージェントだけ
+     * （access-control-and-roles.md「3.1」「3.2」。ExecPlan 011 U5）。エンジニアには、自分の契約でも 403
+     */
+    public function update(User $user, Contract $contract): bool
+    {
+        return $this->allowEdit($user);
+    }
 }
