@@ -7,8 +7,8 @@ Excluded: `Scope Boundary` の「やらないこと」、`docs/`（上の1つを
 レビュー強度: 厳格 — 画面で契約の業務ルールを扱い、ロールと持ち主で閲覧と操作を制限するルートと Policy を足すため
 Milestone: M1
 Depends On: 008, 010
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-21 yamamoto
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -198,7 +198,7 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
 
 **U7**: エンジニアの一覧（`placeholder` を置き換える）にエンジニア（稼働中か。4.3）と見込みエンジニアの表を出し、エンジニアと見込みエンジニアの詳細を作る。
 
-**U8**: エンジニアの「契約」（`placeholder` を置き換える）に本人の契約の一覧と詳細を作る。一覧は DB の問い合わせで本人の `agent_engineer`・`client_engineer_direct` に絞り、1件は `ContractPolicy::view` で判定する。続きの契約のリンクは `engineer.contracts.show` へ向け、`agent_client` の続きの契約は示さない。詳細に出す案件の項目は `access-control-and-roles.md`「4」の補足だけ。
+**U8**: エンジニアの「契約」（`placeholder` を置き換える）に本人の契約の一覧と詳細を作る。一覧は DB の問い合わせで本人の `agent_engineer`・`client_engineer_direct` に絞り、1件は `ContractPolicy::view` で判定する。続きの契約のリンクは `engineer.contracts.show` へ向ける。詳細に出す案件の項目は `access-control-and-roles.md`「4」の補足だけ。
 
 **U9**: `tests/Browser/` に、エージェントの登録からエンジニアの閲覧までの通しを足す。
 
@@ -247,7 +247,7 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
 - [U7] エンジニアの詳細に、スキルシート（無ければ空状態）と、`agent_client` を含む全組み合わせの契約が出て、契約の詳細へのリンクがある。見込みエンジニアの詳細に、氏名・メールアドレス・スキル・プロフィールが出る
 - [U7] 2つの詳細のルートは 403 の組み合わせを満たす。エンジニアが3人で契約がそれぞれある一覧を開いても、N+1 の例外にならない
 - [U8] エンジニアの「契約」の一覧に、本人の `agent_engineer` と `client_engineer_direct` の契約だけが出て、本人の `agent_client` の契約とほかのエンジニアの契約は出ない。契約が無いとき、`Engineer` の無いエンジニアのロールのユーザーのときは、空状態の文が出る（例外にならない）
-- [U8] 本人の契約の詳細に、条件・次回更新日・続きを始められる日・案件名・クライアント名・案件の説明・必要スキル・勤務地・稼働率が出る。テストの案件とクライアントに目印の値を入れた単価レンジ・状態・住所・社内用メモは、どれも出ない。一覧と詳細を開いても、取り出していない列と N+1 の例外にならない
+- [U8] 本人の契約の詳細に、条件・次回更新日・続きを始められる日・案件名・クライアント名・案件の説明・必要スキル・勤務地・稼働率が出る。テストの案件とクライアントに目印の値を入れた単価レンジ・状態・住所・社内用メモは、どれも出ない。続きの契約のリンクは `engineer.contracts.show` を指す。一覧と詳細を開いても、取り出していない列と N+1 の例外にならない
 - [U8] 本人の `agent_client` の契約と、ほかのエンジニアの契約の詳細は 404。2つのルートは、オーナー・エージェント・クライアント担当者に 403、未ログインは `/login` へ
 - [U9] `bash scripts/verify.sh --suite laravel-browser` が終了コード 0。開発用の4ユーザーとエンジニアのデータを入れ、エージェントが広い画面で「クライアントを作る → 案件を作る → 開発用のエンジニアの `agent_engineer` と `agent_client` の契約を登録する」を通し、エンジニアが狭い画面で「契約 → 一覧に `agent_engineer` の契約だけが出る → 詳細に単価と次回更新日が出る → `agent_client` の契約の詳細の URL を直に開くと 404」を通す。通った各画面で `PageSmoke::assertClean()` と `Readability::assertClean()` が通る
 - [U9] `bash scripts/verify.sh` が全スイート通過で終了コード 0。各 PR の CI の全チェックが成功する
