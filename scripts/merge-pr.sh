@@ -723,7 +723,9 @@ def protected(path):
 
 PLANS_SCRIPT = ".agents/scripts/plans.py"
 # 重要でも人のマージにする、認証・認可のパス（PLANS.md「レビュー強度」の厳格 1。Scope が `app/` のように広くても、ここに触れたら人）
-AUTH_PATHS = ["app/Policies/", "app/Http/Middleware/", "routes/", "bootstrap/app.php", "config/auth.php"]
+AUTH_PATHS = ["app/Policies/", "app/Http/Middleware/", "app/Http/Controllers/Auth/", "app/Http/Requests/LoginRequest.php",
+              "app/Enums/UserRole.php", "app/Models/User.php", "app/Providers/AppServiceProvider.php",
+              "app/View/Navigation.php", "routes/", "bootstrap/app.php", "config/auth.php"]
 # 重要の自律マージを許す head の ExecPlan の状態（PLANS.md「状態の表」の「全単位の完了」と「PR 分割の区切り」）
 MERGEABLE_STATES = [("done", "なし"), ("paused", "AI")]
 PLANS_MODULE = {}
@@ -735,7 +737,9 @@ def plans_module():
     if "loaded" not in PLANS_MODULE:
         PLANS_MODULE["loaded"] = None
         src = file_at(COMPARE_REF, PLANS_SCRIPT)
-        if src is not None:
+        if src is None:
+            notes.append("%s に %s が無い（結び付く ExecPlan は読めないとして人のマージ）" % (COMPARE_NAME, PLANS_SCRIPT))
+        else:
             module = types.ModuleType("merge_pr_plans")
             module.__file__ = "%s:%s" % (COMPARE_NAME, PLANS_SCRIPT)
             sys.modules[module.__name__] = module   # dataclass が自分のモジュールを引くため
@@ -746,6 +750,8 @@ def plans_module():
                 module = None
             if module is not None and callable(getattr(module, "approval_view", None)):
                 PLANS_MODULE["loaded"] = module
+            elif module is not None:
+                notes.append("%s に approval_view が無い（結び付く ExecPlan は読めないとして人のマージ）" % module.__file__)
     return PLANS_MODULE["loaded"]
 
 

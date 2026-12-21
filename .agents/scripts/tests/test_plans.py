@@ -272,6 +272,27 @@ class ApprovalViewTest(unittest.TestCase):
         text = self.done().replace("（2026-12-16 11:00 JST）次の単位", "（2026-12-16 11:00 JST）やめた。理由: 重い")
         self.assertEqual(self.view(text)["cancelled"], ["U2"])
 
+    def test_body_problems(self) -> None:
+        # Progress は記録の節で了承の本文の外。単位の増減と未完了の done は check_body の問題で止める（merge-pr.sh は読めないとして人のマージ）
+        unit2 = "- [x] U2: （2026-12-16 11:00 JST）次の単位"
+        cases = {
+            "単位の行を消して done": (unit2 + "\n", ""),
+            "受け入れ条件の無い単位を足して done": (unit2, unit2 + "\n- [x] U3: （2026-12-16 12:00 JST）足した単位"),
+            "未完了の単位が残る done": (unit2, "- [ ] U2: 次の単位"),
+        }
+        for name, (old, new) in cases.items():
+            with self.subTest(name=name):
+                text = self.done()
+                self.assertEqual(text.count(old), 1, old)
+                self.assertTrue(self.view(text.replace(old, new))["problems"])
+
+    def test_record_heading_position_is_inside_the_approval(self) -> None:
+        # 見出しの行は了承の本文に残す。記録の節を別の位置へ動かせば違う
+        text = self.done()
+        moved = text.replace("## Decision Log\n\n本文\n\n", "").replace("## Context and Orientation", "## Decision Log\n\n本文\n\n## Context and Orientation")
+        self.assertNotEqual(text, moved)
+        self.assertNotEqual(self.view(text)["approved_text"], self.view(moved)["approved_text"])
+
     def test_problems_and_strength(self) -> None:
         self.assertTrue(self.view(self.base().replace("`app/`・`tests/`", "app 以下"))["problems"])
         self.assertIsNone(self.view(make_plan(header_override={"レビュー強度": "重要じゃない — テスト用"}))["strength"])

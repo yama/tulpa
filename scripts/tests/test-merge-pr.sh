@@ -171,6 +171,9 @@ SHA_IMP_INPROG=$(imp_branch plan/004-inprog $P4 "" app/x.php)
 SHA_IMP_OUT=$(imp_branch plan/004-out $P4 "$(done4)" app/x.php docs/a.md)
 SHA_IMP_LANG=$(imp_branch plan/004-lang $P4 "$(done4)" app/x.php lang/ja.php)
 SHA_IMP_AUTH=$(imp_branch plan/004-auth $P4 "$(done4)" app/x.php app/Policies/XPolicy.php)
+U2_DONE='- [x] U2: （2026-12-16 11:00 JST）次の単位'
+SHA_IMP_UNIT_DROP=$(imp_branch plan/004-unit-drop $P4 "$(done4 $'\n'"$U2_DONE" '')" app/x.php)
+SHA_IMP_UNIT_ADD=$(imp_branch plan/004-unit-add $P4 "$(done4 "$U2_DONE" "$U2_DONE"$'\n- [x] U3: （2026-12-16 12:00 JST）足した単位')" app/x.php)
 SHA_IMP_AUTH_MW=$(imp_branch plan/004-auth-mw $P4 "$(done4)" app/Http/Middleware/X.php)
 SHA_IMP_AUTH_ROUTES=$(imp_branch plan/004-auth-routes $P4 "$(done4)" routes/web.php)
 SHA_IMP_AUTH_BOOT=$(imp_branch plan/004-auth-boot $P4 "$(done4)" bootstrap/app.php)
@@ -532,6 +535,8 @@ elif case.startswith("imp-") or case in ("strict-ff", "strict-ls", "window-out",
         "imp-out": ([P4, "app/x.php", "docs/a.md"], "重要"),
         "imp-lang": ([P4, "app/x.php", "lang/ja.php"], "重要"),
         "imp-auth": ([P4, "app/x.php", "app/Policies/XPolicy.php"], "重要"),
+        "imp-unit-drop": ([P4, "app/x.php"], "重要"),
+        "imp-unit-add": ([P4, "app/x.php"], "重要"),
         "imp-auth-mw": ([P4, "app/Http/Middleware/X.php"], "重要"),
         "imp-auth-routes": ([P4, "routes/web.php"], "重要"),
         "imp-auth-boot": ([P4, "bootstrap/app.php"], "重要"),
@@ -569,6 +574,7 @@ elif case.startswith("imp-") or case in ("strict-ff", "strict-ls", "window-out",
     names, strength = imp_cases[case]
     files = [{"filename": n} for n in names]
     comments[1]["body"] = judge("合格", head, "強度: " + strength)
+elif case == "old-touch": files = [{"filename": ".agents/plans/plan-001-standard.md"}]
 elif case == "strength-important": comments[1]["body"] = judge("合格", head, "強度: 重要")
 elif case == "pass-trailing":
     # 1行目に余計な語が続く（「合格 <head> ではない」）。判定として読まない
@@ -1019,7 +1025,7 @@ for auth in "mw app/Http/Middleware/X.php" "routes routes/web.php" "boot bootstr
   human_case "認証・認可のファイル $path を変える" "imp-auth-$key" "${!var}" "plan/004-auth-$key" "認証・認可のファイルを変えている（$path）"
 done
 # merge-pr.sh の認証・認可のパスは agent-authority.md 条件 7 の列と同じ
-code_auth=$(grep -o '^AUTH_PATHS = \[.*\]' "$REPO_ROOT/scripts/merge-pr.sh" | grep -o '"[^"]*"' | tr -d '"' | sort | tr '\n' ' ')
+code_auth=$(python3 -I -c 'import re, sys; m = re.search(r"^AUTH_PATHS = \[(.*?)\]", open(sys.argv[1]).read(), re.S | re.M); print("\n".join(sorted(re.findall(r"\"([^\"]*)\"", m.group(1)))) if m else "")' "$REPO_ROOT/scripts/merge-pr.sh" | tr '\n' ' ')
 doc_auth=$(grep -o '認証・認可のパス（[^）]*）' "$REPO_ROOT/.agents/knowledge/agent-authority.md" | head -1 | grep -o '`[^`]*`' | tr -d '`' | sort | tr '\n' ' ')
 if [ -n "$code_auth" ] && [ "$code_auth" = "$doc_auth" ]; then ok "認証・認可のパスが merge-pr.sh と agent-authority.md で同じ"
 else ng "認証・認可のパスが merge-pr.sh と agent-authority.md で違う" "コード: $code_auth / 文書: $doc_auth"; fi
@@ -1041,6 +1047,8 @@ run imp-accept "$SHA_IMP_ACCEPT" plan/004-accept 5;    expect_stop "了承の範
 human_case "単位をやめる" imp-cancel "$SHA_IMP_CANCEL" plan/004-cancel
 run imp-cancel "$SHA_IMP_CANCEL" plan/004-cancel 5;    expect_stop "やめた単位を表示する" "単位をやめている（U2）"
 human_case "head で人の再了承を待つ" imp-wait "$SHA_IMP_WAIT" plan/004-wait
+human_case "Progress から単位の行を消して done にする" imp-unit-drop "$SHA_IMP_UNIT_DROP" plan/004-unit-drop "plans.py で読めない"
+human_case "受け入れ条件の無い単位を Progress に足して done にする" imp-unit-add "$SHA_IMP_UNIT_ADD" plan/004-unit-add "plans.py で読めない"
 human_case "main で人の再了承を待つ ExecPlan を、head で paused・AI に戻す" imp-waitbase "$SHA_IMP_WAITBASE" plan/021-w "終わったものと人の判断を待つもの"
 human_case "ほかの ExecPlan にも結び付く" imp-two "$SHA_IMP_TWO" plan/004-two "ほかの ExecPlan にも結び付く"
 human_case "合格コメントが強度: 厳格" imp-comment-strict "$SHA_IMP" plan/004-imp
@@ -1066,10 +1074,29 @@ for broken in missing no-view syntax exit late-error; do
   "${G[@]}" -C "$repo" push -q origin main
   human_case "plans.py が読めない（$broken）: 厳格の ExecPlan" strict-branch "$SHA_PLAN" plan/002-strict "plans.py で読めない"
   human_case "plans.py が読めない（$broken）: 重要の ExecPlan" imp-ok "$SHA_IMP" plan/004-imp "plans.py で読めない"
+  case $broken in
+    missing) run imp-ok "$SHA_IMP" plan/004-imp 5; expect_stop "plans.py が無いと表示する" "origin/main に .agents/scripts/plans.py が無い" ;;
+    no-view) run imp-ok "$SHA_IMP" plan/004-imp 5; expect_stop "approval_view が無いと表示する" "approval_view が無い" ;;
+  esac
   "${G[@]}" -C "$repo" revert --no-edit HEAD >/dev/null
   "${G[@]}" -C "$repo" push -q origin main
 done
 run imp-ok "$SHA_IMP" plan/004-imp 5;               expect_merge "plans.py を戻せば重要の PR をマージする" "$SHA_IMP"
+run strict-branch "$SHA_PLAN" plan/002-strict 5;    expect_stop "plans.py が無いことを表示する（戻した後は出ない）" "人の指示が要る PR"
+case "$out" in *"approval_view が無い"*|*"plans.py が無い"*) ng "plans.py を戻した後も読めないと表示した" "$out" ;; *) ok "plans.py を戻した後は読めないと表示しない" ;; esac
+
+echo "== main の書式導入前の ExecPlan（強度が -）に結び付く PR は人のマージ"
+"${G[@]}" -C "$repo" checkout -q main
+OLD_PLAN=$(printf '%s\n' '# 書式導入前' '' 'Status: done' 'Autonomy Level: -' 'Scope: -' 'Excluded: -' 'レビュー強度: -' 'Milestone: -' \
+  'Depends On: なし' 'Approved: -' 'Next Actor: なし' 'GitHub: 未同期' '' '本文')
+printf '%s\n' "$OLD_PLAN" >"$repo/.agents/plans/plan-001-standard.md"
+"${G[@]}" -C "$repo" commit -qam "plan-001 を書式導入前の形にする"
+"${G[@]}" -C "$repo" push -q origin main
+# 変更前・変更後とも lint は通り、強度だけが無い（書式導入前の本文は lint が検査しない）
+SHA_OLD_TOUCH=$(branch feature/old-touch .agents/plans/plan-001-standard.md "$OLD_PLAN"$'\n本文を足した')
+human_case "書式導入前の ExecPlan に触れる" old-touch "$SHA_OLD_TOUCH" feature/old-touch "plans.py で読めない"
+"${G[@]}" -C "$repo" revert --no-edit HEAD >/dev/null
+"${G[@]}" -C "$repo" push -q origin main
 
 echo "== ExecPlan は plans.py の読み方だけで読む"
 human_case "main の厳格の ExecPlan の題に改ページを入れる" strict-ff "$SHA_FF" plan/006-ff
