@@ -15,9 +15,9 @@ return [
         'string' => ':attributeは :min 文字以上で入力してください。',
     ],
     // パスワードの上限（AppServiceProvider の Password::defaults()）。全角の文字は1文字で3バイト前後になる
+    'password_max_bytes' => ':attributeは :max バイト以内で入力してください（半角の英数字と記号は1文字1バイト、全角の文字は1文字3バイト前後）。',
     // 画面のフォームは欄を必ず送るので、欠けるのは古い画面か手で組んだ要求だけ
     'present' => ':attributeの欄がありません。画面を開き直して入力してください。',
-    'password_max_bytes' => ':attributeは :max バイト以内で入力してください（半角の英数字と記号は1文字1バイト、全角の文字は1文字3バイト前後）。',
     'regex' => ':attributeには、空白や全角の文字を含まない半角の英数字と記号だけを使えます。',
     'required' => ':attributeを入力してください。',
     'string' => ':attributeは文字列で入力してください。',
