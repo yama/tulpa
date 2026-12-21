@@ -11,7 +11,7 @@ use Illuminate\Auth\Access\Response;
  * エンジニアのデータの Policy のほか、クライアント・クライアント担当者・案件・契約の Policy も継承する（名前はエンジニアのデータの由来のまま）。
  *
  * - 1件は、子の Policy が本人のデータと判定したもの（$isOwn）だけを、ロールがエンジニアのときに見せる（「6.4」）
- * - 作成・編集・削除は書かない（書かない操作は、Laravel がすべて拒否する）
+ * - 作成・編集は、許す Policy（クライアント・案件・契約）だけが allowEdit() で書く。削除は書かない（書かない操作は、Laravel がすべて拒否する）
  */
 abstract class EngineerDataPolicy
 {
@@ -19,6 +19,15 @@ abstract class EngineerDataPolicy
      * 一覧を見てよいか
      */
     public function viewAny(User $user): bool
+    {
+        return in_array($user->role, [UserRole::Owner, UserRole::Agent], true);
+    }
+
+    /**
+     * 作成・編集してよいか。オーナーとエージェントだけ（access-control-and-roles.md「3.1」「3.2」。ExecPlan 011）。
+     * ほかのロールは、本人のデータでも 403（ロール単位の権限で、データの存在を漏らさない理由が無い。「6.4」）
+     */
+    protected function allowEdit(User $user): bool
     {
         return in_array($user->role, [UserRole::Owner, UserRole::Agent], true);
     }

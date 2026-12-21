@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Http\Controllers\Agent;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\ClientRequest;
+use App\Models\Client;
+use App\View\Notice;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
+
+/**
+ * クライアントの一覧・登録・詳細・編集（ExecPlan 011 U2。requirements.md「3.3」「5.3.2」）。
+ *
+ * ルートのロールの制限（オーナーとエージェント）に加えて、どの操作も Policy を通す（登録と編集は ClientRequest）。
+ * 削除は作らない（ExecPlan 011 の Scope Boundary）
+ */
+final class ClientController extends Controller
+{
+    public function index(): View
+    {
+        Gate::authorize('viewAny', Client::class);
+
+        return view('agent.clients.index', [
+            'clients' => Client::query()->orderBy('id')->get(['id', 'name', 'address']),
+        ]);
+    }
+
+    public function create(): View
+    {
+        Gate::authorize('create', Client::class);
+
+        return view('agent.clients.create');
+    }
+
+    public function store(ClientRequest $request): RedirectResponse
+    {
+        $client = Client::create($request->validated());
+
+        return redirect()->route('agent.clients.show', $client)->with(Notice::SESSION_KEY, 'クライアントを登録しました。');
+    }
+
+    public function show(Client $client): View
+    {
+        Gate::authorize('view', $client);
+
+        // 担当者は読むだけ（作成・編集・招待は M3）。出す列だけを取り出す
+        $client->load(['contacts' => fn ($query) => $query->select(['id', 'client_id', 'name', 'email'])->orderBy('id')]);
+
+        return view('agent.clients.show', ['client' => $client]);
+    }
+
+    public function edit(Client $client): View
+    {
+        Gate::authorize('update', $client);
+
+        return view('agent.clients.edit', ['client' => $client]);
+    }
+
+    public function update(ClientRequest $request, Client $client): RedirectResponse
+    {
+        $client->update($request->validated());
+
+        return redirect()->route('agent.clients.show', $client)->with(Notice::SESSION_KEY, '変更を保存しました。');
+    }
+}

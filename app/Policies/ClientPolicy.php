@@ -16,4 +16,20 @@ class ClientPolicy extends EngineerDataPolicy
     {
         return $this->allowView($user, isOwn: false);
     }
+
+    /**
+     * 登録はオーナーとエージェントだけ（requirements.md「3.3」、access-control-and-roles.md「3.1」「3.2」）
+     */
+    public function create(User $user): bool
+    {
+        return $this->allowEdit($user);
+    }
+
+    /**
+     * 編集はオーナーとエージェントだけ。削除は書かない（Laravel が拒否する。ExecPlan 011 の Scope Boundary）
+     */
+    public function update(User $user, Client $client): bool
+    {
+        return $this->allowEdit($user);
+    }
 }

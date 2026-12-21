@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Http\Controllers\Agent\ClientController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\HomeController;
 use App\Http\Middleware\EnsureUserHasRole;
@@ -24,7 +25,15 @@ Route::middleware('auth')->group(function () {
     // placeholder は中身をまだ作っていない画面。見出しは項目名と揃える
     Route::middleware(EnsureUserHasRole::any(UserRole::Agent, UserRole::Owner))->group(function () {
         Route::view('/agent', 'agent.dashboard')->name('agent.dashboard');
-        Route::view('/agent/clients', 'placeholder', ['heading' => 'クライアント'])->name('agent.clients.index');
+
+        // クライアント（ExecPlan 011 U2）。削除のルートは作らない。create は {client} より前に置く
+        Route::get('/agent/clients', [ClientController::class, 'index'])->name('agent.clients.index');
+        Route::get('/agent/clients/create', [ClientController::class, 'create'])->name('agent.clients.create');
+        Route::post('/agent/clients', [ClientController::class, 'store'])->name('agent.clients.store');
+        Route::get('/agent/clients/{client}', [ClientController::class, 'show'])->name('agent.clients.show');
+        Route::get('/agent/clients/{client}/edit', [ClientController::class, 'edit'])->name('agent.clients.edit');
+        Route::put('/agent/clients/{client}', [ClientController::class, 'update'])->name('agent.clients.update');
+
         Route::view('/agent/engineers', 'placeholder', ['heading' => 'エンジニア'])->name('agent.engineers.index');
     });
 
