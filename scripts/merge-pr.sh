@@ -723,6 +723,17 @@ def protected(path):
 HEADER_LINE = re.compile(r"^([^:\n]+):[ \t]*(.*)$")
 # 了承の範囲を決める状態行の項目（PLANS.md「了承の効力」）。重要の PR では origin/main と head で同じでなければならない
 APPROVED_SCOPE_KEYS = ("Autonomy Level", "Scope", "Excluded", "レビュー強度", "Depends On")
+# 了承の範囲を決める節（PLANS.md「了承の効力」）。重要の PR では origin/main と head で同じでなければならない
+APPROVED_SECTIONS = ("Autonomy and Stop Conditions",)
+# ファイル全体から強度の行を探すときは、Python の splitlines() が行の区切りと見なす文字をすべて区切りにする。
+# 改ページ（\f）や U+2028 を入れて状態行の窓（3〜12行目）から強度を押し出しても、厳格・重要を見落とさないため
+ANY_LINE_BREAK = re.compile(r"\r\n|[\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]")
+STRENGTH_WORDS = ("厳格", "重要", "標準")
+
+
+def plan_lines(text):
+    """plans.py と同じ行の分け方（`\r\n` を `\n` にしてから `\n` だけで分ける）"""
+    return text.replace("\r\n", "\n").split("\n")
 
 
 def plan_header(rev, path):
@@ -731,9 +742,9 @@ def plan_header(rev, path):
     if out is None:
         return None
     header = {}
-    for line in out.splitlines()[2:12]:
+    for line in plan_lines(out)[2:12]:
         match = HEADER_LINE.match(line)
-        if match and match.group(1) not in header:
+        if match and match.group(1).strip() not in header:
             header[match.group(1).strip()] = match.group(2).strip()
     return header
 
@@ -743,10 +754,41 @@ def strength_of(header):
     if header is None:
         return None
     value = header.get("レビュー強度", "")
-    for word in ("厳格", "重要", "標準"):
+    for word in STRENGTH_WORDS:
         if value.startswith(word):
             return word
     return None
+
+
+def plan_strengths(rev, path):
+    """その版の ExecPlan から読める強度の集合と、状態行で強度を読めたか（その版に無ければ (set(), True)）。
+    状態行（plans.py と同じ読み方）に加え、ファイル全体の `レビュー強度:` で始まる行をどの区切りでも探し、
+    見つかった語をすべて入れる（どちらかが厳格なら厳格として扱う側に倒す）"""
+    out = file_at(rev, path)
+    if out is None:
+        return set(), True
+    found = set()
+    header_word = strength_of(plan_header(rev, path))
+    if header_word:
+        found.add(header_word)
+    for line in ANY_LINE_BREAK.split(out):
+        match = re.match(r"\s*レビュー強度:\s*(\S+)", line)
+        if match:
+            found |= {w for w in STRENGTH_WORDS if match.group(1).startswith(w)}
+    return found, header_word is not None
+
+
+def plan_section(rev, path, title):
+    """その版の ExecPlan の `## <title>` の節の本文（無ければ None）"""
+    out = file_at(rev, path)
+    if out is None:
+        return None
+    lines = plan_lines(out)
+    start = next((i for i, line in enumerate(lines) if line.strip() == "## " + title), None)
+    if start is None:
+        return None
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    return "\n".join(lines[start + 1:end])
 
 
 def human_approved(value):
@@ -785,6 +827,7 @@ def check_important(plan, paths, plan_files):
     if base.get("Approved") != head.get("Approved"):
         reasons.append("重要の ExecPlan %s の Approved を変えている（了承のやり直しは人がマージする）" % plan)
     changed = [k for k in APPROVED_SCOPE_KEYS if base.get(k) != head.get(k)]
+    changed += ["## " + t for t in APPROVED_SECTIONS if plan_section(COMPARE_REF, plan, t) != plan_section(HEAD, plan, t)]
     if changed:
         reasons.append("重要の ExecPlan %s の了承の範囲（%s）を変えている" % (plan, "・".join(changed)))
     entries = scope_paths(base)
@@ -821,7 +864,16 @@ def check_human_needed():
         for rev in (COMPARE_REF, HEAD):
             listing = git("ls-tree", "-r", "--name-only", rev, "--", ".agents/plans")
             plans |= {p for p in listing.splitlines() if p.startswith(prefix) and p.endswith(".md")}
-    strengths = {p: {strength_of(plan_header(COMPARE_REF, p)), strength_of(plan_header(HEAD, p))} for p in plans}
+    strengths, unreadable = {}, []
+    for p in sorted(plans):
+        strengths[p] = set()
+        for rev in (COMPARE_REF, HEAD):
+            words, readable = plan_strengths(rev, p)
+            strengths[p] |= words
+            if not readable and p not in unreadable:
+                unreadable.append(p)
+    if unreadable:
+        reasons.append("状態行（3〜12行目）からレビュー強度を読めない ExecPlan に結び付く（%s）" % "、".join(unreadable))
     strict = sorted(p for p in plans if "厳格" in strengths[p])
     if strict:
         reasons.append("レビュー強度が厳格の ExecPlan に結び付く（%s）" % "、".join(strict))
