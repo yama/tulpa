@@ -23,6 +23,7 @@ GitHub: 未同期
 
 ## Source Documents
 
+- `AGENTS.md`（設計原則・用語・規約）、`docs/context-loading-guide.md`（読書パス）
 - `docs/requirements.md`「3.4」（担当者の管理）、「4.2」（契約管理）、「4.5.2」（案件登録）、「4.8.4」（条件変更と過去データ）、「7.2」（属性。この計画の PR で `ClientContact`・`Project`・`Contract` の行を直した）
 - `docs/architecture/workflows/project-contract-lifecycle.md`「2」〜「4」「6.4」（4.3 に条件変更の日と月の規則、4.4 に条件の値を、この計画の PR で足した）
 - `docs/notes/contract-work-record-design.md`「2」（`contract_party_type` と一意の制約）
