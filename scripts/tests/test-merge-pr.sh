@@ -169,6 +169,8 @@ SHA_IMP_INPROG=$(imp_branch plan/004-inprog $P4 "" app/x.php)
 SHA_IMP_OUT=$(imp_branch plan/004-out $P4 "$(done4)" app/x.php docs/a.md)
 SHA_IMP_LANG=$(imp_branch plan/004-lang $P4 "$(done4)" app/x.php lang/ja.php)
 SHA_IMP_AUTH=$(imp_branch plan/004-auth $P4 "$(done4)" app/x.php app/Policies/XPolicy.php)
+DOWN_HDR='"レビュー強度": "標準 — 下げた", "Scope": "`app/`・`tests/`", "Excluded": "`docs/`"'
+SHA_IMP_DOWN=$(imp_branch plan/004-down $P4 "$(mkplan "{\"status\": \"done\", \"approved\": \"2026-12-21 yama\", \"header_override\": {$DOWN_HDR}}")" app/x.php lang/ja.php)
 U2_DONE='- [x] U2: （2026-12-16 11:00 JST）次の単位'
 SHA_IMP_UNIT_DROP=$(imp_branch plan/004-unit-drop $P4 "$(done4 $'\n'"$U2_DONE" '')" app/x.php)
 SHA_IMP_UNIT_ADD=$(imp_branch plan/004-unit-add $P4 "$(done4 "$U2_DONE" "$U2_DONE"$'\n- [x] U3: （2026-12-16 12:00 JST）足した単位')" app/x.php)
@@ -522,6 +524,8 @@ elif case.startswith("imp-") or case in ("strict-ff", "strict-ls", "window-out",
         "imp-waitbase": ([".agents/plans/plan-021-wait.md", "app/x.php"], "重要"),
         "imp-strict": ([P4, "app/x.php"], "重要"),
         "imp-comment-strict": ([P4, "app/x.php", "tests/XTest.php"], "厳格"),
+        "imp-down": ([P4, "app/x.php"], "標準"),
+        "imp-down-out": ([P4, "app/x.php", "lang/ja.php"], "標準"),
         "imp-comment-standard": ([P4, "app/x.php", "tests/XTest.php"], "標準"),
         "imp-new": ([".agents/plans/plan-010-new.md"], "重要"),
         "imp-raise": ([".agents/plans/plan-013-std.md"], "標準"),
@@ -987,6 +991,9 @@ human_case "Scope の外（Excluded でもない）のファイルを変える" 
 human_case "Scope の中の Excluded（app/Legacy/）のファイルを変える" imp-legacy "$SHA_IMP_LEGACY" plan/020-legacy "Excluded のファイルを変えている（app/Legacy/x.php）"
 human_case "Scope に書いたファイルの名前の続き（config/app.phpx）は外" imp-file-x "$SHA_FILE_X" plan/018-x "Excluded のファイルを変えている（config/app.phpx）"
 human_case "重要から厳格へ上げる" imp-strict "$SHA_IMP_STRICT" plan/004-strict "レビュー強度が厳格の ExecPlan に結び付く"
+# 重要かどうかと Scope は origin/main から読む（head で標準に下げても、main の重要の判定と Scope で止まる）
+human_case "main で重要の ExecPlan を head で標準に下げ、合格コメントも強度: 標準" imp-down "$SHA_IMP_DOWN" plan/004-down "重要の ExecPlan に結び付くのに"
+human_case "head で標準に下げ、Scope の外も変える" imp-down-out "$SHA_IMP_DOWN" plan/004-down "Excluded のファイルを変えている（lang/ja.php）"
 human_case "重要の ExecPlan に結び付くのに合格コメントが強度: 標準" imp-comment-standard "$SHA_IMP" plan/004-imp "合格コメントの強度が 標準"
 human_case "重要の ExecPlan に結び付くのに合格コメントが強度: 厳格" imp-comment-strict "$SHA_IMP" plan/004-imp "合格コメントの強度が 厳格"
 human_case "Progress から単位の行を消して done にする" imp-unit-drop "$SHA_IMP_UNIT_DROP" plan/004-unit-drop "plans.py で読めない"
@@ -1035,6 +1042,9 @@ printf '%s\n' "$OLD_PLAN" >"$repo/.agents/plans/plan-001-old.md"
 # 変更前・変更後とも lint は通り、強度だけが無い（書式導入前の本文は lint が検査しない）
 SHA_OLD_TOUCH=$(branch feature/old-touch .agents/plans/plan-001-old.md "$OLD_PLAN"$'\n本文を足した')
 human_case "書式導入前の ExecPlan に触れる" old-touch "$SHA_OLD_TOUCH" feature/old-touch "plans.py で読めない"
+# main だけが読めない: head で今の書式の標準に直しても、変更前が読めないので人
+SHA_OLD_FIX=$(branch feature/old-fix .agents/plans/plan-001-old.md "$(mkplan '{"status": "done", "approved": "2026-12-16 someone"}')")
+human_case "書式導入前の ExecPlan を、head で今の書式の標準に直す" old-touch "$SHA_OLD_FIX" feature/old-fix "plans.py で読めない"
 "${G[@]}" -C "$repo" revert --no-edit HEAD >/dev/null
 "${G[@]}" -C "$repo" push -q origin main
 
