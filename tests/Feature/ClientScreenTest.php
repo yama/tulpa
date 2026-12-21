@@ -209,7 +209,8 @@ test('誤りの入力で編集すると、誤りの文が出て、値は変わ�
         ->put(route('agent.clients.update', $client), [...CLIENT_INPUT, $field => $value]);
 
     $response->assertOk()->assertSee($message);
-    expect(clientRows())->toBe($before);
+    expect((string) $response->getContent())->toContain('aria-invalid="true" aria-describedby="error-'.$field.'"')
+        ->and(clientRows())->toBe($before);
 })->with('invalid client input');
 
 test('誤りの後の編集の画面は、今の値でなく直前の入力を出す（空にして送った欄も空のまま）', function () {

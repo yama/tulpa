@@ -173,10 +173,11 @@ test('1件（view）は、オーナーとエージェントに全件、エンジ
     expect($statuses)->toBe($view);
 })->with('見る人');
 
-// 作成・編集を許すモデル（ExecPlan 011。access-control-and-roles.md「3.1」「3.2」）。許すロールは「見る人」の4つ目の値
-const CLIENT_CONTRACT_EDITABLE_MODELS = [Client::class];
+// 作成・編集を許すモデル（ExecPlan 011。U2 でクライアント、U3 で案件。access-control-and-roles.md「3.1」「3.2」）。
+// 許すロールは「見る人」の4つ目の値。エンジニアの自分の契約の案件の view が 404 のままなことは、上の view の表が確かめる
+const CLIENT_CONTRACT_EDITABLE_MODELS = [Client::class, Project::class];
 
-test('作成・編集は、オーナーとエージェントにクライアントだけを許し、ほかは自分の行でも 403。削除はどのロールにも許さない', function (Closure $state, int $viewAny, array $view, bool $isEditor) {
+test('作成・編集は、オーナーとエージェントにクライアントと案件だけを許し、ほかは自分の行でも 403。削除はどのロールにも許さない', function (Closure $state, int $viewAny, array $view, bool $isEditor) {
     /** @var Closure(UserFactory): UserFactory $state */
     $user = $state(User::factory())->createOne();
 

@@ -11,4 +11,16 @@ enum ProjectStatus: string
     case BeforeStart = 'before_start';
     case Active = 'active';
     case Ended = 'ended';
+
+    /**
+     * 画面の表記（ExecPlan 011 U3）
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::BeforeStart => '稼働前',
+            self::Active => '稼働中',
+            self::Ended => '終了',
+        };
+    }
 }

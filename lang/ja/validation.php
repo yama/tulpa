@@ -1,13 +1,17 @@
 <?php
 
-// 入力の検査の文言（ExecPlan 007 U3・U4）。使う規則だけを書く（書き漏れは本番以外で例外になる。AppServiceProvider）
+// 入力の検査の文言（ExecPlan 007 U3・U4、011 U3）。使う規則だけを書く（書き漏れは本番以外で例外になる。AppServiceProvider）
 return [
     'confirmed' => ':attributeが確認の入力と一致しません。',
     'email' => ':attributeの形が正しくありません。',
+    'enum' => ':attributeは選択肢から選んでください。',
+    'integer' => ':attributeは整数で入力してください。',
     'max' => [
+        'numeric' => ':attributeは :max 以下で入力してください。',
         'string' => ':attributeは :max 文字以内で入力してください。',
     ],
     'min' => [
+        'numeric' => ':attributeは :min 以上で入力してください。',
         'string' => ':attributeは :min 文字以上で入力してください。',
     ],
     // パスワードの上限（AppServiceProvider の Password::defaults()）。全角の文字は1文字で3バイト前後になる

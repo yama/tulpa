@@ -2,6 +2,7 @@
 
 use App\Enums\UserRole;
 use App\Http\Controllers\Agent\ClientController;
+use App\Http\Controllers\Agent\ProjectController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\HomeController;
 use App\Http\Middleware\EnsureUserHasRole;
@@ -33,6 +34,14 @@ Route::middleware('auth')->group(function () {
         Route::get('/agent/clients/{client}', [ClientController::class, 'show'])->name('agent.clients.show');
         Route::get('/agent/clients/{client}/edit', [ClientController::class, 'edit'])->name('agent.clients.edit');
         Route::put('/agent/clients/{client}', [ClientController::class, 'update'])->name('agent.clients.update');
+
+        // 案件（ExecPlan 011 U3）。登録はクライアントの下、詳細と編集は浅い URI。名前はナビゲーションの「クライアント」に付くよう
+        // agent.clients. で始める（ExecPlan 011 の Decision Log）。削除のルートは作らない
+        Route::get('/agent/clients/{client}/projects/create', [ProjectController::class, 'create'])->name('agent.clients.projects.create');
+        Route::post('/agent/clients/{client}/projects', [ProjectController::class, 'store'])->name('agent.clients.projects.store');
+        Route::get('/agent/projects/{project}', [ProjectController::class, 'show'])->name('agent.clients.projects.show');
+        Route::get('/agent/projects/{project}/edit', [ProjectController::class, 'edit'])->name('agent.clients.projects.edit');
+        Route::put('/agent/projects/{project}', [ProjectController::class, 'update'])->name('agent.clients.projects.update');
 
         Route::view('/agent/engineers', 'placeholder', ['heading' => 'エンジニア'])->name('agent.engineers.index');
     });

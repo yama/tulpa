@@ -45,8 +45,11 @@ final class ClientController extends Controller
     {
         Gate::authorize('view', $client);
 
-        // 担当者は読むだけ（作成・編集・招待は M3）。出す列だけを取り出す
-        $client->load(['contacts' => fn ($query) => $query->select(['id', 'client_id', 'name', 'email'])->orderBy('id')]);
+        // 担当者は読むだけ（作成・編集・招待は M3）。案件は ExecPlan 011 U3。出す列だけを取り出す
+        $client->load([
+            'contacts' => fn ($query) => $query->select(['id', 'client_id', 'name', 'email'])->orderBy('id'),
+            'projects' => fn ($query) => $query->select(['id', 'client_id', 'title', 'status'])->orderBy('id'),
+        ]);
 
         return view('agent.clients.show', ['client' => $client]);
     }

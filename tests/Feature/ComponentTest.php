@@ -82,6 +82,13 @@ test('部品に渡した文字は、エスケープされて1回だけ出る', f
     '項目の並びの値' => '<x-description-list><x-description-list.item term="名前">{{ $text }}</x-description-list.item></x-description-list>',
     'まとまりの見出し' => '<x-section :heading="$text">本文</x-section>',
     'まとまりの本文' => '<x-section heading="見出し">{{ $text }}</x-section>',
+    // ExecPlan 011 U3
+    '選択欄のラベル' => '<x-select name="kind" :label="$text" :options="[\'a\' => \'A\']" />',
+    '選択欄の名前' => '<x-select :name="$text" label="種類" :options="[\'a\' => \'A\']" />',
+    '選択欄の選択肢の表記' => '<x-select name="kind" label="種類" :options="[\'a\' => $text]" />',
+    '選択欄の選択肢の値' => '<x-select name="kind" label="種類" :options="[$text => \'A\']" />',
+    '選択欄の空の選択肢' => '<x-select name="kind" label="種類" :options="[\'a\' => \'A\']" :placeholder="$text" />',
+    '選択欄に渡した属性' => '<x-select name="kind" label="種類" :options="[\'a\' => \'A\']" :title="$text" />',
 ]);
 
 test('入力欄はラベルと結び付き、渡した属性が付く。誤りが無ければ誤りの印も文も無い', function () {
@@ -293,3 +300,82 @@ test('項目の並びは、dl の中に名前（dt）と値（dd）を順に出�
 
     expect(nodeTexts($html, '//dl//dt | //dl//dd'))->toBe(['名前', '値1', 'メモ', '値2']);
 });
+
+// 以下は ExecPlan 011 U3
+
+/** 選択欄の選択肢（値 => 表記）。数字の値は PHP の配列で整数のキーになる */
+const SELECT_OPTIONS = ['before_start' => '稼働前', 'active' => '稼働中', '10' => '十'];
+
+/**
+ * 選択欄の選んだ選択肢の値の一覧（文書の順）
+ *
+ * @return list<string>
+ */
+function selectedOptionValues(DOMXPath $html): array
+{
+    $values = [];
+    foreach ($html->query('//select/option[@selected]') ?: [] as $option) {
+        $values[] = $option instanceof DOMElement ? $option->getAttribute('value') : throw new UnexpectedValueException('option が要素でない');
+    }
+
+    return $values;
+}
+
+test('選択欄はラベルと結び付き、選択肢を順に出し、渡した属性が付く。誤りが無ければ誤りの印も文も無い', function () {
+    shareErrors(['other' => 'ほかの欄の誤り']);
+
+    $html = renderedComponent('<x-select name="kind" label="状態" :options="$options" placeholder="選んでください" required />', ['options' => SELECT_OPTIONS]);
+
+    $select = onlyElement($html, '//label[normalize-space(span)="状態"]//select');
+    expect($select->getAttribute('name'))->toBe('kind')
+        ->and($select->hasAttribute('required'))->toBeTrue()
+        ->and($select->hasAttribute('aria-invalid'))->toBeFalse()
+        ->and($select->hasAttribute('aria-describedby'))->toBeFalse()
+        ->and(nodeTexts($html, '//select/option'))->toBe(['選んでください', '稼働前', '稼働中', '十'])
+        ->and(nodeTexts($html, '//select/option/@value'))->toBe(['', 'before_start', 'active', '10'])
+        ->and($html->evaluate('count(//*[@role="alert"])'))->toBe(0.0);
+});
+
+test('選択欄は、空の選択肢を渡さなければ出さない', function () {
+    shareErrors([]);
+
+    $html = renderedComponent('<x-select name="kind" label="状態" :options="$options" />', ['options' => SELECT_OPTIONS]);
+
+    expect(nodeTexts($html, '//select/option/@value'))->toBe(['before_start', 'active', '10']);
+});
+
+test('選択欄に誤りがあると、aria-invalid と、エスケープした誤りの文が付き、欄に結び付く', function () {
+    shareErrors(['kind' => COMPONENT_TEXT]);
+
+    $html = renderedComponent('<x-select name="kind" label="状態" :options="$options" />', ['options' => SELECT_OPTIONS]);
+
+    $select = onlyElement($html, '//select');
+    expect($select->getAttribute('aria-invalid'))->toBe('true');
+    $error = onlyElement($html, "//*[@id='{$select->getAttribute('aria-describedby')}']");
+    expect($error->textContent)->toBe(COMPONENT_TEXT)
+        ->and($error->getAttribute('role'))->toBe('alert');
+});
+
+test('選択欄は、直前の入力があればそれを、無ければ今の値を選ぶ', function (?string $value, ?array $old, array $expected) {
+    /** @var array<string, mixed>|null $old */
+    shareErrors([]);
+    if ($old !== null) {
+        flashOldInput($old);
+    }
+
+    $html = renderedComponent('<x-select name="kind" label="状態" :options="$options" :value="$value" placeholder="選んでください" />', [
+        'options' => SELECT_OPTIONS,
+        'value' => $value,
+    ]);
+
+    expect(selectedOptionValues($html))->toBe($expected);
+})->with([
+    '今の値' => ['active', null, ['active']],
+    '数字の値' => ['10', null, ['10']],
+    '今の値が無い' => [null, null, ['']],
+    '今の値が選択肢に無い' => ['unknown', null, []],
+    '直前の入力が今の値より優先' => ['active', ['kind' => 'before_start'], ['before_start']],
+    '直前の入力が空（今の値に戻さない）' => ['active', ['kind' => null, 'other' => 'x'], ['']],
+    '直前の入力が配列' => ['active', ['kind' => ['active']], ['']],
+    '直前の入力が選択肢に無い' => ['active', ['kind' => 'unknown'], []],
+]);
