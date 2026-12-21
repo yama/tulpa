@@ -576,7 +576,7 @@ test('誤りの入力で途中終了すると、日本語の誤りの文が欄�
     '無い日（2月30日）' => ['2027-02-30', '途中終了の日は日付（例: 2027-04-01）で入力してください。'],
 ]);
 
-test('条件の変更と途中終了は、操作のトランザクションだけを始め、外側のトランザクションで包まない', function (string $name, array $input) {
+test('条件の変更と途中終了は、操作のトランザクションだけを始め、外側のトランザクションで包まない（拒否の経路でも）', function (string $name, array $input, int $expected, bool $rejected) {
     /** @var array<string, string> $input */
     // 操作はロックの中で読み直す。外側のトランザクションの中で呼ぶと、読み取りの時点がロックの前に決まりうる（ContractRules）
     $contract = contractChangeYearContract();
@@ -586,12 +586,18 @@ test('条件の変更と途中終了は、操作のトランザクションだ�
         $begun++;
     });
 
-    put(route($name, $contract), $input)->assertSessionHasNoErrors()->assertRedirect();
+    $response = put(route($name, $contract), $input)->assertRedirect();
+    $rejected ? $response->assertSessionHasErrors(ContractRequest::RULE_ERROR) : $response->assertSessionHasNoErrors();
 
-    expect($begun)->toBe(1);
+    expect($begun)->toBe($expected);
 })->with([
-    '条件の変更' => ['agent.clients.contracts.terms.update', CONTRACT_TERMS_INPUT],
-    '途中終了' => ['agent.clients.contracts.early-end.update', CONTRACT_EARLY_END_INPUT],
+    '条件の変更' => ['agent.clients.contracts.terms.update', CONTRACT_TERMS_INPUT, 1, false],
+    '途中終了' => ['agent.clients.contracts.early-end.update', CONTRACT_EARLY_END_INPUT, 1, false],
+    // 毎月1日の規則は入力の値だけで決まるので、操作はトランザクションを始める前に拒否する
+    '条件の変更を4月15日から（トランザクションの前に拒否）' => ['agent.clients.contracts.terms.update', [...CONTRACT_TERMS_INPUT, 'start_date' => '2027-04-15'], 0, true],
+    // 今の契約の期間との比べは、ロックの中で読み直した後に行う
+    '条件の変更を今の開始日の1月1日から（ロックの中で拒否）' => ['agent.clients.contracts.terms.update', [...CONTRACT_TERMS_INPUT, 'start_date' => '2027-01-01'], 1, true],
+    '途中終了を今の終了日に（ロックの中で拒否）' => ['agent.clients.contracts.early-end.update', ['end_date' => '2027-12-31'], 1, true],
 ]);
 
 test('条件の変更と途中終了の入力を、契約だけを結び付けるルートの外で使うと、判定に落とさず例外にする', function (string $request, string $uri) {

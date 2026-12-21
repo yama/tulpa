@@ -43,7 +43,7 @@ final class ContractRequest extends FormRequest
 
     public function authorize(): Response
     {
-        // 登録のルートには案件だけがある。ほかの形は使い方の誤りなので例外にする（条件の変更と途中終了は ContractTermsRequest・ContractEarlyEndRequest）
+        // 登録のルートには案件だけがある。ほかの形は使い方の誤りなので例外にする（条件の変更と途中終了は ContractTermsRequest・ContractEarlyEndRequest、開始前の修正は ContractCorrectionRequest）
         $project = $this->route('project');
 
         return match (true) {
@@ -56,6 +56,16 @@ final class ContractRequest extends FormRequest
      * @return array<string, list<string|Enum|Exists>>
      */
     public function rules(): array
+    {
+        return self::contractRules();
+    }
+
+    /**
+     * エンジニア・当事者の組み合わせ・期間・条件の値の欄の規則（登録と開始前の修正で共通。ExecPlan 011 U6）
+     *
+     * @return array<string, list<string|Enum|Exists>>
+     */
+    public static function contractRules(): array
     {
         return [
             'engineer_id' => ['bail', 'required', 'integer', Rule::exists(Engineer::class, 'id')],
@@ -126,12 +136,28 @@ final class ContractRequest extends FormRequest
      */
     public function engineer(): Engineer
     {
-        return Engineer::query()->findOrFail($this->integer('engineer_id'), ['id']);
+        return self::engineerOf($this);
+    }
+
+    /**
+     * 選んだエンジニア（検査を通った後に呼ぶ。登録と開始前の修正で共通。操作が使うのは id だけ）
+     */
+    public static function engineerOf(FormRequest $request): Engineer
+    {
+        return Engineer::query()->findOrFail($request->integer('engineer_id'), ['id']);
     }
 
     public function partyType(): ContractPartyType
     {
-        return $this->enum('contract_party_type', ContractPartyType::class)
+        return self::partyTypeOf($this);
+    }
+
+    /**
+     * 選んだ当事者の組み合わせ（検査を通った後に呼ぶ。登録と開始前の修正で共通）
+     */
+    public static function partyTypeOf(FormRequest $request): ContractPartyType
+    {
+        return $request->enum('contract_party_type', ContractPartyType::class)
             ?? throw new LogicException('検査を通る前に当事者の組み合わせを読んだ');
     }
 
@@ -155,6 +181,16 @@ final class ContractRequest extends FormRequest
      */
     public function messages(): array
     {
+        return self::contractMessages();
+    }
+
+    /**
+     * 欄ごとの誤りの文（登録と開始前の修正で共通）
+     *
+     * @return array<string, string>
+     */
+    public static function contractMessages(): array
+    {
         return [
             'engineer_id.required' => 'エンジニアを選んでください。',
             'contract_party_type.required' => '当事者の組み合わせを選んでください。',
@@ -165,6 +201,16 @@ final class ContractRequest extends FormRequest
      * @return array<string, string>
      */
     public function attributes(): array
+    {
+        return self::contractAttributes();
+    }
+
+    /**
+     * 欄の名前（登録と開始前の修正で共通）
+     *
+     * @return array<string, string>
+     */
+    public static function contractAttributes(): array
     {
         return [
             'engineer_id' => 'エンジニア',

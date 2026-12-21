@@ -1,5 +1,5 @@
 {{--
-    契約の入力欄（ExecPlan 011 U4）。$contract は今の値を出すときだけ渡す。$engineers は選べるエンジニア（user の氏名と
+    契約の入力欄（ExecPlan 011 U4。U6 の開始前の修正でも使う）。$contract は今の値を出すときだけ渡す。$engineers は選べるエンジニア（user の氏名と
     メールアドレスを読み込んだもの）。上限の数は ContractRequest の定数から渡す。下限などの契約の規則は操作が確かめる
 --}}
 <x-select

@@ -14,6 +14,7 @@ use App\Models\Engineer;
 use App\Models\Project;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * 開発・テスト用に、クライアント・クライアント担当者・案件と、開発用のエンジニアの契約を作る（ExecPlan 010 U5）。
@@ -21,7 +22,7 @@ use Carbon\CarbonImmutable;
  * DevelopmentUserSeeder・DevelopmentEngineerSeeder の後に実行する（開発用のクライアント担当者のユーザーと、
  * 開発用のエンジニアがいなければ例外になる）。local・testing 以外の環境では、何も作る前に例外で止まる。
  * 何度実行しても増えない（クライアントは名前、担当者はユーザー、案件はクライアントと件名で探し、あれば上書きする。
- * 契約は操作（app/Actions）で作るので、既にあれば作らない）。
+ * 契約は操作（app/Actions）で作るので、既にあれば作らない。Seeder の作る形と違えば契約に触らない。ExecPlan 011 U6）。
  *
  * 契約は、エージェント - エンジニア間の契約を一度条件を変えた2件と、エージェント - クライアント間の契約1件。
  * 期間は最初に実行した月を基準にする（開発用のデータが、いつ作っても稼働中の契約を含むように）。
@@ -43,6 +44,11 @@ class DevelopmentClientSeeder extends DevelopmentSeeder
      * 開発用の案件の件名（クライアントの中で案件を探す鍵）
      */
     public const PROJECT_TITLE = '販売管理システムの刷新';
+
+    /**
+     * 開発用のエンジニアと案件の契約が Seeder の作る形と違うので、契約に触らなかったときに出力する行
+     */
+    public const CONTRACTS_UNTOUCHED = '開発用のエンジニアと案件の契約が、Seeder の作る形と違う（画面で作り変えたなど）ので、契約には触りません。';
 
     /**
      * クライアント・担当者・案件・契約を作る
@@ -82,30 +88,35 @@ class DevelopmentClientSeeder extends DevelopmentSeeder
     }
 
     /**
-     * 契約を作る。組み合わせごとに、既にあれば作らない（操作の重なりの規則で落ちないように）
+     * 契約を作る。開発用のエンジニアと案件の契約が無いか、Seeder が作る並び（agent_client 1件 → agent_engineer 1件 →
+     * その条件の変更）の途中までと、組み合わせ・件数・期間まで一致するときだけ、残りを作る。ほかの形（画面で途中終了した・
+     * 開始前に直した・契約を足した、など）なら契約に触らず、その旨を1行出力する（ExecPlan 011 の Decision Log）。
+     * 規則に反する契約を作ろうとして止まらないように、また手で作り変えたデータを変えないように
      */
     private function seedContracts(Engineer $engineer, Project $project): void
     {
-        // 期間の起点は、どれかの契約が既にあればその最初の開始日（途中で止まった後の再実行でも、最初に実行した月に揃える）。
-        // 無ければ、今月の3か月前の1日
-        $earliest = Contract::query()
+        $contracts = Contract::query()
             ->where('project_id', $project->id)
             ->where('engineer_id', $engineer->id)
             ->orderBy('start_date')
-            ->first();
-        $start = $earliest !== null
-            ? CarbonImmutable::parse($earliest->start_date->toDateString())
-            : CarbonImmutable::today()->startOfMonth()->subMonths(3);
-        $end = $start->addYear()->subDay();
-
-        $existing = fn (ContractPartyType $type) => Contract::query()
-            ->where('project_id', $project->id)
-            ->where('engineer_id', $engineer->id)
-            ->where('contract_party_type', $type)
-            ->orderBy('start_date')
+            ->orderBy('id')
             ->get();
 
-        if ($existing(ContractPartyType::AgentClient)->isEmpty()) {
+        // 期間の起点は、契約があれば Seeder の並びの最初の契約（agent_client）の開始日（途中で止まった後の再実行でも、
+        // 最初に実行した月に揃える）。無ければ、今月の3か月前の1日
+        $start = $contracts->isEmpty()
+            ? CarbonImmutable::today()->startOfMonth()->subMonths(3)
+            : $this->seededStart($contracts);
+
+        if ($start === null) {
+            $this->command?->warn(self::CONTRACTS_UNTOUCHED);
+
+            return;
+        }
+
+        $end = $start->addYear()->subDay();
+
+        if ($contracts->isEmpty()) {
             app(RegisterContract::class)->handle(
                 $engineer,
                 $project,
@@ -116,7 +127,11 @@ class DevelopmentClientSeeder extends DevelopmentSeeder
             );
         }
 
-        $agentEngineer = $existing(ContractPartyType::AgentEngineer);
+        $agentEngineer = $contracts->where('contract_party_type', ContractPartyType::AgentEngineer)->values();
+        if ($agentEngineer->count() === 2) {
+            return;
+        }
+
         $first = $agentEngineer->first() ?? app(RegisterContract::class)->handle(
             $engineer,
             $project,
@@ -126,15 +141,49 @@ class DevelopmentClientSeeder extends DevelopmentSeeder
             new ContractTerms(rate: 600000, settlementMin: 140, settlementMax: 180, paymentTermsDays: 30),
         );
 
-        // 条件を変えるのは、まだ変えていない（契約が1件の）ときだけ。変える日は最初の契約の開始日から決める
-        if ($agentEngineer->count() <= 1) {
-            $firstStart = CarbonImmutable::parse($first->start_date->toDateString());
-            app(ChangeContractTerms::class)->handle(
-                $first,
-                $firstStart->addMonths(3),
-                CarbonImmutable::parse($first->end_date->toDateString()),
-                new ContractTerms(rate: 650000, settlementMin: 140, settlementMax: 180, paymentTermsDays: 30),
-            );
+        // 条件を変える日は、起点から決める（今日からは決めない）
+        app(ChangeContractTerms::class)->handle(
+            $first,
+            $start->addMonths(3),
+            $end,
+            new ContractTerms(rate: 650000, settlementMin: 140, settlementMax: 180, paymentTermsDays: 30),
+        );
+    }
+
+    /**
+     * 契約（開始日の順）が Seeder の作る並びの途中までと一致すれば、その起点（agent_client の開始日）。一致しなければ null。
+     *
+     * 一致とみなすのは次の3つ（起点 S は月の1日、E は S の1年後の前日）。条件の値は比べない
+     * - agent_client の S〜E だけ
+     * - それに agent_engineer の S〜E
+     * - それに代えて agent_engineer の S〜（S の3か月後の前日）と（S の3か月後）〜E（条件を一度変えた後。作り終えた形）
+     *
+     * @param  Collection<int, Contract>  $contracts
+     */
+    private function seededStart(Collection $contracts): ?CarbonImmutable
+    {
+        $period = fn (Contract $contract): array => [$contract->start_date->toDateString(), $contract->end_date->toDateString()];
+
+        $agentClient = $contracts->where('contract_party_type', ContractPartyType::AgentClient)->values();
+        $agentEngineer = $contracts->where('contract_party_type', ContractPartyType::AgentEngineer)->values();
+        if ($agentClient->count() !== 1 || $agentClient->count() + $agentEngineer->count() !== $contracts->count()) {
+            return null;
         }
+
+        $start = CarbonImmutable::parse($agentClient[0]->start_date->toDateString());
+        $end = $start->addYear()->subDay();
+        $change = $start->addMonths(3);
+        if ($start->day !== 1 || $period($agentClient[0]) !== [$start->toDateString(), $end->toDateString()]) {
+            return null;
+        }
+
+        $expected = match ($agentEngineer->count()) {
+            0 => [],
+            1 => [[$start->toDateString(), $end->toDateString()]],
+            2 => [[$start->toDateString(), $change->subDay()->toDateString()], [$change->toDateString(), $end->toDateString()]],
+            default => null,
+        };
+
+        return $expected !== null && $agentEngineer->map($period)->all() === $expected ? $start : null;
     }
 }

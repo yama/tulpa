@@ -113,6 +113,8 @@ final class RouteAccess
             'GET|HEAD /agent/projects/{project}/contracts/create' => self::roles(UserRole::Agent, UserRole::Owner),
             'POST /agent/projects/{project}/contracts' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/contracts/{contract}' => self::roles(UserRole::Agent, UserRole::Owner),
+            'GET|HEAD /agent/contracts/{contract}/edit' => self::roles(UserRole::Agent, UserRole::Owner),
+            'PUT /agent/contracts/{contract}' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/contracts/{contract}/terms' => self::roles(UserRole::Agent, UserRole::Owner),
             'PUT /agent/contracts/{contract}/terms' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/contracts/{contract}/early-end' => self::roles(UserRole::Agent, UserRole::Owner),

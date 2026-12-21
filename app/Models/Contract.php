@@ -64,6 +64,15 @@ class Contract extends Model
     }
 
     /**
+     * 開始前の修正（登録内容の修正）ができるか。$today が開始日より前の日のときだけ（開始日の当日からは直せない）。
+     * $today は日本時間の今日（project-contract-lifecycle.md「4.3」。ExecPlan 011 U6）。呼ぶ側が求めて渡す
+     */
+    public function canBeCorrectedOn(CarbonImmutable $today): bool
+    {
+        return $today->toDateString() < $this->start_date->toDateString();
+    }
+
+    /**
      * 同じ組み合わせ（案件・エンジニア・当事者の組み合わせ）の続きの契約。終了日より後に始まる最初の契約（無ければ null）。
      * 取り出すのは id と開始日だけ（ExecPlan 011 の Decision Log。契約の詳細に開始日とリンクを出す）
      */

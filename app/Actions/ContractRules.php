@@ -11,11 +11,11 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 
 /**
- * 契約の3つの操作（RegisterContract・ChangeContractTerms・EndContractEarly）が共通で使う規則の検査とロック
+ * 契約の4つの操作（RegisterContract・ChangeContractTerms・EndContractEarly・CorrectContract）が共通で使う規則の検査とロック
  * （project-contract-lifecycle.md「4.3」「4.4」）。規則に反したら ContractRuleViolationException を投げる。
  *
  * 同時に来た操作が検査を両方すり抜けないよう、同じエンジニアの契約の操作はエンジニアの行を lockForUpdate() してから
- * 契約を読む（ExecPlan 010 の Decision Log）。ロックは、どの操作も「エンジニアの行 → 契約の行（主キーで1件）」の順で取り、
+ * 契約を読む（ExecPlan 010 の Decision Log）。ロックは、どの操作も「エンジニアの行（開始前の修正でエンジニアを替えるときは2人を id の小さい順に） → 契約の行（主キーで1件）」の順で取り、
  * 契約の範囲の読み取りはロックを取らない読み取りにする（範囲のロックは、別のエンジニアの挿入と互いの隙間のロックを待ち合い、
  * デッドロックを生みうるため）。ロックを取らない読み取りが最新の行を見るのは、操作のトランザクションが外側の
  * トランザクションの中で既に読み取りをしていない（REPEATABLE READ の読み取りの時点がロックの前に決まっていない）ときだけ。
@@ -23,6 +23,11 @@ use Illuminate\Support\Carbon;
  */
 final class ContractRules
 {
+    /**
+     * 読み込んだ後に、別の操作が契約のエンジニアを替えていたときの文（画面を開き直して、今の内容から操作し直す）
+     */
+    public const ENGINEER_CHANGED = '契約を開いた後に、別の操作で契約のエンジニアが変わりました。画面を開き直して、今の内容を確かめてからやり直してください。';
+
     /**
      * 日付を、時刻を持たない変わらない日付にする（Contract の date のキャストは変わる Carbon なので、計算で元の値を書き換えない）
      */
@@ -102,18 +107,35 @@ final class ContractRules
     }
 
     /**
-     * 渡された契約を、エンジニアの行をロックしてから読み直す（トランザクションの中で呼ぶ。渡された値は古いことがある）
+     * 渡された契約を、エンジニアの行をロックしてから読み直す（トランザクションの中で呼ぶ。渡された値は古いことがある）。
+     *
+     * ロックするのは渡された契約のエンジニアと、$alsoLockEngineerId（開始前の修正で替える先のエンジニア）。2人なら id の小さい順に
+     * ロックする（2つの操作が逆の順でロックして待ち合わないように）。読み直した契約のエンジニアが、ロックしたエンジニア
+     * （渡された契約のエンジニア）と違えば、別の操作が先にエンジニアを替えている。そのエンジニアの行はロックしていないので、
+     * 何も変えずに拒否する（ExecPlan 011 の Decision Log）
      */
-    public static function lockAndReload(Contract $contract): Contract
+    public static function lockAndReload(Contract $contract, ?int $alsoLockEngineerId = null): Contract
     {
-        self::lockEngineer($contract->engineer_id);
+        $lockedEngineerId = $contract->engineer_id;
+        $engineerIds = array_unique([$lockedEngineerId, $alsoLockEngineerId ?? $lockedEngineerId]);
+        sort($engineerIds);
+        foreach ($engineerIds as $engineerId) {
+            self::lockEngineer($engineerId);
+        }
 
-        return Contract::query()->whereKey($contract->id)->lockForUpdate()->firstOrFail();
+        $current = Contract::query()->whereKey($contract->id)->lockForUpdate()->firstOrFail();
+
+        if ($current->engineer_id !== $lockedEngineerId) {
+            throw new ContractRuleViolationException(self::ENGINEER_CHANGED);
+        }
+
+        return $current;
     }
 
     /**
      * 同じ組み合わせ（案件・エンジニア・当事者の組み合わせ）のほかの契約と、期間が重ならず、同じ暦月に掛からない（4.3）。
-     * 前後どちらの契約に対しても確かめる。$exceptId は条件の変更で閉じる旧契約（閉じた後は新しい期間の前の月で終わる）
+     * 前後どちらの契約に対しても確かめる。$exceptId は条件の変更で閉じる旧契約（閉じた後は新しい期間の前の月で終わる）と、
+     * 開始前の修正で直す契約自身
      */
     public static function assertNoConflict(
         int $projectId,

@@ -1,7 +1,9 @@
 {{--
     契約の詳細（ExecPlan 011 U4。project-contract-lifecycle.md「4.3」「4.4」）。次回更新日と続きを始められる日を常に出し、
     同じ組み合わせの続きの契約があれば、その開始日とリンクも出す（ExecPlan 011 の Decision Log）。
-    条件の変更と途中終了の画面へのリンクは ExecPlan 011 U5。受け付けるかは操作が決める（期間の終わった契約でも、拒否の理由を出す）
+    条件の変更と途中終了の画面へのリンクは ExecPlan 011 U5 で、常に出す。2つの操作は今日との前後を見ないので、期間の終わった契約も
+    規則に合えば変えられる（確定済みの月に掛かる変更の拒否は M2）。受け付けるかは操作が決め、反すると理由の文を出す。
+    開始前の修正（登録内容の修正。ExecPlan 011 U6）へのリンクは、今日（日本時間の日付）が開始日より前のときだけ出す
 --}}
 @php($heading = \App\View\ContractDisplay::heading($contract))
 <x-layouts::app :title="$heading">
@@ -29,6 +31,9 @@
                 @endif
             </x-description-list>
         </x-card>
+        @if ($correctable)
+            <p><x-link :href="route('agent.clients.contracts.edit', $contract)">登録内容を修正する</x-link></p>
+        @endif
         <p><x-link :href="route('agent.clients.contracts.terms.edit', $contract)">条件を変更する</x-link></p>
         <p><x-link :href="route('agent.clients.contracts.early-end.edit', $contract)">途中終了する</x-link></p>
         <p><x-link :href="route('agent.clients.projects.show', $contract->project)">案件の詳細へ戻る</x-link></p>

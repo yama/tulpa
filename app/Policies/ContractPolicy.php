@@ -35,8 +35,9 @@ class ContractPolicy extends EngineerDataPolicy
     }
 
     /**
-     * 契約を作り変える（条件の変更・途中終了。開始前の修正は ExecPlan 011 U6）のは、オーナーとエージェントだけ
-     * （access-control-and-roles.md「3.1」「3.2」。ExecPlan 011 U5）。エンジニアには、自分の契約でも 403
+     * 契約を作り変える（条件の変更・途中終了・開始前の修正）のは、オーナーとエージェントだけ
+     * （access-control-and-roles.md「3.1」「3.2」。ExecPlan 011 U5・U6）。エンジニアには、自分の契約でも 403。
+     * 開始日より前か（開始前の修正）は権限ではなく契約の規則なので、操作（CorrectContract）が確かめる
      */
     public function update(User $user, Contract $contract): bool
     {

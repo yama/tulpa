@@ -52,6 +52,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/agent/projects/{project}/contracts', [ContractController::class, 'store'])->name('agent.clients.contracts.store');
         Route::get('/agent/contracts/{contract}', [ContractController::class, 'show'])->name('agent.clients.contracts.show');
 
+        // 契約の開始前の修正（登録内容の修正。ExecPlan 011 U6）。契約の update で判定し、開始日より前かは操作が決める
+        Route::get('/agent/contracts/{contract}/edit', [ContractController::class, 'edit'])->name('agent.clients.contracts.edit');
+        Route::put('/agent/contracts/{contract}', [ContractController::class, 'update'])->name('agent.clients.contracts.update');
+
         // 契約の条件の変更と途中終了（ExecPlan 011 U5）。どちらも契約の update で判定する
         Route::get('/agent/contracts/{contract}/terms', [ContractTermsController::class, 'edit'])->name('agent.clients.contracts.terms.edit');
         Route::put('/agent/contracts/{contract}/terms', [ContractTermsController::class, 'update'])->name('agent.clients.contracts.terms.update');

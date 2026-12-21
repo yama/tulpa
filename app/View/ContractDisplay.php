@@ -5,12 +5,13 @@ namespace App\View;
 use App\Enums\ContractPartyType;
 use App\Models\Contract;
 use App\Models\Engineer;
+use App\Models\Project;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use LogicException;
 
 /**
- * 契約の画面に出す値（ExecPlan 011 U4・U5）。日付・金額・精算幅・支払いサイト・見出しの表記と、選択欄の選択肢を返す
+ * 契約の画面に出す値（ExecPlan 011 U4・U5・U6）。日付・金額・精算幅・支払いサイト・見出しの表記と、選択欄の選択肢を返す
  */
 final class ContractDisplay
 {
@@ -48,6 +49,50 @@ final class ContractDisplay
         $options = [];
         foreach (ContractPartyType::cases() as $case) {
             $options[$case->value] = $case->label();
+        }
+
+        return $options;
+    }
+
+    /**
+     * 選択欄に出すエンジニア（登録と開始前の修正。user の氏名とメールアドレスだけを読み込む。id の順）
+     *
+     * @return Collection<int, Engineer>
+     */
+    public static function loadEngineersForOptions(): Collection
+    {
+        return Engineer::query()
+            ->with(['user' => fn ($query) => $query->select(['id', 'name', 'email'])])
+            ->orderBy('id')
+            ->get(['id', 'user_id']);
+    }
+
+    /**
+     * 選択欄に出す案件（開始前の修正。件名とクライアントの名前だけを読み込む。id の順）
+     *
+     * @return Collection<int, Project>
+     */
+    public static function loadProjectsForOptions(): Collection
+    {
+        return Project::query()
+            ->with(['client' => fn ($query) => $query->select(['id', 'name'])])
+            ->orderBy('id')
+            ->get(['id', 'client_id', 'title']);
+    }
+
+    /**
+     * 案件の選択肢（id => 「件名（クライアントの名前）」。別のクライアントの同じ件名の案件を見分けられるように名前を添える）
+     *
+     * @param  Collection<int, Project>  $projects  client（name）を読み込んだもの
+     * @return array<int, string>
+     */
+    public static function projectOptions(Collection $projects): array
+    {
+        $options = [];
+        foreach ($projects as $project) {
+            // clients への外部キーがあるので、読み込んだ client は必ずある
+            $client = $project->client ?? throw new LogicException("案件 {$project->id} のクライアントが無い");
+            $options[$project->id] = $project->title.'（'.$client->name.'）';
         }
 
         return $options;
