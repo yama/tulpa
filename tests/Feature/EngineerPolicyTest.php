@@ -7,33 +7,14 @@ use App\Models\User;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Route;
-
-use function Pest\Laravel\actingAs;
+use Tests\Support\PolicyProbe;
 
 // エンジニア・見込みエンジニア・スキルシートを見てよい範囲（ExecPlan 009 U3。access-control-and-roles.md「4」「6.4」）。
-// 403 と 404 は can() では見分けられないので、ルートで使うときと同じ形で Gate::authorize() を呼び、応答の番号で見る
+// 403 と 404 は can() では見分けられないので、応答の番号で見る（tests/Support/PolicyProbe.php）
 
 uses(RefreshDatabase::class);
 
 const ENGINEER_DATA_MODELS = [Engineer::class, EngineerLead::class, SkillSheet::class];
-
-/**
- * ユーザーでログインし、操作を Gate::authorize() に通したときの応答の番号
- *
- * @param  Model|class-string<Model>  $target
- */
-function authorizeStatus(User $user, string $ability, Model|string $target): int
-{
-    Route::get('/policy-probe', function () use ($ability, $target): string {
-        Gate::authorize($ability, $target);
-
-        return 'ok';
-    })->middleware('web');
-
-    return actingAs($user)->get('/policy-probe')->getStatusCode();
-}
 
 /**
  * 別人2人分の Engineer・見込み・スキルシートを作り、ユーザーが Engineer を持てば、その見込みとスキルシートも作る。
@@ -111,7 +92,7 @@ test('一覧（viewAny）は、オーナーとエージェントだけに許し�
     $user = $state(User::factory())->createOne();
 
     foreach (ENGINEER_DATA_MODELS as $model) {
-        expect(authorizeStatus($user, 'viewAny', $model))->toBe($viewAny, $model);
+        expect(PolicyProbe::status($user, 'viewAny', $model))->toBe($viewAny, $model);
     }
 })->with('見る人');
 
@@ -121,7 +102,7 @@ test('1件（view）は、オーナーとエージェントに全件、エンジ
     $user = $state(User::factory())->createOne(['id' => 1_000_000]);
 
     $statuses = array_map(
-        fn (Model $target): int => authorizeStatus($user, 'view', $target),
+        fn (Model $target): int => PolicyProbe::status($user, 'view', $target),
         engineerDataFor($user),
     );
 
@@ -133,7 +114,7 @@ test('1件（view）は、オーナーとエージェントに全件、エンジ
 test('持ち主の無いスキルシートを、Engineer の無いエンジニアのものと見なさない', function () {
     $user = User::factory()->engineerRoleOnly()->createOne();
 
-    expect(authorizeStatus($user, 'view', new SkillSheet))->toBe(404);
+    expect(PolicyProbe::status($user, 'view', new SkillSheet))->toBe(404);
 });
 
 test('作成・編集・削除は、自分のデータでも、どのロールにも許さない', function (Closure $state) {
@@ -141,10 +122,10 @@ test('作成・編集・削除は、自分のデータでも、どのロール�
     $user = $state(User::factory())->createOne();
 
     foreach (ENGINEER_DATA_MODELS as $model) {
-        expect(authorizeStatus($user, 'create', $model))->toBe(403, $model);
+        expect(PolicyProbe::status($user, 'create', $model))->toBe(403, $model);
     }
     foreach (engineerDataFor($user) as $name => $target) {
-        expect(authorizeStatus($user, 'update', $target))->toBe(403, $name)
-            ->and(authorizeStatus($user, 'delete', $target))->toBe(403, $name);
+        expect(PolicyProbe::status($user, 'update', $target))->toBe(403, $name)
+            ->and(PolicyProbe::status($user, 'delete', $target))->toBe(403, $name);
     }
 })->with('見る人');
