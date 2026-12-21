@@ -379,3 +379,16 @@ test('選択欄は、直前の入力があればそれを、無ければ今の�
     '直前の入力が配列' => ['active', ['kind' => ['active']], ['']],
     '直前の入力が選択肢に無い' => ['active', ['kind' => 'unknown'], []],
 ]);
+
+test('欄に結び付かない誤りの表示は、そのキーの誤りがあるときだけ、エスケープした文を role="alert" で出す（ExecPlan 011 U4）', function () {
+    shareErrors(['other' => 'ほかの欄の誤り']);
+    expect(trim(Blade::render('<x-form-error name="contract" />')))->toBe('');
+
+    shareErrors(['contract' => COMPONENT_TEXT]);
+    $html = renderedComponent('<x-form-error name="contract" />');
+
+    $error = onlyElement($html, '//p[@id="error-contract"]');
+    expect($error->textContent)->toBe(COMPONENT_TEXT)
+        ->and($error->getAttribute('role'))->toBe('alert')
+        ->and(Blade::render('<x-form-error name="contract" />'))->not->toContain('<b>');
+});

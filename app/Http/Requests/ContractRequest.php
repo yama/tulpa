@@ -1,0 +1,141 @@
+<?php
+
+namespace App\Http\Requests;
+
+use App\Actions\ContractTerms;
+use App\Enums\ContractPartyType;
+use App\Models\Contract;
+use App\Models\Engineer;
+use App\Models\Project;
+use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\Response;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Enum;
+use Illuminate\Validation\Rules\Exists;
+use LogicException;
+
+/**
+ * 契約の登録の入力（ExecPlan 011 U4）。
+ *
+ * - 権限は入力の検査の前に Policy で判定する（ルートに案件だけがあれば create、ほかは例外）
+ * - 案件（project_id）は本文から取らない。登録はルートの案件に結ぶ（ContractController）
+ * - 確かめるのは型と列の上限だけ（ExecPlan 011 の Decision Log）。契約の規則（終了日は開始日以降、単価は1円以上、精算幅は
+ *   両方か両方空で下限は上限以下、0以上、重なりと暦月）は操作（RegisterContract・ContractRules）が確かめ、その例外の文を出す
+ */
+final class ContractRequest extends FormRequest
+{
+    /** 単価の列（unsignedInteger）の上限。業務の規則ではなく保存の制約 */
+    public const RATE_MAX = 4294967295;
+
+    /** 精算幅と支払いサイトの列（unsignedSmallInteger）の上限。業務の規則ではなく保存の制約 */
+    public const SMALL_MAX = 65535;
+
+    /** 日付の欄の形（入力欄の type="date" が送る形） */
+    public const DATE_FORMAT = 'Y-m-d';
+
+    /** 操作が規則に反して拒否したときの誤りの文のキー（欄に結び付かない誤り） */
+    public const RULE_ERROR = 'contract';
+
+    public function authorize(): Response
+    {
+        // 登録のルートには案件だけがある。ほかの形は使い方の誤りなので例外にする（条件の変更などは U5 以降の別の入力）
+        $project = $this->route('project');
+
+        return match (true) {
+            $project instanceof Project && $this->route('contract') === null => Gate::inspect('create', Contract::class),
+            default => throw new LogicException('ContractRequest を、案件だけを結び付けるルートの外で使っている'),
+        };
+    }
+
+    /**
+     * @return array<string, list<string|Enum|Exists>>
+     */
+    public function rules(): array
+    {
+        $date = ['bail', 'required', 'string', 'date_format:'.self::DATE_FORMAT];
+
+        return [
+            'engineer_id' => ['bail', 'required', 'integer', Rule::exists(Engineer::class, 'id')],
+            'contract_party_type' => ['required', Rule::enum(ContractPartyType::class)],
+            'start_date' => $date,
+            'end_date' => $date,
+            // 下限（単価は1円以上、精算幅と支払いサイトは0以上）は契約の規則なので、操作の文で拒否する
+            'rate' => ['bail', 'required', 'integer', 'max:'.self::RATE_MAX],
+            // 精算幅は任意の欄。present でキーを求める（空は null で送る。ExecPlan 011 の Decision Log）
+            'settlement_min' => ['bail', 'present', 'nullable', 'integer', 'max:'.self::SMALL_MAX],
+            'settlement_max' => ['bail', 'present', 'nullable', 'integer', 'max:'.self::SMALL_MAX],
+            'payment_terms_days' => ['bail', 'required', 'integer', 'max:'.self::SMALL_MAX],
+        ];
+    }
+
+    /**
+     * 選んだエンジニア（検査を通った後に呼ぶ。操作が使うのは id だけ）
+     */
+    public function engineer(): Engineer
+    {
+        return Engineer::query()->findOrFail($this->integer('engineer_id'), ['id']);
+    }
+
+    public function partyType(): ContractPartyType
+    {
+        return $this->enum('contract_party_type', ContractPartyType::class)
+            ?? throw new LogicException('検査を通る前に当事者の組み合わせを読んだ');
+    }
+
+    public function startDate(): CarbonImmutable
+    {
+        return $this->dateField('start_date');
+    }
+
+    public function endDate(): CarbonImmutable
+    {
+        return $this->dateField('end_date');
+    }
+
+    public function terms(): ContractTerms
+    {
+        return new ContractTerms(
+            rate: $this->integer('rate'),
+            settlementMin: $this->filled('settlement_min') ? $this->integer('settlement_min') : null,
+            settlementMax: $this->filled('settlement_max') ? $this->integer('settlement_max') : null,
+            paymentTermsDays: $this->integer('payment_terms_days'),
+        );
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'engineer_id.required' => 'エンジニアを選んでください。',
+            'contract_party_type.required' => '当事者の組み合わせを選んでください。',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'engineer_id' => 'エンジニア',
+            'contract_party_type' => '当事者の組み合わせ',
+            'start_date' => '開始日',
+            'end_date' => '終了日',
+            'rate' => '単価',
+            'settlement_min' => '精算幅の下限',
+            'settlement_max' => '精算幅の上限',
+            'payment_terms_days' => '支払いサイト',
+        ];
+    }
+
+    private function dateField(string $key): CarbonImmutable
+    {
+        $date = CarbonImmutable::createFromFormat('!'.self::DATE_FORMAT, $this->string($key)->toString());
+
+        return $date instanceof CarbonImmutable ? $date : throw new LogicException("検査を通る前に {$key} を読んだ");
+    }
+}

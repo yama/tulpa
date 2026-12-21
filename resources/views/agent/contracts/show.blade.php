@@ -1,0 +1,33 @@
+{{--
+    契約の詳細（ExecPlan 011 U4。project-contract-lifecycle.md「4.3」「4.4」）。次回更新日と続きを始められる日を常に出し、
+    同じ組み合わせの続きの契約があれば、その開始日とリンクも出す（ExecPlan 011 の Decision Log）
+--}}
+@php($heading = $contract->project->title.'の契約（'.$contract->engineer->user->name.'）')
+<x-layouts::app :title="$heading">
+    <x-page :heading="$heading">
+        <x-card>
+            <x-description-list>
+                <x-description-list.item term="案件">
+                    <x-link :href="route('agent.clients.projects.show', $contract->project)">{{ $contract->project->title }}</x-link>
+                </x-description-list.item>
+                <x-description-list.item term="クライアント">
+                    <x-link :href="route('agent.clients.show', $contract->project->client)">{{ $contract->project->client->name }}</x-link>
+                </x-description-list.item>
+                <x-description-list.item term="エンジニア">{{ $contract->engineer->user->name }}</x-description-list.item>
+                <x-description-list.item term="当事者の組み合わせ">{{ $contract->contract_party_type->label() }}</x-description-list.item>
+                <x-description-list.item term="期間">{{ \App\View\ContractDisplay::period($contract) }}</x-description-list.item>
+                <x-description-list.item term="単価（月額・税抜）">{{ \App\View\ContractDisplay::rate($contract) }}</x-description-list.item>
+                <x-description-list.item term="精算幅">{{ \App\View\ContractDisplay::settlement($contract) }}</x-description-list.item>
+                <x-description-list.item term="支払いサイト">{{ \App\View\ContractDisplay::paymentTerms($contract) }}</x-description-list.item>
+                <x-description-list.item term="次回更新日">{{ \App\View\ContractDisplay::date($contract->nextRenewalDate()) }}</x-description-list.item>
+                <x-description-list.item term="続きを始められる日">{{ \App\View\ContractDisplay::date($contract->earliestFollowingStartDate()) }}</x-description-list.item>
+                @if ($following !== null)
+                    <x-description-list.item term="続きの契約">
+                        <x-link :href="route('agent.clients.contracts.show', $following)">{{ \App\View\ContractDisplay::date($following->start_date) }}開始の契約</x-link>
+                    </x-description-list.item>
+                @endif
+            </x-description-list>
+        </x-card>
+        <p><x-link :href="route('agent.clients.projects.show', $contract->project)">案件の詳細へ戻る</x-link></p>
+    </x-page>
+</x-layouts::app>

@@ -173,16 +173,19 @@ test('1件（view）は、オーナーとエージェントに全件、エンジ
     expect($statuses)->toBe($view);
 })->with('見る人');
 
-// 作成・編集を許すモデル（ExecPlan 011。U2 でクライアント、U3 で案件。access-control-and-roles.md「3.1」「3.2」）。
+// 作成・編集を許すモデル（ExecPlan 011。U2 でクライアント、U3 で案件、U4 で契約の作成。access-control-and-roles.md「3.1」「3.2」）。
 // 許すロールは「見る人」の4つ目の値。エンジニアの自分の契約の案件の view が 404 のままなことは、上の view の表が確かめる
+const CLIENT_CONTRACT_CREATABLE_MODELS = [Client::class, Project::class, Contract::class];
+
+// 契約の update は U5 で足す
 const CLIENT_CONTRACT_EDITABLE_MODELS = [Client::class, Project::class];
 
-test('作成・編集は、オーナーとエージェントにクライアントと案件だけを許し、ほかは自分の行でも 403。削除はどのロールにも許さない', function (Closure $state, int $viewAny, array $view, bool $isEditor) {
+test('作成はクライアント・案件・契約、編集はクライアントと案件だけを、オーナーとエージェントに許し、ほかは自分の行でも 403。削除はどのロールにも許さない', function (Closure $state, int $viewAny, array $view, bool $isEditor) {
     /** @var Closure(UserFactory): UserFactory $state */
     $user = $state(User::factory())->createOne();
 
     foreach (CLIENT_CONTRACT_MODELS as $model) {
-        $expected = $isEditor && in_array($model, CLIENT_CONTRACT_EDITABLE_MODELS, true) ? 200 : 403;
+        $expected = $isEditor && in_array($model, CLIENT_CONTRACT_CREATABLE_MODELS, true) ? 200 : 403;
         expect(PolicyProbe::status($user, 'create', $model))->toBe($expected, $model);
     }
     foreach (clientContractDataFor($user) as $name => $target) {

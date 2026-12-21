@@ -2,6 +2,7 @@
 
 use App\Enums\UserRole;
 use App\Models\Client;
+use App\Models\Contract;
 use App\Models\Project;
 use App\Models\User;
 use App\View\Navigation;
@@ -92,7 +93,7 @@ test('クライアント担当者の画面には、ナビゲーションの要�
         ->and($html)->not->toContain('role="navigation"');
 });
 
-// 詳細・登録・編集の画面（ExecPlan 011 U2 で、仮のルートを本物のルートに置き換えた。U3 で案件の画面を足した）
+// 詳細・登録・編集の画面（ExecPlan 011 U2 で、仮のルートを本物のルートに置き換えた。U3 で案件、U4 で契約の画面を足した）
 test('詳細の画面でも、親の項目にだけ aria-current が付く', function (string $name, Closure $parameters, UserRole $role) {
     /** @var Closure(): (Model|array<never>) $parameters */
     $path = route($name, $parameters(), absolute: false);
@@ -109,6 +110,8 @@ test('詳細の画面でも、親の項目にだけ aria-current が付く', fun
     '案件の登録' => ['agent.clients.projects.create', fn (): Client => Client::factory()->createOne()],
     '案件の詳細' => ['agent.clients.projects.show', fn (): Project => Project::factory()->createOne()],
     '案件の編集' => ['agent.clients.projects.edit', fn (): Project => Project::factory()->createOne()],
+    '契約の登録' => ['agent.clients.contracts.create', fn (): Project => Project::factory()->createOne()],
+    '契約の詳細' => ['agent.clients.contracts.show', fn (): Contract => Contract::factory()->createOne()],
 ])->with([UserRole::Owner, UserRole::Agent]);
 
 test('今の項目は、ルート名の一致か、.index を除いた接頭辞で決まる', function (string $item, ?string $current, bool $expected) {

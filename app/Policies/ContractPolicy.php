@@ -24,4 +24,13 @@ class ContractPolicy extends EngineerDataPolicy
 
         return $this->allowView($user, $isOwn);
     }
+
+    /**
+     * 登録はオーナーとエージェントだけ（requirements.md「4.2.2」、access-control-and-roles.md「3.1」「3.2」。ExecPlan 011 U4）。
+     * 削除は書かない（契約は消さない。project-contract-lifecycle.md「8.2」）
+     */
+    public function create(User $user): bool
+    {
+        return $this->allowEdit($user);
+    }
 }

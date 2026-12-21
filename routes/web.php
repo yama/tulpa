@@ -2,6 +2,7 @@
 
 use App\Enums\UserRole;
 use App\Http\Controllers\Agent\ClientController;
+use App\Http\Controllers\Agent\ContractController;
 use App\Http\Controllers\Agent\ProjectController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\HomeController;
@@ -42,6 +43,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/agent/projects/{project}', [ProjectController::class, 'show'])->name('agent.clients.projects.show');
         Route::get('/agent/projects/{project}/edit', [ProjectController::class, 'edit'])->name('agent.clients.projects.edit');
         Route::put('/agent/projects/{project}', [ProjectController::class, 'update'])->name('agent.clients.projects.update');
+
+        // 契約（ExecPlan 011 U4）。登録は案件の下、詳細は浅い URI。名前は案件と同じく agent.clients. で始める。
+        // 契約は消さない（project-contract-lifecycle.md「8.2」）ので、削除のルートは作らない
+        Route::get('/agent/projects/{project}/contracts/create', [ContractController::class, 'create'])->name('agent.clients.contracts.create');
+        Route::post('/agent/projects/{project}/contracts', [ContractController::class, 'store'])->name('agent.clients.contracts.store');
+        Route::get('/agent/contracts/{contract}', [ContractController::class, 'show'])->name('agent.clients.contracts.show');
 
         Route::view('/agent/engineers', 'placeholder', ['heading' => 'エンジニア'])->name('agent.engineers.index');
     });
