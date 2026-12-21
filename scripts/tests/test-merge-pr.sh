@@ -35,7 +35,7 @@ cp "$SRC" "$repo/scripts/merge-pr.sh"
 printf '# 001\n\nStatus: in_progress\nレビュー強度: 標準 — テスト\n' >"$repo/.agents/plans/plan-001-standard.md"
 printf '# 002\n\nStatus: in_progress\nレビュー強度: 厳格 — テスト\n' >"$repo/.agents/plans/plan-002-strict.md"
 # 004 は人が了承した重要、005 は AI が了承した重要（lint が拒むはずの形。merge-pr.sh でも数えない）
-IMP_BODY=$'# 004\n\nStatus: in_progress\nScope: `app/`・`tests/`\nExcluded: `docs/`\nレビュー強度: 重要 — テスト\nDepends On: なし\nApproved: 2026-12-21 yama\n\n## Progress\n\n- [ ] U1: テスト'
+IMP_BODY=$'# 004\n\nStatus: in_progress\nAutonomy Level: B\nScope: `app/`・`tests/`\nExcluded: `docs/`\nレビュー強度: 重要 — テスト\nDepends On: なし\nApproved: 2026-12-21 yama\n\n## Progress\n\n- [ ] U1: テスト'
 printf '%s\n' "$IMP_BODY" >"$repo/.agents/plans/plan-004-important.md"
 printf '%s\n' "${IMP_BODY//2026-12-21 yama/2026-12-21 AI（独立レビュー合格）}" >"$repo/.agents/plans/plan-005-ai-approved.md"
 sed -i 's/^# 004$/# 005/' "$repo/.agents/plans/plan-005-ai-approved.md"
@@ -49,6 +49,8 @@ SEC_BODY="$IMP_BODY"$'\n\n## Autonomy and Stop Conditions\n\n- 個人情報の�
 printf '%s\n' "${SEC_BODY/'# 004'/'# 014'}" >"$repo/.agents/plans/plan-014-sec.md"
 printf '%s\n' "${IMP_BODY/'# 004'/"# 016$(printf '\f%.0s' {1..12})"}" >"$repo/.agents/plans/plan-016-ff.md"
 printf '%s\n' "${IMP_BODY/'Status: in_progress'/'Status: done'}" | sed 's/^# 004$/# 017/' >"$repo/.agents/plans/plan-017-done.md"
+# 018 は Scope に `/` で終わらないファイルを持つ重要
+printf '%s\n' "${IMP_BODY/'Scope: `app/`・`tests/`'/'Scope: `config/app.php`・`app/`'}" | sed 's/^# 004$/# 018/' >"$repo/.agents/plans/plan-018-file.md"
 echo base >"$repo/docs/a.md"
 "${G[@]}" -C "$repo" add -A
 "${G[@]}" -C "$repo" commit -qm base
@@ -162,6 +164,19 @@ SHA_FENCE=$(imp_branch plan/014-fence .agents/plans/plan-014-sec.md "$SEC_FENCED
 SHA_BODYSTRICT=$(branch feature/body-strict .agents/plans/plan-015-body.md $'# 015\n\nStatus: draft\nレビュー強度: 標準 — 状態行\n\n## Decision Log\n\nレビュー強度: 厳格 — 本文の行')
 SHA_IMP_FF=$(imp_branch plan/016-ff .agents/plans/plan-016-ff.md "$(cat "$repo/.agents/plans/plan-016-ff.md")" app/x.php)
 SHA_DONE=$(imp_branch plan/017-d .agents/plans/plan-017-done.md "$(cat "$repo/.agents/plans/plan-017-done.md")" app/x.php)
+SHA_IMP_LANG=$(imp_branch plan/004-lang .agents/plans/plan-004-important.md "$IMP_DONE" app/x.php lang/ja.php)
+SHA_IMP_AUTO=$(imp_branch plan/004-auto .agents/plans/plan-004-important.md "${IMP_DONE/'Autonomy Level: B'/'Autonomy Level: C'}" app/x.php)
+SHA_IMP_DEPS=$(imp_branch plan/004-deps .agents/plans/plan-004-important.md "${IMP_DONE/'Depends On: なし'/'Depends On: 001'}" app/x.php)
+SHA_IMP_WAIT=$(imp_branch plan/004-wait .agents/plans/plan-004-important.md "${IMP_DONE/'Status: in_progress'/$'Status: paused\nNext Actor: human — 再了承: 受け入れ条件を緩める'}" app/x.php)
+SEC_EDIT="${SEC_BODY/'# 004'/'# 014'}"
+SHA_SEC_EDIT=$(imp_branch plan/014-edit .agents/plans/plan-014-sec.md "${SEC_EDIT/'- 個人情報の列を消す前に止まる'/'- 止まらない'}" app/x.php)
+SHA_SEC_DUP=$(imp_branch plan/014-dup .agents/plans/plan-014-sec.md "${SEC_EDIT/'## Decision Log'/$'## Autonomy and Stop Conditions\n\n- 止まらない\n\n## Decision Log'}" app/x.php)
+# フェンスを節の見出しの前で開き、次の見出しの後で閉じる。見出しの間の本文は main と同じに見える
+SEC_INFENCE=${SEC_EDIT/'## Autonomy and Stop Conditions'/$'```text\n## Autonomy and Stop Conditions'}
+SEC_INFENCE=${SEC_INFENCE/'## Decision Log'/$'## Decision Log\n```'}
+SHA_SEC_INFENCE=$(imp_branch plan/014-infence .agents/plans/plan-014-sec.md "$SEC_INFENCE" app/x.php)
+SHA_FILE_OK=$(imp_branch plan/018-ok .agents/plans/plan-018-file.md "$(cat "$repo/.agents/plans/plan-018-file.md")" config/app.php)
+SHA_FILE_X=$(imp_branch plan/018-x .agents/plans/plan-018-file.md "$(cat "$repo/.agents/plans/plan-018-file.md")" config/app.phpx)
 SHA_LS=$(branch feature/new-ls .agents/plans/plan-011-ls.md "# 011$(printf '\u2028%.0s' {1..12})"$'\n\nStatus: draft\nレビュー強度: 厳格 — U+2028')
 SHA_OUT=$(branch feature/new-out .agents/plans/plan-012-out.md "# 012"$'\n\n'"$(printf 'Status: draft\n'; printf '注記: %s\n' {1..12}; printf 'レビュー強度: 標準 — 窓の外')")
 
@@ -511,6 +526,15 @@ elif case.startswith("imp-") or case in ("strict-ff", "strict-ls", "window-out",
         "body-strict": ([".agents/plans/plan-015-body.md"], "標準"),
         "imp-ff": (["app/x.php"], "重要"),
         "imp-done": (["app/x.php"], "重要"),
+        "imp-lang": ([P4, "app/x.php", "lang/ja.php"], "重要"),
+        "imp-auto": ([P4, "app/x.php"], "重要"),
+        "imp-deps": ([P4, "app/x.php"], "重要"),
+        "imp-wait": ([P4, "app/x.php"], "重要"),
+        "imp-sec-edit": ([".agents/plans/plan-014-sec.md", "app/x.php"], "重要"),
+        "imp-sec-dup": ([".agents/plans/plan-014-sec.md", "app/x.php"], "重要"),
+        "imp-sec-infence": ([".agents/plans/plan-014-sec.md", "app/x.php"], "重要"),
+        "imp-file-ok": (["config/app.php"], "重要"),
+        "imp-file-x": (["config/app.phpx"], "重要"),
     }
     names, strength = imp_cases[case]
     files = [{"filename": n} for n in names]
@@ -959,7 +983,7 @@ human_case "重要から標準へ下げる" imp-relax "$SHA_IMP_RELAX" plan/004-
 human_case "AI が了承した重要の ExecPlan" imp-ai "$SHA_IMP_AI" plan/005-ai
 human_case "重要の ExecPlan でも合格コメントが強度: 厳格" imp-comment-strict "$SHA_IMP" plan/004-imp
 human_case "ExecPlan に結び付かず合格コメントが強度: 重要" strength-important "$SHA_X" feature/x
-run imp-out "$SHA_IMP_OUT" plan/004-out 5;         expect_stop "Scope の外のファイルを表示する" "docs/a.md"
+run imp-out "$SHA_IMP_OUT" plan/004-out 5;         expect_stop "Scope の外のファイルを表示する" "Scope の外のファイルを変えている（docs/a.md）"
 run imp-ai "$SHA_IMP_AI" plan/005-ai 5;            expect_stop "AI の了承は数えない" "人が了承していない"
 run imp-bonly "$SHA_IMP_BONLY" plan/004-bonly 5;  expect_merge "ブランチ名だけで重要の ExecPlan に結び付き、Scope の中だけを変える" "$SHA_IMP_BONLY"
 human_case "重要から標準へ下げ、合格コメントも強度: 標準" imp-relax-std "$SHA_IMP_RELAX" plan/004-relax
@@ -983,6 +1007,16 @@ human_case "人の名前で了承した標準の ExecPlan の本文に重要の�
 run imp-e1 "$SHA_E1" plan/013-e1 5;                 expect_stop "状態行が重要でないと表示する" "両方で重要ではない"
 human_case "コードフェンスに節の写しを置き、本物の節を変える" imp-fence "$SHA_FENCE" plan/014-fence
 human_case "done の重要の ExecPlan にブランチ名で結び付く" imp-done "$SHA_DONE" plan/017-d
+human_case "Scope の外（Excluded でもない）のファイルを変える" imp-lang "$SHA_IMP_LANG" plan/004-lang
+run imp-lang "$SHA_IMP_LANG" plan/004-lang 5;       expect_stop "Excluded でない Scope の外を表示する" "Scope の外のファイルを変えている（lang/ja.php）"
+human_case "重要の ExecPlan の Autonomy Level を変える" imp-auto "$SHA_IMP_AUTO" plan/004-auto
+human_case "重要の ExecPlan の Depends On を変える" imp-deps "$SHA_IMP_DEPS" plan/004-deps
+human_case "重要の ExecPlan が head で人の再了承を待つ" imp-wait "$SHA_IMP_WAIT" plan/004-wait
+human_case "重要の ExecPlan の節の本文を書き換える（重複なし）" imp-sec-edit "$SHA_SEC_EDIT" plan/014-edit
+human_case "同じ見出しの節を2つ置き、1つ目は main と同じ（フェンスなし）" imp-sec-dup "$SHA_SEC_DUP" plan/014-dup
+human_case "節を丸ごとコードフェンスに入れる（本文は同じ。plans.py から見ると節が無い）" imp-sec-infence "$SHA_SEC_INFENCE" plan/014-infence
+run imp-file-ok "$SHA_FILE_OK" plan/018-ok 5;       expect_merge "Scope に書いたファイルそのものは中" "$SHA_FILE_OK"
+human_case "Scope に書いたファイルの名前の続き（config/app.phpx）は外" imp-file-x "$SHA_FILE_X" plan/018-x
 run imp-out "$SHA_IMP_OUT" plan/004-out 5;         expect_stop "Excluded のファイルを表示する" "Excluded のファイルを変えている"
 run protected-101 "$SHA_X" feature/x 5
 case "$out" in *".github/workflows/x.yml"*) ok "101件目の守りのパスを表示（ページングして全件を見た）" ;; *) ng "101件目の守りのパスを表示しない" "$out" ;; esac

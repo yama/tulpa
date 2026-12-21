@@ -853,6 +853,8 @@ def check_important(plan, paths, plan_files):
     if strength_of(base) != "重要" or strength_of(head) != "重要":
         reasons.append("ExecPlan %s の状態行の強度が %s と head の両方で重要ではない（状態行が重要のときだけ AI がマージする）"
                        % (plan, COMPARE_NAME))
+    if (head.get("Next Actor") or "").startswith("human"):
+        reasons.append("重要の ExecPlan %s が head で人の判断を待っている（Next Actor: %s）" % (plan, head.get("Next Actor")))
     if base.get("Status") == "done":
         reasons.append("重要の ExecPlan %s は %s で done（終わった ExecPlan に後から結び付く PR は人がマージする）"
                        % (plan, COMPARE_NAME))
