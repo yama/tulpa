@@ -305,18 +305,39 @@ test('編集の画面は、CSRF のトークンと PUT の指定を付けて、�
     expect($inputs)->toBe(['_token' => session()->token(), '_method' => 'PUT']);
 });
 
-test('存在しないクライアントの詳細・編集の画面・編集は 404 で、行は増えない', function (string $method, string $name) {
-    $client = Client::factory()->createOne();
-    actingAs(clientEditor());
-
-    clientRequest($method, route($name, $client->id + 1), CLIENT_INPUT)->assertNotFound();
-
-    expect(Client::query()->count())->toBe(1);
-})->with([
+// クライアントを結び付けるルート（メソッド・ルート名）
+dataset('client routes with id', [
     '詳細' => ['get', 'agent.clients.show'],
     '編集の画面' => ['get', 'agent.clients.edit'],
     '編集' => ['put', 'agent.clients.update'],
 ]);
+
+test('存在しないクライアントの詳細・編集の画面・編集は、オーナーとエージェントには 404 で、行は増えない', function (string $method, string $name, UserRole $role) {
+    $client = Client::factory()->createOne();
+    actingAs(clientEditor($role));
+
+    clientRequest($method, route($name, $client->id + 1), CLIENT_INPUT)->assertNotFound();
+
+    expect(Client::query()->count())->toBe(1);
+})->with('client routes with id')->with(CLIENT_SCREEN_ROLES);
+
+test('範囲外のロールには、クライアントの id が有っても無くても 403（id の有無を漏らさない）', function (string $method, string $name, UserRole $role) {
+    // ロールの制限が、ルートのモデルの結び付けより先にかかる（bootstrap/app.php のミドルウェアの優先順。access-control-and-roles.md「6.4」）
+    $client = Client::factory()->createOne();
+    $before = clientRows();
+    actingAs(clientEditor($role));
+
+    clientRequest($method, route($name, $client), CLIENT_INPUT)->assertForbidden();
+    clientRequest($method, route($name, $client->id + 1), CLIENT_INPUT)->assertForbidden();
+
+    expect(clientRows())->toBe($before);
+})->with('client routes with id')->with([UserRole::Engineer, UserRole::ClientContact]);
+
+test('存在しないクライアントの詳細・編集の画面・編集を未ログインで開くと、ログイン画面へ送られる', function (string $method, string $name) {
+    $client = Client::factory()->createOne();
+
+    clientRequest($method, route($name, $client->id + 1), CLIENT_INPUT)->assertRedirect('/login');
+})->with('client routes with id');
 
 test('登録と編集で、本文の id・日時は使わない', function () {
     actingAs(clientEditor());
