@@ -4,7 +4,9 @@ namespace App\Providers;
 
 use App\Http\Middleware\EnsureUserHasRole;
 use Closure;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Translation\PotentiallyTranslatedString;
 use Illuminate\Validation\Rules\Password;
@@ -62,5 +64,33 @@ class AppServiceProvider extends ServiceProvider
                 throw new LogicException("訳が無い: {$key}（ロケール: {$locale}。lang/ja/ か lang/ja.json に足す）");
             });
         }
+
+        $this->configureEloquentStrictness();
+    }
+
+    /**
+     * Eloquent の厳格な設定（ExecPlan 009 U1）。N+1・一括代入できない属性の代入・取り出していない列へのアクセスを例外にする。
+     * 本番では例外の代わりに警告のログを残して続ける。ログには名前だけを書き、値（氏名など）は書かない
+     */
+    private function configureEloquentStrictness(): void
+    {
+        Model::shouldBeStrict();
+
+        $isProduction = $this->app->isProduction();
+        $warn = function (string $message, Model $model, array $names): void {
+            Log::warning($message, ['model' => $model::class, 'names' => array_values($names)]);
+        };
+
+        // 登録は Model の静的な値に残るので、本番以外では null に戻す
+        Model::handleLazyLoadingViolationUsing($isProduction
+            ? fn (Model $model, string $relation) => $warn('まとめて読んだモデルから、読み込んでいない関連を読んだ（N+1）', $model, [$relation])
+            : null);
+        Model::handleDiscardedAttributeViolationUsing($isProduction
+            ? fn (Model $model, array $keys) => $warn('一括代入できない属性を捨てた', $model, $keys)
+            : null);
+        // 戻り値（null）が、読んだ列の値になる
+        Model::handleMissingAttributeViolationUsing($isProduction
+            ? fn (Model $model, string $key) => $warn('取り出していない列を読んだ', $model, [$key])
+            : null);
     }
 }

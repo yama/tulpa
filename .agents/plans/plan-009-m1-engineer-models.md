@@ -1,6 +1,6 @@
 # エンジニア・見込みエンジニア・スキルシートを保存し、見てよい人だけが取り出せるようにする
 
-Status: todo
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Models/`・`app/Policies/`・`app/Providers/AppServiceProvider.php`・`database/`・`tests/`
 Excluded: `Scope Boundary` の「やらないこと」、`docs/` と `AGENTS.md`（触るのは作成と了承の PR だけで、実行中は触らない）、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`resources/`、`routes/`、`config/`、`composer.json`・`package.json` とロックファイル
@@ -8,7 +8,7 @@ Excluded: `Scope Boundary` の「やらないこと」、`docs/` と `AGENTS.md`
 Milestone: M1
 Depends On: 007
 Approved: 2026-12-21 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -81,9 +81,9 @@ AI が決めてよいこと: 列の型と長さ、索引、Factory と Seeder �
 
 ## Progress
 
-- [ ] U1: 3つのモデル・テーブル・Factory を作り、互いに辿れるようにする
-- [ ] U2: 開発用のデータを作る
-- [ ] U3: 見てよい範囲を Policy にする
+- [x] U1: （2026-12-21 02:36 JST）3つのモデル・テーブル・Factory と、Eloquent の厳格な設定を足した。検証: `scripts/verify.sh` 全スイート通過（378ba44、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨1。テストの警告が実際のログに書かれる件は、U2 で `ProductionBoot` の側で直す）。
+- [x] U2: （2026-12-21 02:51 JST）開発用のエンジニア・スキルシート・見込みエンジニアを作る Seeder を足した。U1 の推奨（テストの警告の行き先）も直した。検証: `scripts/verify.sh` 全スイート通過（69d422d、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。`docs/setup/development.md` の `db:seed` の説明は Excluded なので、010 の計画の PR で直す。環境の制限の呼び忘れ対策は、開発用の Seeder が増えるときに見直す）。
+- [x] U3: （2026-12-21 03:06 JST）3つのモデルを見てよい範囲を Policy にした。検証: `scripts/verify.sh` 全スイート通過（a485aa8、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨1。持ち主の番号の取り違えを見落としうるテストは、次のコミットで直す）。
 
 ## Surprises & Discoveries
 
@@ -116,7 +116,14 @@ AI が決めてよいこと: 列の型と長さ、索引、Factory と Seeder �
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+3単位とも完了した。どの単位も、独立レビューは1回目で合格した。PR 全体の `scripts/verify.sh` は全スイート通過（c7709a6、dirty: false）。
+
+- できたこと: 3つのモデルの保存と関連、開発用のサンプル、見てよい範囲の判定。画面は無い（011）
+- 後の ExecPlan へ渡すこと:
+  - `docs/setup/development.md` の `db:seed` の説明に、エンジニアのデータと見込みエンジニアを足す（010 の計画の PR）
+  - 判定に渡すモデルは、`Engineer` なら `user_id`、`SkillSheet` なら `engineer_id` を取り出しておく。取り出さないと、エンジニアの閲覧が本番以外で例外、本番で 404 になる（011）
+  - 編集・削除の拒否は、他人のデータでも 403 になる（Laravel の既定）。編集の画面を作るときに、`access-control-and-roles.md`「6.4」に合わせて 404 にする（M3）
+  - 本番の N+1 の警告は、行ごとに1件出る。ログが増えて困ったら、まとめ方を考える
 
 ## Context and Orientation
 

@@ -5,8 +5,10 @@ use App\Models\User;
 use Database\Factories\UserFactory;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\ProductionBoot;
 
-// ユーザーのロール（ExecPlan 007 U1）。ロールは既定値の無い必須の列で、一括代入では変えられない
+// ユーザーのロール（ExecPlan 007 U1）。ロールは既定値の無い必須の列で、一括代入では変えられない。
+// 本番以外では一括代入そのものが例外になる（EloquentStrictnessTest）ので、捨てられることは production の条件で見る
 
 uses(RefreshDatabase::class);
 
@@ -36,13 +38,13 @@ test('ロールを付けずに Factory で保存すると例外になり、ユ�
         ->and(User::query()->count())->toBe(0);
 });
 
-test('一括代入でロールを渡して作っても、ロールは付かず保存が例外になる', function () {
-    expect(fn () => User::query()->create([
+test('本番では、一括代入でロールを渡して作っても、ロールは付かず保存が例外になる', function () {
+    expect(fn () => ProductionBoot::run(fn () => User::query()->create([
         'name' => 'オーナー',
         'email' => 'owner@example.com',
         'password' => 'password-for-test',
         'role' => UserRole::Owner->value,
-    ]))->toThrow(QueryException::class)
+    ])))->toThrow(QueryException::class)
         ->and(User::query()->count())->toBe(0);
 });
 
@@ -53,10 +55,10 @@ test('Enum に無い値をロールへ代入すると例外になる', function 
         ->and($user->role)->toBe(UserRole::Engineer);
 });
 
-test('fill() にロールを渡しても、ロールは変わらない', function () {
+test('本番では、fill() にロールを渡しても、ロールは変わらず、ほかの属性は変わる', function () {
     $user = User::factory()->engineer()->createOne();
 
-    $user->fill(['name' => '変更後の名前', 'role' => UserRole::Owner->value])->save();
+    ProductionBoot::run(fn () => $user->fill(['name' => '変更後の名前', 'role' => UserRole::Owner->value])->save());
 
     $reloaded = User::query()->findOrFail($user->id);
     expect($reloaded->role)->toBe(UserRole::Engineer)
