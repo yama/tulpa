@@ -3,6 +3,7 @@
 use App\Enums\UserRole;
 use App\Models\Client;
 use App\Models\ClientContact;
+use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\Project;
@@ -71,6 +72,16 @@ dataset('一括代入できない列', [
         fn (): Model => Project::factory()->createOne(),
         'client_id',
         fn (): int => Client::factory()->createOne()->id,
+    ],
+    'Contract の project_id' => [
+        fn (): Model => Contract::factory()->createOne(),
+        'project_id',
+        fn (): int => Project::factory()->createOne()->id,
+    ],
+    'Contract の engineer_id' => [
+        fn (): Model => Contract::factory()->createOne(),
+        'engineer_id',
+        fn (): int => Engineer::factory()->createOne()->id,
     ],
     'User の role' => [
         fn (): Model => User::factory()->engineer()->createOne(),

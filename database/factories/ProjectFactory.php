@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 class ProjectFactory extends Factory
 {
     /**
-     * モデルの既定の状態
+     * モデルの既定の状態。状態は稼働前に固定する（ほかの状態が要るテストは引数で渡す）
      *
      * @return array<string, mixed>
      */
@@ -30,7 +30,7 @@ class ProjectFactory extends Factory
             'rate_max' => $rateMin + fake()->numberBetween(0, 20) * 10000,
             'location' => fake()->city(),
             'utilization_rate' => fake()->randomElement([60, 80, 100]),
-            'status' => fake()->randomElement(ProjectStatus::cases()),
+            'status' => ProjectStatus::BeforeStart,
         ];
     }
 }
