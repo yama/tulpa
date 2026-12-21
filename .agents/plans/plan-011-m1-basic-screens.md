@@ -1,6 +1,6 @@
 # クライアント → 案件 → 契約を画面で登録・閲覧でき、エンジニアが自分の契約を見られるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Http/`・`app/Actions/`・`app/Policies/`・`app/Enums/`・`app/Models/`（メソッドの追加だけ）・`app/View/`・`resources/views/`・`public/build`・`routes/web.php`・`config/app.php`・`config/database.php`（どちらも時間帯だけ）・`database/seeders/`・`database/factories/`・`lang/`・`tests/`・`docs/setup/development.md`（開発用のデータの説明だけ）
 Excluded: `Scope Boundary` の「やらないこと」、`docs/`（上の1つを除く）と `AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`config/`（2つのファイルの時間帯を除く）、`database/migrations/`、`composer.json`・`package.json` とロックファイル
@@ -133,7 +133,7 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
   Rationale: 規則を2か所に書くと食い違う。上限は規則ではなく保存できる範囲で、超えると DB の例外になる（010 の引き継ぎ）。16000文字は、4バイトの文字だけでも `text`（65535バイト）に収まる長さ。
   Alternatives: 業務で使いうる上限（例: 単価1億円）を置く（数字の根拠が設計書に無い）。
   Date/Author: 2026-12-21 / AI（計画作成時）
-- Decision: 案件の入力の規則（稼働率は1以上、単価レンジは下限 ≤ 上限）は `project-contract-lifecycle.md` 3 に従い、フォームのリクエストで確かめる。稼働率の上限は列の上限（255）だけ。255 を超える稼働率を保存するには列の変更が要り、この計画では扱わない（メンテナに了承のときに確かめる）。
+- Decision: 案件の入力の規則（稼働率は1以上、単価レンジは下限 ≤ 上限）は `project-contract-lifecycle.md` 3 に従い、フォームのリクエストで確かめる。稼働率の上限は列の上限（255）だけ。255 を超える稼働率を保存するには列の変更が要り、この計画では扱わない（2026-12-21 の了承で確認済み）。
   Rationale: 案件には契約のような操作のクラスが無く、規則を確かめる場所がフォームのリクエストだけ。
   Date/Author: 2026-12-21 / AI（メンテナの決定を設計書に書いた後）
 - Decision: エンジニアに見せる案件の項目は、エンジニアの契約の詳細の画面に出す。エンジニア向けの案件の画面は作らず、`ProjectPolicy::view` はエンジニアに 404 のまま。
@@ -166,6 +166,9 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
 - Decision: エンジニアの一覧の画面に、見込みエンジニアの一覧を並べる。出すのは、まだエンジニアに結ばれていない見込みエンジニアだけ。一覧はページを送らない。
   Rationale: ナビゲーションの項目は「エンジニア」だけ（`ui-and-screen-design.md` 5.2）。正式登録した人はエンジニアとして出る。M1 の件数は Seeder の分だけ。件数が増えたらページ送りを足す。
   Date/Author: 2026-12-21 / AI（計画作成時）
+- Decision: 了承のときにメンテナが確かめた AI の判断は3つ。開始前の修正で開始日を今日より前へ直せる（登録と同じ規則の帰結。`project-contract-lifecycle.md` 4.3）、稼働率の保存の上限は列の型の 255、後ろの契約が月の途中に始まる場合も2つの日と続きの契約を並べて出す。
+  Rationale: 設計書の決定（7.14）に無く、計画を作るときに AI が置いた判断だったため。
+  Date/Author: 2026-12-21 / yamamoto（了承）
 
 ## Outcomes & Retrospective
 
