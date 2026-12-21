@@ -93,7 +93,7 @@ AI が決めてよいこと: 列の型と長さ、索引、操作のクラスと
 - [x] U1: （2026-12-21 16:11 JST）クライアント・担当者・案件のテーブル・モデル・Factory と、案件の状態の Enum を足した。検証: `scripts/verify.sh` 全スイート通過（6968007、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。案件の Factory の状態を固定する件は U2 で直す。列の型を見るテストは 009 と揃えて見送る）。
 - [x] U2: （2026-12-21 16:39 JST）契約のテーブル・モデル・Factory と、当事者の組み合わせの Enum を足した。U1 の推奨（案件の Factory の状態の固定）も直した。検証: `scripts/verify.sh` 全スイート通過（23e19b0、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨0）。
 - [x] U3: （2026-12-21 17:20 JST）契約の登録・条件の変更・途中終了の操作（`RegisterContract`・`ChangeContractTerms`・`EndContractEarly`）と、規則の例外を足した。検証: `scripts/verify.sh` 全スイート通過（2421bfe、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。範囲の読み取りの前提は `Decision Log` に記録した。条件の変更で旧契約を除く判定のテストの厚みは、受け入れ条件を満たすので足さない）。
-- [ ] U4: 見てよい範囲を Policy にする
+- [x] U4: （2026-12-21 17:46 JST）クライアント・担当者・案件・契約の Policy（viewAny・view）を足した。検証: `scripts/verify.sh` 全スイート通過（436d91c、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。担当者に自社の案件の契約を見せないことのテストと、Policy の土台の説明は U5 で直す）。
 - [ ] U5: 開発用のクライアント・案件・契約を作る
 
 ## Surprises & Discoveries
