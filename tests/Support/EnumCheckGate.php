@@ -267,8 +267,9 @@ final class EnumCheckGate
 
         $sortedExpected = $expectedParts['values'];
         $sortedActual = $actualParts['values'];
-        sort($sortedExpected);
-        sort($sortedActual);
+        // 文字列として並べる（既定の比べ方は '1' と '01' を数として同じ順位にし、並びだけの違いを食い違いにしてしまう）
+        sort($sortedExpected, SORT_STRING);
+        sort($sortedActual, SORT_STRING);
 
         return $expectedParts['skeleton'] === $actualParts['skeleton'] && $sortedExpected === $sortedActual;
     }

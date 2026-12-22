@@ -1,0 +1,21 @@
+<?php
+
+/**
+ * 複数行のコメントの後でも、行の番号が元のファイルと合うことの確かめ
+ */
+use/**/App\Enums\UserRole;
+use/* x */App\Enums\ProjectStatus;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        /*
+         * コメントの中の改行
+         */
+        $role = new/**/\App\Enums\UserRole;
+        DB::statement("ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('owner'))");
+    }
+};

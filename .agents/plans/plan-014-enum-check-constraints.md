@@ -110,6 +110,15 @@ Enum（PHP の BackedEnum）の値を持つ DB の列に CHECK 制約を張る�
 - Observation: MySQL は CHECK の文に接続の文字コードの接頭辞（`_utf8mb4'…'`）と外側の括弧を付けて保存し、MariaDB は付けない。mysql の CLI（接続は latin1）から張ると `_latin1'…'` で保存される。MySQL の `information_schema.CHECK_CONSTRAINTS` には `TABLE_NAME` が無い（MariaDB にはある）。U2 で DB に正規化させて比べるなら、期待の制約もアプリと同じ接続で張る。
   Evidence: U1 の実装役とレビュー役が両方の DB の `SHOW CREATE TABLE` と `CHECK_CONSTRAINTS` を見た（2026-12-22）。
 
+- Observation: `information_schema.CHECK_CONSTRAINTS.CHECK_CLAUSE` の書式は `SHOW CREATE TABLE` と違う。MySQL は引用符の前にバックスラッシュを付ける（`_utf8mb4\'owner\'`）。MariaDB は値の中の引用符を `\'`、バックスラッシュを `\\` で出す。区切りを `\\?'` のように両方受ける形で読むと、MariaDB の `'second\',\'third'` を3つの値と読み違え、中身の違う制約がゲートを通った（U2 のレビュー1回目）。区切りは期待の文から1つに決める。
+  Evidence: U2 の実装役とレビュー役が両方の DB（MariaDB は一時コンテナの 10.6.28）の実物を読み、壊れた実装に戻すとテストが落ちることを確かめた（2026-12-22）。
+
+- Observation: MariaDB 10.6 は CHECK 制約名が表ごとに一意（MySQL はスキーマで一意）。`NOT ENFORCED` を構文として受け付けない。`TABLE_CONSTRAINTS` に ENFORCED の列が無い。列に直書きした CHECK と、json の列に自動で付く `json_valid(...)` も CHECK として出る。`migrate:fresh` は `migrations` の表が無いと表を消さないので、ゲートの本体のテストは `db:wipe` の後に `migrate` する。
+  Evidence: 同上。
+
+- Observation: U1 の記録の「MariaDB の違反の文は未見」は、CI のログに出ないという意味。実物は U1 の実装役が一時コンテナ（10.6.28）で見た（`Artifacts and Notes` の U1）。
+  Evidence: 完了時の独立レビューの推奨（2026-12-22）。
+
 ## Decision Log
 
 - Decision: migration には許容値を、その時点の写しとして文字列で直に書く。migration から `App\` を参照しない。
@@ -160,11 +169,8 @@ Enum（PHP の BackedEnum）の値を持つ DB の列に CHECK 制約を張る�
   Alternatives: (5) で `CREATE TABLE` の中に CHECK を書くのを許す（1つの文で済むが、「制約の形」の規則が表の新旧で分かれる）。
   Date/Author: 2026-12-22 AI
 
-- Observation: `information_schema.CHECK_CONSTRAINTS.CHECK_CLAUSE` の書式は `SHOW CREATE TABLE` と違う。MySQL は引用符の前にバックスラッシュを付ける（`_utf8mb4\'owner\'`）。MariaDB は値の中の引用符を `\'`、バックスラッシュを `\\` で出す。区切りを `\\?'` のように両方受ける形で読むと、MariaDB の `'second\',\'third'` を3つの値と読み違え、中身の違う制約がゲートを通った（U2 のレビュー1回目）。区切りは期待の文から1つに決める。
-  Evidence: U2 の実装役とレビュー役が両方の DB（MariaDB は一時コンテナの 10.6.28）の実物を読み、壊れた実装に戻すとテストが落ちることを確かめた（2026-12-22）。
-
-- Observation: MariaDB 10.6 は CHECK 制約名が表ごとに一意（MySQL はスキーマで一意）。`NOT ENFORCED` を構文として受け付けない。`TABLE_CONSTRAINTS` に ENFORCED の列が無い。列に直書きした CHECK と、json の列に自動で付く `json_valid(...)` も CHECK として出る。`migrate:fresh` は `migrations` の表が無いと表を消さないので、ゲートの本体のテストは `db:wipe` の後に `migrate` する。
-  Evidence: 同上。
+- Decision: 完了の後の自動レビュー（CodeRabbit）の指摘2件を直した。(1) ゲートの値の並べ替えに `SORT_STRING` を指定した（既定の `sort()` は `'1'` と `'01'` を数として同じ順位にし、並びだけが違う正しい制約を種類 2 と誤報する）。(2) `App\` の検査でコメントを空文字でなく空白（改行は元のまま）に置き換えた（`use/**/App\…` が `useApp\…` になって見逃す）。どちらも直す前に落ちるテストを先に足した。あわせて、完了時の独立レビューの推奨で、`Observation` の2項目をこの節から `Surprises & Discoveries` へ移した。
+  Date/Author: 2026-12-22 AI
 
 ## Outcomes & Retrospective
 

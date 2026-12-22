@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Schema;
 use Tests\Fixtures\EnumCheck\FixtureStatus;
 use Tests\Fixtures\EnumCheck\IntBackedStatus;
 use Tests\Fixtures\EnumCheck\MixedCaseStatus;
+use Tests\Fixtures\EnumCheck\NumericLikeStatus;
 use Tests\Fixtures\EnumCheck\OtherFixtureStatus;
 use Tests\Fixtures\EnumCheck\PureStatus;
 use Tests\Fixtures\EnumCheck\QuotedStatus;
@@ -40,8 +41,9 @@ $model = function (string $table, array $casts): Model {
 $fixtureTable = 'enum_check_gate_fixtures';
 $fixtureConstraint = 'enum_check_gate_fixtures_value_check';
 
-// 使い捨ての表を作り、$constraints（制約名 → CHECK から後の定義）を張って、ゲートが読んだ食い違いを返す。表は必ず消す
-$judgeFixtureTable = function (array $constraints) use ($model, $fixtureTable): array {
+// 使い捨ての表を作り、$constraints（制約名 → CHECK から後の定義）を張って、ゲートが読んだ食い違いを返す。
+// value 列は $enum（既定は FixtureStatus）で cast したとみなす。表は必ず消す
+$judgeFixtureTable = function (array $constraints, string $enum = FixtureStatus::class) use ($model, $fixtureTable): array {
     /** @var array<string, string> $constraints */
     Schema::dropIfExists($fixtureTable);
     try {
@@ -54,7 +56,7 @@ $judgeFixtureTable = function (array $constraints) use ($model, $fixtureTable): 
             DB::statement("ALTER TABLE {$fixtureTable} ADD CONSTRAINT {$name} {$definition}");
         }
 
-        $inspected = EnumCheckGate::inspectModels([$model($fixtureTable, ['value' => FixtureStatus::class])]);
+        $inspected = EnumCheckGate::inspectModels([$model($fixtureTable, ['value' => $enum])]);
         expect($inspected['problems'])->toBe([])
             ->and($inspected['columns'])->toHaveCount(1);
 
@@ -103,6 +105,13 @@ describe('実 DB の使い捨ての表', function () use ($judgeFixtureTable, $e
         'Enum の順' => "'first', 'second', 'third'",
         '逆の順' => "'third', 'second', 'first'",
         '空白の無い書き方' => "'second','third','first'",
+    ]);
+
+    test('数として読むと同じになる値（\'1\' と \'01\'）を含む Enum でも、値の並びだけが違うなら食い違わない', function (string $values) use ($judgeFixtureTable, $fixtureConstraint) {
+        expect($judgeFixtureTable([$fixtureConstraint => "CHECK (CAST(value AS BINARY) IN ({$values}))"], NumericLikeStatus::class))->toBe([]);
+    })->with([
+        'Enum の順' => "'1', '01', 'a'",
+        '逆の順' => "'a', '01', '1'",
     ]);
 
     test('種類1: 規約どおりの名前の制約が無い', function () use ($judgeFixtureTable, $expectOneProblem, $fixtureTable, $fixtureConstraint) {
@@ -186,6 +195,16 @@ describe('フィクスチャの入力', function () use ($model, $expectOneProbl
         $format = $formats[$db];
         foreach ([['first', 'second', 'third'], ['third', 'first', 'second']] as $values) {
             expect(EnumCheckGate::compare([$column], [$constraint($format('status', $values))], $format))->toBe([]);
+        }
+
+        // 数として読むと同じになる値（'1' と '01'）も、文字列として並べ替えて比べる
+        $numericLike = ['table' => 'items', 'column' => 'status', 'enum' => NumericLikeStatus::class, 'values' => ['1', '01', 'a'], 'constraint' => 'items_status_check'];
+        foreach ([['1', '01', 'a'], ['a', '01', '1'], ['01', 'a', '1']] as $values) {
+            expect(EnumCheckGate::compare([$numericLike], [$constraint($format('status', $values))], $format))->toBe([]);
+        }
+        // 並べ替えを文字列にしても、値の違い（'1' と '01' の片方だけ・重なり）は食い違いのまま
+        foreach ([['1', '1', 'a'], ['01', '01', 'a'], ['1', 'a']] as $values) {
+            expect(EnumCheckGate::compare([$numericLike], [$constraint($format('status', $values))], $format))->toHaveCount(1);
         }
     })->with('DB の書式');
 

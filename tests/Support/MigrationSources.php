@@ -26,8 +26,9 @@ final class MigrationSources
         $stripped = '';
         foreach (token_get_all($source) as $token) {
             if (is_array($token) && in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true)) {
-                // 行の番号を保つよう、コメントは改行だけを残す
-                $stripped .= str_repeat("\n", substr_count($token[1], "\n"));
+                // コメントは改行のほかを空白に置き換える。消すと前後のトークンがつながり（use/**/App\ が useApp\ になり）
+                // App の直前の文字の条件で見逃す。改行を残して行の番号を保つ
+                $stripped .= preg_replace('/[^\n]/', ' ', $token[1]) ?? throw new RuntimeException('コメントの置き換えに失敗した');
 
                 continue;
             }
