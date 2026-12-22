@@ -16,9 +16,12 @@ uses(RefreshDatabase::class);
 test('読まれるはずの表を渡さないと、問い合わせを走らせる前に例外になる', function () {
     $ran = false;
 
-    expect(fn () => NarrowSelect::assertNarrow(function () use (&$ran) {
-        $ran = true;
-    }, []))->toThrow(InvalidArgumentException::class);
+    // 外側も参照で捕まえる（矢印関数は値で捕まえるので、内側で変えても $ran に届かない）
+    expect(function () use (&$ran) {
+        NarrowSelect::assertNarrow(function () use (&$ran) {
+            $ran = true;
+        }, []);
+    })->toThrow(InvalidArgumentException::class);
     expect($ran)->toBeFalse();
 });
 
@@ -41,6 +44,7 @@ test('select * と `表`.* で読むと落ち、列を名指しして読むと�
 })->with([
     'select *' => [fn () => User::query()->get(), true],
     '`表`.*' => [fn () => User::query()->select('users.*')->get(), true],
+    '* の後に列が続く' => [fn () => User::query()->selectRaw('*, 1 as extra')->get(), true],
     '列を名指し' => [fn () => User::query()->get(['id', 'name']), false],
     // 限界: 出さない列を名指しで足しても通る（クラスのコメント。表示のテストが守る）
     '出さない列を名指し' => [fn () => User::query()->get(['id', 'password']), false],

@@ -83,7 +83,8 @@ final class NarrowSelect
         $sql = (string) preg_replace('/exists\s*\(\s*select\s+\*/i', 'exists (select 1', $sql);
         $quoted = preg_quote($table, '/');
 
-        return preg_match('/select\s+(distinct\s+)?\*\s+from\s+`'.$quoted.'`/i', $sql) === 1
+        // 選ぶ列の並びに、ひとつだけの * がある（select *, 1 as extra のように後ろに列が続く形も含める。括弧の中は見ない）
+        return preg_match('/select\s+(?:distinct\s+)?(?:[^()]*?,\s*)?\*\s*(?:,[^()]*?)?\s*from\s+`'.$quoted.'`/i', $sql) === 1
             || preg_match('/`'.$quoted.'`\.\*/', $sql) === 1;
     }
 }
