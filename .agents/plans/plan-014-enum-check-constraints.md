@@ -96,13 +96,19 @@ Enum（PHP の BackedEnum）の値を持つ DB の列に CHECK 制約を張る�
 
 ## Progress
 
-- [ ] U1: 今ある Enum の列に CHECK 制約を足す migration と、直接の書き込みが拒否されるテスト
+- [x] U1: （2026-12-22 18:22 JST）今ある Enum の列に CHECK 制約を足す migration と、直接の書き込みが拒否されるテスト。3列に `CAST(<列> AS BINARY) IN (...)` の CHECK を1 migration 1制約で足し、(1)〜(3) のテストを足した。検証: `scripts/verify.sh` 全スイート通過（e41dd7e、dirty: false）、受け入れ条件のテスト 7 passed、PR #45 の CI で `pest (mysql-8.0)`・`pest (mariadb-10.6)` pass。レビュー: 1回目 合格（修正必須0・推奨2。`Artifacts and Notes` への記録をこの記録で入れた、MariaDB の違反の文は未見と明記した）。
 - [ ] U2: Enum と CHECK 制約の一致を確かめる品質ゲート、migration が `App\` を参照しない検査、`data-model.md`「7.1」の規則
 
 ## Surprises & Discoveries
 
 - Observation: 既存の migration の2つ（`users.role` と `projects` の表を作るもの）が、コメントの中で `App\Enums\…` に触れている。既存の migration は書き換えないので、U2 の検査はコメントを対象から外す。
   Evidence: `grep -rn 'App\\' database/migrations`（2026-12-22）。
+
+- Observation: `COLLATE utf8mb4_bin` で比べる形は、MySQL 8.0 と MariaDB 10.6 の両方で末尾に空白の付いた値を通す（PAD SPACE）。バイト単位の規則を満たすのは `CAST(<列> AS BINARY)` の形。
+  Evidence: U1 の実装役が両方の DB（MariaDB は一時コンテナの 10.6.28）で挿入を試した（2026-12-22）。
+
+- Observation: MySQL は CHECK の文に接続の文字コードの接頭辞（`_utf8mb4'…'`）と外側の括弧を付けて保存し、MariaDB は付けない。mysql の CLI（接続は latin1）から張ると `_latin1'…'` で保存される。MySQL の `information_schema.CHECK_CONSTRAINTS` には `TABLE_NAME` が無い（MariaDB にはある）。U2 で DB に正規化させて比べるなら、期待の制約もアプリと同じ接続で張る。
+  Evidence: U1 の実装役とレビュー役が両方の DB の `SHOW CREATE TABLE` と `CHECK_CONSTRAINTS` を見た（2026-12-22）。
 
 ## Decision Log
 
@@ -233,6 +239,13 @@ migration は制約を足すだけで、`migrate:rollback` で外せ、`migrate:
 ## Artifacts and Notes
 
 （U1 で決めた CHECK の SQL の形と、両方の DB の違反の例外の文。U2 で見た、DB が保存する CHECK の文の実物と、採った比べ方）
+
+U1（2026-12-22）:
+
+- 採った形: `ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (CAST(role AS BINARY) IN ('owner', 'agent', 'engineer', 'client_contact'))`。`down` は `ALTER TABLE users DROP CONSTRAINT users_role_check`。張り替えは `ALTER TABLE t DROP CONSTRAINT x, ADD CONSTRAINT x CHECK (...)` の1文で、両方の DB で通り、新しい制約に反する行があると失敗して元の制約が残る
+- MySQL 8.0 が保存する文: ``(cast(`role` as char charset binary) in (_utf8mb4'owner',_utf8mb4'agent',_utf8mb4'engineer',_utf8mb4'client_contact'))``（`TABLE_CONSTRAINTS.ENFORCED` は YES）
+- MariaDB 10.6.28 が保存する文: ``cast(`role` as char charset binary) in ('owner','agent','engineer','client_contact')``
+- 違反の文: MySQL は `SQLSTATE[HY000]: … 3819 Check constraint '<名前>' is violated.`。MariaDB は ``4025 CONSTRAINT `<名前>` failed for `<DB>`.`<表>` ``（実装役が一時コンテナで見た。CI のログには出ない）
 
 ## Interfaces and Dependencies
 
