@@ -17,7 +17,7 @@ description: 進行中の ExecPlan を作業に合わせて更新する（単位
 | 想定外を見つけた | `Surprises & Discoveries` | `Observation:` と `Evidence:`（確かめた事実） |
 | 判断した | `Decision Log` | `Decision:` / `Rationale:`（技術的な理由だけ） / `Alternatives:`（任意。比べた他の案と採らなかった理由。仮決め・人が後で見直しうる判断では書く。`.agents/PLANS.md`「書き方の追加ルール」） / `Date/Author:` |
 | 中断する・判断待ちになった | `Progress` と判断材料 | 先に `Progress` を最新にし、判断に要る材料（選択肢・推奨・影響）を残してから状態を変えて離れる |
-| 完了した | `Outcomes & Retrospective` | 全単位の受け入れ条件を満たしたことを確かめてから、達成・残課題・学びをまとめる |
+| 完了した | `Outcomes & Retrospective` | 全単位の受け入れ条件を満たしたことを確かめてから、達成・残課題・学びをまとめる。学びは「次の計画や実装で何を変えるか」の形で1〜3件書く（`execplan-create` が次の計画で読む）。計画と実物が違った点と、仮決めの結果（合っていた・直した）を入れる |
 
 ## 守ること
 
@@ -26,6 +26,7 @@ description: 進行中の ExecPlan を作業に合わせて更新する（単位
 - **リモート操作は権限規定の範囲まで**。了承済みの ExecPlan ならトピックブランチの push・PR の作成と Ready 化・GitHub 同期・「自律マージの条件」を満たす PR のマージ（`bash scripts/merge-pr.sh <番号>`）まで（[agent-authority.md](../../knowledge/agent-authority.md)）
 - 書き終えたら `python3 .agents/scripts/plans.py lint` を実行する（エラーが出たら直してからコミットする）
 - 状態を変えるときは `.agents/PLANS.md`「状態の表」の遷移に従う。表に無い遷移が要るなら止めて人に渡す
+- 業務ルールの仮決めは `docs/architecture/open-questions.md` に `仮決め` で残す（`agent-authority.md`「人が決めること」）
 - 設計書の決定を変えたら、その語で ExecPlan と設計書を検索し、写しや「仮決め」の残りを直す
 - 自律実行のループ（実装・検証・レビュー・修正）と判断（止めて人に渡すか・判断のまとめ・マージ）は `execplan-run` が持つ。このスキルは記録の書き方だけを持ち、`execplan-run` は記録のたびにここを見る
 - 学びが他の作業にも効くなら、`.agents/learnings/` への記録も検討する（[agent-improvement.md](../../agent-improvement.md)）
