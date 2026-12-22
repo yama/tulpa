@@ -1,6 +1,6 @@
 # クライアント → 案件 → 契約を画面で登録・閲覧でき、エンジニアが自分の契約を見られるようにする
 
-Status: paused
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Http/`・`app/Actions/`・`app/Policies/`・`app/Enums/`・`app/Models/`（メソッドの追加だけ）・`app/View/`・`resources/views/`・`public/build`・`routes/web.php`・`bootstrap/app.php`（ミドルウェアの優先順だけ）・`config/app.php`・`config/database.php`（どちらも時間帯だけ）・`database/seeders/`・`database/factories/`・`lang/`・`tests/`・`docs/setup/development.md`（開発用のデータの説明だけ）
 Excluded: `Scope Boundary` の「やらないこと」、`docs/`（上の1つを除く）と `AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`config/`（2つのファイルの時間帯を除く）、`database/migrations/`、`composer.json`・`package.json` とロックファイル
