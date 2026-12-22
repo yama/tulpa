@@ -36,7 +36,7 @@ GitHub: 未同期
 
 ## Open Questions Check
 
-`docs/architecture/open-questions.md` を確認し、このタスクに影響する項目があるかを書きます。影響がある場合は、実装を止めるのか、運用確定として扱うのか、将来送りとして無視するのかをここで固定します。
+`docs/architecture/open-questions.md` を確認し、このタスクに影響する項目があるかを書きます。影響がある場合は、実装を止めるのか、仮決めで進めるのか、運用確定として扱うのか、将来送りとして無視するのかをここで固定します。
 
 ## Terminology Check
 
