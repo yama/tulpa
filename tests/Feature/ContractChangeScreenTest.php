@@ -546,6 +546,20 @@ test('精算幅の欄のキーを本文から省いて条件を変えると、�
     '精算幅の上限' => ['settlement_max', '精算幅の上限の欄がありません。'],
 ]);
 
+test('条件も終了日も今の契約と同じ値で条件を変えると、入力画面へ戻り、操作の例外の文が出て、入力が残り、契約は増えず変わらない', function () {
+    $contract = contractChangeYearContract();
+    $before = contractChangeRows();
+    $input = [...CONTRACT_TERMS_INPUT, 'rate' => '500000', 'settlement_min' => '140', 'settlement_max' => '180', 'payment_terms_days' => '30'];
+    actingAs(contractChangeEditor());
+
+    $response = from(route('agent.clients.contracts.terms.edit', $contract))->followingRedirects()
+        ->put(route('agent.clients.contracts.terms.update', $contract), $input);
+
+    $response->assertOk()->assertSee(contractChangeRuleError('条件も終了日も今の契約と同じです。変える値を入れてください。'), false);
+    expect(contractChangeFieldAttributes((string) $response->getContent(), 'value'))->toBe($input)
+        ->and(contractChangeRows())->toBe($before);
+});
+
 test('条件の変更で、単価 4294967295・支払いサイト 65535・精算幅の無い固定の月額は保存できる', function () {
     $contract = contractChangeYearContract();
     actingAs(contractChangeEditor());
