@@ -7,8 +7,8 @@ Excluded: `Scope Boundary` の「やらないこと」、既存の migration の
 レビュー強度: 厳格 — 既存の3つの表（users・projects・contracts）へマイグレーションで制約を足し、既存のデータが制約に反すると移行が止まるため
 Milestone: -
 Depends On: 007, 010
-Approved: 2026-12-22 yamamoto
-Next Actor: AI
+Approved: 未
+Next Actor: human — 着手の了承
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -139,6 +139,10 @@ Enum（PHP の BackedEnum）の値を持つ DB の列に CHECK 制約を張り�
 - Decision: 014 を 013（稼働記録の作業開始・作業終了）より先に入れる。013 の `Depends On` に 014 を足す
   Rationale: 013 が足す Enum の列が、最初から CHECK 付きになる（2026-12-22 メンテナ決定。了承と同時）
   Date/Author: 2026-12-22 / yamamoto（AI が転記）
+- Decision: CHECK は照合順序に頼らずバイト単位で比べる形にし、migration は列ごとに1つ（1つの `ALTER TABLE`）に分ける（PR #43 の Codex の指摘2件）
+  Rationale: 列の照合順序（`utf8mb4_unicode_ci`）で比べると、大文字の表記や末尾の空白の付いた値も通り、Enum の cast で読めない行が入る。値の集合だけを突き合わせる U2 のゲートでは気づけないので、受け入れ条件で直接の書き込みを確かめる。DDL は暗黙にコミットされるので、1つの migration で3つの表を変えると途中の失敗で先の制約だけが残り、流し直しが名前の重複で失敗する。1つの `ALTER TABLE` は失敗すれば何も変えないので、列ごとに分ければ直して流し直すだけで済む
+  Alternatives: 照合順序のまま比べる（上の理由で採らない）。1つの migration のまま、途中まで足した制約を外す復旧の手順を書く（手順が増え、分けるだけで要らなくなる）
+  Date/Author: 2026-12-22 / AI（了承の後の指摘で変えたので `Approved` を `未` に戻した）
 
 ## Outcomes & Retrospective
 
@@ -167,7 +171,7 @@ CHECK 制約の前提（MySQL 8.0.16 以上と MariaDB 10.2 以上で効く。CI
 
 ## Plan of Work
 
-U1: `database/migrations/` に、今日の日付で `add_enum_check_constraints` の migration を1つ足す。`up` は3つの列に `ALTER TABLE <表> ADD CONSTRAINT <表>_<列>_check CHECK (<列> IN (<値の並び>))` を `DB::statement()` で実行する。値の並びは今の Enum の `cases()` の順に、文字列で直に書く（`App\Enums` を参照しない）。`down` は `ALTER TABLE <表> DROP CONSTRAINT <名前>` で3つを外す。テストは `tests/Feature/EnumCheckConstraintTest.php`（名前は実装で決めてよい）に、3つの列それぞれについて、ファクトリで作った正しい行を `DB::table()` で不正な値（例: `invalid`）に更新すると制約名を含む `QueryException` になること、不正な値で `DB::table()->insert()` すると同じく制約名を含む例外になること（挿入する行は不正な列のほかは正しく、一意・外部キーに反しないこと）、正しい値の挿入は通ることを書く。両方の DB の `CHECK_CLAUSE` の実物を取り、`Artifacts and Notes` に残す（MariaDB の分は `mariadb:10.6` のコンテナをローカルで一時に起動し、この migration を流して取る。取ったらコンテナを消す）。
+U1: `database/migrations/` に、今日の日付で、列ごとに1つずつ migration を足す（3つ。1つの migration は1つの `ALTER TABLE` だけを持つ）。`up` は `ALTER TABLE <表> ADD CONSTRAINT <表>_<列>_check CHECK (<バイト単位で比べる形の列> IN (<値の並び>))` を `DB::statement()` で実行する。比べ方は照合順序に頼らない（列の照合順序 `utf8mb4_unicode_ci` のままだと `'OWNER'` や末尾に空白の付いた値も通る）。例: `CAST(<列> AS BINARY)`。両方の DB で効く形を U1 で確かめて決める。値の並びは今の Enum の `cases()` の順に、文字列で直に書く（`App\Enums` を参照しない）。`down` は `ALTER TABLE <表> DROP CONSTRAINT <名前>` で3つを外す。テストは `tests/Feature/EnumCheckConstraintTest.php`（名前は実装で決めてよい）に、3つの列それぞれについて、ファクトリで作った正しい行を `DB::table()` で不正な値（例: `invalid`）に更新すると制約名を含む `QueryException` になること、不正な値で `DB::table()->insert()` すると同じく制約名を含む例外になること（挿入する行は不正な列のほかは正しく、一意・外部キーに反しないこと）、正しい値の挿入は通ることを書く。両方の DB の `CHECK_CLAUSE` の実物を取り、`Artifacts and Notes` に残す（MariaDB の分は `mariadb:10.6` のコンテナをローカルで一時に起動し、この migration を流して取る。取ったらコンテナを消す）。
 
 U2: `tests/Support/` に、Laravel を起動しない補助のクラス（例: `EnumCheckConstraints`）を置き、次の純粋な関数を持たせる。`CHECK_CLAUSE` の文字列を解析して列名と値の集合を返す（MySQL と MariaDB の2つの書式だけを受け、他は解析できないとして返す）。期待（モデルの cast から求めた、表・列ごとの Enum の値の集合）と実際（DB の制約）を突き合わせ、食い違いの一覧（制約が無い、値が足りない・多い、解析できない、命名の規約に合わない、Enum の cast の無い列の制約、Enum の値が `^[a-z][a-z0-9_]*$` に合わない、int の Enum）を文で返す。Feature のテストで、実 DB の `information_schema` から制約を読み、`app/Models/*.php` の各モデルの `casts()` から BackedEnum の列を求めて突き合わせ、食い違いが0件であることを確かめる。食い違いの各種類は、補助のクラスへフィクスチャ（U1 で取った2つの書式の実物と、その変形）を渡すテストで恒久に確かめる。Arch のテスト（`tests/Arch/`）に、`database/migrations/` の各ファイルのコード（コメントと文字列を除く。PHP のトークンで見る）が `App\Enums` を参照しないことの検査を足し、違反のフィクスチャ（`tests/Fixtures/` に置く）で落ちることも確かめる。
 
@@ -188,7 +192,7 @@ U3: `docs/architecture/data-model.md`「7.1 Enum を優先する」に、Enum �
 ## Validation and Acceptance
 
 - [U1] ./vendor/bin/sail artisan migrate:fresh が終了コード 0 で終わり、information_schema.CHECK_CONSTRAINTS に users_role_check・projects_status_check・contracts_contract_party_type_check の3つがある
-- [U1] ./vendor/bin/sail pest --filter=EnumCheckConstraint（U1 で足したテスト）が通る。3つの列それぞれで、DB::table() による不正な値の更新と挿入が、制約名を文に含む QueryException になり、正しい値の挿入は通る
+- [U1] ./vendor/bin/sail pest --filter=EnumCheckConstraint（U1 で足したテスト）が通る。3つの列それぞれで、DB::table() による不正な値（Enum に無い値、Enum の値の大文字の表記、末尾に空白の付いた値）の更新と挿入が、制約名を文に含む QueryException になり、正しい値の挿入は通る
 - [U1] tests/Feature/MigrationRollbackTest.php が通る（新しい migration の down が制約を外し、migrate:reset と migrate が通る）
 - [U1] PR の CI の pest (mysql-8.0) と pest (mariadb-10.6) が両方とも成功する
 - [U2] 今の main の3つの Enum と3つの制約で、ゲートの Feature のテストが通る（食い違い0件）
