@@ -113,7 +113,7 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
 - [x] U5: （2026-12-22 02:02 JST）契約の条件の変更と途中終了の画面、ContractPolicy の update を作った。操作は外側のトランザクションで包まず、返り値から移り先と通知を作る。検証: `scripts/verify.sh` 全スイート通過（9c190b7、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。詳細の画面のコメントの直しと、拒否の経路のトランザクションの回数のテストは U6 で直す）。
 - [x] U6: （2026-12-22 02:33 JST）開始前の契約の修正（CorrectContract と画面）、`ContractRules::lockAndReload` の engineer_id の照合、DevelopmentClientSeeder の再実行の判定、development.md の1文を作った。U5 のレビューの推奨（詳細の画面のコメント、拒否の経路のトランザクションの回数のテスト。毎月1日の規則はトランザクションの前に拒否されるので回数は 0）も直した。検証: `scripts/verify.sh` 全スイート通過（f461743、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。本文の project_id の判断は `Decision Log` に書いた、コマンドなしで Seeder を呼ぶと警告が黙る件は `artisan db:seed` の経路で出るので見送る）。PR3 は PR2 のマージ後。
 - [x] U7: （2026-12-22 09:37 JST）エンジニアと見込みエンジニアの一覧（稼働中・未稼働）と詳細の画面、Engineer の withActive・isActive を作った。PR2 の全体レビューの推奨（開始日以後の修正の拒否の文が2回出る件、コメントの文言）も直した。検証: `scripts/verify.sh` 全スイート通過（6ea77eb、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。元の見込みエンジニアへのリンクは `Decision Log` に書いた、列の絞り込みのテストは U8 で足す）。
-- [ ] U8: エンジニア本人の契約の一覧・詳細の画面を足す
+- [x] U8: （2026-12-22 10:00 JST）エンジニア本人の契約の一覧と詳細の画面を作った。エンジニアが当事者の組み合わせを `ContractPartyType::engineerParties()` の1か所にまとめ、Policy・稼働中の判定・一覧の絞り込みが使う。画面が表を全列で読まないことを見るテストの仕組み（`tests/Support/NarrowSelect.php`）を足し、U7 のエンジニアの詳細にも使った。検証: `scripts/verify.sh` 全スイート通過（dfe4cfb、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨3。一覧と詳細の判断は `Decision Log` に書いた、NarrowSelect の空振りの防ぎと限界の注記は U9 で直す）。
 - [ ] U9: エージェントの登録からエンジニアの閲覧までをブラウザで通す
 
 ## Surprises & Discoveries
@@ -190,6 +190,9 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
 - Decision: エンジニアの一覧の見込みエンジニアの表には、エンジニアに結ばれていない見込みだけを出す。結ばれた見込みの詳細は、エンジニアの詳細の「見込みエンジニアの登録」のリンクから辿る。
   Rationale: `docs/requirements.md` 5.3.3 の「初回登録情報」を辿れるようにするため。`EngineerLeadPolicy` はオーナーとエージェントに全件を許すので、正本より広くない。
   Date/Author: 2026-12-22 / AI（U7）
+- Decision: エンジニア本人の契約の一覧は Gate を通さず、DB の問い合わせ（`Contract::visibleToEngineer`）で本人の、エンジニアが当事者の組み合わせの契約に絞る。詳細はルートのモデルの結び付けを使わず、出す列だけを読んでから `ContractPolicy::view` を通す。
+  Rationale: `ContractPolicy::viewAny` はエンジニアに false で一覧には使えない。絞り込みと view は同じ `engineerParties()` を使うので食い違わない。詳細は、結び付けが contracts を全列で読むのを避けるため。U2 では「各コントローラーでモデルを自分で探す」を書き忘れの恐れから退けたが、ここでは結び付けと同じくロールの制限が先に走るので、範囲外のロールに id の有無は漏れない（テストで確かめた）。エンジニアには、存在しない id も Policy の拒否も同じ 404。
+  Date/Author: 2026-12-22 / AI（U8）
 
 ## Outcomes & Retrospective
 
