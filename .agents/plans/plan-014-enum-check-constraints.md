@@ -1,0 +1,215 @@
+# Enum の列に DB の CHECK 制約を張り、Enum と制約の食い違いを品質ゲートで止める
+
+Status: todo
+Autonomy Level: B（実行＋報告）
+Scope: `database/migrations/`（新しいファイルの追加だけ）・`tests/Feature/`・`tests/Arch/`・`tests/Support/`・`tests/Fixtures/`・`docs/architecture/data-model.md`（「7.1 Enum を優先する」だけ）
+Excluded: `Scope Boundary` の「やらないこと」、既存の migration の書き換え、`app/`（Enum・モデルを含む）、`.claude/`、`.github/`、`scripts/`、`AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`config/`、`composer.json`・`package.json` とロックファイル
+レビュー強度: 厳格 — 既存の3つの表（users・projects・contracts）へマイグレーションで制約を足し、既存のデータが制約に反すると移行が止まるため
+Milestone: -
+Depends On: 007, 010
+Approved: 未
+Next Actor: human — 着手の了承
+GitHub: 未同期
+
+このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
+
+このドキュメントは [.agents/PLANS.md](../PLANS.md) の仕様に従っています。
+
+## Purpose / Big Picture
+
+Enum（PHP の BackedEnum）の値を持つ DB の列に CHECK 制約を張り、アプリを通らない書き込み（`DB::table()`・SQL の直打ち）でも、Enum に無い値を DB が拒否する。Enum の値と制約の許容値が食い違えば、Pest の品質ゲートが落ちる。新しい Enum の列も、モデルの `casts()` に Enum を書いた時点でゲートの対象になり、制約を張り忘れると落ちる。
+
+確かめ方: `./vendor/bin/sail artisan migrate:fresh` の後、`./vendor/bin/sail artisan tinker` で `DB::table('users')->where('id', 1)->update(['role' => 'admin'])` を実行すると、制約名 `users_role_check` を含む `QueryException` が出る。Enum と制約が食い違ったときにゲートが落ちることは、食い違いのフィクスチャを渡すテストが恒久に確かめる。
+
+## Source Documents
+
+- `AGENTS.md`「設計原則」（SSOT・DRY・KISS・YAGNI、隠蔽の禁止）、「技術スタック」（MySQL 8.0 で開発し MariaDB 10.6 でも CI で確かめる）、「コーディング規約」（Enum を積極的に使う）
+- `docs/requirements.md`「6. 技術スタック」（PHP 8.3+・Laravel 13・Pest。DB の版の正本）
+- `docs/context-loading-guide.md`「3.2 データモデル・マイグレーション」「3.6 開発基盤・品質ゲート」（読む順）
+- `docs/architecture/data-model.md`「7.1 Enum を優先する」（閉じた選択肢は Enum で固定する。規則の置き場所にする）
+- `docs/architecture/hosting-and-operations-constraints.md`（共用サーバの MySQL・MariaDB で動くこと。DB 固有の機能はこの2つで動くものに限る）
+- `docs/architecture/open-questions.md`（影響の確認。下の `Open Questions Check`）
+- `.agents/PLANS.md`「レビュー強度」（既存テーブルのマイグレーションで厳格）、「書き方の追加ルール」（検査は許可リストで、失敗はフィクスチャで恒久に確かめる）
+- `.agents/knowledge/agent-authority.md`「人が決めること」（守りのパスに触れないことの確認）
+- `tests/Feature/MigrationRollbackTest.php`（全 migration の戻しと再実行。新しい migration の `down` もここで通る）、`tests/Feature/DatabaseServerTest.php`（CI の行列が本当に MySQL 8.0 と MariaDB 10.6 に繋がっていること）、`.github/workflows/ci.yml` の `pest` ジョブ（`db: [mysql-8.0, mariadb-10.6]` の行列。Feature のテストは両方で回る）、`phpunit.xml`（テストの DB は `testing`。SQLite は使っていない）
+- 参考にした実装: メンテナの別の非公開リポジトリにある、Enum から CHECK の SQL を組み立てる仕組み。参考にした点は「Enum の列ごとに名前付きの CHECK を張る」「許容値を Enum と突き合わせる」。採らなかった点は下の `Decision Log`（migration が Enum を参照する方式と、列を手で並べる登録表）
+
+## Scope Boundary
+
+この ExecPlan でやること:
+
+- 今ある3つの Enum の列（`users.role`・`projects.status`・`contracts.contract_party_type`）に、新しい migration で CHECK 制約を足す（`down` で外す）
+- 直接の書き込み（挿入・更新）で不正な値が拒否されることのテスト
+- モデルの `casts()` の Enum と、DB の CHECK 制約の許容値の一致を確かめる品質ゲートのテスト（両方向。許可リスト）
+- migration が `App\Enums` を参照しないことの検査（Enum を後で変えても、古い migration の結果が変わらないため）
+- Enum の列を足す・Enum の値を変えるときの規則を `docs/architecture/data-model.md`「7.1」に短く書く
+
+やらないこと:
+
+- 既存の migration の書き換え（適用済みの環境と結果が食い違うため）
+- 新しい Enum の追加と、既存の Enum・モデル・画面の変更（下の「既存コードの点検の結果」で、要るものは無かった）
+- Enum 以外の CHECK（期間の前後・金額の範囲など）。要るときに、その ExecPlan でゲートの許す形を足す
+- int の BackedEnum の対応（今は無い。現れたらゲートが落ちて知らせる）
+- MySQL の `ENUM` 型への変更、トリガー、SQLite への対応
+- `.claude/rules/`・`AGENTS.md` への規則の追加（下の `Decision Log`）
+
+既存コードの点検の結果（この計画を作るときに `app/`・`resources/views/`・`routes/`・`database/` を Enum の値の文字列と `in_array`・`match`・`whereIn` で検索した）:
+
+- Enum の値の文字列（`'owner'`・`'active'`・`'agent_engineer'` など）を Enum の外に書いた箇所は無い（見つかった `'owner'` などは検査のキーやリレーション名で、区分値ではない）。画面の選択肢は `Rule::enum()` と `cases()` から作っている
+- Enum 化すべき文字列の区分値の列は無い（文字列の列は名前・メール・住所・所在地などの自由入力だけ）
+- 当事者の組み合わせの絞り込みは `ContractPartyType::engineerParties()` の1か所に集まっている（`Contract::visibleToEngineer`・`Engineer::withActive` が使う）
+- 「オーナーとエージェント」の並びが `EngineerDataPolicy`（閲覧と編集の2か所）・`routes/web.php`・`App\View\Navigation`・`UserRole::homeRouteName()` にある。どれも `access-control-and-roles.md` の別々の規則（一覧の閲覧・作成と編集・入口・ナビゲーション）で、別々に変わりうるので1つにまとめない。`match` は PHPStan（max）が網羅を検査するので、ロールが増えれば落ちる
+- `App\View\ProjectDisplay::stateOptions()` と `App\View\ContractDisplay::partyTypeOptions()` が同じ形（`cases()` から値と表記の配列を作る）。2か所なので今はまとめない。M2 の稼働報告の状態で3か所目が要るとき、その ExecPlan でまとめる
+
+## Open Questions Check
+
+`docs/architecture/open-questions.md` を確認した。Enum の値・DB 制約・区分値に関わる未決事項は無い。業務ルール（どの値を許すか）は既存の Enum と設計書（`access-control-and-roles.md`「2」、`project-contract-lifecycle.md`「3」、`notes/contract-work-record-design.md`「2.3」）で決まっていて、この ExecPlan は値を変えない。
+
+## Terminology Check
+
+`AGENTS.md`「用語定義」と衝突する語を持ち込まない。新しく使う語は「CHECK 制約」（DB が列の値を検査する制約）と「許容値」（制約が許す値の集合）だけで、コードの名前は英語（`check`・`allowed values`）。
+
+## Design Priority
+
+基本の順（`AGENTS.md` → `docs/requirements.md` → 設計書 → notes → ExecPlan の補足）に従う。例外は無い。
+
+## Autonomy and Stop Conditions
+
+人に確かめずに決めてよいこと: ゲートのテストとその補助のクラスの名前・置き場所・作り、CHECK_CLAUSE の解析の書き方、制約名の規約の細部、migration のファイル名の日付、`data-model.md`「7.1」の文面。着手の時点で `main` に Enum の cast の列が増えていれば（ExecPlan 013 など）、その列も U1 の migration と直接の書き込みのテストに加える（受け入れ条件の「3つ」を「Enum の cast のある列すべて」と読む）。
+
+止めて人に渡す条件:
+
+- 既存の migration を書き換えないと実現できない、と分かったとき
+- MySQL 8.0 か MariaDB 10.6 のどちらかで CHECK が効かない・`information_schema` から許容値を読めないと分かったとき（方式の作り直しになるため）
+- Enum の値を変える・Enum を足す必要が出たとき（業務ルールに触れる）
+- `app/`・`.claude/`・`.github/`・`scripts/` を変える必要が出たとき（Scope の外）
+- CI の行列（MySQL 8.0・MariaDB 10.6）の片方だけが落ち、3回の修正で収まらないとき
+
+止めるときは `Status: paused` と `Next Actor: human — <待っている判断>` を書く。
+
+## Quality Gates and Review
+
+単位ごとに `bash .agents/skills/execplan-run/required-groups.sh <開始コミット>..HEAD` が返すグループで `bash scripts/verify.sh` を通す（この ExecPlan は Laravel のファイルを変えるので `all`。Sail の起動が要る）。ローカルの DB は MySQL 8.0 だけなので、MariaDB 10.6 の合否は PR の CI の `pest (mariadb-10.6)` で確かめ、単位の完了の前に通っていることを見る。完了時に `python3 .agents/scripts/plans.py lint` を通す。
+
+レビュー役に見てほしい観点:
+
+- migration の SQL が両方の DB で通り、`down` が両方で制約を外すか（`MigrationRollbackTest` が両方の行で通るか）
+- ゲートが許可リストになっているか。解析できない CHECK_CLAUSE、命名の規約に合わない制約、Enum の cast の無い列の制約、制約の無い Enum の列を、どれも落とすか
+- 直接の書き込みのテストが、別の理由（一意制約・外部キー・NOT NULL）の例外で通っていないか（例外の文に制約名が入ることまで見ているか）
+- migration が `App\Enums` を参照していないか（コメントの言及は許す）
+- テストの補助のクラスが Laravel を起動せずに使える形か（Arch のテストから使う部分）
+
+## Progress
+
+- [ ] U1: 3つの Enum の列に CHECK 制約を足す migration と、直接の書き込みが拒否されるテスト
+- [ ] U2: Enum と CHECK 制約の一致を確かめる品質ゲートと、migration が Enum を参照しない検査
+- [ ] U3: Enum の列の規則を `data-model.md`「7.1」に書き、ゲートの失敗の文からそこを指す
+
+## Surprises & Discoveries
+
+- Observation: 連番 013 は M2 の稼働記録の ExecPlan（PR #42）が使い、012 は GitHub の巡回で `main` に入っている。この ExecPlan は 014 を使う。013 と 014 のどちらを先に入れるかは了承のときに人が決める（先に 014 なら、013 が Enum の列を足すときゲートが CHECK を求める。先に 013 なら、014 の U1 の migration に 013 の Enum の列も入れる）。
+  Evidence: `git branch -a` と `git worktree list`（2026-12-22）。
+
+## Decision Log
+
+- Decision: migration には許容値の並びを、その時点の写しとして直に書く。migration から `App\Enums` を参照しない。
+  Rationale: Enum から値を作ると、後で Enum を変えたとき、古い migration を流し直した結果（`migrate:fresh`・新しい環境の構築）が当時と変わり、途中の migration（値の移し替えなど）が想定と違う制約の上で走る。写しの重複は「その時点の歴史」として許し、今の Enum との食い違いは U2 のゲートで止める。
+  Alternatives: (1) migration の中で Enum の `cases()` から CHECK の SQL を作る（参考実装の方式）。再現性を損なうので採らない。(2) MySQL の `ENUM` 型。値の追加・並べ替えが列の型の変更になり、許容値を Enum と突き合わせる手段が CHECK と同じく要るうえ、並び順の意味が付くので採らない。(3) トリガー。共用サーバで作成権限が無いことがあり、検査が見えにくいので採らない。(4) CHECK を張らずアプリの検証（`Rule::enum`・cast）だけにする。依頼の「直接書き込みでも拒否」を満たさないので採らない。
+  Date/Author: 2026-12-22 AI
+
+- Decision: CHECK の SQL は migration に `DB::statement()` で直に書き、組み立ての関数を作らない。制約名は `<表>_<列>_check`、削除は `ALTER TABLE <表> DROP CONSTRAINT <制約名>` とする。
+  Rationale: Laravel 13 の `Blueprint` は CHECK 制約を持たない（`vendor/laravel/framework/src/Illuminate/Database/Schema/` に該当のメソッドが無いことを確かめた）。値は英小文字・数字・下線だけ（U2 のゲートが Enum の値の形も検査する）なので引用の誤りは起きにくく、誤れば U2 のゲートが落ちる。組み立ての関数を migration から呼ぶと、その関数の変更が古い migration の結果を変え、Enum を参照しない理由と同じ問題が起きる。`DROP CONSTRAINT` は MySQL 8.0.19 以上と MariaDB 10.2 以上で CHECK を外せる（未確認。U1 で CI の両方の行で確かめる）ので、DB ごとに分けない。
+  Alternatives: 識別子と値の形を確かめて SQL を返す小さな関数を `app/` か `database/` に置く。列が3つで、ゲートが食い違いを止めるので、今は作らない（KISS）。migration が増えて写し間違いが続けば、その時に作る。
+  Date/Author: 2026-12-22 AI
+
+- Decision: ゲートの対象の列は、`app/Models/` の各モデルの `casts()` にある BackedEnum から求める。列を並べた登録表は持たない。
+  Rationale: Enum の列を足す人は必ず cast を書くので、cast を正本にすれば新しい Enum も自動で対象になり、登録の書き忘れが起きない。逆方向（Enum の cast の無い列の制約）もゲートが落とすので、片方だけ足した状態を通さない。
+  Alternatives: Enum ごとに表と列を登録する一覧（参考実装の方式）。cast と一覧の二重管理になり、一覧の書き忘れはゲートで見つけられないので採らない。
+  Date/Author: 2026-12-22 AI
+
+- Decision: 規則の文書は `docs/architecture/data-model.md`「7.1」に置き、`.claude/rules/` と `AGENTS.md` には足さない。
+  Rationale: 規則を守らせるのは U2 のゲート（落ちたときの文が手順と文書を指す）で、文書は設計の判断の記録。`.claude/rules/` は Claude 専用で、Codex は読まない。`AGENTS.md` は毎回読まれるので、特定の作業の手順は置かない（`CLAUDE.md`「このファイルに書くもの」）。どちらも守りのパスで、写しを増やす。
+  Alternatives: `.claude/rules/database.md`（`paths: database/migrations/**`）。migration を開いたときに読まれる利点はあるが、ゲートの失敗の文で同じ情報が届くので、写しを増やさない。
+  Date/Author: 2026-12-22 AI
+
+- Decision: `Milestone: -` にし、ロードマップは変えない。
+  Rationale: M1 の完了条件・M2 の作業項目のどちらにも無い品質ゲートの作業で、M2 の Enum（稼働報告の状態など）が使う前提だが、M2 の完了条件には入らない。どのマイルストーンにも属さない ExecPlan は `-`（`.agents/PLANS.md`「冒頭の状態行」。前例は ExecPlan 012）。ロードマップの分割案に概要が無いので、消す行も無い。
+  Alternatives: `M2`（M2 の前提として最初に置く）。M2 の進捗の集計に品質ゲートの作業が混ざるので採らない。
+  Date/Author: 2026-12-22 AI
+
+## Outcomes & Retrospective
+
+（完了時に書く）
+
+## Context and Orientation
+
+Tulpa は Laravel 13 のアプリで、開発は Laravel Sail（Docker）の MySQL 8.0、CI は MySQL 8.0 と MariaDB 10.6 の行列で Pest を回す（`.github/workflows/ci.yml` の `pest`）。テストの DB は `testing`（`phpunit.xml`）。SQLite は使っていない。
+
+今の Enum は `app/Enums/` の3つで、どれも文字列の BackedEnum。
+
+- `App\Enums\UserRole`（`owner`・`agent`・`engineer`・`client_contact`）→ `users.role`。`App\Models\User::casts()` が cast する。列は `database/migrations/2026_12_19_000000_add_role_to_users_table.php` が足した `string`
+- `App\Enums\ProjectStatus`（`before_start`・`active`・`ended`）→ `projects.status`。`App\Models\Project::casts()`。列は `2026_12_21_000005_create_projects_table.php`
+- `App\Enums\ContractPartyType`（`agent_client`・`agent_engineer`・`client_engineer_direct`）→ `contracts.contract_party_type`。`App\Models\Contract::casts()`。列は `2026_12_21_000006_create_contracts_table.php`
+
+どの列にも CHECK 制約は無く、`DB::table('users')->update(['role' => 'admin'])` は今は通る。アプリの経路は `Rule::enum()` と cast が守っている。
+
+CHECK 制約の前提（MySQL 8.0.16 以上と MariaDB 10.2 以上で効く。CI の MySQL は `mysql:8.0` の最新、MariaDB は `mariadb:10.6`）:
+
+- 制約は `information_schema.CHECK_CONSTRAINTS`（列 `CONSTRAINT_SCHEMA`・`CONSTRAINT_NAME`・`CHECK_CLAUSE`）にある。MariaDB はこの表に `TABLE_NAME` を持ち、MySQL は持たない（MySQL は `information_schema.TABLE_CONSTRAINTS` の `CONSTRAINT_TYPE = 'CHECK'` と結んで表を知る）。MySQL の制約名はスキーマで一意、MariaDB は表ごと（未確認。U2 で両方の行で確かめて結合の条件を決める）
+- `CHECK_CLAUSE` の書式が2つで違う。MySQL は文字集合の接頭辞が付いた形（例: ``(`role` in (_utf8mb4'owner',_utf8mb4'agent'))``）、MariaDB は付かない形（例: ``(`role` in ('owner','agent'))``）。どちらも見た例からの推測で未確認。U1 で両方の実物を `Artifacts and Notes` に残し、U2 の解析はその実物をフィクスチャにする
+- 違反の例外は、MySQL がエラー 3819（`Check constraint '<名前>' is violated.`）、MariaDB がエラー 4025（``CONSTRAINT `<名前>` failed for ...``）（未確認）。どちらも文に制約名が入るので、テストは制約名で見分ける
+- `ALTER TABLE ... ADD CONSTRAINT ... CHECK` は既存の行も検査し、反する行があれば migration が失敗する（開発用の DB に不正な値があれば、直してから流す。今のアプリの経路では入らない）
+
+関連するテスト: `tests/Feature/MigrationRollbackTest.php` は全 migration を `migrate:reset` で戻して流し直すので、新しい migration の `down` もここで両方の DB で通る。`tests/Support/RepositoryFiles.php` は Laravel を起動せずにリポジトリのファイルを読む補助（Arch のテストから使える）。Arch のテスト（`tests/Arch/`）は Laravel を起動しない（`tests/Pest.php`）。DB に触れるテストは `tests/Feature/` に置く。
+
+## Plan of Work
+
+U1: `database/migrations/` に、今日の日付で `add_enum_check_constraints` の migration を1つ足す。`up` は3つの列に `ALTER TABLE <表> ADD CONSTRAINT <表>_<列>_check CHECK (<列> IN (<値の並び>))` を `DB::statement()` で実行する。値の並びは今の Enum の `cases()` の順に、文字列で直に書く（`App\Enums` を参照しない）。`down` は `ALTER TABLE <表> DROP CONSTRAINT <名前>` で3つを外す。テストは `tests/Feature/EnumCheckConstraintTest.php`（名前は実装で決めてよい）に、3つの列それぞれについて、ファクトリで作った正しい行を `DB::table()` で不正な値（例: `invalid`）に更新すると制約名を含む `QueryException` になること、不正な値で `DB::table()->insert()` すると同じく制約名を含む例外になること（挿入する行は不正な列のほかは正しく、一意・外部キーに反しないこと）、正しい値の挿入は通ることを書く。両方の DB の `CHECK_CLAUSE` の実物を取り、`Artifacts and Notes` に残す（MariaDB の分は `mariadb:10.6` のコンテナをローカルで一時に起動し、この migration を流して取る。取ったらコンテナを消す）。
+
+U2: `tests/Support/` に、Laravel を起動しない補助のクラス（例: `EnumCheckConstraints`）を置き、次の純粋な関数を持たせる。`CHECK_CLAUSE` の文字列を解析して列名と値の集合を返す（MySQL と MariaDB の2つの書式だけを受け、他は解析できないとして返す）。期待（モデルの cast から求めた、表・列ごとの Enum の値の集合）と実際（DB の制約）を突き合わせ、食い違いの一覧（制約が無い、値が足りない・多い、解析できない、命名の規約に合わない、Enum の cast の無い列の制約、Enum の値が `^[a-z][a-z0-9_]*$` に合わない、int の Enum）を文で返す。Feature のテストで、実 DB の `information_schema` から制約を読み、`app/Models/*.php` の各モデルの `casts()` から BackedEnum の列を求めて突き合わせ、食い違いが0件であることを確かめる。食い違いの各種類は、補助のクラスへフィクスチャ（U1 で取った2つの書式の実物と、その変形）を渡すテストで恒久に確かめる。Arch のテスト（`tests/Arch/`）に、`database/migrations/` の各ファイルのコード（コメントと文字列を除く。PHP のトークンで見る）が `App\Enums` を参照しないことの検査を足し、違反のフィクスチャ（`tests/Fixtures/` に置く）で落ちることも確かめる。
+
+U3: `docs/architecture/data-model.md`「7.1 Enum を優先する」に、Enum の列は CHECK 制約を持つこと、制約名の規約、Enum の列を足すときは同じ migration で CHECK を張ること、Enum の値を変えるときは新しい migration で DROP と ADD をすること（既存の値の移し替えがあれば同じ migration で先に行う）、migration は Enum を参照せず値を写すこととその理由を、数文で書く。U2 のゲートの食い違いの文の末尾に「`docs/architecture/data-model.md`「7.1」」を付け、テストで確かめる。
+
+## Concrete Steps
+
+作業ディレクトリはこの ExecPlan の作業ブランチのワークツリーの最上位。
+
+    bash scripts/sail-worktree-init.sh
+    ./vendor/bin/sail up -d --wait
+    ./vendor/bin/sail artisan migrate:fresh
+    # → 新しい migration が DONE で終わる
+    ./vendor/bin/sail artisan tinker --execute="DB::select(\"select CONSTRAINT_NAME, CHECK_CLAUSE from information_schema.CHECK_CONSTRAINTS where CONSTRAINT_SCHEMA = database()\")"
+    # → users_role_check・projects_status_check・contracts_contract_party_type_check の3行
+    bash scripts/verify.sh
+
+## Validation and Acceptance
+
+- [U1] ./vendor/bin/sail artisan migrate:fresh が終了コード 0 で終わり、information_schema.CHECK_CONSTRAINTS に users_role_check・projects_status_check・contracts_contract_party_type_check の3つがある
+- [U1] ./vendor/bin/sail pest --filter=EnumCheckConstraint（U1 で足したテスト）が通る。3つの列それぞれで、DB::table() による不正な値の更新と挿入が、制約名を文に含む QueryException になり、正しい値の挿入は通る
+- [U1] tests/Feature/MigrationRollbackTest.php が通る（新しい migration の down が制約を外し、migrate:reset と migrate が通る）
+- [U1] PR の CI の pest (mysql-8.0) と pest (mariadb-10.6) が両方とも成功する
+- [U2] 今の main の3つの Enum と3つの制約で、ゲートの Feature のテストが通る（食い違い0件）
+- [U2] 補助のクラスのテストが、MySQL と MariaDB の CHECK_CLAUSE の実物から同じ列名と値の集合を得ることと、次をすべて食い違いとして返すことを確かめて通る: Enum の列に制約が無い、制約の値が Enum より少ない、多い、CHECK_CLAUSE が2つの書式のどちらにも合わない、制約名が <表>_<列>_check でない、Enum の cast の無い列に制約がある、Enum の値が英小文字・数字・下線の形でない、int の BackedEnum の cast がある
+- [U2] Arch のテストが、今の database/migrations/ で通り、App\Enums を use する migration のフィクスチャと、App\Enums\UserRole::Owner を書いた migration のフィクスチャで落ちる（コメントだけで言及するフィクスチャは通る）
+- [U2] bash scripts/verify.sh が終了コード 0 で終わり、PR の CI の pest の両方の行が成功する
+- [U3] docs/architecture/data-model.md の「7.1」に、制約名の規約・列を足すとき・値を変えるとき・migration が Enum を参照しない理由が書かれている
+- [U3] ゲートの食い違いの文が「data-model.md」と「7.1」を含むことを、補助のクラスのテストが確かめて通る
+
+## Idempotence and Recovery
+
+migration は制約を足すだけで、`migrate:rollback` で外せる。`migrate:fresh` で何度でも作り直せる。開発用の DB に Enum に無い値の行があると `up` が失敗するので、その行を直してから流し直す（失敗した `ALTER TABLE` は何も変えない）。中断したら、この ExecPlan の作業ブランチのワークツリーで `git status` が空なことと、`Progress` と `git log` を照合し、`execplan-run` の手順で再開する。
+
+## Artifacts and Notes
+
+（U1 で、MySQL 8.0 と MariaDB 10.6 の `CHECK_CLAUSE` の実物と、違反の例外の文を残す）
+
+## Interfaces and Dependencies
+
+新しい依存パッケージは足さない。使うのは Laravel の `DB` ファサード・`Illuminate\Database\QueryException`・Pest。
+
+    database/migrations/<日付>_add_enum_check_constraints.php  … 無名クラスの migration（up / down）
+    tests/Support/EnumCheckConstraints.php（名前は実装で決めてよい）  … Laravel を起動しない純粋な関数
+        public static function parse(string $checkClause): ?array{column: string, values: list<string>}
+        public static function problems(array $expected, array $actual): list<string>
+    tests/Feature/EnumCheckConstraintTest.php  … 直接の書き込みと、実 DB でのゲート
+    tests/Arch/ の検査  … migration が App\Enums を参照しない
