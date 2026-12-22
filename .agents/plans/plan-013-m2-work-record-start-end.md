@@ -106,7 +106,7 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - [x] U1: （2026-12-22 23:42 JST）区間を持つ `work_records` のテーブルと `WorkRecord` のモデル・ファクトリーを足し、ホームに出す契約（稼働中か、今日の作業中の区間を持つ）と今日の区間を返す問い合わせを足す `work_records`（`time` の精度0、(contract_id, work_date) の索引、一意の制約なし、外部キーは削除を拒否）と、`Contract::shownOnEngineerHome`・`withWorkRecordsOn`・`coversDay`、`WorkRecord` のスコープを足した。検証: `scripts/verify.sh` 全スイート通過（680d5d3、dirty: false）、U1 のテスト 13 passed、PR #46 の CI で `pest (mysql-8.0)`・`pest (mariadb-10.6)` pass。レビュー: 1回目 合格（修正必須0・推奨3。U2・U3 への申し送りを `Decision Log` に書いた）。
 - [x] U2: （2026-12-23 00:19 JST）作業開始と作業終了の操作（区間の追加・重なりの拒否・分の切り捨て・ロック・2回押し）を足す `StartWork`・`EndWork`（共通は `WorkRecordRules`）と `WorkRecordRuleViolationException` を足した。検証: `scripts/verify.sh` 全スイート通過（ec8bc9f、dirty: false）、U2 のテスト 33 passed、レビュー役が実プロセスの並行（6プロセス×15回など）で作業中の区間が1件に保たれることを確かめた。レビュー: 1回目 合格（修正必須0・推奨2。実装の判断を `Decision Log` に書いた、判定の順を固定するテストは U3 へ申し送り）。
 - [x] U3: （2026-12-23 01:42 JST）ホームに今日の区間・合計と記録の文言の方針を出し、ホームに出す契約が0件・1件なら作業開始・作業終了のボタンも出す（2件以上はボタンもリンクも無し） `HomeController`・`WorkStartController`・`WorkEndController` と「今日の稼働記録」のカードを足した。検証: `scripts/verify.sh` 全スイート通過（27b3f74、dirty: false）、受け入れ条件のテストは `EngineerHomeScreenTest`。レビュー: 1回目 合格（修正必須0・推奨0）。
-- [ ] U4: ホームに出す契約が2件以上のとき、ホームに選ぶ画面へのリンクを出し、契約を選んで記録する画面を足す
+- [x] U4: （2026-12-23 02:03 JST）ホームに出す契約が2件以上のとき、ホームに選ぶ画面へのリンクを出し、契約を選んで記録する画面を足す 選ぶ画面（`WorkStartController::create`・`WorkEndController::create`）と、ホームからのリンクを足した。検証: `scripts/verify.sh` 全スイート通過（bce88fd、dirty: false）、受け入れ条件のテストは `EngineerHomeScreenTest`。レビュー: 1回目 合格（修正必須0・推奨0）。
 - [ ] U5: 開発用のエンジニアで、作業開始から作業終了までをブラウザで通す
 
 ## Surprises & Discoveries
@@ -170,6 +170,10 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
   Date/Author: 2026-12-23 AI
 - Decision: U3 の実装の判断。(1) 画面の表記（時刻・区間・合計・作業中の判定）と誤りのキーを `App\View\WorkRecordDisplay` に、区間の分を `WorkRecord::minutes()` に置いた（`Interfaces and Dependencies` に無かった名前）。(2) 作業中の区間がある合計には「（作業中の区間は含みません）」を添える。(3) 契約が2件以上でもカードは1枚にし、注意の文は最後に1回だけ出す。(4) 2回押しの文は U2 のまま（文中の「今日の稼働記録」がカードの見出しと一致する）。(5) U5 で、誤りの表示の見え方もブラウザで1度見る。`minutes()` は終了が開始より前だと負になるので、分割案 2 の手動入力で値の検査と併せて見る。
   Alternatives: (2) 作業中は合計を隠す（件数によらず合計を出す条件に合わない）。(3) 契約ごとのカード（同じ注意の文が繰り返される）。
+  Date/Author: 2026-12-23 AI
+
+- Decision: U4 の実装の判断。(1) ホームのリンクは1つだけ出す（どれかが作業中なら作業終了、ほかは作業開始）。(2) 作業開始の選ぶ画面でも、作業中の契約には「作業終了」のボタンを出す（その契約に押せるボタン。ホームからは辿らず、URL を直接開いたときだけ）。(3) 契約が2件以上で作業中が無いときの作業終了の選ぶ画面は、空状態とホームへのリンクにする。(4) 今日の稼働記録のカードを部品 `x-today-work-records` に、エンジニアと契約の取り出しを抽象クラス `WorkRecordController` にまとめ、主な操作へ進むリンクの部品 `x-button-link` を足した。(5) 条件の変更の直後は、ホームに同じ案件名が2つ並ぶ（見分けは区間だけ。選ぶ画面には片方しか出ない）。期間の表示は計画に無いので足さない。(6) U5 のブラウザの通しで、契約2件の選ぶ画面と誤りの表示も1度見る（受け入れ条件に足す確認で、減らさない）。
+  Alternatives: (1) 両方のリンクを出す（作業中の作業開始は必ず拒否される）。(2) ボタンを出さない（その画面から次へ進めない）。
   Date/Author: 2026-12-23 AI
 
 ## Outcomes & Retrospective
