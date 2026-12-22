@@ -51,6 +51,14 @@ REVISION_BASE_REF = "origin/main"  # この参照に無いコミットを数え�
 # 了承の記録と同期で変わる状態行。これだけを変えるコミットは中身の直しではないので数えない
 STATE_RECORD_KEYS = ("Status", "Approved", "Next Actor", "GitHub")
 
+# 重要の ExecPlan の Scope・Excluded は、バッククォートで囲んだパスを `・` で並べた列だけ（Excluded は `なし` も可）。
+# 機械が読む値に散文を混ぜない（除く理由などは `## Scope Boundary` に書く）
+PATH_LIST_RE = re.compile(r"^`[^`\s]+`(?:・`[^`\s]+`)*$")
+# 列の各パスは、英数字と `.`・`_`・`-` の区間を `/` で区切った形だけ（ディレクトリは末尾に `/`）。`.`・`..` の区間は不可。
+# 使える文字を列挙して、`./`・先頭の `/`・`//`・glob（`*` など）のように merge-pr.sh の前方一致と食い違う書き方を全部拒む
+PATH_SEGMENT = r"(?!\.\.?(?:/|$))[A-Za-z0-9._-]+"
+PATH_ENTRY_RE = re.compile(rf"^{PATH_SEGMENT}(?:/{PATH_SEGMENT})*/?$")
+
 # --exclude-in-flight で open PR を取る上限。取得件数がこれに達したら、取りこぼしの恐れがあるので止める
 GH_PR_LIMIT = 1000
 GH_FIXTURE_ENV = "PLANS_GH_PR_LIST_FIXTURE"
@@ -112,7 +120,7 @@ LEGACY_PLACEHOLDER = "-"
 
 FILENAME_RE = re.compile(r"^plan-(\d{3})-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$")
 AUTONOMY_RE = re.compile(r"^[ABC](（.+）)?$")
-STRENGTH_RE = re.compile(r"^(標準|厳格) — \S.*$")
+STRENGTH_RE = re.compile(r"^(標準|重要|厳格) — \S.*$")
 MILESTONE_RE = re.compile(r"^M\d+$")
 DEPENDS_RE = re.compile(r"^\d{3}(, \d{3})*$")
 APPROVED_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \S+$")
@@ -358,8 +366,17 @@ def check_header(plan: Plan) -> None:
             plan.add(ln[key], RULE_HEADER, f"{key} を空や `-` にしない")
     for lineno in plan.extra_header_lines:
         plan.add(lineno, RULE_HEADER, "状態行の項目は3〜12行目に1つずつ置く（重複している）")
+    if h.get("レビュー強度", "").startswith("重要"):
+        for key in ("Scope", "Excluded"):
+            value = h.get(key, "")
+            ok = (PATH_LIST_RE.match(value) and all(PATH_ENTRY_RE.match(e) for e in re.findall(r"`([^`]+)`", value))) \
+                or (key == "Excluded" and value == "なし")
+            if key in h and not ok:
+                plan.add(ln[key], RULE_STRENGTH,
+                         f"重要の ExecPlan の {key} はバッククォートのパスを `・` で並べた列だけにする"
+                         f"{'（または `なし`）' if key == 'Excluded' else ''}。理由や例外は `## Scope Boundary` に書く")
     if "レビュー強度" in h and not (STRENGTH_RE.match(h["レビュー強度"]) or placeholder_ok("レビュー強度")):
-        plan.add(ln["レビュー強度"], RULE_HEADER, "レビュー強度は `標準 — 理由` か `厳格 — 理由`")
+        plan.add(ln["レビュー強度"], RULE_HEADER, "レビュー強度は `標準 — 理由`・`重要 — 理由`・`厳格 — 理由` のどれか")
     if "Milestone" in h and not (MILESTONE_RE.match(h["Milestone"]) or h["Milestone"] == "-"):
         plan.add(ln["Milestone"], RULE_MILESTONE, "Milestone は `M<数字>` か `-`")
     if "Depends On" in h and not (h["Depends On"] == "なし" or DEPENDS_RE.match(h["Depends On"])):
@@ -372,8 +389,9 @@ def check_header(plan: Plan) -> None:
         if not ok:
             plan.add(ln["Approved"], RULE_HEADER, "Approved は `未` か `YYYY-MM-DD 了承者`（実在する日付）")
         elif (APPROVED_RE.match(ap) and ap.split(" ", 1)[1].startswith("AI")
-              and h.get("レビュー強度", "").startswith("厳格")):
-            plan.add(ln["Approved"], RULE_STRENGTH, "厳格の ExecPlan を AI が了承している（厳格の了承・再了承は人だけ）")
+              and h.get("レビュー強度", "").startswith(("重要", "厳格"))):
+            plan.add(ln["Approved"], RULE_STRENGTH,
+                     "%sの ExecPlan を AI が了承している（重要・厳格の了承・再了承は人だけ）" % h["レビュー強度"][:2])
     if "Next Actor" in h:
         na = h["Next Actor"]
         if not (na in ("AI", "なし") or NEXT_HUMAN_RE.match(na)):
@@ -560,6 +578,26 @@ def check_collection(plans: list[Plan], milestones: set[str]) -> list[Problem]:
                         Problem(p.path, p.header_lines.get("Depends On", 1), RULE_DEPENDS, "依存が循環している: " + " → ".join(cycle))
                     )
     return problems
+
+
+def plan_view(path: str, text: str) -> dict:
+    """1本の ExecPlan を、merge-pr.sh の自律マージの判定（agent-authority.md の 1 と 7）のために読む。git は呼ばない。
+    problems は、その1ファイルの lint の問題（ほかの ExecPlan・ロードマップとの照合は含めない）。
+    読み方は lint と同じ parse_plan だけを使う（merge-pr.sh に別の読み手を持たせない）"""
+    plan = parse_plan(path, text)
+    check_header(plan)
+    check_body(plan)
+    h = plan.header
+    strength = h.get("レビュー強度", "").split(" — ")[0]
+    return {
+        "problems": [str(p) for p in plan.problems],
+        "strength": strength if strength in ("標準", "重要", "厳格") else None,
+        "approved": h.get("Approved"),
+        "status": h.get("Status"),
+        "next_actor": h.get("Next Actor"),
+        "scope": re.findall(r"`([^`\s]+)`", h.get("Scope", "")),
+        "excluded": re.findall(r"`([^`\s]+)`", h.get("Excluded", "")),
+    }
 
 
 def lint_texts(files: dict[str, str], roadmap_text: str | None) -> list[Problem]:

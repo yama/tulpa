@@ -2266,9 +2266,9 @@ def note_merge_ask(resolved):
         return
     hidden = any(word.has_expansion or word.subs for word in args)
     if (hidden or resolved.from_pipe or any(word.value == HUMAN_INSTRUCTED for word in args)) and ASK_REASON is None:
-        ASK_REASON = ("merge-pr.sh の --human-instructed は、メンテナが「マージして」と"
-                      "指示したときだけ使えます（人が決めること 1・2 の PR のマージ）。"
-                      "指示があったか確かめてください")
+        ASK_REASON = ("この PR のマージにはメンテナの指示が要ります（人が決めること 1・2。"
+                      "merge-pr.sh の --human-instructed）。"
+                      "Yes を選ぶと、マージの指示になります")
 
 
 def check_merge_sourced(resolved):
