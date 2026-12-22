@@ -119,6 +119,8 @@ describe('実 DB の使い捨ての表', function () use ($judgeFixtureTable, $e
         'バイト単位で比べない' => "value IN ('first', 'second', 'third')",
         '照合順序で比べる' => "value COLLATE utf8mb4_bin IN ('first', 'second', 'third')",
         'ほかの条件が付く' => "CAST(value AS BINARY) IN ('first', 'second', 'third') OR value IS NOT NULL",
+        // 許容値は first と「second','third」の2つ。MariaDB はリテラルの中の引用符を \' と保存する
+        '引用符を含む値' => "CAST(value AS BINARY) IN ('first', 'second'',''third')",
     ]);
 
     test('種類2: 強制されていない制約（NOT ENFORCED を張れる DB だけ。張れない DB では構文が拒否される）', function () use ($judgeFixtureTable, $expectOneProblem, $fixtureTable, $fixtureConstraint) {
@@ -129,9 +131,17 @@ describe('実 DB の使い捨ての表', function () use ($judgeFixtureTable, $e
             return;
         }
 
-        // MariaDB には NOT ENFORCED の構文が無く、強制されていない制約を張れない
-        expect(fn () => $judgeFixtureTable([$fixtureConstraint => $check]))->toThrow(QueryException::class);
-        expect(EnumCheckGate::readConstraints([$fixtureTable]))->toBe([]);
+        // MariaDB には NOT ENFORCED の構文が無く、強制されていない制約を張れない（表を残したまま、制約が無いことも読む）
+        Schema::dropIfExists($fixtureTable);
+        try {
+            Schema::create($fixtureTable, function (Blueprint $table) {
+                $table->string('value')->nullable();
+            });
+            expect(fn () => DB::statement("ALTER TABLE {$fixtureTable} ADD CONSTRAINT {$fixtureConstraint} {$check}"))->toThrow(QueryException::class);
+            expect(EnumCheckGate::readConstraints([$fixtureTable]))->toBe([]);
+        } finally {
+            Schema::dropIfExists($fixtureTable);
+        }
     });
 
     test('種類3: 期待に無い CHECK 制約がある', function (string $name, string $check) use ($judgeFixtureTable, $expectOneProblem, $fixtureTable, $fixtureConstraint) {
@@ -189,7 +199,7 @@ describe('フィクスチャの入力', function () use ($model, $expectOneProbl
             ->and($problems[1])->toStartWith('[種類3]')->toContain('others');
     })->with('DB の書式');
 
-    test('種類2: 値の過不足・バイト単位で比べない形・接頭辞の違い・強制されていない', function (string $db) use ($formats, $column, $constraint, $expectOneProblem) {
+    test('種類2: 値の過不足・バイト単位で比べない形・接頭辞の違い・引用符を含む値・区切りの混在・強制されていない', function (string $db) use ($formats, $column, $constraint, $expectOneProblem) {
         $format = $formats[$db];
         $clauses = [
             $format('status', ['first', 'second']),
@@ -202,6 +212,17 @@ describe('フィクスチャの入力', function () use ($model, $expectOneProbl
                 ? (preg_replace('/_utf8mb4/', '_latin1', $format('status', ['first', 'second', 'third']), 1) ?? throw new RuntimeException('置き換えに失敗した'))
                 : str_replace("'first'", "_latin1'first'", $format('status', ['first', 'second', 'third'])),
             '',
+            // 引用符を含む値（許容値は first と「second','third」の2つ）と、リテラルの区切りの書き方を混ぜた文。
+            // 書き方は両方の DB の実物に合わせる（MySQL は区切りを \' 、中の引用符を \\\' と保存する。MariaDB は区切りを '、中の引用符を \' と保存する）
+            ...($db === 'mysql'
+                ? [
+                    "(cast(`status` as char charset binary) in (_utf8mb4\\'first\\',_utf8mb4\\'second\\\\\\',\\\\\\'third\\'))",
+                    "(cast(`status` as char charset binary) in (_utf8mb4\\'first\\',_utf8mb4'second',_utf8mb4\\'third\\'))",
+                ]
+                : [
+                    "cast(`status` as char charset binary) in ('first','second\\',\\'third')",
+                    "cast(`status` as char charset binary) in ('first',\\'second\\','third')",
+                ]),
         ];
         foreach ($clauses as $clause) {
             $expectOneProblem(EnumCheckGate::compare([$column], [$constraint($clause)], $format), 2, ['items.status', 'items_status_check', "読んだ文: {$clause}"]);

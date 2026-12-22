@@ -44,8 +44,14 @@ final class EnumCheckGate
     /** 表と列の名前として受け付ける形（SQL に埋め込むため） */
     private const IDENTIFIER_PATTERN = '/\A[a-z0-9_]+\z/';
 
-    /** CHECK の文の中の文字列リテラル（MariaDB は 'v'、MySQL の information_schema は \'v\' と書く） */
-    private const LITERAL_PATTERN = "/\\\\?'([^'\\\\]*)\\\\?'/";
+    /**
+     * CHECK の文の中の文字列リテラル。区切りの形は DB ごとに1つ（MariaDB は 'v'、MySQL の information_schema は \'v\'）で、
+     * どちらを使うかは期待の文（同じ DB が保存した文）から決める。2つの形を両方受け付けると、MariaDB が値の中の引用符を
+     * \' と保存した文（'second\',\'third' は値1つ）を、区切りの \' と読み違えて値を割ってしまう
+     */
+    private const QUOTED_LITERAL_PATTERN = "/'([^'\\\\]*)'/";
+
+    private const ESCAPED_LITERAL_PATTERN = "/\\\\'([^'\\\\]*)\\\\'/";
 
     /**
      * 今の app/Models/ と実 DB を突き合わせる。
@@ -248,11 +254,16 @@ final class EnumCheckGate
      */
     public static function sameClause(string $expected, string $actual, array $values): bool
     {
-        $expectedParts = self::splitLiterals($expected);
-        if ($expectedParts['values'] !== $values) {
+        $pattern = str_contains($expected, "\\'") ? self::ESCAPED_LITERAL_PATTERN : self::QUOTED_LITERAL_PATTERN;
+        $expectedParts = self::splitLiterals($pattern, $expected);
+        if ($expectedParts['values'] !== $values || self::hasQuoteOrBackslash($expectedParts['skeleton'])) {
             throw new RuntimeException("期待の制約の文から値を読めない（読んだ文: {$expected}、値: ".implode(', ', $values).'）。'.self::RULE);
         }
-        $actualParts = self::splitLiterals($actual);
+        $actualParts = self::splitLiterals($pattern, $actual);
+        // 外し残した引用符か逆斜線は、期待と違う区切りか、値の中の引用符（値は英小文字・数字・下線だけなので期待に無い）
+        if (self::hasQuoteOrBackslash($actualParts['skeleton'])) {
+            return false;
+        }
 
         $sortedExpected = $expectedParts['values'];
         $sortedActual = $actualParts['values'];
@@ -267,10 +278,10 @@ final class EnumCheckGate
      *
      * @return array{skeleton: string, values: list<string>}
      */
-    private static function splitLiterals(string $clause): array
+    private static function splitLiterals(string $pattern, string $clause): array
     {
         $values = [];
-        $skeleton = preg_replace_callback(self::LITERAL_PATTERN, function (array $match) use (&$values): string {
+        $skeleton = preg_replace_callback($pattern, function (array $match) use (&$values): string {
             $values[] = $match[1];
 
             return "\0";
@@ -280,6 +291,11 @@ final class EnumCheckGate
         }
 
         return ['skeleton' => $skeleton, 'values' => $values];
+    }
+
+    private static function hasQuoteOrBackslash(string $skeleton): bool
+    {
+        return str_contains($skeleton, "'") || str_contains($skeleton, '\\');
     }
 
     /**
