@@ -800,7 +800,7 @@ Tulpaは小規模エージェント会社向けの軽量OSSとして設計する
 | ClientContact | クライアント担当者 | client_id, user_id（招待を受けて登録するまでは空）, name, email, is_active |
 | Project | 案件 | client_id, title, description, skills, rate_min, rate_max（単価レンジ）, location, utilization_rate, status（Phase 3: ai_skills） |
 | Contract | 契約 | engineer_id, project_id, contract_party_type, start_date, end_date, rate（月額・税抜）, settlement_min, settlement_max（時間）, payment_terms_days（月末締めの日数） |
-| WorkRecord | 日次稼働記録 | contract_id, date, start_time, end_time |
+| WorkRecord | 稼働記録（作業開始から作業終了までの1区間） | contract_id, date, start_time, end_time |
 | WorkReport | 月次稼働報告 | contract_id, year_month, status, total_hours, file_path, confirmed_at, returned_at, return_comment |
 | PaymentNotice | 支払通知 | contract_id, year_month, amount, pdf_path |
 | Invoice | 請求書 | client_id, year_month, amount, issued_at |

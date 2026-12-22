@@ -67,7 +67,7 @@ MVP では `Client` を CRM の母体として肥大化させず、企業基本�
 
 - `Contract`: 契約条件の本体
 - `OrderDocument`: 注文書 PDF などの添付
-- `WorkRecord`: 日次の最新稼働記録
+- `WorkRecord`: 稼働記録。作業開始から作業終了までの 1 区間を 1 件とし、日の合計は区間の和（[work-record-and-report-design.md](./workflows/work-record-and-report-design.md) の 3.1）
 - `WorkReport`: 月次の提出単位
 - `WorkRecordRevision`: 稼働記録の修正履歴
 
