@@ -40,10 +40,8 @@ test('入口と行き先の画面は、見出しと「準備中」を出す', fu
     expect($html)->toContain("<title>{$heading}</title>");
 })->with([
     [UserRole::Agent, '/agent', 'ダッシュボード'],
-    [UserRole::Agent, '/agent/engineers', 'エンジニア'],
     [UserRole::Engineer, '/engineer', 'ホーム'],
     [UserRole::Engineer, '/engineer/work-records', '稼働'],
-    [UserRole::Engineer, '/engineer/contracts', '契約'],
     [UserRole::Engineer, '/engineer/profile', 'プロフィール'],
     [UserRole::ClientContact, '/client', '稼働報告'],
 ]);

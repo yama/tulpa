@@ -800,7 +800,7 @@ Tulpaは小規模エージェント会社向けの軽量OSSとして設計する
 | ClientContact | クライアント担当者 | client_id, user_id（招待を受けて登録するまでは空）, name, email, is_active |
 | Project | 案件 | client_id, title, description, skills, rate_min, rate_max（単価レンジ）, location, utilization_rate, status（Phase 3: ai_skills） |
 | Contract | 契約 | engineer_id, project_id, contract_party_type, start_date, end_date, rate（月額・税抜）, settlement_min, settlement_max（時間）, payment_terms_days（月末締めの日数） |
-| WorkRecord | 日次稼働記録 | contract_id, date, start_time, end_time |
+| WorkRecord | 稼働記録（作業開始から作業終了までの1区間） | contract_id, date, start_time, end_time |
 | WorkReport | 月次稼働報告 | contract_id, year_month, status, total_hours, file_path, confirmed_at, returned_at, return_comment |
 | PaymentNotice | 支払通知 | contract_id, year_month, amount, pdf_path |
 | Invoice | 請求書 | client_id, year_month, amount, issued_at |
@@ -841,7 +841,7 @@ MVP実装時の判断をしやすくするため、主要エンティティを�
 - **ClientContact** を新設（クライアント企業と担当者を分離）
 - **EngineerLead** を新設（Phase 1: 登録フォーム経由の見込みエンジニア管理）
 - **InterviewNote** を新設（Phase 1: 初回面談のメモ保持）
-- **WorkRecord**（日次）を新設。月次まとめ入力のフォールバックも同テーブルで対応
+- **WorkRecord**（作業開始から作業終了までの1区間）を新設。月次まとめ入力のフォールバックも同テーブルで対応
 - **Contract** に contract_party_type を追加し、契約当事者の組み合わせを表現
 - **EngineerApproach・ClientApproach** を新設（Phase 2: CRM機能）
 - **AiMatchingLog** を新設（Phase 3: マッチング履歴の保持）

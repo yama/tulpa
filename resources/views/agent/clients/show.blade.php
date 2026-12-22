@@ -1,6 +1,6 @@
 {{--
     クライアントの詳細（ExecPlan 011 U2。requirements.md「5.3.2」のクライアント中心のビュー）。
-    担当者は読むだけ（作成・編集・招待は M3）。案件の一覧と登録へのリンクは ExecPlan 011 U3
+    担当者は読むだけ（作成・編集・招待は M3）。案件の一覧と登録へのリンクは ExecPlan 011 U3、契約の一覧（契約履歴。project-contract-lifecycle.md「7」）は U4
 --}}
 <x-layouts::app :title="$client->name">
     <x-page :heading="$client->name">
@@ -20,6 +20,19 @@
                     <tr>
                         <td><x-link :href="route('agent.clients.projects.show', $project)">{{ $project->title }}</x-link></td>
                         <td>{{ \App\View\ProjectDisplay::stateLabel($project) }}</td>
+                    </tr>
+                @endforeach
+            </x-table>
+        </x-section>
+
+        <x-section heading="契約">
+            <x-table :headings="['期間', '案件', 'エンジニア', '当事者の組み合わせ']" empty="契約はまだ登録されていません。">
+                @foreach ($client->contracts as $contract)
+                    <tr>
+                        <td><x-link :href="route('agent.clients.contracts.show', $contract)">{{ \App\View\ContractDisplay::period($contract) }}</x-link></td>
+                        <td>{{ $contract->project->title }}</td>
+                        <td>{{ $contract->engineer->user->name }}</td>
+                        <td>{{ $contract->contract_party_type->label() }}</td>
                     </tr>
                 @endforeach
             </x-table>

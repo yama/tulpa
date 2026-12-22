@@ -1,10 +1,12 @@
 <?php
 
-// 入力の検査の文言（ExecPlan 007 U3・U4、011 U3）。使う規則だけを書く（書き漏れは本番以外で例外になる。AppServiceProvider）
+// 入力の検査の文言（ExecPlan 007 U3・U4、011 U3・U4）。使う規則だけを書く（書き漏れは本番以外で例外になる。AppServiceProvider）
 return [
     'confirmed' => ':attributeが確認の入力と一致しません。',
+    'date_format' => ':attributeは日付（例: 2027-04-01）で入力してください。',
     'email' => ':attributeの形が正しくありません。',
     'enum' => ':attributeは選択肢から選んでください。',
+    'exists' => ':attributeは選択肢から選んでください。',
     'integer' => ':attributeは整数で入力してください。',
     'max' => [
         'numeric' => ':attributeは :max 以下で入力してください。',

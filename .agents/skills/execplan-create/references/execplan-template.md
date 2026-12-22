@@ -36,7 +36,7 @@ GitHub: 未同期
 
 ## Open Questions Check
 
-`docs/architecture/open-questions.md` を確認し、このタスクに影響する項目があるかを書きます。影響がある場合は、実装を止めるのか、運用確定として扱うのか、将来送りとして無視するのかをここで固定します。
+`docs/architecture/open-questions.md` を確認し、このタスクに影響する項目があるかを書きます。影響がある場合は、実装を止めるのか、仮決めで進めるのか、運用確定として扱うのか、将来送りとして無視するのかをここで固定します。
 
 ## Terminology Check
 
@@ -83,22 +83,15 @@ AI が人に確認せず進めてよい範囲（実装方法の選択、仮決�
 
 ## Context and Orientation
 
-このタスクに関連する現状を、何も知らない読者向けに説明します。関連するファイルのフルパス・関数名・モジュール名を明示します。前のExecPlanへの参照だけで済ませず、必要な文脈はここに書いてください。
-
-この節では、`Source Documents` に書いた文書のうち、実装に直接効く前提を要約して埋め込みます。単に文書名を並べるだけで終わらせません。
+実装の入口になる既存のファイルと、コードを読んだだけでは分からない前提だけを書きます。正本のある事実は書き写さず、識別子で指します。
 
 ## Plan of Work
 
-編集・追加する内容を散文で説明します。各編集について、ファイル名・場所（関数・クラス）・変更内容を明示します。
+単位ごとに、何ができるようになるかと、守る境界を数文で書きます。クラス・関数・ファイルの分け方は実装役が決めます。実物を見ていないことは「実装で確かめる」と書きます。
 
 ## Concrete Steps
 
-実行するコマンドを作業ディレクトリとともに示します。コマンドの出力結果の期待値も記載します。実装が進んだらこのセクションを更新します。
-
-    # 例
-    cd /path/to/tulpa
-    ./vendor/bin/sail artisan make:model WorkRecord -m
-    # → app/Models/WorkRecord.php と database/migrations/xxx_create_work_records_table.php が生成される
+`docs/setup/development.md` と `scripts/verify.sh` で足りない、このタスクだけの手順があれば書きます。無ければ「なし」と書きます。
 
 ## Validation and Acceptance
 
@@ -119,10 +112,4 @@ AI が人に確認せず進めてよい範囲（実装方法の選択、仮決�
 
 ## Interfaces and Dependencies
 
-使用するライブラリ・モジュール・サービスを明示します。作成・変更するクラス・インターフェース・関数シグネチャを具体的に示します。
-
-    # 例
-    app/Services/WorkRecordService.php に以下を定義する:
-
-        public function start(Contract $contract, Carbon $startedAt): WorkRecord
-        public function end(WorkRecord $record, Carbon $endedAt): WorkRecord
+足す依存パッケージと、ほかの ExecPlan や外部の仕組みと約束する形（公開の URL・テーブルの列・渡す値）だけを書きます。この計画の中で閉じるクラスや関数の形は書きません。無ければ「なし」と書きます。

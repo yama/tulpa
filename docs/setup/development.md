@@ -8,7 +8,7 @@ Tulpa はまだ開発中です。ここに書く内容は、完成版アプリ�
 
 ## 現在の状態
 
-Laravel 13 のアプリをリポジトリのルートに置き、Laravel Sail（PHP 8.3・MySQL 8.0）で動かします。画面はログイン（`/login`）と、ロールごとの入口（見出しだけの仮のダッシュボード）だけで、業務機能はまだありません。テスト・静的解析・生成物の検査は、ローカルと CI が同じ入口 `scripts/verify.sh` で回します。
+Laravel 13 のアプリをリポジトリのルートに置き、Laravel Sail（PHP 8.3・MySQL 8.0）で動かします。画面は M1 の範囲まであります。オーナーとエージェントは、クライアント・案件・契約（条件の変更・途中終了・開始前の修正を含む）の登録と閲覧、エンジニアと見込みエンジニアの一覧と詳細を使えます。エンジニアは自分の契約を見られます。稼働記録と月次報告（M2）はまだありません。テスト・静的解析・生成物の検査は、ローカルと CI が同じ入口 `scripts/verify.sh` で回します。
 
 ---
 
@@ -76,7 +76,7 @@ bash scripts/sail-worktree-init.sh
 - `APP_ENV` が `local`・`testing` 以外だと、何も作らずに例外で止まります。本番の最初のオーナーは `tulpa:create-owner` で作ります（[installation.md](installation.md)）
 - この表は `tests/Feature/DevelopmentUserSeederTest.php` が Seeder の値と突き合わせます。変えるときは両方を変えます
 - あわせて、エンジニア（`engineer@tulpa.test`）のプロフィール・スキルシート・元の見込みエンジニアと、まだ正式登録していない見込みエンジニア2人を作ります（`database/seeders/DevelopmentEngineerSeeder.php`）。見込みエンジニアはログインできません
-- あわせて、クライアント1社と、その担当者（`client@tulpa.test` に結ぶ）・案件1件、エンジニアのその案件の契約（エージェント - エンジニア間は条件を一度変えた2件、エージェント - クライアント間は1件。期間は最初に実行した月の3か月前の1日から1年）を作ります（`database/seeders/DevelopmentClientSeeder.php`）
+- あわせて、クライアント1社と、その担当者（`client@tulpa.test` に結ぶ）・案件1件、エンジニアのその案件の契約（エージェント - エンジニア間は条件を一度変えた2件、エージェント - クライアント間は1件。期間は最初に実行した月の3か月前の1日から1年）を作ります（`database/seeders/DevelopmentClientSeeder.php`）。画面でこのエンジニアのこの案件の契約を作り変えた後（途中終了・開始前の修正・契約の追加など）に実行すると、契約には触らず、その旨を1行出力します
 
 確認のコマンド:
 

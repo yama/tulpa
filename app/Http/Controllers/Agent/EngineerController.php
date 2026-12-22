@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Http\Controllers\Agent;
+
+use App\Http\Controllers\Controller;
+use App\Models\Engineer;
+use App\Models\EngineerLead;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
+
+/**
+ * エンジニアの一覧と詳細（ExecPlan 011 U7。requirements.md「5.3.3」のエンジニア中心のビュー）。
+ *
+ * 一覧には、エンジニア（稼働中か）と、まだエンジニアに結ばれていない見込みエンジニアを並べる（ExecPlan 011 の Decision Log）。
+ * ルートのロールの制限（オーナーとエージェント）に加えて、どの画面も Policy を通す。作成・編集は作らない（M3）。
+ * 検索・並べ替え・ページ送りは作らない（ロードマップ「4.1」）
+ */
+final class EngineerController extends Controller
+{
+    public function index(): View
+    {
+        Gate::authorize('viewAny', Engineer::class);
+        Gate::authorize('viewAny', EngineerLead::class);
+
+        // 稼働中かは、日本時間の今日で決める（project-contract-lifecycle.md「4.3」）。出す列だけを取り出す
+        $today = CarbonImmutable::today();
+
+        return view('agent.engineers.index', [
+            'engineers' => Engineer::query()
+                ->select(['engineers.id', 'engineers.user_id'])
+                ->with(['user' => fn ($query) => $query->select(['id', 'name', 'email'])])
+                ->withActive($today)
+                ->orderBy('engineers.id')
+                ->get(),
+            'leads' => EngineerLead::query()
+                ->whereDoesntHave('engineer')
+                ->orderBy('id')
+                ->get(['id', 'name', 'email']),
+        ]);
+    }
+
+    public function show(Engineer $engineer): View
+    {
+        Gate::authorize('view', $engineer);
+
+        // 契約は agent_client を含む全組み合わせ（エージェントとオーナーは全件を見る。access-control-and-roles.md「4」）。
+        // 出す列だけを取り出す
+        $engineer->load([
+            'user' => fn ($query) => $query->select(['id', 'name', 'email']),
+            'skillSheet' => fn ($query) => $query->select(['id', 'engineer_id', 'skills', 'ai_skills', 'experience']),
+            'contracts' => fn ($query) => $query
+                ->select(['id', 'project_id', 'engineer_id', 'contract_party_type', 'start_date', 'end_date'])
+                ->orderBy('start_date')
+                ->orderBy('id'),
+            'contracts.project' => fn ($query) => $query->select(['id', 'client_id', 'title']),
+            'contracts.project.client' => fn ($query) => $query->select(['id', 'name']),
+        ]);
+
+        return view('agent.engineers.show', ['engineer' => $engineer]);
+    }
+}

@@ -157,3 +157,25 @@ test('当事者の組み合わせの値が、設計メモの3つ', function () {
     expect(array_map(fn (ContractPartyType $type): string => $type->value, ContractPartyType::cases()))
         ->toBe(['agent_client', 'agent_engineer', 'client_engineer_direct']);
 });
+
+test('エンジニアが当事者の組み合わせは agent_engineer と client_engineer_direct で、agent_client は入らない（本人に見せる契約と稼働中の判定。ExecPlan 011 U8）', function () {
+    expect(ContractPartyType::engineerParties())->toBe([ContractPartyType::AgentEngineer, ContractPartyType::ClientEngineerDirect])
+        ->and(array_map(fn (ContractPartyType $type): bool => $type->hasEngineerAsParty(), ContractPartyType::cases()))
+        ->toBe([false, true, true]);
+});
+
+test('visibleToEngineer は、そのエンジニアの agent_engineer と client_engineer_direct の契約だけに絞る（ExecPlan 011 U8）', function () {
+    $engineer = Engineer::factory()->createOne();
+    $other = Engineer::factory()->createOne();
+    $project = Project::factory()->createOne();
+    $visible = [];
+    foreach (ContractPartyType::cases() as $type) {
+        $contract = Contract::factory()->for($project)->for($engineer)->createOne(['contract_party_type' => $type]);
+        if ($type !== ContractPartyType::AgentClient) {
+            $visible[] = $contract->id;
+        }
+        Contract::factory()->for($project)->for($other)->createOne(['contract_party_type' => $type]);
+    }
+
+    expect(Contract::query()->visibleToEngineer($engineer)->orderBy('id')->pluck('id')->all())->toBe($visible);
+});

@@ -1,6 +1,6 @@
 # クライアント → 案件 → 契約を画面で登録・閲覧でき、エンジニアが自分の契約を見られるようにする
 
-Status: paused
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Http/`・`app/Actions/`・`app/Policies/`・`app/Enums/`・`app/Models/`（メソッドの追加だけ）・`app/View/`・`resources/views/`・`public/build`・`routes/web.php`・`bootstrap/app.php`（ミドルウェアの優先順だけ）・`config/app.php`・`config/database.php`（どちらも時間帯だけ）・`database/seeders/`・`database/factories/`・`lang/`・`tests/`・`docs/setup/development.md`（開発用のデータの説明だけ）
 Excluded: `Scope Boundary` の「やらないこと」、`docs/`（上の1つを除く）と `AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`config/`（2つのファイルの時間帯を除く）、`database/migrations/`、`composer.json`・`package.json` とロックファイル
@@ -8,7 +8,7 @@ Excluded: `Scope Boundary` の「やらないこと」、`docs/`（上の1つを
 Milestone: M1
 Depends On: 008, 010
 Approved: 2026-12-21 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -109,15 +109,19 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
 - [x] U1: （2026-12-21 21:55 JST）アプリの時間帯を Asia/Tokyo、MySQL・MariaDB の接続の時間帯を +09:00 にした。検証: `scripts/verify.sh` 全スイート通過（9ac7cbc、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。時間帯の影響は `Surprises & Discoveries` に書いた。CURRENT_TIMESTAMP の差の許容は害が無いのでそのまま）。
 - [x] U2: （2026-12-21 23:52 JST）表・複数行の入力欄・通知表示・項目の並び・見出しのまとまりの部品と、クライアントの一覧・登録・詳細・編集の画面、ClientPolicy の create・update を作った。ロールの制限をルートのモデルの結び付けより先にかけた（`bootstrap/app.php`。メンテナの再了承で Scope に足した）。検証: `scripts/verify.sh` 全スイート通過（99e946c、dirty: false）。レビュー: 1回目 不合格（修正必須2・推奨4。範囲外のロールが存在しない id で 404 を受け取り id の有無が漏れる、ScreenTest から移した見出しの検査で `<main` が1つを見なくなった）、2回目 合格（修正必須0・推奨3。編集の誤りの `aria-invalid` は U3 で足す、通知の値の型の例外は書くのがコントローラーだけなので見送る、再了承は PR の本文に書く）。
 - [x] U3: （2026-12-22 00:30 JST）選択欄の部品と、案件の登録（クライアントの詳細から）・詳細・編集の画面、クライアントの詳細の案件の一覧、ProjectPolicy の create・update、ProjectStatus::label() を作った。検証: `scripts/verify.sh` 全スイート通過（3a6820f、dirty: false）。レビュー: 1回目 不合格（修正必須1・推奨4。編集で単価の片方のキーを省くと下限 ≤ 上限の比べをすり抜けて保存できた）、2回目 合格（修正必須0・推奨3。lang の行の並びは直した、任意の欄にキーを求める判断は `Decision Log` に書いた、ビューの上限の数を Request の定数から渡すのは受け入れ条件の外なので見送る）。PR2 は PR1 のマージ後。
-- [ ] U4: 契約の登録と詳細の画面を足す（次回更新日・続きを始められる日、エンジニアがいないときの表示を含む）
-- [ ] U5: 条件の変更と途中終了の画面を足す
-- [ ] U6: 開始前の修正の操作と画面を足し、手で作り変えた契約の後でも開発用の Seeder が止まらないようにする
-- [ ] U7: エンジニアと見込みエンジニアの一覧・詳細の画面を足す
-- [ ] U8: エンジニア本人の契約の一覧・詳細の画面を足す
-- [ ] U9: エージェントの登録からエンジニアの閲覧までをブラウザで通す
+- [x] U4: （2026-12-22 01:27 JST）案件の詳細からの契約の登録と契約の詳細の画面、ContractPolicy の create、ContractPartyType::label()、Contract の次回更新日・続きを始められる日・続きの契約のメソッド、案件とクライアントの詳細の契約の一覧を作った。U3 で見送った「入力欄の上限の数を Request の定数から渡す」を、PR1 の全体レビューの推奨に従ってクライアント・案件・契約の画面に入れた（値は変わらない）。検証: `scripts/verify.sh` 全スイート通過（8062ec5、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。一覧を2件以上で開くテストは U5 で足す、見送りの取り下げはこの行に書いた）。
+- [x] U5: （2026-12-22 02:02 JST）契約の条件の変更と途中終了の画面、ContractPolicy の update を作った。操作は外側のトランザクションで包まず、返り値から移り先と通知を作る。検証: `scripts/verify.sh` 全スイート通過（9c190b7、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。詳細の画面のコメントの直しと、拒否の経路のトランザクションの回数のテストは U6 で直す）。
+- [x] U6: （2026-12-22 02:33 JST）開始前の契約の修正（CorrectContract と画面）、`ContractRules::lockAndReload` の engineer_id の照合、DevelopmentClientSeeder の再実行の判定、development.md の1文を作った。U5 のレビューの推奨（詳細の画面のコメント、拒否の経路のトランザクションの回数のテスト。毎月1日の規則はトランザクションの前に拒否されるので回数は 0）も直した。検証: `scripts/verify.sh` 全スイート通過（f461743、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。本文の project_id の判断は `Decision Log` に書いた、コマンドなしで Seeder を呼ぶと警告が黙る件は `artisan db:seed` の経路で出るので見送る）。PR3 は PR2 のマージ後。
+- [x] U7: （2026-12-22 09:37 JST）エンジニアと見込みエンジニアの一覧（稼働中・未稼働）と詳細の画面、Engineer の withActive・isActive を作った。PR2 の全体レビューの推奨（開始日以後の修正の拒否の文が2回出る件、コメントの文言）も直した。検証: `scripts/verify.sh` 全スイート通過（6ea77eb、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨2。元の見込みエンジニアへのリンクは `Decision Log` に書いた、列の絞り込みのテストは U8 で足す）。
+- [x] U8: （2026-12-22 10:00 JST）エンジニア本人の契約の一覧と詳細の画面を作った。エンジニアが当事者の組み合わせを `ContractPartyType::engineerParties()` の1か所にまとめ、Policy・稼働中の判定・一覧の絞り込みが使う。画面が表を全列で読まないことを見るテストの仕組み（`tests/Support/NarrowSelect.php`）を足し、U7 のエンジニアの詳細にも使った。検証: `scripts/verify.sh` 全スイート通過（dfe4cfb、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨3。一覧と詳細の判断は `Decision Log` に書いた、NarrowSelect の空振りの防ぎと限界の注記は U9 で直す）。
+- [x] U9: （2026-12-22 10:41 JST）エージェントがクライアント → 案件 → agent_engineer と agent_client の契約を登録し、エンジニアが自分の一覧で agent_engineer だけを見て、agent_client の契約の URL は 404 になる通しのブラウザテストを足した。読みやすさの検査に、axe が判定できなかった部品の下ごしらえを足した（`Surprises & Discoveries`・`Decision Log`）。3回続けて通した。検証: `scripts/verify.sh` 全スイート通過（0ad4a6d、dirty: false）。レビュー: 1回目 合格（修正必須0・推奨4。下ごしらえの記録はここに書いた、選択欄の矢印の条件・横送りの限界の注記・入力の前の待ちの守りは完了の前に直す）。
 
 ## Surprises & Discoveries
 
+- axe（4.10.3、pest-plugin-browser に同梱）は、U2〜U4 の部品の3つで文字のコントラストを判定できない（U9）。複数行の入力欄は overflow が auto なので箱を枠線を含まない大きさで測って一部が隠れていると見なす、選択欄は daisyUI が矢印を地のグラデーションで描くので判定しない、狭い画面で横に送る表は送りの外の文字が body からはみ出して見える。`Readability` は「判定できない文字が残ったら失敗」なので、画面に問題が無くても通しが落ちた。
+  Evidence: U9 の通しが3つの部品で「判定できない」で落ちた。独立レビューが axe のソース（`Ch`・`oc`・`color-contrast-matches`）と照らして理由を確かめた。
+- 操作を外側のトランザクションで包んでも、Feature テストでは気づけない（U5）。`RefreshDatabase` がテストをトランザクションの中で動かすため。U5 では `TransactionBeginning` の回数を数えるテストで確かめた（入れ子のセーブポイントでも数に入る）。
+  Evidence: U5 の実装で、外側の `DB::transaction` を足しても既存のテストが通り、回数のテストを足すと落ちた。
 - ビューに daisyUI の部品の名前と同じ語（`status` など）を書くと、Tailwind が拾って生成物にその部品が入る（U2）。`.status` は `--color-black` を使うので FrontendBuildTest の色の検査で気づいた。通知のロールの名前とセッションのキーを PHP の側（`App\View\Notice`）へ置いて避けた。U3 以降でビューに `status` を書くと再び入りうる。
   Evidence: U2 の実装でビルドの後に FrontendBuildTest が落ち、語をビューから除くと通った。
 - 時間帯の変更の影響（U1）: 時刻の列はすべて `TIMESTAMP` で、DB の中では UTC で持つ。UTC の接続で書いた既存の行も、+09:00 の接続で読めば同じ時点を指し、表示が日本時間になるだけ（実機の既存の行では未確認。開発用の DB は `migrate:fresh --seed` で作り直せる）。日付の列（契約の `start_date`・`end_date`）は時間帯の影響を受けない。変わるのは「今日」を使う箇所で、開発用の Seeder の起点の月が日本時間の 0〜9時に切り替わる（意図どおり）。ログイン制限は秒数で持つので変わらない。
@@ -176,14 +180,39 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
   Rationale: U2 の独立レビューの修正必須。結び付けが先に走ると、範囲外のロールが存在しない id で 404、存在する id で 403 を受け取り、id の有無を見分けられる。優先順の1か所で直すと、U3 以降の案件・契約のルートも同じに守られる。
   Alternatives: 各コントローラーでモデルを自分で探す（Scope は変えないが、ルートごとに書く必要があり、書き忘れると同じ漏れが起きる）。
   Date/Author: 2026-12-21 / yamamoto（作業中の再了承。Claude Code の会話で「bootstrap に1行足す」を選んだ指示を AI が転記）
+  確認: 2026-12-22 に PR #38 のマージの指示（再了承を含む）でメンテナが確認した（PR #38 の AI のコメント https://github.com/yama/tulpa/pull/38#issuecomment-7917897846）。
 - Decision: 入力の検査で、任意の欄（案件の概要・必要スキル・単価の下限と上限・勤務地・稼働率、クライアントの住所・社内用メモ）にもキーがあることを求める（`present`）。空の値は今までどおり空として保存する。
   Rationale: キーを省いた編集の本文では、省いた列が今の値のまま残る。単価の片方を省くと、下限 ≤ 上限の比べが行われず、保存済みの片方と逆転した値が保存できた（U3 の独立レビュー）。画面のフォームは全欄を必ず送るので、画面の操作には影響しない。業務の規則でなく入力の形の規則で、U2 の完了済みのクライアントの入力でも、キーを省いた要求が通らなくなる。
   Alternatives: 省いたキーを空として補う（黙って値を消すことになり、Fail Fast に反する）。比べのときだけ保存済みの値を読む（キーを省いた列が黙って残る形は変わらない）。
   Date/Author: 2026-12-22 / AI（U3）
+- Decision: 開始前の修正では、案件を本文の `project_id`（`exists`）から取る。選択肢は全クライアントの全案件で、「件名（クライアント名）」と出す。
+  Rationale: `project-contract-lifecycle.md` 4.3 で開始前は全項目（案件を含む）を直せると決まっており、本文から受け取るほかに無い。`Quality Gates and Review` の「持ち主と参照の値を本文から取っていないか」の例外にあたる。`ContractPolicy` の create・update はロールだけの判定で全案件に登録できるので、付け替えで権限は広がらない。同じクライアントの案件に絞るのは設計書に無い制限なので入れない。
+  Alternatives: 同じクライアントの案件だけを選択肢にする（設計書に無い業務の制限を足すことになる）。
+  Date/Author: 2026-12-22 / AI（U6）
+- Decision: エンジニアの一覧の見込みエンジニアの表には、エンジニアに結ばれていない見込みだけを出す。結ばれた見込みの詳細は、エンジニアの詳細の「見込みエンジニアの登録」のリンクから辿る。
+  Rationale: `docs/requirements.md` 5.3.3 の「初回登録情報」を辿れるようにするため。`EngineerLeadPolicy` はオーナーとエージェントに全件を許すので、正本より広くない。
+  Date/Author: 2026-12-22 / AI（U7）
+- Decision: エンジニア本人の契約の一覧は Gate を通さず、DB の問い合わせ（`Contract::visibleToEngineer`）で本人の、エンジニアが当事者の組み合わせの契約に絞る。詳細はルートのモデルの結び付けを使わず、出す列だけを読んでから `ContractPolicy::view` を通す。
+  Rationale: `ContractPolicy::viewAny` はエンジニアに false で一覧には使えない。絞り込みと view は同じ `engineerParties()` を使うので食い違わない。詳細は、結び付けが contracts を全列で読むのを避けるため。U2 では「各コントローラーでモデルを自分で探す」を書き忘れの恐れから退けたが、ここでは結び付けと同じくロールの制限が先に走るので、範囲外のロールに id の有無は漏れない（テストで確かめた）。エンジニアには、存在しない id も Policy の拒否も同じ 404。
+  Date/Author: 2026-12-22 / AI（U8）
+- Decision: `tests/Support/Readability.php` の検査の前の下ごしらえに、複数行の入力欄の送りを止める、選択欄の矢印を外す、横に送る要素の送りを止めて html と body を中身の右端まで広げる、の3つを足す。「判定できない文字が残ったら失敗」の規則は残す。
+  Rationale: 変えるのは配置だけで、文字と地の色は変えない。下ごしらえの前はこの3つの部品は必ず「判定できない」で落ちていたので、既存の合否を甘くしない。読みにくい色にすると落ちることを `ReadabilityTest` で確かめた。`Autonomy and Stop Conditions` の「守りの検査を緩めないと通らない」に当たらないと判断した（`Readability` は列挙された守りの検査に入らず、見る点も減らない）。独立レビューも同じ判断。
+  Alternatives: 部品の見た目を変えて axe が判定できる形にする（画面の変更になり、U9 はテストの単位）。判定できない文字を許す（規則を緩めることになる）。
+  Date/Author: 2026-12-22 / AI（U9）
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- 成果: M1 の基本画面がそろった。エージェントとオーナーがクライアント → 案件 → 契約を画面で登録・閲覧・編集でき、契約の条件の変更・途中終了・開始前の修正ができる。エンジニアと見込みエンジニアの一覧・詳細を作り、エンジニアの一覧で稼働中かを出し、エンジニアは自分の契約（エンジニアが当事者の組み合わせ）だけを見られる。アプリと DB の時間帯は日本時間。PR は3つ（#38・#39・#41）
+- 作業中の再了承: 1回。`Scope` に `bootstrap/app.php`（ミドルウェアの優先順だけ）を足し、ロールの制限をルートのモデルの結び付けより先にかけた（範囲外のロールに id の有無を漏らさない）。U2 の独立レビューの指摘で、メンテナが選んだ
+- レビュー: 単位の独立レビューは U2・U3 が2回目で合格、ほかは1回目で合格。PR1・PR2 の全体レビューは1回目で合格。修正必須は3件（id の有無の漏れ、移したテストの `<main` の検査、キーを省いた編集で単価レンジの比べをすり抜ける）
+- 学び:
+  - ビューに daisyUI の部品の名前と同じ語（`status`）を書くと、生成物にその部品が入る。今は PHP の側に名前を置いて避けている。Tailwind の走査の側で除く設定は `resources/css/app.css` の変更になり、この計画の外
+  - 操作を外側のトランザクションで包んでも、`RefreshDatabase` の下の Feature テストでは気づけない。`TransactionBeginning` の回数で確かめる
+  - 任意の欄のキーを省いた編集の本文は、省いた列を今の値のまま残し、欄をまたぐ規則をすり抜ける。`present` で塞いだ
+  - axe は overflow が auto の入力欄・グラデーションの地・横に送る表で文字のコントラストを判定できない。配置だけを整える下ごしらえで判定させた
+- 残したこと（メンテナの判断が要る業務ルール）: 条件の変更の画面で何も変えずに送ると、同じ条件の契約がもう1つできる（操作は拒否しない。`project-contract-lifecycle.md` 4.3 に規則が無い）。PR #39 の本文に書いた（2026-12-22 メンテナが「拒否する」と決め、`project-contract-lifecycle.md` 4.3 に書いて実装した）
+- 残したこと（実装）: エージェント向けの契約の画面はルートの結び付けで contracts を全列で読む（本人の契約の画面だけ列を絞った）。Pest の `click`・`press` は要素が無いと待ち続けるので、`RoleJourneyTest` のナビゲーションの click は CI の時間切れまで止まりうる
+- 残したこと（テストの仕組みの限界）: `Readability` は横送りを外して画面より広げた配置で判定する（幅を固定した地の色のある祖先の中の表では、実際と違う地で判定されうる）。`NarrowSelect` は `select *` と `表.*` だけを見つけ、出さない列を名指しした select、選ぶ列の並びに括弧（関数・サブクエリ）がある `*`、join した表への修飾なしの `*`、別名付きの `別名.*` は通す（コメントに書いた）
 
 ## Context and Orientation
 

@@ -31,6 +31,9 @@ final class ProjectRequest extends FormRequest
     /** 単価レンジの列（unsignedInteger）の上限。業務の規則ではなく保存の制約 */
     public const RATE_MAX = 4294967295;
 
+    /** 稼働率の下限（project-contract-lifecycle.md「3」の規則） */
+    public const UTILIZATION_RATE_MIN = 1;
+
     /** 稼働率の列（unsignedTinyInteger）の上限。業務の規則ではなく保存の制約 */
     public const UTILIZATION_RATE_MAX = 255;
 
@@ -66,7 +69,7 @@ final class ProjectRequest extends FormRequest
             'rate_min' => $rate,
             'rate_max' => $rate,
             'location' => ['present', 'nullable', 'string', 'max:'.ClientRequest::STRING_MAX],
-            'utilization_rate' => ['bail', 'present', 'nullable', 'integer', 'min:1', 'max:'.self::UTILIZATION_RATE_MAX],
+            'utilization_rate' => ['bail', 'present', 'nullable', 'integer', 'min:'.self::UTILIZATION_RATE_MIN, 'max:'.self::UTILIZATION_RATE_MAX],
             ProjectDisplay::STATE_FIELD => ['required', Rule::enum(ProjectStatus::class)],
         ];
     }

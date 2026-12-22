@@ -2,6 +2,9 @@
 
 use App\Enums\UserRole;
 use App\Models\Client;
+use App\Models\Contract;
+use App\Models\Engineer;
+use App\Models\EngineerLead;
 use App\Models\Project;
 use App\Models\User;
 use App\View\Navigation;
@@ -14,7 +17,7 @@ use function Pest\Laravel\get;
 
 // ログイン後の共通レイアウトとナビゲーション（ExecPlan 008 U3）。画面の幅ごとの見え方はブラウザのテストで確かめる
 
-// 詳細の画面のテストが、本物のクライアント・案件の行を作る（ExecPlan 011 U2・U3）
+// 詳細の画面のテストが、本物のクライアント・案件・エンジニアの行を作る（ExecPlan 011 U2・U3・U7）
 uses(RefreshDatabase::class);
 
 /** ナビゲーションの数（狭い画面のタブと、広い画面の列） */
@@ -92,7 +95,7 @@ test('クライアント担当者の画面には、ナビゲーションの要�
         ->and($html)->not->toContain('role="navigation"');
 });
 
-// 詳細・登録・編集の画面（ExecPlan 011 U2 で、仮のルートを本物のルートに置き換えた。U3 で案件の画面を足した）
+// 詳細・登録・編集の画面（ExecPlan 011 U2 で、仮のルートを本物のルートに置き換えた。U3 で案件、U4 で契約の画面、U5 で条件の変更と途中終了の画面、U6 で登録内容の修正の画面を足した）
 test('詳細の画面でも、親の項目にだけ aria-current が付く', function (string $name, Closure $parameters, UserRole $role) {
     /** @var Closure(): (Model|array<never>) $parameters */
     $path = route($name, $parameters(), absolute: false);
@@ -109,7 +112,42 @@ test('詳細の画面でも、親の項目にだけ aria-current が付く', fun
     '案件の登録' => ['agent.clients.projects.create', fn (): Client => Client::factory()->createOne()],
     '案件の詳細' => ['agent.clients.projects.show', fn (): Project => Project::factory()->createOne()],
     '案件の編集' => ['agent.clients.projects.edit', fn (): Project => Project::factory()->createOne()],
+    '契約の登録' => ['agent.clients.contracts.create', fn (): Project => Project::factory()->createOne()],
+    '契約の詳細' => ['agent.clients.contracts.show', fn (): Contract => Contract::factory()->createOne()],
+    '契約の登録内容の修正' => ['agent.clients.contracts.edit', fn (): Contract => Contract::factory()->createOne()],
+    '契約の条件の変更' => ['agent.clients.contracts.terms.edit', fn (): Contract => Contract::factory()->createOne()],
+    '契約の途中終了' => ['agent.clients.contracts.early-end.edit', fn (): Contract => Contract::factory()->createOne()],
 ])->with([UserRole::Owner, UserRole::Agent]);
+
+// エンジニアと見込みエンジニアの詳細（ExecPlan 011 U7）
+test('エンジニアと見込みエンジニアの詳細の画面では、「エンジニア」の項目にだけ aria-current が付く', function (string $name, Closure $parameters, UserRole $role) {
+    /** @var Closure(): Model $parameters */
+    $path = route($name, $parameters(), absolute: false);
+
+    expect(navigations(pageHtml($role, $path)))->toBe(array_fill(0, NAVIGATION_COUNT, [
+        ['ダッシュボード', '/agent', ''],
+        ['クライアント', '/agent/clients', ''],
+        ['エンジニア', '/agent/engineers', 'page'],
+    ]));
+})->with([
+    'エンジニアの詳細' => ['agent.engineers.show', fn (): Engineer => Engineer::factory()->createOne()],
+    '見込みエンジニアの詳細' => ['agent.engineers.leads.show', fn (): EngineerLead => EngineerLead::factory()->createOne()],
+])->with([UserRole::Owner, UserRole::Agent]);
+
+// エンジニア本人の契約の詳細（ExecPlan 011 U8）
+test('本人の契約の詳細の画面では、「契約」の項目にだけ aria-current が付く', function () {
+    $engineer = Engineer::factory()->createOne();
+    $contract = Contract::factory()->for($engineer)->createOne();
+
+    $html = (string) actingAs($engineer->user()->sole())->get(route('engineer.contracts.show', $contract))->assertOk()->getContent();
+
+    expect(navigations($html))->toBe(array_fill(0, NAVIGATION_COUNT, [
+        ['ホーム', '/engineer', ''],
+        ['稼働', '/engineer/work-records', ''],
+        ['契約', '/engineer/contracts', 'page'],
+        ['プロフィール', '/engineer/profile', ''],
+    ]));
+});
 
 test('今の項目は、ルート名の一致か、.index を除いた接頭辞で決まる', function (string $item, ?string $current, bool $expected) {
     expect(Navigation::isCurrent($item, $current))->toBe($expected);

@@ -45,10 +45,18 @@ final class ClientController extends Controller
     {
         Gate::authorize('view', $client);
 
-        // 担当者は読むだけ（作成・編集・招待は M3）。案件は ExecPlan 011 U3。出す列だけを取り出す
+        // 担当者は読むだけ（作成・編集・招待は M3）。案件は ExecPlan 011 U3、契約（契約履歴。project-contract-lifecycle.md「7」）は U4。
+        // 出す列だけを取り出す
         $client->load([
             'contacts' => fn ($query) => $query->select(['id', 'client_id', 'name', 'email'])->orderBy('id'),
             'projects' => fn ($query) => $query->select(['id', 'client_id', 'title', 'status'])->orderBy('id'),
+            'contracts' => fn ($query) => $query
+                ->select(['contracts.id', 'contracts.project_id', 'contracts.engineer_id', 'contracts.contract_party_type', 'contracts.start_date', 'contracts.end_date'])
+                ->orderBy('contracts.start_date')
+                ->orderBy('contracts.id'),
+            'contracts.project' => fn ($query) => $query->select(['id', 'title']),
+            'contracts.engineer' => fn ($query) => $query->select(['id', 'user_id']),
+            'contracts.engineer.user' => fn ($query) => $query->select(['id', 'name']),
         ]);
 
         return view('agent.clients.show', ['client' => $client]);
