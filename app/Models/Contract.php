@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 // 契約（1エンジニア・1案件・1つの当事者の組み合わせの契約条件。project-contract-lifecycle.md「4」）。
@@ -49,6 +50,16 @@ class Contract extends Model
     }
 
     /**
+     * 契約の稼働記録（1区間1件）
+     *
+     * @return HasMany<WorkRecord, $this>
+     */
+    public function workRecords(): HasMany
+    {
+        return $this->hasMany(WorkRecord::class);
+    }
+
+    /**
      * エンジニア本人に見せる契約（そのエンジニアの、エンジニアが当事者の組み合わせの契約。agent_client を除く）に絞る
      * （access-control-and-roles.md「4」の補足。ExecPlan 011 U8 の本人の契約の一覧）。1件を見てよいかは ContractPolicy::view が決める
      *
@@ -59,6 +70,57 @@ class Contract extends Model
     {
         $query->where('engineer_id', $engineer->id)
             ->whereIn('contract_party_type', ContractPartyType::engineerParties());
+    }
+
+    /**
+     * エンジニアのホームと作業開始・作業終了の選ぶ画面に出す契約に絞る（ExecPlan 013 U1）。本人の、エンジニアが当事者の
+     * 組み合わせの契約（visibleToEngineer）のうち、$today を期間に含む契約（稼働中。project-contract-lifecycle.md「4.3」）と、
+     * $today の作業中の区間を持つ契約（途中終了・条件の変更で期間外になっても作業終了で閉じられるように。open-questions.md「7.15」）。
+     * 前日以前の作業中の区間は数えない。$today は日本時間の今日で、呼ぶ側が求めて渡す。
+     * 読む列は画面に出す分だけ（契約の id・期間、案件名、クライアント名）で、単価などの条件は読まない。開始日の順に並べる。
+     * 稼働中か（期間外で作業中の区間だけを持つか）は coversDay() で分ける
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function shownOnEngineerHome(Builder $query, Engineer $engineer, CarbonImmutable $today): void
+    {
+        $date = $today->toDateString();
+
+        $query->visibleToEngineer($engineer)
+            ->where(fn (Builder $shown) => $shown
+                ->where(fn (Builder $active) => $active->where('start_date', '<=', $date)->where('end_date', '>=', $date))
+                ->orWhereHas('workRecords', fn (Builder $records) => $records->onDay($today)->inProgress()))
+            ->select(['contracts.id', 'contracts.project_id', 'contracts.start_date', 'contracts.end_date'])
+            ->with(['project:id,client_id,title', 'project.client:id,name'])
+            ->orderBy('contracts.start_date')
+            ->orderBy('contracts.id');
+    }
+
+    /**
+     * 契約ごとの $day（日本時間の日付）の区間を、開始の順に一緒に読む（複数の契約の分を1回の問い合わせで読む。ExecPlan 013 U1）。
+     * 読んだ区間は workRecords の関連に入る
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function withWorkRecordsOn(Builder $query, CarbonImmutable $day): void
+    {
+        $query->with(['workRecords' => fn (HasMany $records) => $records
+            ->select(['id', 'contract_id', 'start_time', 'end_time'])
+            ->onDay($day)
+            ->inStartOrder()]);
+    }
+
+    /**
+     * 期間が $day（日本時間の日付）を含むか（開始日と終了日の当日を含む）。エンジニアが当事者の組み合わせの契約なら、
+     * 含むことが稼働中（project-contract-lifecycle.md「4.3」）
+     */
+    public function coversDay(CarbonImmutable $day): bool
+    {
+        $date = $day->toDateString();
+
+        return $this->start_date->toDateString() <= $date && $date <= $this->end_date->toDateString();
     }
 
     /**

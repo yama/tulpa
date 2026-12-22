@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Models;
+
+use Carbon\CarbonImmutable;
+use Database\Factories\WorkRecordFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+
+// 稼働記録。作業開始から作業終了までの1区間を1件にし、日の合計は区間の和（work-record-and-report-design.md「3.1」）。
+// 作業開始・作業終了の操作（app/Actions）だけで作り変えるので、一括代入できる列を持たない（ExecPlan 013 U1）。
+// start_time・end_time は日本時間の 'H:i:s' の文字列で、秒は 00。end_time が null なら作業中
+/**
+ * キャストした値（Larastan はマイグレーションから文字列と読むので、型を明示する）
+ *
+ * @property Carbon $work_date
+ */
+#[Fillable([])]
+class WorkRecord extends Model
+{
+    /** @use HasFactory<WorkRecordFactory> */
+    use HasFactory;
+
+    /**
+     * 区間を記録した契約
+     *
+     * @return BelongsTo<Contract, $this>
+     */
+    public function contract(): BelongsTo
+    {
+        return $this->belongsTo(Contract::class);
+    }
+
+    /**
+     * $day（日本時間の日付。呼ぶ側が求めて渡す）の区間に絞る
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function onDay(Builder $query, CarbonImmutable $day): void
+    {
+        $query->where('work_date', $day->toDateString());
+    }
+
+    /**
+     * 作業中（作業終了の時刻が無い）の区間に絞る
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function inProgress(Builder $query): void
+    {
+        $query->whereNull('end_time');
+    }
+
+    /**
+     * そのエンジニアの契約の区間に絞る（エンジニアは列に持たず、契約から辿る）
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function ofEngineer(Builder $query, Engineer $engineer): void
+    {
+        $query->whereHas('contract', fn (Builder $contracts) => $contracts->where('engineer_id', $engineer->id));
+    }
+
+    /**
+     * 開始の順に並べる（同じ開始の時刻は作った順）
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function inStartOrder(Builder $query): void
+    {
+        $query->orderBy('start_time')->orderBy('id');
+    }
+
+    /**
+     * 作業中か（作業終了の時刻が無い）
+     */
+    public function isInProgress(): bool
+    {
+        return $this->end_time === null;
+    }
+
+    /**
+     * 属性の型変換の定義
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'work_date' => 'date',
+        ];
+    }
+}
