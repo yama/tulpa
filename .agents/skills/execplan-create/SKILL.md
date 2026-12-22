@@ -14,7 +14,7 @@ description: 複数ファイル・複数セッションにまたがる作業の�
 2. **ファイル名を決める**: ロードマップで予約した連番を使う（無ければ、消した ExecPlan を含めてこれまで使った最大の連番の次。連番は再利用しない）。`.agents/plans/plan-{連番3桁}-{機能名}.md` にする
 3. **雛形をコピーする**: [references/execplan-template.md](references/execplan-template.md) の `<!-- ここから下をコピーする -->` より下を写す
 4. **読書順どおりに読んでから書く**: `AGENTS.md`「実装前の読書順」。読んだものを `Source Documents` に残す。あわせて、直近に完了した ExecPlan 3つの `Outcomes & Retrospective`（学び・残したこと）を読み、この計画に効くものを反映する
-   - **決まっていないことは仮決めする**: 正常系と、既存の操作（終了・変更・削除など）が途中に割り込む場合を順になぞり、設計書に無い業務ルールを挙げて仮決めする（[agent-authority.md](../../knowledge/agent-authority.md)「人が決めること」の仮決め）。最初の単位は、仮決めを人が画面で確かめられる、いちばん小さい動く物にする
+   - **決まっていないことは仮決めする**: 正常系と、既存の操作（終了・変更・削除など）が途中に割り込む場合を順になぞり、設計書に無い業務ルールを挙げて仮決めする（[agent-authority.md](../../knowledge/agent-authority.md)「人が決めること」の仮決め）。最初の単位は、仮決めを人が画面か実例で確かめられる、いちばん小さい動く物にする
 5. **冒頭の状態行を埋める**: `Status: todo`・`Approved: 未`・`Next Actor: human — 着手の了承`・`GitHub: 未同期`。`Autonomy Level` / `Scope` / `Excluded` は [agent-authority.md](../../knowledge/agent-authority.md) に従う。`Milestone` はロードマップのマイルストーン ID、`Depends On` は先に `main` へ入っている必要がある ExecPlan の連番
 6. **レビュー強度を決める**: `.agents/PLANS.md`「レビュー強度」で「標準 / 厳格」を決める。迷ったら厳格
 7. **Progress を単位に分ける**: 1単位1チェックボックス
