@@ -1,6 +1,6 @@
 # クライアント → 案件 → 契約を画面で登録・閲覧でき、エンジニアが自分の契約を見られるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Http/`・`app/Actions/`・`app/Policies/`・`app/Enums/`・`app/Models/`（メソッドの追加だけ）・`app/View/`・`resources/views/`・`public/build`・`routes/web.php`・`bootstrap/app.php`（ミドルウェアの優先順だけ）・`config/app.php`・`config/database.php`（どちらも時間帯だけ）・`database/seeders/`・`database/factories/`・`lang/`・`tests/`・`docs/setup/development.md`（開発用のデータの説明だけ）
 Excluded: `Scope Boundary` の「やらないこと」、`docs/`（上の1つを除く）と `AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`config/`（2つのファイルの時間帯を除く）、`database/migrations/`、`composer.json`・`package.json` とロックファイル
@@ -8,7 +8,7 @@ Excluded: `Scope Boundary` の「やらないこと」、`docs/`（上の1つを
 Milestone: M1
 Depends On: 008, 010
 Approved: 2026-12-21 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -202,7 +202,16 @@ AI が決めてよいこと: コントローラー・フォームのリクエス
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- 成果: M1 の基本画面がそろった。エージェントとオーナーがクライアント → 案件 → 契約を画面で登録・閲覧・編集でき、契約の条件の変更・途中終了・開始前の修正ができる。エンジニアとリードの一覧・詳細で稼働中を出し、エンジニアは自分の契約（エンジニアが当事者の組み合わせ）だけを見られる。アプリと DB の時間帯は日本時間。PR は3つ（#38・#39・#41）
+- 作業中の再了承: 1回。`Scope` に `bootstrap/app.php`（ミドルウェアの優先順だけ）を足し、ロールの制限をルートのモデルの結び付けより先にかけた（範囲外のロールに id の有無を漏らさない）。U2 の独立レビューの指摘で、メンテナが選んだ
+- レビュー: 単位の独立レビューは U2・U3 が2回目で合格、ほかは1回目で合格。PR1・PR2 の全体レビューは1回目で合格。修正必須は3件（id の有無の漏れ、移したテストの `<main` の検査、キーを省いた編集で単価レンジの比べをすり抜ける）
+- 学び:
+  - ビューに daisyUI の部品の名前と同じ語（`status`）を書くと、生成物にその部品が入る。今は PHP の側に名前を置いて避けている。Tailwind の走査の側で除く設定は `resources/css/app.css` の変更になり、この計画の外
+  - 操作を外側のトランザクションで包んでも、`RefreshDatabase` の下の Feature テストでは気づけない。`TransactionBeginning` の回数で確かめる
+  - 任意の欄のキーを省いた編集の本文は、省いた列を今の値のまま残し、欄をまたぐ規則をすり抜ける。`present` で塞いだ
+  - axe は overflow が auto の入力欄・グラデーションの地・横に送る表で文字のコントラストを判定できない。配置だけを整える下ごしらえで判定させた
+- 残したこと（メンテナの判断が要る業務ルール）: 条件の変更の画面で何も変えずに送ると、同じ条件の契約がもう1つできる（操作は拒否しない。`project-contract-lifecycle.md` 4.3 に規則が無い）。PR #39 の本文に書いた
+- 残したこと（実装）: エージェント向けの契約の画面はルートの結び付けで contracts を全列で読む（本人の契約の画面だけ列を絞った）。Pest の `click`・`press` は要素が無いと待ち続けるので、`RoleJourneyTest` のナビゲーションの click は CI の時間切れまで止まりうる
 
 ## Context and Orientation
 
