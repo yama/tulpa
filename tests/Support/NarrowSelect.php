@@ -4,12 +4,16 @@ namespace Tests\Support;
 
 use Closure;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /**
  * 画面を開く間の問い合わせが、表の全列を読んでいないこと（select * と `表`.*）を確かめる（ExecPlan 011 U8。U7 の独立レビューの推奨）。
  *
  * 厳格な Eloquent の設定は、取り出していない列を「読む」と例外にするが、取り出す列の絞り込みが外れて全列を読む（users の password、
- * projects の単価レンジ、clients の社内用メモなど）ことには気づかない。Pest のテストの中からだけ呼べる
+ * projects の単価レンジ、clients の社内用メモなど）ことには気づかない。Pest のテストの中からだけ呼べる。
+ *
+ * 限界: 見つけるのは select * と `表`.* だけ。出さない列を名指しで select に足した問い合わせ（例: select `id`, `rate_min` from `projects`）は
+ * 通る。その場合は、画面にその値が出ないことを見る表示のテスト（assertDontSee など）が守る
  */
 final class NarrowSelect
 {
@@ -18,16 +22,24 @@ final class NarrowSelect
 
     /**
      * $send を実行し、その間の問い合わせで、$read の表がそれぞれ1回以上読まれ、WATCHED_TABLES と $read の表が全列で読まれていないことを確かめる。
-     * $read は、確かめが空振りしない（その画面がその表を本当に読む）ことの確かめ。$send の戻り値を返す
+     * $read は、確かめが空振りしない（その画面がその表を本当に読む）ことの確かめで、1つ以上渡す（空なら InvalidArgumentException）。
+     * $send の戻り値を返す
      *
      * @template T
      *
      * @param  Closure(): T  $send
      * @param  list<string>  $read
      * @return T
+     *
+     * @throws InvalidArgumentException $read が空
      */
     public static function assertNarrow(Closure $send, array $read): mixed
     {
+        // $read が空だと、画面が監視の表を1回も読まなくても通る（確かめ全体が空振りする）。呼び方の誤りなので、画面を開く前に止める
+        if ($read === []) {
+            throw new InvalidArgumentException('NarrowSelect::assertNarrow() の $read が空（読まれるはずの表を1つ以上渡す）');
+        }
+
         DB::flushQueryLog();
         DB::enableQueryLog();
         try {
