@@ -7,8 +7,8 @@ Excluded: `Scope Boundary` の「やらないこと」、既存の migration の
 レビュー強度: 厳格 — 既存の表へ migration で制約を足し、既存のデータが制約に反すると移行が止まるため
 Milestone: -
 Depends On: 007, 010
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-22 yamamoto
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
