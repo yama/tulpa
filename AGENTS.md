@@ -165,9 +165,9 @@ app/
 
 複雑な機能の実装や大きなリファクタリングを行う場合は、ExecPlan（`.agents/PLANS.md` に定義）に従って設計から実装まで進める。
 
-- ExecPlan を作るかどうかは `.agents/PLANS.md`「作業の大きさと正本」で決める（作るなら、設計を確定させてから着手する）
+- ExecPlan を作るかどうかは `.agents/PLANS.md`「作業の大きさと正本」で決める（作るなら、目的・範囲・受け入れ条件を決めてから着手する。残りは仮決めで進み、実装で確かめる）
 - ExecPlanは生きたドキュメント。実装中に発見したことや設計変更は必ず記録する
-- ExecPlanだけを読めば、前提知識なしに実装を完遂できる状態を維持する
+- ExecPlan と、そこから指した正本を読めば、何を・なぜ・どこまで作り、何で完了とするかが分かる状態を維持する。どう作るかは実装で決める
 
 ExecPlanの書き方の仕様は [.agents/PLANS.md](.agents/PLANS.md) を参照。作るときは `execplan-create`、記録を更新するときは `execplan-update`、了承済みの ExecPlan を自律実行するときは `execplan-run` スキルを使う（`.agents/skills/`）。記録の書き方は `execplan-update`、ループ（実装・検証・レビュー・修正）と判断は `execplan-run` が持つ。検証の入口は `bash scripts/verify.sh`
 
