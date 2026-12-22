@@ -378,7 +378,8 @@ test('[U2-7] 作業中のまま途中終了で A の終了日を1月14日にし�
 
 test('[U2-7] 2月10日に作業中のまま2月1日からの新条件 A\' を足し A を1月31日で閉じても、A の作業終了で終了時刻が入り、その後 A\' の作業開始ができる', function () {
     $engineer = Engineer::factory()->createOne();
-    $a = workActionContract($engineer);
+    // 単価は、新しい条件の単価（65万円）と違う値に固定する（ファクトリーの既定は乱数で、同じになると「変更なし」で拒否される）
+    $a = workActionContract($engineer, ['rate' => 600000]);
     workActionTravel('2027-02-10 09:00:00');
     workActionStart($engineer, $a);
 

@@ -594,7 +594,8 @@ test('[U4-2] 作業中の契約が無いときに作業終了の選ぶ画面を�
 
 test('[U4-3] A で作業中のまま A が期間外になっても、作業終了の選ぶ画面で A を閉じられ、その後もう1件の作業開始ができる。作業開始の選ぶ画面に A は出ない', function (string $change) {
     $engineer = engineerHomeLogin();
-    $a = engineerHomeContract($engineer, '案件A');
+    // 単価は、条件の変更の新しい単価（65万円）と違う値に固定する（ファクトリーの既定は乱数で、同じになると「変更なし」で拒否される）
+    $a = engineerHomeContract($engineer, '案件A', ['rate' => 600000]);
     engineerHomeTravel('2027-02-10 09:00:00');
     if ($change === '途中終了') {
         $next = engineerHomeContract($engineer, '案件B');
