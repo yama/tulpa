@@ -19,7 +19,7 @@ GitHub: 未同期
 
 Enum（PHP の BackedEnum）の値を持つ DB の列に CHECK 制約を張り、アプリを通らない書き込み（`DB::table()`・SQL の直打ち）でも、Enum に無い値を DB が拒否する。Enum の値と制約の許容値が食い違えば、Pest の品質ゲートが落ちる。新しい Enum の列も、モデルの `casts()` に Enum を書いた時点でゲートの対象になり、制約を張り忘れると落ちる。
 
-確かめ方: `./vendor/bin/sail artisan migrate:fresh` の後、`./vendor/bin/sail artisan tinker` で `DB::table('users')->where('id', 1)->update(['role' => 'admin'])` を実行すると、制約名 `users_role_check` を含む `QueryException` が出る。Enum と制約が食い違ったときにゲートが落ちることは、食い違いのフィクスチャを渡すテストが恒久に確かめる。
+確かめ方: `./vendor/bin/sail artisan migrate:fresh --seed` の後（開発用の4ユーザーができる）、`./vendor/bin/sail artisan tinker` で `DB::table('users')->where('email', 'owner@tulpa.test')->update(['role' => 'admin'])` を実行すると、制約名 `users_role_check` を含む `QueryException` が出る。Enum と制約が食い違ったときにゲートが落ちることは、食い違いのフィクスチャを渡すテストが恒久に確かめる。
 
 ## Source Documents
 
@@ -175,7 +175,7 @@ U1: `database/migrations/` に、今日の日付で、列ごとに1つずつ mig
 
 U2: `tests/Support/` に、Laravel を起動しない補助のクラス（例: `EnumCheckConstraints`）を置き、次の純粋な関数を持たせる。`CHECK_CLAUSE` の文字列を解析して列名と値の集合を返す（MySQL と MariaDB の2つの書式だけを受け、他は解析できないとして返す）。期待（モデルの cast から求めた、表・列ごとの Enum の値の集合）と実際（DB の制約）を突き合わせ、食い違いの一覧（制約が無い、値が足りない・多い、解析できない、命名の規約に合わない、Enum の cast の無い列の制約、Enum の値が `^[a-z][a-z0-9_]*$` に合わない、int の Enum）を文で返す。Feature のテストで、実 DB の `information_schema` から制約を読み、`app/Models/*.php` の各モデルの `casts()` から BackedEnum の列を求めて突き合わせ、食い違いが0件であることを確かめる。食い違いの各種類は、補助のクラスへフィクスチャ（U1 で取った2つの書式の実物と、その変形）を渡すテストで恒久に確かめる。Arch のテスト（`tests/Arch/`）に、`database/migrations/` の各ファイルのコード（コメントと文字列を除く。PHP のトークンで見る）が `App\Enums` を参照しないことの検査を足し、違反のフィクスチャ（`tests/Fixtures/` に置く）で落ちることも確かめる。
 
-U3: `docs/architecture/data-model.md`「7.1 Enum を優先する」に、Enum の列は CHECK 制約を持つこと、制約名の規約、Enum の列を足すときは同じ migration で CHECK を張ること、Enum の値を変えるときは新しい migration で DROP と ADD をすること（既存の値の移し替えがあれば同じ migration で先に行う）、migration は Enum を参照せず値を写すこととその理由を、数文で書く。U2 のゲートの食い違いの文の末尾に「`docs/architecture/data-model.md`「7.1」」を付け、テストで確かめる。
+U3: `docs/architecture/data-model.md`「7.1 Enum を優先する」に、Enum の列は CHECK 制約を持つこと、制約名の規約、Enum の列を足すときは同じ migration で CHECK を張ること、Enum の値を変えるときは新しい migration で DROP と ADD をすること。既存の値を移し替えるときは、(1) 新旧両方の値を許す制約に張り替える、(2) 行を移す、(3) 新しい値だけの制約に絞る、の順にし、段ごとに migration を分ける（途中で失敗しても、済んだ段は記録され、直して流し直せる）、migration は Enum を参照せず値を写すこととその理由を、数文で書く。U2 のゲートの食い違いの文の末尾に「`docs/architecture/data-model.md`「7.1」」を付け、テストで確かめる。
 
 ## Concrete Steps
 
