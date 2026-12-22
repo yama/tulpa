@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Exceptions\ContractRuleViolationException;
 use App\Models\Contract;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\DB;
  * - 新しい条件の開始日は毎月1日（旧契約は前の月の末日で閉じる）
  * - 新しい条件の開始日は、旧契約の開始日より後で、旧契約の終了日以前（旧契約に1日以上の期間が残る）
  * - 新しい終了日は新しい開始日以降。条件の値は ContractRules::applyTerms()
+ * - 条件（単価・精算幅の下限と上限・支払いサイト）と終了日が、すべて今の契約と同じなら拒否する（終了日だけ違うのは通す）
  * - 新契約は、旧契約を除く同じ組み合わせのほかの契約と、期間が重ならず、同じ暦月に掛からない
  * - 規則に反したら、何も変えずに ContractRuleViolationException を投げる。旧契約は、エンジニアの行のロックの中で
  *   読み直してから確かめる（渡された $contract は古いことがあり、書き換えない）。ロックと読み取りの約束は ContractRules
@@ -51,6 +53,10 @@ final class ChangeContractTerms
                 throw new ContractRuleViolationException('新しい条件の開始日は、今の契約の開始日の翌日から終了日までの日にしてください。');
             }
 
+            if (self::unchanged($current, $next, $end)) {
+                throw new ContractRuleViolationException('条件も終了日も今の契約と同じです。変える値を入れてください。');
+            }
+
             ContractRules::assertNoConflict(
                 $current->project_id,
                 $current->engineer_id,
@@ -72,5 +78,16 @@ final class ChangeContractTerms
 
             return $next;
         });
+    }
+
+    /**
+     * 新しい条件と終了日が、すべて今の契約（読み直した値）と同じか。整数の列は DB からも整数で読むので、型も含めて比べる
+     */
+    private static function unchanged(Contract $current, Contract $next, CarbonImmutable $end): bool
+    {
+        $columns = ['rate', 'settlement_min', 'settlement_max', 'payment_terms_days'];
+
+        return $current->only($columns) === $next->only($columns)
+            && $end->equalTo(ContractRules::date($current->end_date));
     }
 }
