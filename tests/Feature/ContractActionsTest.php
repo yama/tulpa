@@ -32,6 +32,7 @@ const RULE_SAME_MONTH = '同じ案件・エンジニア・当事者の組み合�
 const RULE_CHANGE_FIRST_DAY = '条件を変える日（新しい条件の開始日）は、毎月1日にしてください。';
 const RULE_CHANGE_WITHIN = '新しい条件の開始日は、今の契約の開始日の翌日から終了日までの日にしてください。';
 const RULE_END_EARLY_BEFORE_END = '途中終了の日は、今の終了日より前の日にしてください。';
+const RULE_CHANGE_UNCHANGED = '条件も終了日も今の契約と同じです。変える値を入れてください。';
 
 function contractDay(string $date): CarbonImmutable
 {
@@ -433,6 +434,7 @@ test('[U3-9] 例外の文は日本語で、反した規則ごとに違う', func
         RULE_CHANGE_FIRST_DAY,
         RULE_CHANGE_WITHIN,
         RULE_END_EARLY_BEFORE_END,
+        RULE_CHANGE_UNCHANGED,
     ];
 
     expect(array_unique($messages))->toHaveCount(count($messages));
@@ -462,4 +464,61 @@ test('[U3-9] 条件の変更と途中終了は、渡された契約が古くて�
     expectContractRejected(fn () => endContractEarly($stale, '2027-06-30'), RULE_END_EARLY_BEFORE_END);
     expect($stale->end_date->toDateString())->toBe('2027-12-31')
         ->and(contractPeriod($contract))->toBe(['2027-01-01', '2027-03-15']);
+});
+
+test('[変更なし] 条件の変更は、条件と終了日がすべて今の契約と同じなら拒否し、契約は増えず変わらない', function (ContractTerms $terms) {
+    [$engineer, $project] = contractParties();
+    $contract = registerContract($engineer, $project, '2027-01-01', '2027-12-31', $terms);
+
+    expectContractRejected(fn () => changeContractTerms($contract, '2027-04-01', '2027-12-31', $terms), RULE_CHANGE_UNCHANGED);
+    expect(Contract::query()->count())->toBe(1)
+        ->and(contractPeriod($contract))->toBe(['2027-01-01', '2027-12-31']);
+})->with([
+    '精算幅あり' => [contractTerms(600000, 140, 180, 30)],
+    '精算幅の無い固定の月額' => [contractTerms(600000, null, null, 30)],
+    '精算幅0時間・支払いサイト0日' => [contractTerms(1, 0, 0, 0)],
+]);
+
+test('[変更なし] 条件の変更は、終了日だけか、条件のどれか1つだけが今の契約と違えば通る', function (string $end, ContractTerms $terms) {
+    [$engineer, $project] = contractParties();
+    $contract = registerContract($engineer, $project, '2027-01-01', '2027-12-31', contractTerms(600000, 140, 180, 30));
+
+    $next = changeContractTerms($contract, '2027-04-01', $end, $terms);
+    $fresh = Contract::query()->findOrFail($next->id);
+
+    expect(Contract::query()->count())->toBe(2)
+        ->and(contractPeriod($contract))->toBe(['2027-01-01', '2027-03-31'])
+        ->and(contractPeriod($next))->toBe(['2027-04-01', $end])
+        ->and([$fresh->rate, $fresh->settlement_min, $fresh->settlement_max, $fresh->payment_terms_days])
+        ->toBe([$terms->rate, $terms->settlementMin, $terms->settlementMax, $terms->paymentTermsDays]);
+})->with([
+    '終了日を延ばす' => ['2028-03-31', contractTerms(600000, 140, 180, 30)],
+    '終了日を縮める' => ['2027-09-30', contractTerms(600000, 140, 180, 30)],
+    '単価だけ' => ['2027-12-31', contractTerms(600001, 140, 180, 30)],
+    '精算幅の下限だけ' => ['2027-12-31', contractTerms(600000, 141, 180, 30)],
+    '精算幅の上限だけ' => ['2027-12-31', contractTerms(600000, 140, 181, 30)],
+    '精算幅を固定の月額へ' => ['2027-12-31', contractTerms(600000, null, null, 30)],
+    '支払いサイトだけ' => ['2027-12-31', contractTerms(600000, 140, 180, 31)],
+]);
+
+test('[変更なし] 条件の変更は、渡された契約が古くても、読み直した今の条件と終了日で比べる', function () {
+    [$engineer, $project] = contractParties();
+    $contract = registerContract($engineer, $project, '2027-01-01', '2027-12-31', contractTerms(600000, 140, 180, 30));
+    $stale = Contract::query()->findOrFail($contract->id);
+    // 渡す契約を読んだ後に、今の契約の条件と終了日が変わる（古い値では「同じ」に見え、今の値では違う）
+    DB::table('contracts')->where('id', $contract->id)->update(['rate' => 700000, 'end_date' => '2027-11-30']);
+
+    $next = changeContractTerms($stale, '2027-04-01', '2027-12-31', contractTerms(600000, 140, 180, 30));
+    expect(contractPeriod($next))->toBe(['2027-04-01', '2027-12-31'])
+        ->and(Contract::query()->count())->toBe(2);
+
+    // 古い値では違って見え、今の値では同じなら拒否する
+    [$engineer2, $project2] = contractParties();
+    $other = registerContract($engineer2, $project2, '2027-01-01', '2027-12-31', contractTerms(600000, 140, 180, 30));
+    $staleOther = Contract::query()->findOrFail($other->id);
+    DB::table('contracts')->where('id', $other->id)->update(['rate' => 650000, 'end_date' => '2027-11-30']);
+
+    expectContractRejected(fn () => changeContractTerms($staleOther, '2027-04-01', '2027-11-30', contractTerms(650000, 140, 180, 30)), RULE_CHANGE_UNCHANGED);
+    expect($staleOther->rate)->toBe(600000)
+        ->and(contractPeriod($other))->toBe(['2027-01-01', '2027-11-30']);
 });
