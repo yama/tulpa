@@ -5,6 +5,8 @@ use App\Http\Controllers\Agent\ClientController;
 use App\Http\Controllers\Agent\ContractController;
 use App\Http\Controllers\Agent\ContractEarlyEndController;
 use App\Http\Controllers\Agent\ContractTermsController;
+use App\Http\Controllers\Agent\EngineerController;
+use App\Http\Controllers\Agent\EngineerLeadController;
 use App\Http\Controllers\Agent\ProjectController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\HomeController;
@@ -62,7 +64,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/agent/contracts/{contract}/early-end', [ContractEarlyEndController::class, 'edit'])->name('agent.clients.contracts.early-end.edit');
         Route::put('/agent/contracts/{contract}/early-end', [ContractEarlyEndController::class, 'update'])->name('agent.clients.contracts.early-end.update');
 
-        Route::view('/agent/engineers', 'placeholder', ['heading' => 'エンジニア'])->name('agent.engineers.index');
+        // エンジニアと見込みエンジニア（ExecPlan 011 U7）。見込みエンジニアの一覧はエンジニアの一覧に並べ、詳細の名前は
+        // ナビゲーションの「エンジニア」に付くよう agent.engineers. で始める。作成・編集は作らない（M3）
+        Route::get('/agent/engineers', [EngineerController::class, 'index'])->name('agent.engineers.index');
+        Route::get('/agent/engineers/{engineer}', [EngineerController::class, 'show'])->name('agent.engineers.show');
+        Route::get('/agent/engineer-leads/{engineerLead}', [EngineerLeadController::class, 'show'])->name('agent.engineers.leads.show');
     });
 
     Route::middleware(EnsureUserHasRole::any(UserRole::Engineer))->group(function () {

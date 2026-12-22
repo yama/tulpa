@@ -29,6 +29,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\PageHeading;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\followingRedirects;
 use function Pest\Laravel\from;
 use function Pest\Laravel\get;
 use function Pest\Laravel\put;
@@ -628,8 +629,34 @@ test('[U6-3] 今日が開始日の当日か後の契約を送って直そうと�
         ->put(route('agent.clients.contracts.update', $contract), $input);
 
     $response->assertOk()->assertSee(contractCorrectionRuleError(CorrectContract::STARTED), false);
-    expect(substr_count((string) $response->getContent(), '<form'))->toBe(1)
+    // 理由の文は誤りの表示の1回だけ（直せない形の段落で、同じ文をもう1回出さない。PR2 の全体レビューの推奨）
+    expect(substr_count((string) $response->getContent(), e(CorrectContract::STARTED)))->toBe(1)
+        ->and(substr_count((string) $response->getContent(), '<form'))->toBe(1)
         ->and(contractCorrectionRows())->toBe($before);
+});
+
+test('開始日以後の修正の画面は、理由の文を1回だけ出す', function () {
+    $contract = contractCorrectionContract();
+    contractCorrectionTravel('2027-04-01 00:30:00');
+    actingAs(contractCorrectionEditor());
+
+    $html = (string) get(route('agent.clients.contracts.edit', $contract))->assertOk()->getContent();
+    expect(substr_count($html, e(CorrectContract::STARTED)))->toBe(1);
+});
+
+test('開始日以後の修正の画面に、ほかの拒否の文（エンジニアが替わった）で戻ったときは、その文と理由の文を1回ずつ出す', function () {
+    $contract = contractCorrectionContract();
+    contractCorrectionTravel('2027-04-01 00:30:00');
+    actingAs(contractCorrectionEditor());
+
+    // 拒否されて戻ったときの誤りの表示（操作の例外の文を、コントローラーと同じ形で付けて修正の画面へ戻す）
+    Route::get('/contract-correction-error-probe', fn () => redirect()->route('agent.clients.contracts.edit', $contract)
+        ->withErrors([ContractRequest::RULE_ERROR => ContractRules::ENGINEER_CHANGED]))->middleware('web');
+    $html = (string) followingRedirects()->get('/contract-correction-error-probe')->assertOk()->getContent();
+
+    expect($html)->toContain(contractCorrectionRuleError(ContractRules::ENGINEER_CHANGED))
+        ->and(substr_count($html, e(ContractRules::ENGINEER_CHANGED)))->toBe(1)
+        ->and(substr_count($html, e(CorrectContract::STARTED)))->toBe(1);
 });
 
 test('修正の画面は、今の値を入れた全項目の欄を出し、CSRF のトークンと PUT の指定を付けてその契約へ送る', function () {

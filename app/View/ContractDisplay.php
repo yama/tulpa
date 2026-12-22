@@ -16,7 +16,7 @@ use LogicException;
 final class ContractDisplay
 {
     /**
-     * 契約の画面（詳細・条件の変更・途中終了）の見出しと項目に出す関連を読み込む（出す列だけ）。渡した契約に読み込んで返す
+     * 契約の画面（詳細・条件の変更・途中終了・開始前の修正）の見出しと項目に出す関連を読み込む（出す列だけ）。渡した契約に読み込んで返す
      */
     public static function loadForScreen(Contract $contract): Contract
     {

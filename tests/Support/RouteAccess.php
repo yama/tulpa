@@ -120,6 +120,8 @@ final class RouteAccess
             'GET|HEAD /agent/contracts/{contract}/early-end' => self::roles(UserRole::Agent, UserRole::Owner),
             'PUT /agent/contracts/{contract}/early-end' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/engineers' => self::roles(UserRole::Agent, UserRole::Owner),
+            'GET|HEAD /agent/engineers/{engineer}' => self::roles(UserRole::Agent, UserRole::Owner),
+            'GET|HEAD /agent/engineer-leads/{engineerLead}' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /engineer' => self::roles(UserRole::Engineer),
             'GET|HEAD /engineer/work-records' => self::roles(UserRole::Engineer),
             'GET|HEAD /engineer/contracts' => self::roles(UserRole::Engineer),
