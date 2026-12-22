@@ -13,7 +13,9 @@ use InvalidArgumentException;
  * projects の単価レンジ、clients の社内用メモなど）ことには気づかない。Pest のテストの中からだけ呼べる。
  *
  * 限界: 見つけるのは select * と `表`.* だけ。出さない列を名指しで select に足した問い合わせ（例: select `id`, `rate_min` from `projects`）は
- * 通る。その場合は、画面にその値が出ないことを見る表示のテスト（assertDontSee など）が守る
+ * 通る。その場合は、画面にその値が出ないことを見る表示のテスト（assertDontSee など）が守る。ほかに次も見落とす（Eloquent の
+ * 通常の問い合わせは出さない形）: 選ぶ列の並びに括弧（関数・サブクエリ）がある * （selectRaw('*, coalesce(…)')）、join した表への
+ * 修飾なしの *（select * from a join `users` … の users）、別名付きの 別名.*（from `users` as u の u.*）
  */
 final class NarrowSelect
 {
