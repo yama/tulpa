@@ -841,7 +841,7 @@ MVP実装時の判断をしやすくするため、主要エンティティを�
 - **ClientContact** を新設（クライアント企業と担当者を分離）
 - **EngineerLead** を新設（Phase 1: 登録フォーム経由の見込みエンジニア管理）
 - **InterviewNote** を新設（Phase 1: 初回面談のメモ保持）
-- **WorkRecord**（日次）を新設。月次まとめ入力のフォールバックも同テーブルで対応
+- **WorkRecord**（作業開始から作業終了までの1区間）を新設。月次まとめ入力のフォールバックも同テーブルで対応
 - **Contract** に contract_party_type を追加し、契約当事者の組み合わせを表現
 - **EngineerApproach・ClientApproach** を新設（Phase 2: CRM機能）
 - **AiMatchingLog** を新設（Phase 3: マッチング履歴の保持）
