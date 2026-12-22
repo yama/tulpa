@@ -6,9 +6,9 @@ Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/`・`app/Models/`（`WorkR
 Excluded: `Scope Boundary` の「やらないこと」、既存のテーブルを変えるマイグレーション、`docs/` と `AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`config/`、`bootstrap/`、`database/seeders/`、`composer.json`・`package.json` とロックファイル
 レビュー強度: 厳格 — ロールと持ち主（本人の契約）で制限するルートを足し、精算と支払いの基礎になる稼働時間を記録するため
 Milestone: M2
-Depends On: 010, 011
-Approved: 未
-Next Actor: human — 着手の了承
+Depends On: 010, 011, 014
+Approved: 2026-12-22 yamamoto
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -136,6 +136,9 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - Decision: ExecPlan 014（Enum の列の CHECK 制約。PR #43）をこの計画より先に入れる（メンテナが 2026-12-22 に決めた）。014 のマージ後に `Depends On` へ 014 を足す。
   Rationale: 014 は未マージで `main` に無く、今足すと `plans.py lint` が「依存先が無い」で落ちる。
   Date/Author: 2026-12-22 / メンテナ（順の決定）・AI（記録）
+- Decision: 014 が `main` に入った（PR #43）ので `Depends On` へ 014 を足した。メンテナが 2026-12-22 に会話で、7.15 の4点で書き直した版（30624f6）を了承し、AI が転記した。
+  Rationale: 上の順の決定を `Depends On` で守る。依存の追加は着手を遅らせる方向で、了承の範囲を緩めない。
+  Date/Author: 2026-12-22 / メンテナ（了承）・AI（記録）
 - Decision: 記録のルートはエンジニアのグループに置き、記録する契約はルートの `{contract}` で受ける。本人の、エンジニアが当事者の組み合わせの契約でなければ 404（`ContractPolicy::view` と同じ判定）、期間外は操作の例外の文。オーナーとエージェントは 403（`access-control-and-roles.md` 3 冒頭）。
   Rationale: 持ち主の判定を本文の値に頼らず、既存の判定を使い回せる。期間外は存在を隠す必要が無い（本人の契約）ので、理由を出す。
   Date/Author: 2026-12-22 / AI（計画作成時）
