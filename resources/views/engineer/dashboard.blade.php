@@ -1,7 +1,8 @@
 {{--
     エンジニアのホーム（ExecPlan 013 U3・U4。requirements.md「5.2.1」、work-record-and-report-design.md「3.1」「3.2」「3.5」）。
     契約ごとに今日の区間と合計を出す。契約が1件なら状態に合うボタンを、2件以上ならボタンの代わりに契約を選ぶ画面へのリンクを出す
-    （どれかが作業中なら作業終了、ほかは作業開始）
+    （どれかが作業中なら作業終了、ほかは作業開始）。
+    リンクは、契約が増えても狭い画面で送らずに押せるよう、記録の上に置く
 --}}
 <x-layouts::app title="ホーム">
     <x-page heading="ホーム">
@@ -9,7 +10,6 @@
         @if ($contracts->isEmpty())
             <x-empty-state>稼働中の契約がありません。</x-empty-state>
         @else
-            <x-today-work-records :contracts="$contracts" :buttons="$contracts->count() === 1" />
             @if ($contracts->count() > 1)
                 <p>
                     @if ($contracts->contains(\App\View\WorkRecordDisplay::isInProgress(...)))
@@ -19,6 +19,7 @@
                     @endif
                 </p>
             @endif
+            <x-today-work-records :contracts="$contracts" :buttons="$contracts->count() === 1" />
         @endif
     </x-page>
 </x-layouts::app>
