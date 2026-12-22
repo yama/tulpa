@@ -107,12 +107,18 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - [x] U2: （2026-12-23 00:19 JST）作業開始と作業終了の操作（区間の追加・重なりの拒否・分の切り捨て・ロック・2回押し）を足す `StartWork`・`EndWork`（共通は `WorkRecordRules`）と `WorkRecordRuleViolationException` を足した。検証: `scripts/verify.sh` 全スイート通過（ec8bc9f、dirty: false）、U2 のテスト 33 passed、レビュー役が実プロセスの並行（6プロセス×15回など）で作業中の区間が1件に保たれることを確かめた。レビュー: 1回目 合格（修正必須0・推奨2。実装の判断を `Decision Log` に書いた、判定の順を固定するテストは U3 へ申し送り）。
 - [x] U3: （2026-12-23 01:42 JST）ホームに今日の区間・合計と記録の文言の方針を出し、ホームに出す契約が0件・1件なら作業開始・作業終了のボタンも出す（2件以上はボタンもリンクも無し） `HomeController`・`WorkStartController`・`WorkEndController` と「今日の稼働記録」のカードを足した。検証: `scripts/verify.sh` 全スイート通過（27b3f74、dirty: false）、受け入れ条件のテストは `EngineerHomeScreenTest`。レビュー: 1回目 合格（修正必須0・推奨0）。
 - [x] U4: （2026-12-23 02:03 JST）ホームに出す契約が2件以上のとき、ホームに選ぶ画面へのリンクを出し、契約を選んで記録する画面を足す 選ぶ画面（`WorkStartController::create`・`WorkEndController::create`）と、ホームからのリンクを足した。検証: `scripts/verify.sh` 全スイート通過（bce88fd、dirty: false）、受け入れ条件のテストは `EngineerHomeScreenTest`。レビュー: 1回目 合格（修正必須0・推奨0）。
-- [ ] U5: 開発用のエンジニアで、作業開始から作業終了までをブラウザで通す
+- [x] U5: （2026-12-23 02:22 JST）開発用のエンジニアで、作業開始から作業終了までをブラウザで通す `tests/Browser/WorkRecordJourneyTest.php` を足した（本線と、契約2件の選ぶ画面・誤りの表示）。検証: `scripts/verify.sh` 全スイート通過（95907c9、dirty: false）、PR #46 の CI の全チェックが成功（95907c9）。レビュー: 1回目 合格（10f9ac4。修正必須0・推奨2）、CI の失敗を直した後の2回目 合格（95907c9。修正必須0・推奨は1回目と同じ）。
 
 ## Surprises & Discoveries
 
 - Observation: 期間外になった契約だけを持つエンジニアが作業終了を2回押しすると、2つ目の画面は空状態と「今日の稼働記録で終了の時刻を確かめてください」の文になり、確かめる区間が出ない（記録は正しく残る）。
   Evidence: 1つ目で区間が閉じると、契約が `shownOnEngineerHome` から外れる。期間外の途中終了と2回押しが重なるときだけなので、既知の制限として残す（U3）。
+- Observation: 契約が2件のホームを狭い画面（390×844）で開くと、選ぶ画面へのリンクがカードの下にあり、下部のタブより下に隠れて、送らないと押せなかった。リンクを記録の上へ移し、タブに隠れないことをブラウザテストで固定した（U5。`Plan of Work` に無いビューの変更）。
+  Evidence: `WorkRecordJourneyTest` の `[U5] 契約が2件なら…`。
+- Observation: 10f9ac4 の CI で `pest (mariadb-10.6)` の `[U4-3]`（条件の変更）が落ちた。`ContractFactory` の単価は乱数（41通り）で、新しい条件の65万円と同じになると「条件も終了日も今の契約と同じです」で拒否される。DB の差ではない。`[U2-7]` にも同じ形があり、両方で元の単価を60万円に固定した。
+  Evidence: 元の単価を65万円にすると2件とも同じ文で落ち、60万円で通る。
+- Observation: 既存のブラウザテストは、CSS が効く前の画面を検査している可能性がある（コントラストとはみ出しの検査が空振りしうる）。U5 のテストは `document.readyState` が `complete` になるのを待つ。`Readability::assertClean()` の中で待つ形にするのは別の作業。
+  Evidence: 見出しと項目がそろった時点で CSS が未適用の画面を U5 で測った。既存のテストで空振りが起きているかは確かめていない。
 
 ## Decision Log
 
