@@ -134,6 +134,21 @@ test('エンジニアと見込みエンジニアの詳細の画面では、「�
     '見込みエンジニアの詳細' => ['agent.engineers.leads.show', fn (): EngineerLead => EngineerLead::factory()->createOne()],
 ])->with([UserRole::Owner, UserRole::Agent]);
 
+// エンジニア本人の契約の詳細（ExecPlan 011 U8）
+test('本人の契約の詳細の画面では、「契約」の項目にだけ aria-current が付く', function () {
+    $engineer = Engineer::factory()->createOne();
+    $contract = Contract::factory()->for($engineer)->createOne();
+
+    $html = (string) actingAs($engineer->user()->sole())->get(route('engineer.contracts.show', $contract))->assertOk()->getContent();
+
+    expect(navigations($html))->toBe(array_fill(0, NAVIGATION_COUNT, [
+        ['ホーム', '/engineer', ''],
+        ['稼働', '/engineer/work-records', ''],
+        ['契約', '/engineer/contracts', 'page'],
+        ['プロフィール', '/engineer/profile', ''],
+    ]));
+});
+
 test('今の項目は、ルート名の一致か、.index を除いた接頭辞で決まる', function (string $item, ?string $current, bool $expected) {
     expect(Navigation::isCurrent($item, $current))->toBe($expected);
 })->with([

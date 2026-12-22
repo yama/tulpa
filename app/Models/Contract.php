@@ -6,6 +6,8 @@ use App\Enums\ContractPartyType;
 use Carbon\CarbonImmutable;
 use Database\Factories\ContractFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -44,6 +46,19 @@ class Contract extends Model
     public function engineer(): BelongsTo
     {
         return $this->belongsTo(Engineer::class);
+    }
+
+    /**
+     * エンジニア本人に見せる契約（そのエンジニアの、エンジニアが当事者の組み合わせの契約。agent_client を除く）に絞る
+     * （access-control-and-roles.md「4」の補足。ExecPlan 011 U8 の本人の契約の一覧）。1件を見てよいかは ContractPolicy::view が決める
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function visibleToEngineer(Builder $query, Engineer $engineer): void
+    {
+        $query->where('engineer_id', $engineer->id)
+            ->whereIn('contract_party_type', ContractPartyType::engineerParties());
     }
 
     /**

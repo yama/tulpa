@@ -9,6 +9,7 @@ use App\Http\Controllers\Agent\EngineerController;
 use App\Http\Controllers\Agent\EngineerLeadController;
 use App\Http\Controllers\Agent\ProjectController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Engineer\ContractController as EngineerContractController;
 use App\Http\Controllers\HomeController;
 use App\Http\Middleware\EnsureUserHasRole;
 use Illuminate\Support\Facades\Route;
@@ -74,7 +75,9 @@ Route::middleware('auth')->group(function () {
     Route::middleware(EnsureUserHasRole::any(UserRole::Engineer))->group(function () {
         Route::view('/engineer', 'engineer.dashboard')->name('engineer.dashboard');
         Route::view('/engineer/work-records', 'placeholder', ['heading' => '稼働'])->name('engineer.work-records.index');
-        Route::view('/engineer/contracts', 'placeholder', ['heading' => '契約'])->name('engineer.contracts.index');
+        // 本人の契約（ExecPlan 011 U8）。agent_client とほかのエンジニアの契約は、詳細で 404（ContractPolicy::view）
+        Route::get('/engineer/contracts', [EngineerContractController::class, 'index'])->name('engineer.contracts.index');
+        Route::get('/engineer/contracts/{contract}', [EngineerContractController::class, 'show'])->name('engineer.contracts.show');
         Route::view('/engineer/profile', 'placeholder', ['heading' => 'プロフィール'])->name('engineer.profile');
     });
 

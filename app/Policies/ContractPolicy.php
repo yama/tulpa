@@ -2,7 +2,6 @@
 
 namespace App\Policies;
 
-use App\Enums\ContractPartyType;
 use App\Models\Contract;
 use App\Models\User;
 use Illuminate\Auth\Access\Response;
@@ -20,7 +19,7 @@ class ContractPolicy extends EngineerDataPolicy
         $engineer = $user->engineer;
         $isOwn = $engineer !== null
             && $engineer->id === $contract->engineer_id
-            && in_array($contract->contract_party_type, [ContractPartyType::AgentEngineer, ContractPartyType::ClientEngineerDirect], true);
+            && $contract->contract_party_type->hasEngineerAsParty();
 
         return $this->allowView($user, $isOwn);
     }

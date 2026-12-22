@@ -80,7 +80,7 @@ class Engineer extends Model
 
         $query->withExists([
             'contracts as '.self::ACTIVE => fn (Builder $contracts) => $contracts
-                ->whereIn('contract_party_type', [ContractPartyType::AgentEngineer->value, ContractPartyType::ClientEngineerDirect->value])
+                ->whereIn('contract_party_type', ContractPartyType::engineerParties())
                 ->where('start_date', '<=', $date)
                 ->where('end_date', '>=', $date),
         ]);

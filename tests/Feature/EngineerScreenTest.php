@@ -13,6 +13,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
+use Tests\Support\NarrowSelect;
 use Tests\Support\PageHeading;
 
 use function Pest\Laravel\actingAs;
@@ -329,6 +330,18 @@ test('[U7-2][U7-3] エンジニアの詳細に、スキルシートと、agent_c
             route('agent.engineers.index'),
         ]);
 })->with(ENGINEER_SCREEN_ROLES);
+
+test('[U7-2][U7-3] エンジニアの詳細は、users・projects・clients・contracts とスキルシートを全列で読まない（パスワード・単価レンジ・社内用メモを読まない）', function () {
+    // 厳格な Eloquent の設定は取り出していない列を読むと例外にするが、全列を読むことには気づかない（ExecPlan 011 U7 の独立レビューの推奨。U8 で足した）
+    $engineer = Engineer::factory()->createOne();
+    SkillSheet::factory()->for($engineer)->createOne();
+    foreach (ContractPartyType::cases() as $type) {
+        Contract::factory()->for(Project::factory()->for(Client::factory()))->for($engineer)->createOne(['contract_party_type' => $type]);
+    }
+    actingAs(engineerScreenViewer());
+
+    NarrowSelect::assertNarrow(fn () => get(route('agent.engineers.show', $engineer))->assertOk(), ['users', 'skill_sheets', 'contracts', 'projects', 'clients']);
+});
 
 test('[U7-2] スキルシートと契約の無いエンジニアの詳細は、どちらも空状態の文を出し、見込みエンジニアへのリンクは無い', function () {
     $engineer = Engineer::factory()->createOne();

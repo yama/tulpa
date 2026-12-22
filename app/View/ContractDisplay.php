@@ -40,6 +40,16 @@ final class ContractDisplay
     }
 
     /**
+     * エンジニア本人の契約の画面の見出し（「案件名の契約」。本人の画面なので氏名を添えない。project（title）を読み込んだ契約。ExecPlan 011 U8）
+     */
+    public static function projectHeading(Contract $contract): string
+    {
+        $project = $contract->project ?? throw new LogicException("契約 {$contract->id} の案件が無い");
+
+        return $project->title.'の契約';
+    }
+
+    /**
      * 当事者の組み合わせの選択肢（値 => 表記。ContractPartyType の並び順）
      *
      * @return array<string, string>

@@ -125,6 +125,7 @@ final class RouteAccess
             'GET|HEAD /engineer' => self::roles(UserRole::Engineer),
             'GET|HEAD /engineer/work-records' => self::roles(UserRole::Engineer),
             'GET|HEAD /engineer/contracts' => self::roles(UserRole::Engineer),
+            'GET|HEAD /engineer/contracts/{contract}' => self::roles(UserRole::Engineer),
             'GET|HEAD /engineer/profile' => self::roles(UserRole::Engineer),
             'GET|HEAD /client' => self::roles(UserRole::ClientContact),
 
