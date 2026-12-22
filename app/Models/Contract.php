@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ContractPartyType;
+use Carbon\CarbonImmutable;
 use Database\Factories\ContractFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -43,6 +44,47 @@ class Contract extends Model
     public function engineer(): BelongsTo
     {
         return $this->belongsTo(Engineer::class);
+    }
+
+    /**
+     * 次回更新日。終了日の翌日とみなし、属性を持たない（project-contract-lifecycle.md「4.3」。ExecPlan 011 U4）
+     */
+    public function nextRenewalDate(): CarbonImmutable
+    {
+        return CarbonImmutable::parse($this->end_date->toDateString())->addDay();
+    }
+
+    /**
+     * 続きを始められる日。同じ組み合わせの次の契約を始められる最も早い日で、終了日の翌月の1日
+     * （終了日の翌日が月の1日ならその日、月の途中なら翌月1日。project-contract-lifecycle.md「4.3」。ExecPlan 011 U4）
+     */
+    public function earliestFollowingStartDate(): CarbonImmutable
+    {
+        return CarbonImmutable::parse($this->end_date->toDateString())->startOfMonth()->addMonthNoOverflow();
+    }
+
+    /**
+     * 開始前の修正（登録内容の修正）ができるか。$today が開始日より前の日のときだけ（開始日の当日からは直せない）。
+     * $today は日本時間の今日（project-contract-lifecycle.md「4.3」。ExecPlan 011 U6）。呼ぶ側が求めて渡す
+     */
+    public function canBeCorrectedOn(CarbonImmutable $today): bool
+    {
+        return $today->toDateString() < $this->start_date->toDateString();
+    }
+
+    /**
+     * 同じ組み合わせ（案件・エンジニア・当事者の組み合わせ）の続きの契約。終了日より後に始まる最初の契約（無ければ null）。
+     * 取り出すのは id と開始日だけ（ExecPlan 011 の Decision Log。契約の詳細に開始日とリンクを出す）
+     */
+    public function followingContract(): ?self
+    {
+        return self::query()
+            ->where('project_id', $this->project_id)
+            ->where('engineer_id', $this->engineer_id)
+            ->where('contract_party_type', $this->contract_party_type)
+            ->where('start_date', '>', $this->end_date->toDateString())
+            ->orderBy('start_date')
+            ->first(['id', 'start_date']);
     }
 
     /**

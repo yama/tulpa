@@ -37,7 +37,16 @@ final class ProjectController extends Controller
     {
         Gate::authorize('view', $project);
 
-        $project->load(['client' => fn ($query) => $query->select(['id', 'name'])]);
+        // 契約の一覧は ExecPlan 011 U4。出す列だけを取り出す
+        $project->load([
+            'client' => fn ($query) => $query->select(['id', 'name']),
+            'contracts' => fn ($query) => $query
+                ->select(['id', 'project_id', 'engineer_id', 'contract_party_type', 'start_date', 'end_date'])
+                ->orderBy('start_date')
+                ->orderBy('id'),
+            'contracts.engineer' => fn ($query) => $query->select(['id', 'user_id']),
+            'contracts.engineer.user' => fn ($query) => $query->select(['id', 'name']),
+        ]);
 
         return view('agent.projects.show', ['project' => $project]);
     }

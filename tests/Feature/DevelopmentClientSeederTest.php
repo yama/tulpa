@@ -1,5 +1,9 @@
 <?php
 
+use App\Actions\ContractTerms;
+use App\Actions\CorrectContract;
+use App\Actions\EndContractEarly;
+use App\Actions\RegisterContract;
 use App\Enums\ContractPartyType;
 use App\Models\Client;
 use App\Models\ClientContact;
@@ -164,6 +168,118 @@ test('agent_client の契約だけを作って止まった後に月を進めて�
     expect($agentEngineer)->toHaveCount(2)
         ->and($agentEngineer[0]->start_date->toDateString())->toBe($agentClient->start_date->toDateString())
         ->and($agentEngineer[1]->end_date->toDateString())->toBe($agentClient->end_date->toDateString());
+});
+
+test('[U6-5] 開発用のエンジニアの agent_engineer の最初の契約を途中終了した後に実行すると、終了コード 0 で、契約は変わらず、触らなかった旨の行が出る', function () {
+    travelTo(CarbonImmutable::parse('2026-05-20'));
+    expect(Artisan::call('db:seed', ['--class' => DatabaseSeeder::class, '--no-interaction' => true]))->toBe(0)
+        ->and(Artisan::output())->not->toContain(DevelopmentClientSeeder::CONTRACTS_UNTOUCHED);
+
+    // 最初の agent_engineer の契約（2026年2月1日〜4月30日）を、3月15日で途中終了する
+    $first = Contract::query()->where('contract_party_type', ContractPartyType::AgentEngineer)->orderBy('start_date')->firstOrFail();
+    app(EndContractEarly::class)->handle($first, CarbonImmutable::parse('2026-03-15'));
+    $counts = developmentClientDataCounts();
+    $contracts = Contract::query()->orderBy('id')->get()->toArray();
+
+    expect(Artisan::call('db:seed', ['--class' => DatabaseSeeder::class, '--no-interaction' => true]))->toBe(0)
+        ->and(Artisan::output())->toContain(DevelopmentClientSeeder::CONTRACTS_UNTOUCHED)
+        ->and(developmentClientDataCounts())->toBe($counts)
+        ->and(Contract::query()->orderBy('id')->get()->toArray())->toBe($contracts);
+});
+
+test('[U6-5] agent_client の契約を開始前に直した後に実行すると、終了コード 0 で、契約は変わらず、触らなかった旨の行が出る', function (array $correction) {
+    /** @var array{string, string, ContractPartyType} $correction */
+    // 2026年5月20日に作ると、起点は2026年2月1日。今日を起点より前の1月15日に戻してから、開始前の agent_client を直す
+    travelTo(CarbonImmutable::parse('2026-05-20'));
+    expect(Artisan::call('db:seed', ['--class' => DatabaseSeeder::class, '--no-interaction' => true]))->toBe(0);
+    travelTo(CarbonImmutable::parse('2026-01-15'));
+    $agentClient = Contract::query()->where('contract_party_type', ContractPartyType::AgentClient)->sole();
+    [$start, $end, $partyType] = $correction;
+    app(CorrectContract::class)->handle(
+        $agentClient,
+        $agentClient->project()->sole(),
+        $agentClient->engineer()->sole(),
+        $partyType,
+        CarbonImmutable::parse($start),
+        CarbonImmutable::parse($end),
+        new ContractTerms(rate: 820000, settlementMin: 140, settlementMax: 180, paymentTermsDays: 30),
+    );
+    $counts = developmentClientDataCounts();
+    $contracts = Contract::query()->orderBy('id')->get()->toArray();
+
+    expect(Artisan::call('db:seed', ['--class' => DatabaseSeeder::class, '--no-interaction' => true]))->toBe(0)
+        ->and(Artisan::output())->toContain(DevelopmentClientSeeder::CONTRACTS_UNTOUCHED)
+        ->and(developmentClientDataCounts())->toBe($counts)
+        ->and(Contract::query()->orderBy('id')->get()->toArray())->toBe($contracts);
+})->with([
+    '期間を3月1日からに直した' => [['2026-03-01', '2027-01-31', ContractPartyType::AgentClient]],
+    '組み合わせを直接契約に直した' => [['2026-02-01', '2027-01-31', ContractPartyType::ClientEngineerDirect]],
+]);
+
+test('Seeder の作る並びの途中か作り終えた形と、組み合わせ・件数・期間のどれかが違えば、契約に触らず、その旨の行が出る', function (Closure $alter) {
+    travelTo(CarbonImmutable::parse('2026-05-20'));
+    expect(Artisan::call('db:seed', ['--class' => DatabaseSeeder::class, '--no-interaction' => true]))->toBe(0);
+    $alter();
+    $contracts = Contract::query()->orderBy('id')->get()->toArray();
+
+    travelTo(CarbonImmutable::parse('2026-06-03'));
+    expect(Artisan::call('db:seed', ['--class' => DatabaseSeeder::class, '--no-interaction' => true]))->toBe(0)
+        ->and(Artisan::output())->toContain(DevelopmentClientSeeder::CONTRACTS_UNTOUCHED)
+        ->and(Contract::query()->orderBy('id')->get()->toArray())->toBe($contracts);
+})->with([
+    // agent_client だけで止まった形に見えるが、その終了日を前倒ししてある
+    'agent_client だけで、その期間が違う' => [function (): void {
+        Contract::query()->where('contract_party_type', ContractPartyType::AgentEngineer)->get()->each->delete();
+        app(EndContractEarly::class)->handle(Contract::query()->where('contract_party_type', ContractPartyType::AgentClient)->sole(), CarbonImmutable::parse('2026-12-31'));
+    }],
+    // agent_client だけで止まった形に見え、期間も1年だが、起点が月の途中（Seeder の起点は月の1日）
+    'agent_client だけで、起点が月の途中' => [function (): void {
+        Contract::query()->where('contract_party_type', ContractPartyType::AgentEngineer)->get()->each->delete();
+        travelTo(CarbonImmutable::parse('2026-01-15'));
+        $agentClient = Contract::query()->where('contract_party_type', ContractPartyType::AgentClient)->sole();
+        app(CorrectContract::class)->handle(
+            $agentClient,
+            $agentClient->project()->sole(),
+            $agentClient->engineer()->sole(),
+            ContractPartyType::AgentClient,
+            CarbonImmutable::parse('2026-02-15'),
+            CarbonImmutable::parse('2027-02-14'),
+            new ContractTerms(rate: 800000, settlementMin: 140, settlementMax: 180, paymentTermsDays: 30),
+        );
+    }],
+    // 作り終えた形に、同じエンジニアと案件の直接契約を足してある
+    '作り終えた形に直接契約を足した' => [function (): void {
+        $first = Contract::query()->where('contract_party_type', ContractPartyType::AgentClient)->sole();
+        app(RegisterContract::class)->handle(
+            $first->engineer()->sole(),
+            $first->project()->sole(),
+            ContractPartyType::ClientEngineerDirect,
+            CarbonImmutable::parse('2026-03-01'),
+            CarbonImmutable::parse('2026-08-31'),
+            new ContractTerms(rate: 700000, settlementMin: null, settlementMax: null, paymentTermsDays: 30),
+        );
+    }],
+]);
+
+test('Seeder の作る形のうち条件の値だけを直した契約は、そのまま作り終えた形とみなし、触らなかった旨の行も出ない', function () {
+    travelTo(CarbonImmutable::parse('2026-05-20'));
+    expect(Artisan::call('db:seed', ['--class' => DatabaseSeeder::class, '--no-interaction' => true]))->toBe(0);
+    travelTo(CarbonImmutable::parse('2026-01-15'));
+    $agentClient = Contract::query()->where('contract_party_type', ContractPartyType::AgentClient)->sole();
+    app(CorrectContract::class)->handle(
+        $agentClient,
+        $agentClient->project()->sole(),
+        $agentClient->engineer()->sole(),
+        ContractPartyType::AgentClient,
+        CarbonImmutable::parse('2026-02-01'),
+        CarbonImmutable::parse('2027-01-31'),
+        new ContractTerms(rate: 820000, settlementMin: null, settlementMax: null, paymentTermsDays: 45),
+    );
+    $contracts = Contract::query()->orderBy('id')->get()->toArray();
+
+    expect(Artisan::call('db:seed', ['--class' => DatabaseSeeder::class, '--no-interaction' => true]))->toBe(0)
+        ->and(Artisan::output())->not->toContain(DevelopmentClientSeeder::CONTRACTS_UNTOUCHED)
+        ->and(Contract::query()->orderBy('id')->get()->toArray())->toBe($contracts);
 });
 
 test('環境が local・testing 以外なら、直に実行しても例外になり、どのテーブルにも行が増えない', function (string $environment) {
