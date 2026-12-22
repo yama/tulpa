@@ -1,6 +1,6 @@
 # エンジニアがホームから作業開始・作業終了を記録できるようにする（稼働記録の土台）
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/`・`app/Models/`（`WorkRecord` の新設と、`Contract`・`Engineer` への関連・問い合わせのメソッドの追加だけ）・`app/Policies/`・`app/View/`・`resources/views/`・`public/build`・`routes/web.php`・`database/migrations/`（`work_records` の新設だけ）・`database/factories/`・`lang/`・`tests/`
 Excluded: `Scope Boundary` の「やらないこと」、既存のテーブルを変えるマイグレーション、`docs/` と `AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`config/`、`bootstrap/`、`database/seeders/`、`composer.json`・`package.json` とロックファイル
@@ -8,7 +8,7 @@ Excluded: `Scope Boundary` の「やらないこと」、既存のテーブル�
 Milestone: M2
 Depends On: 010, 011, 014
 Approved: 2026-12-22 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -184,7 +184,13 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- 成果: エンジニアがスマホのホームから作業開始・作業終了を押すと、1区間が今日（日本時間）の稼働記録として契約に付く。同じ日に何度でも区間を足せ、ホームに契約ごとの区間と合計が出る。契約が2件以上なら選ぶ画面で記録する。期間外になった契約の作業中の区間も閉じられる。PR は1つ（#46）
+- レビュー: U1〜U5 はすべて1回目で合格（修正必須0）。U5 は CI の失敗を直した後にもう1度見て合格
+- 学び:
+  - ファクトリーの乱数の値を、操作が「今と同じ値か」で比べると、テストがまれに落ちる（単価の41通りに1回）。操作に渡す値と比べられる列は、テストで固定する
+  - 画面の下に置いた主な操作は、狭い画面で下部のタブに隠れる。HTML を見る Feature テストでは分からず、ブラウザで画面を見て見つかった。画面を足す単位では、狭い画面の画像を1度見る
+  - 前の単位の申し送りを `Decision Log` に番号で書くと、次の単位の依頼とレビューの両方でそのまま確かめられた
+- 残したこと: 手動入力・前日の押し忘れの補完・編集と修正履歴は分割案 2（`WorkRecord::minutes()` の負の値の検査も併せて見る）。期間外の契約の作業終了を2回押しすると、確かめる区間が画面に出ない（既知の制限）。設計書の2か所（`Decision Log` の着手の記録）は別の PR で直す。既存のブラウザテストが CSS の適用前を検査していないかの確認は別の作業
 
 ## Context and Orientation
 
