@@ -1,6 +1,6 @@
 # Enum の列に DB の CHECK 制約を張り、Enum と制約の食い違いを品質ゲートで止める
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `database/migrations/`（新しいファイルの追加だけ）・`tests/Feature/`・`tests/Arch/`・`tests/Support/`・`tests/Fixtures/`・`docs/architecture/data-model.md`（「7.1 Enum を優先する」だけ）
 Excluded: `Scope Boundary` の「やらないこと」、既存の migration の書き換え、`app/`（Enum・モデルを含む）、`.claude/`、`.github/`、`scripts/`、`AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`config/`、`composer.json`・`package.json` とロックファイル
@@ -147,6 +147,13 @@ Enum（PHP の BackedEnum）の値を持つ DB の列に CHECK 制約を張る�
   Rationale: 4回の指摘（決定が別の節に行き渡らない、`ALTER TABLE` の数え上げが `down` と両立しない、json の例外が許可リストを緩める、`tinker --execute` が出力しない、テストの置き場所が `Scope` の外）は、どれも (1)〜(3) から出ている。設計の判断で前の版から変えたのは、ゲートの比べ方、張り替えを1つの文にしてテストで確かめること、Arch の検査がコメントだけを対象から外すこと（文字列の中の `App\` も落とす）。前の版への了承（2026-12-22 yamamoto）は中身が変わったので引き継がない。
   Date/Author: 2026-12-22 AI
 
+- Decision: 了承の記録。メンテナが 2026-12-22 に会話で、白紙から書き直した版（170d75e）を了承し、AI が 98832b8 で転記した。その版の独立レビュー（Fable）は合格（修正必須 0・推奨 5）。
+  Date/Author: 2026-12-22 yamamoto（了承）・AI（記録）
+
+- Decision: 170d75e の独立レビューの推奨5件を、着手のときに取り込む。厳しくする方向だけなので再了承は要らない（`.agents/PLANS.md`「了承の効力」）。(1) 値は集合で比べる: `Plan of Work` U2 と受け入れ条件に既にある。(2) `NOT ENFORCED` の制約を種類 2 に足した。(3) 種類 1〜3 は実 DB の使い捨ての表でも落とすことを U2 の受け入れ条件に足した。(4) 食い違いの文に読んだ制約の文を入れる（MariaDB はローカルに無く、実物は CI のログで見る）。(5) 新しい表でも制約は表を作る migration と別にする（1つの migration は1つの `ALTER TABLE` 文、の規則を新しい表にも当てる。途中の失敗で流し直せなくなるのを防ぐ）。
+  Alternatives: (5) で `CREATE TABLE` の中に CHECK を書くのを許す（1つの文で済むが、「制約の形」の規則が表の新旧で分かれる）。
+  Date/Author: 2026-12-22 AI
+
 ## Outcomes & Retrospective
 
 （完了時に書く）
@@ -183,14 +190,14 @@ U1: `Context and Orientation` の Enum の列ごとに、制約を足す migrati
 U2: Feature のテストに品質ゲートを足す。`app/Models/` の下のすべてのモデルの `casts()` から文字列の BackedEnum の列を求め、列ごとに今の Enum の値から期待の制約を作り、実 DB の CHECK 制約のすべてと突き合わせる。値は集合として比べる（case の並べ替えだけでは落ちない）。食い違いの種類はここだけに定める。
 
 1. Enum の列に、規約どおりの名前の制約が無い
-2. 制約の中身が期待と違う（値が少ない・多い、バイト単位で比べない形）
+2. 制約の中身が期待と違う（値が少ない・多い、バイト単位で比べない形、強制されていない制約（MySQL の `NOT ENFORCED`））
 3. 期待に無い CHECK 制約がある（Enum の cast の無い列の制約、規約に合わない名前、Enum 以外の CHECK）
 4. 対象を決められない cast と Enum（int の BackedEnum、Enum のコレクション、値が英小文字・数字・下線だけでない Enum。値は SQL の文字列にそのまま書ける形に限る）
 5. 空振り（モデルを1つも読めない、Enum の列が0件）
 
-食い違いの文には、分かる範囲の表・列・制約名と「`docs/architecture/data-model.md`「7.1」」を入れる。種類ごとに、食い違いを仕込んだ入力（使い捨ての表かフィクスチャ）でゲートの判定が落とすことを、恒久のテストで確かめる。`tests/Arch/` に、`database/migrations/` のすべてのファイルが、コメントを除いて `App\` を含まないことの検査を足す。違反のフィクスチャ（`use`・完全修飾の名前・文字列の中）で落ち、コメントだけで触れるフィクスチャで通ることを確かめる。
+食い違いの文には、分かる範囲の表・列・制約名、読んだ制約の文（MariaDB の実物を CI のログで見るため）と「`docs/architecture/data-model.md`「7.1」」を入れる。種類ごとに、食い違いを仕込んだ入力（使い捨ての表かフィクスチャ）でゲートの判定が落とすことを、恒久のテストで確かめる。`tests/Arch/` に、`database/migrations/` のすべてのファイルが、コメントを除いて `App\` を含まないことの検査を足す。違反のフィクスチャ（`use`・完全修飾の名前・文字列の中）で落ち、コメントだけで触れるフィクスチャで通ることを確かめる。
 
-`data-model.md`「7.1」に次の規則を数文で書く: Enum の列は CHECK 制約を持つ。「制約の形」の4点とその理由。Enum の列を足すときは CHECK も足す。Enum の値を変えるときは、新旧両方を許す制約に張り替える → 行を移す → 新しい値だけに絞る、の順で、段ごとに migration を分ける。nullable の Enum の列は NULL を許すと意図して選ぶ。食い違いは品質ゲートが止める。
+`data-model.md`「7.1」に次の規則を数文で書く: Enum の列は CHECK 制約を持つ。「制約の形」の4点とその理由。Enum の列を足すときは CHECK も足す（新しい表でも、制約は表を作る migration と別の migration で足す）。Enum の値を変えるときは、新旧両方を許す制約に張り替える → 行を移す → 新しい値だけに絞る、の順で、段ごとに migration を分ける。nullable の Enum の列は NULL を許すと意図して選ぶ。食い違いは品質ゲートが止める。
 
 ## Concrete Steps
 
@@ -214,7 +221,7 @@ U2: Feature のテストに品質ゲートを足す。`app/Models/` の下のす
 - [U1] `bash scripts/verify.sh --suite laravel-pest` が終了コード 0 で終わる。U1 で足したテストのファイルを `bash scripts/laravel-run.sh vendor/bin/pest <そのファイル>` で実行すると、U1 の (1)・(2) のテストが U1 の対象の Enum の列のすべてについて、(3) のテストが使い捨ての表について、passed と出る
 - [U1] U1 のコミットを push した PR で、`gh pr checks` が `pest (mysql-8.0)` と `pest (mariadb-10.6)` を pass と出す（`MigrationRollbackTest` が新しい migration の `down` を両方の DB で通す）
 - [U2] `bash scripts/verify.sh` が終了コード 0 で終わる。ゲートのテストが今の migration と Enum で通る（食い違い0件）
-- [U2] 食い違いの種類 1〜5 のそれぞれについて、仕込んだ入力でゲートの判定が食い違いを返し、その文が「7.1」を含むことと、値の並びだけが違う入力では食い違いを返さないことを確かめるテストが passed と出る
+- [U2] 食い違いの種類 1〜5 のそれぞれについて、仕込んだ入力でゲートの判定が食い違いを返し、その文が「7.1」を含むことと、値の並びだけが違う入力では食い違いを返さないことを確かめるテストが passed と出る。種類 1〜3 は、少なくとも1つずつ実 DB の使い捨ての表に張った制約を読ませて落とす（フィクスチャの文字列だけにしない）
 - [U2] `bash scripts/verify.sh --suite laravel-arch` が終了コード 0 で終わる。`App\` の検査が今の `database/migrations/` で通り、違反のフィクスチャ3種で落ち、コメントだけのフィクスチャで通ることを確かめるテストが passed と出る
 - [U2] `docs/architecture/data-model.md` の「7.1」を読むと、`Plan of Work` U2 の規則がすべて書かれている
 - [U2] U2 のコミットを push した PR で、`gh pr checks` が `pest (mysql-8.0)` と `pest (mariadb-10.6)` を pass と出す
