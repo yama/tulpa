@@ -7,8 +7,8 @@ Excluded: `Scope Boundary` の「やらないこと」、既存の migration の
 レビュー強度: 厳格 — 既存の3つの表（users・projects・contracts）へマイグレーションで制約を足し、既存のデータが制約に反すると移行が止まるため
 Milestone: -
 Depends On: 007, 010
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-22 yamamoto
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -136,6 +136,9 @@ Enum（PHP の BackedEnum）の値を持つ DB の列に CHECK 制約を張り�
   Rationale: M1 の完了条件・M2 の作業項目のどちらにも無い品質ゲートの作業で、M2 の Enum（稼働報告の状態など）が使う前提だが、M2 の完了条件には入らない。どのマイルストーンにも属さない ExecPlan は `-`（`.agents/PLANS.md`「冒頭の状態行」。前例は ExecPlan 012）。ロードマップの分割案に概要が無いので、消す行も無い。
   Alternatives: `M2`（M2 の前提として最初に置く）。M2 の進捗の集計に品質ゲートの作業が混ざるので採らない。
   Date/Author: 2026-12-22 AI
+- Decision: 014 を 013（稼働記録の作業開始・作業終了）より先に入れる。013 の `Depends On` に 014 を足す
+  Rationale: 013 が足す Enum の列が、最初から CHECK 付きになる（2026-12-22 メンテナ決定。了承と同時）
+  Date/Author: 2026-12-22 / yamamoto（AI が転記）
 
 ## Outcomes & Retrospective
 
