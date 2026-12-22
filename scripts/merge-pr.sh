@@ -2,7 +2,7 @@
 # 自律マージの条件を確かめてから PR をマージする（ExecPlan 004 U4）
 #
 #   bash scripts/merge-pr.sh <番号>                      # 条件をすべて満たせばマージする
-#   bash scripts/merge-pr.sh <番号> --human-instructed   # メンテナが「マージして」と指示した PR
+#   bash scripts/merge-pr.sh <番号> --human-instructed   # メンテナの指示でマージする PR（指示の受け方は agent-authority.md）
 #   bash scripts/merge-pr.sh --show-config               # 守りのパス・期待するチェック・自動レビューの一覧と依頼の本文
 #
 # `.agents/knowledge/agent-authority.md`「自律マージの条件」を上から順に `gh` で確かめ、すべて満たしたときだけ、
