@@ -1,0 +1,14 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        $enum = 'App\\Enums\\UserRole';
+        $values = array_column($enum::cases(), 'value');
+        DB::statement("ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('".implode("', '", $values)."'))");
+    }
+};
