@@ -113,7 +113,7 @@
 関連文書:
 
 - [workflows/work-record-and-report-design.md](./workflows/work-record-and-report-design.md) の 2・3
-- [../notes/legal-guardrails-for-outsourcing.md](../notes/legal-guardrails-for-outsourcing.md) の 3.2
+- [../notes/legal-guardrails-for-outsourcing.md](../notes/legal-guardrails-for-outsourcing.md) の 3.2・4.2
 
 ---
 
