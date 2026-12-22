@@ -296,7 +296,6 @@ test('[U3-3] 間を置かない2回押しの2つ目の画面には、1つ目の�
 
     expect(engineerHomeErrors($html))->toBe([StartWork::IN_PROGRESS])
         ->and(StartWork::IN_PROGRESS)->toContain('今日の稼働記録')
-        ->and(EndWork::NOT_STARTED)->toContain('今日の稼働記録')
         ->and(engineerHomeNotices($html))->toBe([])
         ->and(engineerHomeTexts($html, '//h2'))->toBe(['今日の稼働記録'])
         ->and(engineerHomeItems($html)[2])->toBe(['作業開始〜作業終了', '9:00〜作業中']);
@@ -396,6 +395,24 @@ test('[U3-3] A で作業中のまま途中終了で A の終了日を前日に�
         ->and($html)->toContain(ENGINEER_HOME_EMPTY)
         ->and($html)->not->toContain('案件A')
         ->and(engineerHomeButtons($html))->toBe([]);
+});
+
+test('[U3-3] 期間外になった契約だけのエンジニアが作業終了を2回押すと、2つ目は空状態のホームに、画面に無い記録へ案内しない文が出て、終了時刻は1つ目のまま', function () {
+    $contract = engineerHomeContract(engineerHomeLogin());
+    engineerHomeTravel('2027-01-15 09:00:00');
+    engineerHomeSend('engineer.work-records.start.store', $contract);
+    app(EndContractEarly::class)->handle($contract, CarbonImmutable::parse('2027-01-14'));
+    engineerHomeTravel('2027-01-15 11:30:00');
+    // 1つ目の移り先を開かないまま2つ目を送る
+    post(route('engineer.work-records.end.store', $contract))->assertRedirect(route('engineer.dashboard'));
+    engineerHomeTravel('2027-01-15 11:31:00');
+
+    $html = engineerHomeSend('engineer.work-records.end.store', $contract);
+
+    expect(engineerHomeErrors($html))->toBe([EndWork::NOT_STARTED])
+        ->and($html)->toContain(ENGINEER_HOME_EMPTY)
+        ->and($html)->not->toContain('今日の稼働記録')
+        ->and(engineerHomeSegments())->toBe([[$contract->id, '2027-01-15', '09:00:00', '11:30:00']]);
 });
 
 test('[U3-4] ホームに出す契約が0件のエンジニアと、Engineer の無いユーザーには、空状態の文が出て、ボタンもリンクも無い', function (bool $hasEngineer) {
