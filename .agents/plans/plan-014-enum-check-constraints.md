@@ -97,7 +97,7 @@ Enum（PHP の BackedEnum）の値を持つ DB の列に CHECK 制約を張る�
 ## Progress
 
 - [x] U1: （2026-12-22 18:22 JST）今ある Enum の列に CHECK 制約を足す migration と、直接の書き込みが拒否されるテスト。3列に `CAST(<列> AS BINARY) IN (...)` の CHECK を1 migration 1制約で足し、(1)〜(3) のテストを足した。検証: `scripts/verify.sh` 全スイート通過（e41dd7e、dirty: false）、受け入れ条件のテスト 7 passed、PR #45 の CI で `pest (mysql-8.0)`・`pest (mariadb-10.6)` pass。レビュー: 1回目 合格（修正必須0・推奨2。`Artifacts and Notes` への記録をこの記録で入れた、MariaDB の違反の文は未見と明記した）。
-- [ ] U2: Enum と CHECK 制約の一致を確かめる品質ゲート、migration が `App\` を参照しない検査、`data-model.md`「7.1」の規則
+- [x] U2: （2026-12-22 19:43 JST）Enum と CHECK 制約の一致を確かめる品質ゲート、migration が `App\` を参照しない検査、`data-model.md`「7.1」の規則。ゲートは期待の制約を同じ接続で使い捨ての表に張らせ、DB が保存した文どうしを、文字列リテラルを外した骨組みの一致と値の多重集合で比べる。検証: `scripts/verify.sh` 全スイート通過（b0aa889、dirty: false）、ゲートと Arch のテスト 48 passed、PR #45 の CI で `pest (mysql-8.0)`・`pest (mariadb-10.6)` pass（b0aa889）。レビュー: 1回目 不合格（修正必須1・推奨2。MariaDB で値の中の引用符を区切りと読み、中身の違う制約が通る。NOT ENFORCED の MariaDB の分岐の空振り）、2回目 合格（修正必須0・推奨0）。
 
 ## Surprises & Discoveries
 
@@ -159,6 +159,12 @@ Enum（PHP の BackedEnum）の値を持つ DB の列に CHECK 制約を張る�
 - Decision: 170d75e の独立レビューの推奨5件を、着手のときに取り込む。厳しくする方向だけなので再了承は要らない（`.agents/PLANS.md`「了承の効力」）。(1) 値は集合で比べる: `Plan of Work` U2 と受け入れ条件に既にある。(2) `NOT ENFORCED` の制約を種類 2 に足した。(3) 種類 1〜3 は実 DB の使い捨ての表でも落とすことを U2 の受け入れ条件に足した。(4) 食い違いの文に読んだ制約の文を入れる（MariaDB はローカルに無く、実物は CI のログで見る）。(5) 新しい表でも制約は表を作る migration と別にする（1つの migration は1つの `ALTER TABLE` 文、の規則を新しい表にも当てる。途中の失敗で流し直せなくなるのを防ぐ）。
   Alternatives: (5) で `CREATE TABLE` の中に CHECK を書くのを許す（1つの文で済むが、「制約の形」の規則が表の新旧で分かれる）。
   Date/Author: 2026-12-22 AI
+
+- Observation: `information_schema.CHECK_CONSTRAINTS.CHECK_CLAUSE` の書式は `SHOW CREATE TABLE` と違う。MySQL は引用符の前にバックスラッシュを付ける（`_utf8mb4\'owner\'`）。MariaDB は値の中の引用符を `\'`、バックスラッシュを `\\` で出す。区切りを `\\?'` のように両方受ける形で読むと、MariaDB の `'second\',\'third'` を3つの値と読み違え、中身の違う制約がゲートを通った（U2 のレビュー1回目）。区切りは期待の文から1つに決める。
+  Evidence: U2 の実装役とレビュー役が両方の DB（MariaDB は一時コンテナの 10.6.28）の実物を読み、壊れた実装に戻すとテストが落ちることを確かめた（2026-12-22）。
+
+- Observation: MariaDB 10.6 は CHECK 制約名が表ごとに一意（MySQL はスキーマで一意）。`NOT ENFORCED` を構文として受け付けない。`TABLE_CONSTRAINTS` に ENFORCED の列が無い。列に直書きした CHECK と、json の列に自動で付く `json_valid(...)` も CHECK として出る。`migrate:fresh` は `migrations` の表が無いと表を消さないので、ゲートの本体のテストは `db:wipe` の後に `migrate` する。
+  Evidence: 同上。
 
 ## Outcomes & Retrospective
 
@@ -246,6 +252,13 @@ U1（2026-12-22）:
 - MySQL 8.0 が保存する文: ``(cast(`role` as char charset binary) in (_utf8mb4'owner',_utf8mb4'agent',_utf8mb4'engineer',_utf8mb4'client_contact'))``（`TABLE_CONSTRAINTS.ENFORCED` は YES）
 - MariaDB 10.6.28 が保存する文: ``cast(`role` as char charset binary) in ('owner','agent','engineer','client_contact')``
 - 違反の文: MySQL は `SQLSTATE[HY000]: … 3819 Check constraint '<名前>' is violated.`。MariaDB は ``4025 CONSTRAINT `<名前>` failed for `<DB>`.`<表>` ``（実装役が一時コンテナで見た。CI のログには出ない）
+
+U2（2026-12-22）:
+
+- 採った比べ方: 今の Enum の値から期待の式 `CAST(<列> AS BINARY) IN ('v', …)` を作り、アプリと同じ接続で使い捨ての表（制約名 `enum_check_gate_probes_expected_check`）に張らせ、DB が保存した文を読む。実物の文と、文字列リテラルを外した残り（骨組み）の完全一致と、値の多重集合の一致で比べる。リテラルの区切り（`'` か `\'`）は期待の文から決め、外した後の骨組みに引用符・バックスラッシュが残れば不一致
+- 制約を読む SQL: `TABLE_CONSTRAINTS`（`CONSTRAINT_TYPE = 'CHECK'`、`TABLE_SCHEMA = database()`）に `CHECK_CONSTRAINTS` を LEFT JOIN。MariaDB は `TABLE_NAME` でも結ぶ。文が取れない行は空の文として不一致
+- MySQL 8.0 の `CHECK_CLAUSE`: ``(cast(`role` as char charset binary) in (_utf8mb4\'owner\',_utf8mb4\'agent\',…))``
+- MariaDB 10.6.28 の `CHECK_CLAUSE`: ``cast(`role` as char charset binary) in ('owner','agent',…)``
 
 ## Interfaces and Dependencies
 
