@@ -1,6 +1,6 @@
 # エンジニアがホームから作業開始・作業終了を記録できるようにする（稼働記録の土台）
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/`・`app/Models/`（`WorkRecord` の新設と、`Contract`・`Engineer` への関連・問い合わせのメソッドの追加だけ）・`app/Policies/`・`app/View/`・`resources/views/`・`public/build`・`routes/web.php`・`database/migrations/`（`work_records` の新設だけ）・`database/factories/`・`lang/`・`tests/`
 Excluded: `Scope Boundary` の「やらないこと」、既存のテーブルを変えるマイグレーション、`docs/` と `AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`.claude/`、`.github/`、`scripts/`、`config/`、`bootstrap/`、`database/seeders/`、`composer.json`・`package.json` とロックファイル
@@ -155,6 +155,9 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - Decision: 独立レビュー2回目と CodeRabbit の指摘で直した。上の決定を U1〜U4 と受け入れ条件に反映し、期間外で作業中の区間の無い契約の作業終了は「作業開始の記録がありません」の文と決めた（期間を見ないので作業中でないときと同じ）。U3 の文言に手動入力がまだ無いことを足し、Progress と [U3] を2件以上のホームにそろえ、設計書の古い記述（`requirements.md` 7.4、詳細設計の下書きの同日重複入力）を直した。
   Rationale: 決定はメンテナのもので、受け入れ条件は厳しくなる方向。再了承は要らない（`.agents/PLANS.md`「了承の効力」）。
   Date/Author: 2026-12-22 / AI（レビュー対応）
+
+- Decision: 着手の記録。メンテナが 2026-12-22 に会話で、了承の後に変えた版（7d2cad6。止める条件を 7.15 の全項目へ広げ、期間外の決定を受け入れ条件に入れた）をそのまま了承し直し、マージを指示した（PR #42 のコメント）。その版の独立レビュー（3回目）の推奨のうち、閉じた後のホームの表示（期間外の契約は作業終了で閉じるとホームから消え、A だけなら空状態になる。終了時刻は通知で分かる）は U3 でテストに固定する。設計書の2件（`work-record-and-report-design.md` 3.2 の1行目の数え方を「ホームに出す契約」にそろえる、`detailed-design-draft.md` の「同日重複入力は未確定」の1行を消す）は、この ExecPlan の `Excluded`（`docs/`）なので、別の PR で直す。
+  Date/Author: 2026-12-22 yamamoto（了承）・AI（記録）
 
 ## Outcomes & Retrospective
 
