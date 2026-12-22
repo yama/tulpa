@@ -182,7 +182,7 @@ Enum の値を変えるときは、(1) 新旧両方の値を許す制約に張�
 
 nullable の Enum の列は、NULL を許すことを意図して選びます（CHECK は NULL を拒否しないので、拒否するなら NOT NULL にします）。
 
-Enum と制約の食い違いは品質ゲート（`tests/Feature/EnumCheckGateTest.php`）が止めます。ゲートは `app/Models/` のモデルの `casts()` から Enum の列を求め、今の Enum の値から作った期待の制約と、DB の CHECK 制約のすべてを突き合わせます。制約が無い・中身（値の過不足・バイト単位で比べない形・強制されていない制約）が違う・期待に無い CHECK 制約がある（Enum 以外の CHECK を含む）・対象を決められない cast（int の BackedEnum・Enum のコレクション・英小文字と数字と下線のほかを含む値）・空振り（モデルや Enum の列を1つも読めない）のどれでも落ち、失敗の文がこの節を指します。値の並びは比べません。Enum 以外の CHECK 制約が要るときは、それを足す変更がゲートの許す形も足します。migration が `App\` を参照しないことは Arch のテスト（`tests/Arch/MigrationAppReferenceTest.php`）が確かめます。
+Enum と制約の食い違いは品質ゲート（`tests/Feature/EnumCheckGateTest.php`）が止めます。ゲートは `app/Models/` のモデルの `casts()` から Enum の列を求め、今の Enum の値から作った期待の制約と、DB の CHECK 制約のすべてを突き合わせます。制約が無い・中身（値の過不足・バイト単位で比べない形・強制されていない制約）が違う・期待に無い CHECK 制約がある（Enum 以外の CHECK を含む）・対象を決められない cast（int の BackedEnum・Enum のコレクション・英小文字と数字と下線のほかを含む値）・空振り（モデルや Enum の列を1つも読めない）のどれでも落ち、失敗の文がこの節を指します。値の並びは比べません。Enum 以外の CHECK 制約が要るときは、それを足す変更がゲートの許す形も足します。MariaDB は json の列に `json_valid(...)` の CHECK を自動で付けるので、json の列を足す変更もこれに当たります。migration が `App\` を参照しないことは Arch のテスト（`tests/Arch/MigrationAppReferenceTest.php`）が確かめます。
 
 ### 7.2 添付ファイルは本体から分離する
 

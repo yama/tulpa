@@ -1,6 +1,6 @@
 # Enum の列に DB の CHECK 制約を張り、Enum と制約の食い違いを品質ゲートで止める
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `database/migrations/`（新しいファイルの追加だけ）・`tests/Feature/`・`tests/Arch/`・`tests/Support/`・`tests/Fixtures/`・`docs/architecture/data-model.md`（「7.1 Enum を優先する」だけ）
 Excluded: `Scope Boundary` の「やらないこと」、既存の migration の書き換え、`app/`（Enum・モデルを含む）、`.claude/`、`.github/`、`scripts/`、`AGENTS.md`、`.agents/`（この ExecPlan の記録を除く）、`config/`、`composer.json`・`package.json` とロックファイル
@@ -8,7 +8,7 @@ Excluded: `Scope Boundary` の「やらないこと」、既存の migration の
 Milestone: -
 Depends On: 007, 010
 Approved: 2026-12-22 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -168,7 +168,14 @@ Enum（PHP の BackedEnum）の値を持つ DB の列に CHECK 制約を張る�
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- 成果: Enum の3列（`users.role`・`projects.status`・`contracts.contract_party_type`）に、バイト単位で比べる CHECK 制約を張った。DB へ直接書いても、Enum に無い値・大文字の表記・末尾に空白の付いた値は拒否される。Enum と制約の食い違いは Pest の品質ゲートが両方向・許可リストで止め、今後 Enum の cast を足した列にも登録なしで効く。migration は値を写しで持ち、`App\` を参照しないことを Arch の検査が守る。規則は `data-model.md`「7.1」。PR は1つ（#45）
+- レビュー: 計画の作成で独立レビューに4回不合格になり、白紙から書き直した（`Decision Log` の作り直し2回目）。実装は U1 が1回目、U2 が2回目で合格。修正必須は1件（MariaDB で値の中の引用符を区切りと読み違え、中身の違う制約が通る）
+- 学び:
+  - 計画に見ていない細部（DB の書式・関数の形・ファイル名・コマンド）を書くと、節をまたいで写した細部が直しのたびに食い違う。細部は「実物を見て実装が決める」と1か所に書き、受け入れ条件は検証の合否にした版は1回で合格した
+  - `COLLATE utf8mb4_bin` は PAD SPACE で末尾の空白を通す。バイト単位は `CAST(… AS BINARY)`
+  - DB の書式を解析せず、期待の制約を同じ接続で DB に張らせて保存された文どうしを比べると、MySQL と MariaDB の書式の違いを知らずに比べられる。ただしリテラルの区切りは期待の文から1つに決める（両方を受ける形は MariaDB で読み違える）
+  - MariaDB はローカルに無いが、`mariadb:10.6` の一時コンテナを Sail のネットワークにつなぐと、push 前に両方の DB で確かめられた（`-u sail` で実行し、root のファイルを作らない）
+- 残したこと: MariaDB は json の列に `json_valid(...)` の CHECK を自動で付けるので、json の列を足す変更はゲートの許す形も足す（「7.1」に書いた）。`app/Models/` に抽象クラス・トレイト・下位ディレクトリを置くと、ゲートのテストの件数の突き合わせが落ちる（厳しい側。そのとき直す）。`App\` の検査は文字列の連結で組み立てた参照を見逃す
 
 ## Context and Orientation
 
