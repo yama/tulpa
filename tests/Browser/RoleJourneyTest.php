@@ -3,11 +3,11 @@
 use App\Enums\UserRole;
 use App\Models\User;
 use Database\Seeders\DevelopmentUserSeeder;
-use Illuminate\Auth\AuthManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
 use Pest\Browser\Api\PendingAwaitablePage;
+use Tests\Support\BrowserMemory;
 use Tests\Support\PageSmoke;
 use Tests\Support\Readability;
 
@@ -17,21 +17,9 @@ use function Pest\Laravel\seed;
 // 4ロールそれぞれが、本物のブラウザの狭い画面と広い画面で「ログイン → 自分の入口 → ナビゲーションの全項目 → 範囲外の入口で 403 →
 // ログアウト → 入口を開くとログイン画面」を通す（ExecPlan 007 U6・008 U4）。ユーザーは DevelopmentUserSeeder の4人。
 // 配色は visit() の直後にしか選べない（後から呼ぶと、別のページが開く）。寸法は途中でも替えられる。
-// ブラウザの通信は、Pest がテストのプロセスの中で立てたサーバが受けるので、DB はテストのトランザクション（RefreshDatabase）を
-// そのまま見て、セッション（phpunit.xml の array）はプロセスのメモリの保存先に残る。ただし、認証のガードが覚えたユーザーと
-// セッションのオブジェクトの中身も次の通信へ持ち越されるので、画面を開く前に forgetMemory() で捨て、ログインの状態が
-// ブラウザのクッキーで運ばれたセッションの保存先から読み直されるようにする（tests/Support/SessionClient.php と同じ考え方）
+// 画面を開く前に BrowserMemory::forget() で前の通信のログイン状態をメモリから捨てる（理由は tests/Support/BrowserMemory.php）
 
 uses(RefreshDatabase::class);
-
-/**
- * 前の通信のログイン状態をメモリから捨てる。セッションの保存先は残す
- */
-function forgetMemory(): void
-{
-    app(AuthManager::class)->forgetGuards();
-    app('session.store')->flush();
-}
 
 // 画面の寸法。Tailwind の lg（幅 1024px）より狭いか、それ以上か
 const JOURNEY_SIZES = ['狭い画面' => [390, 844], '広い画面' => [1280, 800]];
@@ -103,24 +91,24 @@ test('ログインして全項目を押して移り、範囲外の入口は 403 
 
     // 入口から始めて、2つ目からの項目を順に押し、最後に1つ目を押して入口へ戻る
     foreach ([...array_slice($items, 1), ...array_slice($items, 0, 1)] as $label => $path) {
-        forgetMemory();
+        BrowserMemory::forget();
         $page->click("nav:visible :text-is(\"{$label}\")");
         assertScreen($page, $path, $label, $dark);
     }
 
-    forgetMemory();
+    BrowserMemory::forget();
     $page->navigate($forbidden);
     assertScreen($page, $forbidden, 'このページは開けません', $dark);
     $page->assertTitle('このページは開けません')
         ->assertSee('このページを開く権限がありません。')
         ->assertDontSee($heading);
 
-    forgetMemory();
+    BrowserMemory::forget();
     $page->press('ログアウト');
     $page->assertPathIs('/login')->assertSee('メールアドレス');
     PageSmoke::assertClean($page);
 
-    forgetMemory();
+    BrowserMemory::forget();
     $page->navigate($entry);
     $page->assertPathIs('/login')->assertSee('メールアドレス')->assertDontSee($heading);
     PageSmoke::assertClean($page);

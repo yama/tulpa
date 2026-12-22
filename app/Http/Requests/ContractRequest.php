@@ -35,7 +35,7 @@ final class ContractRequest extends FormRequest
     /** 日付の欄の形（入力欄の type="date" が送る形） */
     public const DATE_FORMAT = 'Y-m-d';
 
-    /** 日付の欄の規則（登録・条件の変更・途中終了で共通） */
+    /** 日付の欄の規則（登録・条件の変更・途中終了・開始前の修正で共通） */
     public const DATE_RULES = ['bail', 'required', 'string', 'date_format:'.self::DATE_FORMAT];
 
     /** 操作が規則に反して拒否したときの誤りの文のキー（欄に結び付かない誤り） */

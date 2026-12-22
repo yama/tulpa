@@ -5,8 +5,11 @@ use App\Http\Controllers\Agent\ClientController;
 use App\Http\Controllers\Agent\ContractController;
 use App\Http\Controllers\Agent\ContractEarlyEndController;
 use App\Http\Controllers\Agent\ContractTermsController;
+use App\Http\Controllers\Agent\EngineerController;
+use App\Http\Controllers\Agent\EngineerLeadController;
 use App\Http\Controllers\Agent\ProjectController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Engineer\ContractController as EngineerContractController;
 use App\Http\Controllers\HomeController;
 use App\Http\Middleware\EnsureUserHasRole;
 use Illuminate\Support\Facades\Route;
@@ -62,13 +65,19 @@ Route::middleware('auth')->group(function () {
         Route::get('/agent/contracts/{contract}/early-end', [ContractEarlyEndController::class, 'edit'])->name('agent.clients.contracts.early-end.edit');
         Route::put('/agent/contracts/{contract}/early-end', [ContractEarlyEndController::class, 'update'])->name('agent.clients.contracts.early-end.update');
 
-        Route::view('/agent/engineers', 'placeholder', ['heading' => 'エンジニア'])->name('agent.engineers.index');
+        // エンジニアと見込みエンジニア（ExecPlan 011 U7）。見込みエンジニアの一覧はエンジニアの一覧に並べ、詳細の名前は
+        // ナビゲーションの「エンジニア」に付くよう agent.engineers. で始める。作成・編集は作らない（M3）
+        Route::get('/agent/engineers', [EngineerController::class, 'index'])->name('agent.engineers.index');
+        Route::get('/agent/engineers/{engineer}', [EngineerController::class, 'show'])->name('agent.engineers.show');
+        Route::get('/agent/engineer-leads/{engineerLead}', [EngineerLeadController::class, 'show'])->name('agent.engineers.leads.show');
     });
 
     Route::middleware(EnsureUserHasRole::any(UserRole::Engineer))->group(function () {
         Route::view('/engineer', 'engineer.dashboard')->name('engineer.dashboard');
         Route::view('/engineer/work-records', 'placeholder', ['heading' => '稼働'])->name('engineer.work-records.index');
-        Route::view('/engineer/contracts', 'placeholder', ['heading' => '契約'])->name('engineer.contracts.index');
+        // 本人の契約（ExecPlan 011 U8）。agent_client とほかのエンジニアの契約は、詳細で 404（ContractPolicy::view）
+        Route::get('/engineer/contracts', [EngineerContractController::class, 'index'])->name('engineer.contracts.index');
+        Route::get('/engineer/contracts/{contract}', [EngineerContractController::class, 'show'])->name('engineer.contracts.show');
         Route::view('/engineer/profile', 'placeholder', ['heading' => 'プロフィール'])->name('engineer.profile');
     });
 

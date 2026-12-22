@@ -177,7 +177,8 @@ test('1件（view）は、オーナーとエージェントに全件、エンジ
 // 許すロールは「見る人」の4つ目の値。エンジニアの自分の契約の案件の view が 404 のままなことは、上の view の表が確かめる
 const CLIENT_CONTRACT_CREATABLE_MODELS = [Client::class, Project::class, Contract::class];
 
-// 契約の update は条件の変更と途中終了（U5）で使う。クライアント担当者は作成・編集を許さない
+// 契約の update は条件の変更と途中終了（U5）と開始前の修正（U6）で使う。クライアント担当者は作成・編集を許さない。
+// 今は CREATABLE と同じ中身だが、create と update は別の判定なので分けて持つ（片方だけを許すモデルを足したときに、もう片方の期待を変えずに済む）
 const CLIENT_CONTRACT_EDITABLE_MODELS = [Client::class, Project::class, Contract::class];
 
 test('作成と編集はクライアント・案件・契約だけを、オーナーとエージェントに許し、ほかは自分の行でも 403。削除はどのロールにも許さない', function (Closure $state, int $viewAny, array $view, bool $isEditor) {

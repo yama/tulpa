@@ -16,7 +16,7 @@ use LogicException;
 final class ContractDisplay
 {
     /**
-     * 契約の画面（詳細・条件の変更・途中終了）の見出しと項目に出す関連を読み込む（出す列だけ）。渡した契約に読み込んで返す
+     * 契約の画面（詳細・条件の変更・途中終了・開始前の修正）の見出しと項目に出す関連を読み込む（出す列だけ）。渡した契約に読み込んで返す
      */
     public static function loadForScreen(Contract $contract): Contract
     {
@@ -37,6 +37,16 @@ final class ContractDisplay
         $user = $contract->engineer->user ?? throw new LogicException("契約 {$contract->id} のエンジニアのユーザーが無い");
 
         return $project->title.'の契約（'.$user->name.'）';
+    }
+
+    /**
+     * エンジニア本人の契約の画面の見出し（「案件名の契約」。本人の画面なので氏名を添えない。project（title）を読み込んだ契約。ExecPlan 011 U8）
+     */
+    public static function projectHeading(Contract $contract): string
+    {
+        $project = $contract->project ?? throw new LogicException("契約 {$contract->id} の案件が無い");
+
+        return $project->title.'の契約';
     }
 
     /**
