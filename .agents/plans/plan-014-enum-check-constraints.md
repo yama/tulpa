@@ -7,8 +7,8 @@ Excluded: `Scope Boundary` の「やらないこと」、既存の migration の
 レビュー強度: 厳格 — 既存の3つの表（users・projects・contracts）へマイグレーションで制約を足し、既存のデータが制約に反すると移行が止まるため
 Milestone: -
 Depends On: 007, 010
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-22 yamamoto
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -142,7 +142,7 @@ Enum（PHP の BackedEnum）の値を持つ DB の列に CHECK 制約を張り�
 - Decision: CHECK は照合順序に頼らずバイト単位で比べる形にし、migration は列ごとに1つ（1つの `ALTER TABLE`）に分ける（PR #43 の Codex の指摘2件）
   Rationale: 列の照合順序（`utf8mb4_unicode_ci`）で比べると、大文字の表記や末尾の空白の付いた値も通り、Enum の cast で読めない行が入る。値の集合だけを突き合わせる U2 のゲートでは気づけないので、受け入れ条件で直接の書き込みを確かめる。DDL は暗黙にコミットされるので、1つの migration で3つの表を変えると途中の失敗で先の制約だけが残り、流し直しが名前の重複で失敗する。1つの `ALTER TABLE` は失敗すれば何も変えないので、列ごとに分ければ直して流し直すだけで済む
   Alternatives: 照合順序のまま比べる（上の理由で採らない）。1つの migration のまま、途中まで足した制約を外す復旧の手順を書く（手順が増え、分けるだけで要らなくなる）
-  Date/Author: 2026-12-22 / AI（了承の後の指摘で変えたので `Approved` を `未` に戻した）
+  Date/Author: 2026-12-22 / AI（了承の後の指摘で変えたので `Approved` を `未` に戻し、同じ日に yamamoto が直した内容で了承し直した）
 
 ## Outcomes & Retrospective
 
