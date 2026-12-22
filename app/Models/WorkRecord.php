@@ -89,6 +89,22 @@ class WorkRecord extends Model
     }
 
     /**
+     * 区間の長さ（分）。作業中の区間は長さが決まらないので null（日の合計に数えない。ExecPlan 013 の Decision Log）
+     */
+    public function minutes(): ?int
+    {
+        return $this->end_time === null ? null : self::minuteOfDay($this->end_time) - self::minuteOfDay($this->start_time);
+    }
+
+    /**
+     * 'H:i:s' の時刻の、0時0分からの分
+     */
+    private static function minuteOfDay(string $time): int
+    {
+        return (int) substr($time, 0, 2) * 60 + (int) substr($time, 3, 2);
+    }
+
+    /**
      * 属性の型変換の定義
      *
      * @return array<string, string>

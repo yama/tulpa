@@ -354,8 +354,10 @@ test('[U2-7] 作業中のまま途中終了で A の終了日を1月14日にし�
 
     app(EndContractEarly::class)->handle($a, CarbonImmutable::parse('2027-01-14'));
     expect(Contract::query()->findOrFail($a->id)->coversDay(CarbonImmutable::today()))->toBeFalse();
-    // 期間外の A に、新しい区間は足せない
     workActionTravel('2027-01-15 10:00:00');
+    // A の作業開始は、A が作業中でも期間外の文になる（判定の順は 期間外 → 作業中）
+    expectWorkActionRejected(fn () => workActionStart($engineer, $a), StartWork::OUT_OF_PERIOD);
+    // B の作業開始は、期間外になった A の区間がまだ作業中なので止まる
     expectWorkActionRejected(fn () => workActionStart($engineer, $b), StartWork::OTHER_IN_PROGRESS);
 
     workActionTravel('2027-01-15 11:00:00');
