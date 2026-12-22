@@ -69,13 +69,32 @@ function followOnContractJourney(PendingAwaitablePage $page, string $target): vo
 }
 
 /**
+ * 入力欄に入れ（$fills）、選択欄で選ぶ（$selects。値か表記）。どちらも欄の名前（name）が鍵。入れる前に、その名前の欄が見えていることを
+ * 確かめる（fill・select も、当たる欄が無いと失敗せずに待ち続けるので）
+ *
+ * @param  array<string, string>  $fills
+ * @param  array<string, string>  $selects
+ */
+function enterOnContractJourney(PendingAwaitablePage $page, array $fills, array $selects = []): void
+{
+    foreach ([...$fills, ...$selects] as $name => $value) {
+        $page->assertVisible("[name=\"{$name}\"]");
+    }
+    foreach ($fills as $name => $value) {
+        $page->fill($name, $value);
+    }
+    foreach ($selects as $name => $value) {
+        $page->select($name, $value);
+    }
+}
+
+/**
  * ログイン画面からログインする
  */
 function loginOnContractJourney(PendingAwaitablePage $page, string $email): void
 {
     assertContractJourneyScreen($page, '/login', config()->string('app.name'));
-    $page->fill('email', $email)
-        ->fill('password', DevelopmentUserSeeder::PASSWORD);
+    enterOnContractJourney($page, ['email' => $email, 'password' => DevelopmentUserSeeder::PASSWORD]);
     followOnContractJourney($page, 'ログイン');
 }
 
@@ -100,9 +119,7 @@ test('[U9-1] エージェントがクライアント → 案件 → agent_engine
 
     followOnContractJourney($agent, 'クライアントを登録する');
     assertContractJourneyScreen($agent, '/agent/clients/create', 'クライアントの登録');
-    $agent->fill('name', '株式会社通し')
-        ->fill('address', '東京都千代田区通し1-1')
-        ->fill('notes', '社内だけの通しのメモ');
+    enterOnContractJourney($agent, ['name' => '株式会社通し', 'address' => '東京都千代田区通し1-1', 'notes' => '社内だけの通しのメモ']);
     followOnContractJourney($agent, '登録する');
     assertContractJourneyScreen($agent, '/agent/clients/*', '株式会社通し');
     $agent->assertPathIs('/agent/clients/'.Client::query()->sole(['id'])->id)
@@ -110,14 +127,15 @@ test('[U9-1] エージェントがクライアント → 案件 → agent_engine
 
     followOnContractJourney($agent, '案件を登録する');
     assertContractJourneyScreen($agent, '/agent/clients/*/projects/create', '株式会社通しの案件の登録');
-    $agent->fill('title', '通しの基幹システム')
-        ->fill('description', '通しの案件の概要')
-        ->fill('skills', 'PHP、Laravel')
-        ->fill('rate_min', '500000')
-        ->fill('rate_max', '900000')
-        ->fill('location', '東京都（リモート併用）')
-        ->fill('utilization_rate', '100')
-        ->select('status', ProjectStatus::BeforeStart->value);
+    enterOnContractJourney($agent, [
+        'title' => '通しの基幹システム',
+        'description' => '通しの案件の概要',
+        'skills' => 'PHP、Laravel',
+        'rate_min' => '500000',
+        'rate_max' => '900000',
+        'location' => '東京都（リモート併用）',
+        'utilization_rate' => '100',
+    ], ['status' => ProjectStatus::BeforeStart->value]);
     followOnContractJourney($agent, '登録する');
     assertContractJourneyScreen($agent, '/agent/projects/*', '通しの基幹システム');
     $projectPath = '/agent/projects/'.Project::query()->sole(['id'])->id;
@@ -132,13 +150,11 @@ test('[U9-1] エージェントがクライアント → 案件 → agent_engine
     ] as $partyType => $terms) {
         followOnContractJourney($agent, '契約を登録する');
         assertContractJourneyScreen($agent, "{$projectPath}/contracts/create", '通しの基幹システムの契約の登録');
-        $agent->select('engineer_id', CONTRACT_JOURNEY_ENGINEER_OPTION)
-            ->select('contract_party_type', $partyType)
-            ->fill('start_date', "{$year}-02-01")
-            ->fill('end_date', "{$year}-04-30");
-        foreach ($terms as $field => $value) {
-            $agent->fill($field, $value);
-        }
+        enterOnContractJourney(
+            $agent,
+            ['start_date' => "{$year}-02-01", 'end_date' => "{$year}-04-30", ...$terms],
+            ['engineer_id' => CONTRACT_JOURNEY_ENGINEER_OPTION, 'contract_party_type' => $partyType],
+        );
         followOnContractJourney($agent, '登録する');
         assertContractJourneyScreen($agent, '/agent/contracts/*', '通しの基幹システムの契約（開発用のエンジニア）');
         $agent->assertSee('契約を登録しました。')

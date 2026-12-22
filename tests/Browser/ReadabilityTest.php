@@ -83,3 +83,34 @@ test('読みやすさの検査は、狭い画面で横に送る表の、送り�
 
     expect(fn () => Readability::assertClean($page))->toThrow(ExpectationFailedException::class, '右端の列の値');
 })->with(['light', 'dark']);
+
+// 選択欄の地から外すのは daisyUI の矢印の形のときだけで、本物の画像や全面のグラデーションは外さず、判定できない側で落とすこと（ExecPlan 011 U9）
+test('読みやすさの検査は、選択欄の地に矢印でない画像やグラデーションがあると落とす', function (string $background) {
+    Route::get('/agent/select-background', fn () => Blade::render(<<<'BLADE'
+        <x-layouts::app title="選択欄">
+            <x-page heading="選択欄">
+                <x-select name="choice" label="選択欄" :options="['a' => '1つ目', 'b' => '2つ目']" placeholder="選んでください" />
+            </x-page>
+        </x-layouts::app>
+        BLADE))->middleware(['web', 'auth']);
+    actingAs(User::factory()->agent()->makeOne());
+
+    $page = visit('/agent/select-background');
+    Readability::assertClean($page);
+
+    $page->script('(() => { const select = document.querySelector("select"); select.style.background = '.json_encode($background, JSON_THROW_ON_ERROR).'; })()');
+
+    // 判定できない文字の一覧（失敗の比べの実際の値）に、選択欄が入る
+    try {
+        Readability::assertClean($page);
+        $undetermined = null;
+    } catch (ExpectationFailedException $exception) {
+        expect($exception->getMessage())->toContain('コントラストを判定できない文字がある');
+        $undetermined = $exception->getComparisonFailure()?->getActualAsString();
+    }
+    expect($undetermined)->toBeString()->toContain('<select');
+})->with([
+    '画像' => ['url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E") no-repeat 0 0 / 4px 4px, white'],
+    '全面のグラデーション' => ['linear-gradient(90deg, white, rgb(240, 240, 240)) no-repeat'],
+    '繰り返す小さなグラデーション' => ['linear-gradient(45deg, white 50%, rgb(240, 240, 240) 50%) 0 0 / 4px 4px repeat, white'],
+]);
