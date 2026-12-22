@@ -76,8 +76,10 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::middleware(EnsureUserHasRole::any(UserRole::Engineer))->group(function () {
-        // ホームと、作業開始・作業終了の記録（ExecPlan 013 U3）。記録できない契約（agent_client・ほかのエンジニア）は 404（ContractPolicy::view）
+        // ホームと、作業開始・作業終了の記録（ExecPlan 013 U3・U4）。create は契約を選ぶ画面。記録できない契約（agent_client・ほかのエンジニア）は 404（ContractPolicy::view）
         Route::get('/engineer', EngineerHomeController::class)->name('engineer.dashboard');
+        Route::get('/engineer/work-start', [WorkStartController::class, 'create'])->name('engineer.work-records.start.create');
+        Route::get('/engineer/work-end', [WorkEndController::class, 'create'])->name('engineer.work-records.end.create');
         Route::post('/engineer/contracts/{contract}/work-start', [WorkStartController::class, 'store'])->name('engineer.work-records.start.store');
         Route::post('/engineer/contracts/{contract}/work-end', [WorkEndController::class, 'store'])->name('engineer.work-records.end.store');
         Route::view('/engineer/work-records', 'placeholder', ['heading' => '稼働'])->name('engineer.work-records.index');

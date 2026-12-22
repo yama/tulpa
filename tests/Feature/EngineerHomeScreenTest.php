@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\ChangeContractTerms;
+use App\Actions\ContractTerms;
 use App\Actions\EndContractEarly;
 use App\Actions\EndWork;
 use App\Actions\StartWork;
@@ -28,14 +30,17 @@ use function Pest\Laravel\get;
 use function Pest\Laravel\post;
 use function Pest\Laravel\travelTo;
 
-// エンジニアのホームと、作業開始・作業終了の送信（ExecPlan 013 U3。work-record-and-report-design.md「3.1」「3.2」「3.5」、
+// エンジニアのホームと、作業開始・作業終了の送信と契約を選ぶ画面（ExecPlan 013 U3・U4。work-record-and-report-design.md「3.1」「3.2」「3.5」、
 // access-control-and-roles.md「3.3」「6.4」、open-questions.md「7.15」）。操作の規則そのものは WorkRecordActionsTest。
-// テストの名前の先頭の [U3-n] は、ExecPlan の受け入れ条件の [U3] の n 行目。時刻は travelTo() で日本時間に固定する
+// テストの名前の先頭の [U3-n]・[U4-n] は、ExecPlan の受け入れ条件の [U3]・[U4] の n 行目。時刻は travelTo() で日本時間に固定する
 
 uses(RefreshDatabase::class);
 
 /** 作業開始・作業終了のルート */
 const ENGINEER_HOME_RECORD_ROUTES = ['engineer.work-records.start.store', 'engineer.work-records.end.store'];
+
+/** 契約を選ぶ画面のルート */
+const ENGINEER_HOME_CHOOSE_ROUTES = ['engineer.work-records.start.create', 'engineer.work-records.end.create'];
 
 /** 出してはいけない催促・警告の語 */
 const ENGINEER_HOME_FORBIDDEN_WORDS = ['遅刻', '早退', '残業', '未記録', '未入力', '押し忘れ'];
@@ -82,6 +87,24 @@ function engineerHomeContract(Engineer $engineer, string $title = '案件A', arr
 function engineerHomeHtml(): string
 {
     return (string) get(route('engineer.dashboard'))->assertOk()->getContent();
+}
+
+/**
+ * 契約を選ぶ画面を開いた HTML
+ */
+function engineerHomeChooseHtml(string $route): string
+{
+    return (string) get(route($route))->assertOk()->getContent();
+}
+
+/**
+ * 本文の枠の中のリンクの文字と行き先（並び順）
+ *
+ * @return list<array{string|null, string|null}>
+ */
+function engineerHomeLinks(string $html): array
+{
+    return array_map(null, engineerHomeTexts($html, '//a'), engineerHomeTexts($html, '//a/@href'));
 }
 
 /**
@@ -406,12 +429,14 @@ test('[U3-4] ホームに、単価・精算幅・支払いサイトの値が出�
     }
 });
 
-test('[U3-5] ホームと作業開始・作業終了は、エンジニアのほかのロールには、契約の id が有っても無くても 403', function (UserRole $role) {
+test('[U3-5][U4-4] ホームと作業開始・作業終了（送信と選ぶ画面）は、エンジニアのほかのロールには、契約の id が有っても無くても 403', function (UserRole $role) {
     $contract = engineerHomeContract(Engineer::factory()->createOne());
     engineerHomeTravel('2027-01-15 09:00:00');
     actingAs(User::factory()->createOne(['role' => $role]));
 
-    get(route('engineer.dashboard'))->assertForbidden();
+    foreach (['engineer.dashboard', ...ENGINEER_HOME_CHOOSE_ROUTES] as $route) {
+        get(route($route))->assertForbidden();
+    }
     foreach (ENGINEER_HOME_RECORD_ROUTES as $route) {
         post(route($route, $contract))->assertForbidden();
         post(route($route, $contract->id + 1000))->assertForbidden();
@@ -419,11 +444,13 @@ test('[U3-5] ホームと作業開始・作業終了は、エンジニアのほ�
     expect(engineerHomeSegments())->toBe([]);
 })->with([UserRole::Owner, UserRole::Agent, UserRole::ClientContact]);
 
-test('[U3-5] ホームと作業開始・作業終了は、未ログインならログイン画面へ送られ、記録しない', function () {
+test('[U3-5][U4-4] ホームと作業開始・作業終了（送信と選ぶ画面）は、未ログインならログイン画面へ送られ、記録しない', function () {
     $contract = engineerHomeContract(Engineer::factory()->createOne());
     engineerHomeTravel('2027-01-15 09:00:00');
 
-    get(route('engineer.dashboard'))->assertRedirect('/login');
+    foreach (['engineer.dashboard', ...ENGINEER_HOME_CHOOSE_ROUTES] as $route) {
+        get(route($route))->assertRedirect('/login');
+    }
     foreach (ENGINEER_HOME_RECORD_ROUTES as $route) {
         post(route($route, $contract))->assertRedirect('/login');
         post(route($route, $contract->id + 1000))->assertRedirect('/login');
@@ -456,7 +483,7 @@ test('[U3-5] ホームは、契約と区間が複数あっても、関連の読�
     NarrowSelect::assertNarrow(fn () => get(route('engineer.dashboard'))->assertOk()->assertSee('6時間0分'), ['contracts', 'projects', 'clients', 'work_records']);
 })->with([1, 3]);
 
-test('[U3-6] 稼働中の契約が2件なら、契約ごとの今日の区間と合計が出て、ボタンもリンクも無い', function () {
+test('[U3-6][U4-2] 稼働中の契約が2件で片方が作業中なら、契約ごとの今日の区間と合計と作業終了のリンクが出て、ボタンは無い', function () {
     $engineer = engineerHomeLogin();
     // 開始日の順に出る（作る順と逆にする）
     $b = engineerHomeContract($engineer, '案件B', ['contract_party_type' => ContractPartyType::ClientEngineerDirect, 'start_date' => '2027-01-02']);
@@ -478,5 +505,167 @@ test('[U3-6] 稼働中の契約が2件なら、契約ごとの今日の区間と
         ['合計', '1時間30分（作業中の区間は含みません）'],
     ])
         ->and(engineerHomeTexts($html, '//button'))->toBe([])
-        ->and(engineerHomeTexts($html, '//a'))->toBe([]);
+        ->and(engineerHomeLinks($html))->toBe([['作業終了', route('engineer.work-records.end.create')]]);
 });
+
+test('[U4-1] 稼働中の契約が2件なら、ホームに作業開始のリンクが出てボタンは無い。選ぶ画面で片方を押すとホームへ戻り、その契約の区間だけができる', function () {
+    $engineer = engineerHomeLogin();
+    $a = engineerHomeContract($engineer, '案件A');
+    $b = engineerHomeContract($engineer, '案件B', ['contract_party_type' => ContractPartyType::ClientEngineerDirect]);
+    WorkRecord::factory()->for($a)->createOne(['work_date' => '2027-01-15', 'start_time' => '09:00:00', 'end_time' => '12:00:00']);
+    engineerHomeTravel('2027-01-15 13:00:00');
+    $items = [
+        ['案件', '案件A'],
+        ['クライアント', '案件Aの会社'],
+        ['作業開始〜作業終了', '9:00〜12:00'],
+        ['合計', '3時間0分'],
+        ['案件', '案件B'],
+        ['クライアント', '案件Bの会社'],
+        ['作業開始〜作業終了', 'まだ記録がありません'],
+    ];
+
+    $home = engineerHomeHtml();
+    expect(engineerHomeItems($home))->toBe($items)
+        ->and(engineerHomeTexts($home, '//button'))->toBe([])
+        ->and(engineerHomeLinks($home))->toBe([['作業開始', route('engineer.work-records.start.create')]]);
+
+    $choose = engineerHomeChooseHtml('engineer.work-records.start.create');
+    PageHeading::assertOne($choose, '作業開始');
+    expect($choose)->toContain('<title>作業開始</title>')
+        ->and(engineerHomeItems($choose))->toBe($items)
+        ->and(engineerHomeButtons($choose))->toBe([
+            ['作業開始', route('engineer.work-records.start.store', $a)],
+            ['作業開始', route('engineer.work-records.start.store', $b)],
+        ])
+        ->and(engineerHomeLinks($choose))->toBe([['ホームへ戻る', route('engineer.dashboard')]]);
+
+    $html = engineerHomeSend('engineer.work-records.start.store', $b);
+    expect(engineerHomeNotices($html))->toBe(['作業開始を記録しました（13:00）'])
+        ->and(engineerHomeSegments())->toBe([
+            [$a->id, '2027-01-15', '09:00:00', '12:00:00'],
+            [$b->id, '2027-01-15', '13:00:00', null],
+        ]);
+});
+
+test('[U4-2] 作業終了の選ぶ画面には作業中の契約だけが出て、押すと終了時刻が入る。作業中に作業開始の選ぶ画面からもう片方を押すと、ホームへ戻り誤りの文が出る', function () {
+    $engineer = engineerHomeLogin();
+    $a = engineerHomeContract($engineer, '案件A');
+    $b = engineerHomeContract($engineer, '案件B');
+    engineerHomeTravel('2027-01-15 09:00:00');
+    engineerHomeSend('engineer.work-records.start.store', $a);
+
+    // 作業開始の選ぶ画面では、作業中の契約に押せるのは作業終了
+    $start = engineerHomeChooseHtml('engineer.work-records.start.create');
+    expect(engineerHomeButtons($start))->toBe([
+        ['作業終了', route('engineer.work-records.end.store', $a)],
+        ['作業開始', route('engineer.work-records.start.store', $b)],
+    ]);
+    $html = engineerHomeSend('engineer.work-records.start.store', $b);
+    expect(engineerHomeErrors($html))->toBe([StartWork::OTHER_IN_PROGRESS])
+        ->and(StartWork::OTHER_IN_PROGRESS)->toContain('先に作業終了を記録してください')
+        ->and(engineerHomeNotices($html))->toBe([])
+        ->and(engineerHomeSegments())->toBe([[$a->id, '2027-01-15', '09:00:00', null]]);
+
+    $end = engineerHomeChooseHtml('engineer.work-records.end.create');
+    PageHeading::assertOne($end, '作業終了');
+    expect($end)->toContain('<title>作業終了</title>')
+        ->and($end)->not->toContain('案件B')
+        ->and(engineerHomeItems($end)[2])->toBe(['作業開始〜作業終了', '9:00〜作業中'])
+        ->and(engineerHomeButtons($end))->toBe([['作業終了', route('engineer.work-records.end.store', $a)]]);
+
+    engineerHomeTravel('2027-01-15 12:00:00');
+    $html = engineerHomeSend('engineer.work-records.end.store', $a);
+    expect(engineerHomeNotices($html))->toBe(['作業終了を記録しました（12:00）'])
+        ->and(engineerHomeSegments())->toBe([[$a->id, '2027-01-15', '09:00:00', '12:00:00']])
+        ->and(engineerHomeLinks($html))->toBe([['作業開始', route('engineer.work-records.start.create')]]);
+});
+
+test('[U4-2] 作業中の契約が無いときに作業終了の選ぶ画面を開くと、空状態の文が出てボタンが無い', function () {
+    $engineer = engineerHomeLogin();
+    engineerHomeContract($engineer, '案件A');
+    engineerHomeContract($engineer, '案件B');
+    engineerHomeTravel('2027-01-15 09:00:00');
+
+    $html = engineerHomeChooseHtml('engineer.work-records.end.create');
+    expect($html)->toContain('作業中の契約がありません。')
+        ->and(engineerHomeTexts($html, '//button'))->toBe([])
+        ->and(engineerHomeLinks($html))->toBe([['ホームへ戻る', route('engineer.dashboard')]]);
+});
+
+test('[U4-3] A で作業中のまま A が期間外になっても、作業終了の選ぶ画面で A を閉じられ、その後もう1件の作業開始ができる。作業開始の選ぶ画面に A は出ない', function (string $change) {
+    $engineer = engineerHomeLogin();
+    $a = engineerHomeContract($engineer, '案件A');
+    engineerHomeTravel('2027-02-10 09:00:00');
+    if ($change === '途中終了') {
+        $next = engineerHomeContract($engineer, '案件B');
+        engineerHomeSend('engineer.work-records.start.store', $a);
+        app(EndContractEarly::class)->handle($a, CarbonImmutable::parse('2027-02-09'));
+    } else {
+        engineerHomeSend('engineer.work-records.start.store', $a);
+        $next = app(ChangeContractTerms::class)->handle($a, CarbonImmutable::parse('2027-02-01'), CarbonImmutable::parse('2027-03-31'), new ContractTerms(650000, 140, 180, 30));
+    }
+    $nextTitle = $change === '途中終了' ? '案件B' : '案件A';
+
+    $home = engineerHomeHtml();
+    expect(engineerHomeItems($home))->toBe([
+        ['案件', '案件A'],
+        ['クライアント', '案件Aの会社'],
+        ['作業開始〜作業終了', '9:00〜作業中'],
+        ['合計', '0時間0分（作業中の区間は含みません）'],
+        ['案件', $nextTitle],
+        ['クライアント', $nextTitle.'の会社'],
+        ['作業開始〜作業終了', 'まだ記録がありません'],
+    ])
+        ->and(engineerHomeLinks($home))->toBe([['作業終了', route('engineer.work-records.end.create')]])
+        ->and(engineerHomeButtons(engineerHomeChooseHtml('engineer.work-records.end.create')))->toBe([['作業終了', route('engineer.work-records.end.store', $a)]])
+        ->and(engineerHomeButtons(engineerHomeChooseHtml('engineer.work-records.start.create')))->toBe([['作業開始', route('engineer.work-records.start.store', $next)]]);
+
+    engineerHomeTravel('2027-02-10 11:00:00');
+    $html = engineerHomeSend('engineer.work-records.end.store', $a);
+    // A はホームから消え、残る1件はボタンで記録できる
+    expect(engineerHomeNotices($html))->toBe(['作業終了を記録しました（11:00）'])
+        ->and(engineerHomeButtons($html))->toBe([['作業開始', route('engineer.work-records.start.store', $next)]]);
+
+    engineerHomeTravel('2027-02-10 11:30:00');
+    engineerHomeSend('engineer.work-records.start.store', $next);
+    expect(engineerHomeSegments())->toBe([
+        [$a->id, '2027-02-10', '09:00:00', '11:00:00'],
+        [$next->id, '2027-02-10', '11:30:00', null],
+    ]);
+})->with(['途中終了', '条件の変更']);
+
+test('[U4-4] ホームに出す契約が1件以下なら、選ぶ画面を開くとホームへ送られる', function (string $route, ?int $count) {
+    engineerHomeTravel('2027-01-15 09:00:00');
+    if ($count === null) {
+        actingAs(User::factory()->engineerRoleOnly()->createOne());
+    } else {
+        $engineer = engineerHomeLogin();
+        // ホームに出ない契約は数えない
+        engineerHomeContract($engineer, attributes: ['contract_party_type' => ContractPartyType::AgentClient]);
+        engineerHomeContract($engineer, attributes: ['start_date' => '2027-01-16']);
+        for ($i = 0; $i < $count; $i++) {
+            engineerHomeContract($engineer);
+        }
+    }
+
+    get(route($route))->assertRedirect(route('engineer.dashboard'));
+})->with(ENGINEER_HOME_CHOOSE_ROUTES)->with(['0件' => [0], '1件' => [1], 'Engineer の無いユーザー' => [null]]);
+
+test('[U4-1][U4-4] 選ぶ画面は、関連の読み込みと取り出していない列で例外にならず、contracts・projects・clients を全列で読まない。契約の条件と催促の語も出ない', function (string $route) {
+    $engineer = engineerHomeLogin();
+    engineerHomeTravel('2027-01-15 20:00:00');
+    for ($i = 0; $i < 3; $i++) {
+        $contract = engineerHomeContract($engineer, attributes: ['rate' => 7654321, 'settlement_min' => 143, 'settlement_max' => 187, 'payment_terms_days' => 47]);
+        WorkRecord::factory()->for($contract)->createOne(['work_date' => '2027-01-15']);
+        // 作業終了の画面にも複数の契約を出すため、操作を通さずに3件とも作業中にする
+        WorkRecord::factory()->for($contract)->inProgress()->createOne(['work_date' => '2027-01-15', 'start_time' => '13:00:00']);
+    }
+
+    $response = NarrowSelect::assertNarrow(fn () => get(route($route))->assertOk(), ['contracts', 'projects', 'clients', 'work_records']);
+
+    $text = implode(' ', engineerHomeTexts((string) $response->getContent(), ''));
+    expect(substr_count($text, '案件Aの会社'))->toBe(3);
+    foreach ([...ENGINEER_HOME_FORBIDDEN_WORDS, '7,654,321', '7654321', '143', '187', '47', '単価', '精算幅', '支払いサイト'] as $value) {
+        expect($text)->not->toContain($value);
+    }
+})->with(ENGINEER_HOME_CHOOSE_ROUTES);
