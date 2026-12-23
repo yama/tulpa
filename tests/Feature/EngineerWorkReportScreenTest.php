@@ -208,7 +208,7 @@ test('[U1-1] 契約の詳細から1月の報告を開くと下書きと合計が
         ->and(workReportItem($html, '1月31日（日）'))->toBe('10:00〜12:00 合計 2時間0分')
         ->and(workReportWeeks($html))->toBe(['1月25日〜1月31日の週の合計 11時間0分'])
         ->and(workReportButtons($html))->toBe(['提出する'])
-        ->and(implode(' ', workReportTexts($html, '//form')))->toContain('提出すると、差し戻されるまで、この契約の2027年1月の記録を足すことも直すこともできません。');
+        ->and(implode(' ', workReportTexts($html, '//form')))->toContain('提出すると、差し戻されるまで、この契約の2027年1月の記録を足すことも変えることもできません。');
 
     $submitted = workReportSubmit($a, '2027-01', workReportOpenedKey($html));
     expect(workReportTexts($submitted, '//*[@role="'.Notice::ROLE.'"]'))->toBe(['2027年1月の稼働報告を提出しました'])

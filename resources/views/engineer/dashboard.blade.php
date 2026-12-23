@@ -3,6 +3,7 @@
     契約ごとに今日の区間と合計を出す。契約が1件なら状態に合うボタンを、2件以上ならボタンの代わりに契約を選ぶ画面へのリンクを出す
     （どれかが作業中なら作業終了、ほかは作業開始）。
     今月の稼働報告が提出済み・確認済みの契約は、ボタンにもリンクにも数えない（ExecPlan 016 U2）。
+    今月の累計と月末見込みは、契約ごとの今日の記録とボタンの下に出す（ExecPlan 016 U3）。
     リンクは、契約が増えても狭い画面で送らずに押せるよう、記録の上に置く
 --}}
 <x-layouts::app title="ホーム">
@@ -21,7 +22,7 @@
                     @endif
                 </p>
             @endif
-            <x-today-work-records :contracts="$contracts" :buttons="$contracts->count() === 1" />
+            <x-today-work-records :contracts="$contracts" :buttons="$contracts->count() === 1" :month="$month" :month-records="$monthRecords" />
         @endif
     </x-page>
 </x-layouts::app>

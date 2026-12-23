@@ -26,7 +26,7 @@
                 @csrf
                 <input type="hidden" name="{{ \App\Http\Controllers\Engineer\WorkReportController::OPENED_KEY }}" value="{{ $openedKey }}">
                 <x-stack>
-                    <p>提出すると、差し戻されるまで、この契約の{{ WorkRecordDisplay::month($month) }}の記録を足すことも直すこともできません。</p>
+                    <p>提出すると、差し戻されるまで、この契約の{{ WorkRecordDisplay::month($month) }}の記録を足すことも変えることもできません。</p>
                     <x-button>提出する</x-button>
                 </x-stack>
             </form>
