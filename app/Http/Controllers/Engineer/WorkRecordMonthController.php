@@ -30,6 +30,7 @@ final class WorkRecordMonthController extends WorkRecordController
                 ->visibleToEngineer($engineer)
                 ->withNamesInPeriodOrder()
                 ->withWorkRecordsIn($month)
+                ->withWorkReportIn($month)
                 ->get(),
         ]);
     }

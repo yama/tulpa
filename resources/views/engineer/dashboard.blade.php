@@ -2,6 +2,7 @@
     エンジニアのホーム（ExecPlan 013 U3・U4。requirements.md「5.2.1」、work-record-and-report-design.md「3.1」「3.2」「3.5」）。
     契約ごとに今日の区間と合計を出す。契約が1件なら状態に合うボタンを、2件以上ならボタンの代わりに契約を選ぶ画面へのリンクを出す
     （どれかが作業中なら作業終了、ほかは作業開始）。
+    今月の稼働報告が提出済み・確認済みの契約は、ボタンにもリンクにも数えない（ExecPlan 016 U2）。
     リンクは、契約が増えても狭い画面で送らずに押せるよう、記録の上に置く
 --}}
 <x-layouts::app title="ホーム">
@@ -10,9 +11,10 @@
         @if ($contracts->isEmpty())
             <x-empty-state>稼働中の契約がありません。</x-empty-state>
         @else
-            @if ($contracts->count() > 1)
+            @php($recordable = $contracts->filter(fn ($contract) => \App\View\WorkReportDisplay::contractFixedReason($contract) === null))
+            @if ($contracts->count() > 1 && $recordable->isNotEmpty())
                 <p>
-                    @if ($contracts->contains(\App\View\WorkRecordDisplay::isInProgress(...)))
+                    @if ($recordable->contains(\App\View\WorkRecordDisplay::isInProgress(...)))
                         <x-button-link :href="route('engineer.work-records.end.create')">作業終了</x-button-link>
                     @else
                         <x-button-link :href="route('engineer.work-records.start.create')">作業開始</x-button-link>

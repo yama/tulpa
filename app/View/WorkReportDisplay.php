@@ -2,6 +2,7 @@
 
 namespace App\View;
 
+use App\Actions\WorkRecordRules;
 use App\Enums\WorkReportStatus;
 use App\Models\Contract;
 use App\Models\WorkRecord;
@@ -23,11 +24,19 @@ final class WorkReportDisplay
     }
 
     /**
-     * その月の時間が固まっているか（提出済み・確認済み）
+     * 固まった月の記録を変えられない理由（固まっていなければ null）。画面は、記録を足す・変える入口の代わりにこれを出す
      */
-    public static function isFixed(?WorkReport $report): bool
+    public static function fixedReason(?WorkReport $report): ?string
     {
-        return $report !== null && $report->status->isFixed();
+        return $report !== null && $report->status->isFixed() ? WorkRecordRules::fixedReason($report) : null;
+    }
+
+    /**
+     * Contract::withWorkReportIn で読んだ月の、記録を変えられない理由（固まっていなければ null）
+     */
+    public static function contractFixedReason(Contract $contract): ?string
+    {
+        return self::fixedReason($contract->workReports->first());
     }
 
     /**

@@ -7,7 +7,9 @@
         @if ($contracts->isEmpty())
             <x-empty-state>{{ $empty }}</x-empty-state>
         @else
-            <p>記録する契約を選んでください。</p>
+            @if ($contracts->contains(fn ($contract) => \App\View\WorkReportDisplay::contractFixedReason($contract) === null))
+                <p>記録する契約を選んでください。</p>
+            @endif
             <x-today-work-records :contracts="$contracts" buttons />
         @endif
         <p><x-link :href="route('engineer.dashboard')">ホームへ戻る</x-link></p>

@@ -19,12 +19,14 @@ use Illuminate\Support\Str;
  *
  * 判定の順（どれかに当たれば、何も変えずに WorkRecordRuleViolationException を投げる）:
  * 1. 本人の、エンジニアが当事者の組み合わせの契約の区間でない（WorkRecordRules::NOT_OWN）
- * 2. 作業終了が無い（先に CloseWorkRecord で閉じる）
- * 3. 画面を開いた時点の記録（openedKey()）と違う。別の画面の修正を、気づかずに上書きしない。値が元へ戻る修正や、別の記録の画面の値も見分ける
- * 4. 理由が空か空白だけ
- * 5. 何も変えていない
- * 6. 作業終了が作業開始より前か、今より後（WorkRecordRules::assertFinishedSegment）
- * 7. 日付か契約を変えるときだけ、変えた後の契約が 1 と同じ意味で本人のものでないか、変えた後の日付がその期間の外。
+ * 2. 今の契約と月の稼働報告が提出済みか確認済み（WorkRecordRules::assertMonthNotFixed）
+ * 3. 作業終了が無い（先に CloseWorkRecord で閉じる）
+ * 4. 画面を開いた時点の記録（openedKey()）と違う。別の画面の修正を、気づかずに上書きしない。値が元へ戻る修正や、別の記録の画面の値も見分ける
+ * 5. 理由が空か空白だけ
+ * 6. 何も変えていない
+ * 7. 作業終了が作業開始より前か、今より後（WorkRecordRules::assertFinishedSegment）
+ * 8. 日付か契約を変えるときだけ、変えた後の契約が 1 と同じ意味で本人のものでないか、変えた後の日付がその期間の外か、
+ *    変えた後の契約と月の稼働報告が提出済みか確認済み。
  *    時刻だけなら契約の期間を見ない（途中終了などで期間外になった記録も直せる）
  *
  * ロックと時刻の扱いは WorkRecordRules
@@ -64,6 +66,7 @@ final class CorrectWorkRecord
     {
         return DB::transaction(function () use ($engineer, $record, $openedKey, $new, $reason, $now): WorkRecord {
             $current = WorkRecordRules::lockAndLoadOwnRecord($engineer, $record->id);
+            WorkRecordRules::assertMonthNotFixed($current->contract_id, $current->work_date);
 
             if ($current->isInProgress()) {
                 throw new WorkRecordRuleViolationException(self::NOT_ENDED);
@@ -123,7 +126,7 @@ final class CorrectWorkRecord
     }
 
     /**
-     * 直した後の契約の id。日付か契約を変えるときだけ、その契約を読んで、本人のものか・変えた後の日付が期間の中かを確かめる
+     * 直した後の契約の id。日付か契約を変えるときだけ、その契約を読んで、本人のものか・変えた後の日付が期間の中か・その月が固まっていないかを確かめる
      *
      * @return int<0, max>
      */
@@ -138,6 +141,8 @@ final class CorrectWorkRecord
         if (! $contract->coversDay($new->workDate)) {
             throw new WorkRecordRuleViolationException(AddWorkRecord::OUT_OF_PERIOD);
         }
+
+        WorkRecordRules::assertMonthNotFixed($contract->id, $new->workDate, '直した後の契約');
 
         return $contract->id;
     }

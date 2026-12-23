@@ -1,7 +1,8 @@
 {{--
     今日の稼働記録（ExecPlan 013 U3・U4。work-record-and-report-design.md「3.1」「3.5」）。ホームと、契約を選ぶ画面で使う。
-    契約（Contract::shownOnEngineerHome と withWorkRecordsOn で読んだもの）ごとに、案件名・クライアント名・今日の区間と合計を出す。
+    契約（Contract::shownOnEngineerHome・withWorkRecordsOn・withWorkReportIn で読んだもの）ごとに、案件名・クライアント名・今日の区間と合計を出す。
     buttons を付けると、契約ごとに状態に合うボタン（作業中なら作業終了、ほかは作業開始）も出す。
+    今月の稼働報告が提出済み・確認済みの契約には、ボタンの代わりに理由を、buttons が無くても出す（ExecPlan 016 U2）。
     時刻の説明（work-record-notes）と、後から入れるための「稼働」へのリンクを添え、記録の催促や警告と、契約の条件（単価など）は出さない
 --}}
 @props(['contracts', 'buttons' => false])
@@ -26,7 +27,10 @@
                         <x-description-list.item term="合計">{{ \App\View\WorkRecordDisplay::total($contract->workRecords) }}</x-description-list.item>
                     @endif
                 </x-description-list>
-                @if ($buttons)
+                @php($fixedReason = \App\View\WorkReportDisplay::contractFixedReason($contract))
+                @if ($fixedReason !== null)
+                    <p>{{ $fixedReason }}</p>
+                @elseif ($buttons)
                     @if (\App\View\WorkRecordDisplay::isInProgress($contract))
                         <form method="POST" action="{{ route('engineer.work-records.end.store', $contract) }}">
                             @csrf

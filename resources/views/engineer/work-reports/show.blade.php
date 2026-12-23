@@ -6,6 +6,7 @@
 @use('App\View\WorkRecordDisplay')
 @use('App\View\WorkReportDisplay')
 @php($heading = WorkRecordDisplay::month($month).'の稼働報告')
+@php($fixedReason = WorkReportDisplay::fixedReason($report))
 <x-layouts::app :title="$heading">
     <x-page :heading="$heading">
         <x-form-error :name="WorkRecordDisplay::RULE_ERROR" />
@@ -39,8 +40,8 @@
                     </p>
                 @endforeach
             </x-stack>
-        @elseif (WorkReportDisplay::isFixed($report))
-            <p>差し戻されるまで、この契約の{{ WorkRecordDisplay::month($month) }}の記録は、足すことも直すこともできません。</p>
+        @elseif ($fixedReason !== null)
+            <p>{{ $fixedReason }}</p>
         @endif
         <x-section heading="稼働記録">
             @if ($records->isEmpty())
@@ -48,7 +49,7 @@
             @else
                 <x-card>
                     <x-stack>
-                        <x-work-record-days :records="$records" :today="$today" />
+                        <x-work-record-days :records="$records" :today="$today" :editable="$fixedReason === null" />
                     </x-stack>
                 </x-card>
             @endif

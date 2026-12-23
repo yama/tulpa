@@ -859,7 +859,8 @@ test('[U2-5] 作業終了を入れる操作は、自分のトランザクショ�
         ->and($queries[0][1] ?? null)->toBe([$engineer->id])
         ->and($sql[1] ?? '')->toStartWith('select')->toContain('from `work_records`')
         ->and($sql[2] ?? '')->toStartWith('select')->toContain('from `contracts`')
-        ->and($sql[3] ?? '')->toStartWith('update `work_records`')
+        ->and($sql[3] ?? '')->toStartWith('select')->toContain('from `work_reports`')
+        ->and($sql[4] ?? '')->toStartWith('update `work_records`')
         ->and(array_filter($sql, fn (string $query): bool => str_contains($query, 'for update')))->toHaveCount(1);
 });
 
@@ -1257,10 +1258,12 @@ test('[U3-6] 直す操作は、自分のトランザクションだけを始め�
         ->and($queries[0][1] ?? null)->toBe([$engineer->id])
         ->and($sql[1] ?? '')->toStartWith('select')->toContain('from `work_records`')
         ->and($sql[2] ?? '')->toStartWith('select')->toContain('from `contracts`')
-        ->and($sql[3] ?? '')->toStartWith('select')->toContain('from `work_record_revisions`')
-        ->and($sql[4] ?? '')->toStartWith('select')->toContain('from `contracts`')
-        ->and($sql[5] ?? '')->toStartWith('insert into `work_record_revisions`')
-        ->and($sql[6] ?? '')->toStartWith('update `work_records`')
+        ->and($sql[3] ?? '')->toStartWith('select')->toContain('from `work_reports`')
+        ->and($sql[4] ?? '')->toStartWith('select')->toContain('from `work_record_revisions`')
+        ->and($sql[5] ?? '')->toStartWith('select')->toContain('from `contracts`')
+        ->and($sql[6] ?? '')->toStartWith('select')->toContain('from `work_reports`')
+        ->and($sql[7] ?? '')->toStartWith('insert into `work_record_revisions`')
+        ->and($sql[8] ?? '')->toStartWith('update `work_records`')
         ->and(array_filter($sql, fn (string $query): bool => str_contains($query, 'for update')))->toHaveCount(1);
 });
 

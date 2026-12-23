@@ -6,12 +6,13 @@ use App\Exceptions\WorkRecordRuleViolationException;
 use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\WorkRecord;
+use App\Models\WorkReport;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
 /**
- * 稼働記録の操作（StartWork・EndWork・AddWorkRecord・CloseWorkRecord・CorrectWorkRecord）と、稼働報告の提出（SubmitWorkReport）が共通で使う、時刻の扱いとロック（ExecPlan 013 U2、015、016）
+ * 稼働記録の操作（StartWork・EndWork・AddWorkRecord・CloseWorkRecord・CorrectWorkRecord）と、稼働報告の提出（SubmitWorkReport）が共通で使う、時刻の扱い・固まった月の検査・ロック（ExecPlan 013 U2、015、016）
  *
  * - 日付と時刻は、呼ぶ側が受け付けた時点で1回だけ求めた $now から、日本時間（アプリの時間帯）で決める。秒は捨てて分にする
  * - ロックは契約の操作（ContractRules）と同じ順で、エンジニアの行を lockForUpdate() してから、契約と稼働記録を読む。
@@ -36,6 +37,9 @@ final class WorkRecordRules
      * 今日より後の日付か、今日の、今より後の時刻のときの文
      */
     public const IN_FUTURE = '今より後の稼働記録は入れられません。日付と時刻を確かめてください。';
+
+    /** 固まった月の文での契約の呼び方（fixedReason）。CorrectWorkRecord は、直した後の契約と月に別の呼び方を渡す */
+    private const THIS_CONTRACT = 'この契約';
 
     /**
      * $now を日本時間（アプリの時間帯）の日付と、秒を捨てた時刻（'H:i:00'）に分ける
@@ -82,6 +86,33 @@ final class WorkRecordRules
         if ([$workDate->toDateString(), $endTime] > [$today->toDateString(), $time]) {
             throw new WorkRecordRuleViolationException(self::IN_FUTURE);
         }
+    }
+
+    /**
+     * 契約の、$workDate の月の稼働報告が固まって（提出済み・確認済み）いないか確かめる（work-record-and-report-design.md「5.4」）。
+     * 記録を書き換える操作は、書き換える前に必ず呼ぶ。提出と並行しても漏れないよう、エンジニアの行をロックした後に呼ぶ
+     *
+     * @param  string  $subject  誤りの文での、契約の呼び方
+     *
+     * @throws WorkRecordRuleViolationException その月の時間が固まっている
+     */
+    public static function assertMonthNotFixed(int $contractId, CarbonInterface $workDate, string $subject = self::THIS_CONTRACT): void
+    {
+        $report = SubmitWorkReport::report($contractId, ContractRules::date($workDate));
+
+        if ($report !== null && $report->status->isFixed()) {
+            throw new WorkRecordRuleViolationException(self::fixedReason($report, $subject));
+        }
+    }
+
+    /**
+     * 固まった月の記録を変えられない理由の文。操作の誤りの文と、画面が入口の代わりに出す文で共通
+     *
+     * @param  WorkReport  $report  提出済みか確認済みの報告（対象月と状態を読んだもの）
+     */
+    public static function fixedReason(WorkReport $report, string $subject = self::THIS_CONTRACT): string
+    {
+        return "{$subject}の{$report->target_month->format('Y年n月')}の稼働報告は{$report->status->label()}なので、差し戻されるまで、この月の記録は足すことも変えることもできません。";
     }
 
     /**

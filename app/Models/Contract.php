@@ -137,6 +137,20 @@ class Contract extends Model
     }
 
     /**
+     * 契約ごとの $month（日本時間の月の中の日付）の月の稼働報告（無いか1件）を、状態だけ一緒に読む（ExecPlan 016 U2）。
+     * 読んだ報告は workReports の関連に入る
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function withWorkReportIn(Builder $query, CarbonImmutable $month): void
+    {
+        $query->with(['workReports' => fn (HasMany $reports) => $reports
+            ->select(['id', 'contract_id', 'target_month', 'status'])
+            ->forMonth($month)]);
+    }
+
+    /**
      * 契約ごとの $day（日本時間の日付）の区間を、開始の順に一緒に読む（複数の契約の分を1回の問い合わせで読む。ExecPlan 013 U1）。
      * 読んだ区間は workRecords の関連に入る
      *

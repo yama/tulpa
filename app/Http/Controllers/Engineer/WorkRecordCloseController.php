@@ -24,7 +24,8 @@ final class WorkRecordCloseController extends WorkRecordController
 {
     /**
      * ルートのモデルの結び付けを使わず、要る列だけを取り出してから判定する（結び付けは全列を読む）。
-     * 作業終了が既にある区間には入れるものが無いので、誤りの文を添えてその月の画面へ送る（記録済みの時刻はそこに出る）
+     * 作業終了が既にある区間には入れるものが無いので、誤りの文を添えてその月の画面へ送る（記録済みの時刻はそこに出る）。
+     * 提出済み・確認済みの月の区間には、欄の代わりに理由を出す（ExecPlan 016 U2）
      */
     public function edit(string $workRecord): View|RedirectResponse
     {
@@ -36,7 +37,11 @@ final class WorkRecordCloseController extends WorkRecordController
                 ->withErrors([WorkRecordDisplay::RULE_ERROR => CloseWorkRecord::ALREADY_ENDED]);
         }
 
-        return view('engineer.work-records.close', ['record' => $record]);
+        $fixedReason = self::fixedReason($record);
+
+        return $fixedReason === null
+            ? view('engineer.work-records.close', ['record' => $record])
+            : view('engineer.work-records.not-editable', ['heading' => '作業終了を入れる', 'record' => $record, 'reason' => $fixedReason]);
     }
 
     public function update(CloseWorkRecordRequest $request, CloseWorkRecord $close): RedirectResponse
