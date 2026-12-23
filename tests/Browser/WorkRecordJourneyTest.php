@@ -357,7 +357,8 @@ test('[016 U4] 開発用のエンジニアが狭い画面で、手動入力し�
     // 「稼働」では、記録は見られるが、一覧にも記録の画面にも直す入口が無い
     BrowserActions::press($page, 'nav:visible :text-is("稼働")');
     assertWorkRecordJourneyScreen($page, '/engineer/work-records', '稼働', [$project, $period, '7時間30分', ...$days]);
-    $page->assertSee($fixedReason);
+    $page->assertSee($fixedReason)
+        ->assertScript('document.querySelectorAll("main a[href$=\'/edit\'], main a[href$=\'/close\']").length', 0);
     $record = $contract->workRecords()->whereDate('work_date', "{$year}-02-14")->sole();
     BrowserActions::press($page, 'main a:text-is("9:00〜12:30")');
     assertWorkRecordJourneyScreen($page, "/engineer/work-records/{$record->id}", '稼働記録', ["{$year}年{$day14}", '9:00', '12:30', $project, $period]);
