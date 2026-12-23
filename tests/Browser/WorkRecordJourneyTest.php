@@ -219,7 +219,7 @@ test('[015 U4] 開発用のエンジニアが狭い画面で「稼働」から�
             const context = document.createElement('canvas').getContext('2d');
             context.font = style.font;
 
-            return select.selectedOptions[0].textContent.trim().startsWith('{$period}')
+            return style.font !== '' && select.selectedOptions[0].textContent.trim().startsWith('{$period}')
                 && context.measureText('{$period}').width <= select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
         })()
         JS);
