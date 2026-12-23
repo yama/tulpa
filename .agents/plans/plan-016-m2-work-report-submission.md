@@ -7,8 +7,8 @@ Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config
 レビュー強度: 重要 — 精算の基礎になる稼働時間を固定する操作と、設計書どおりの新しい Policy・ルートを足すため（認証・ロールの仕組みと既存の Policy は変えない）
 Milestone: M2
 Depends On: 013, 015
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-24 yamamoto
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -110,6 +110,9 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - Decision: 稼働報告を見る・提出できるのは、本人の、エンジニアが当事者の契約だけにし、ほかのロールには許さない。
   Rationale: `access-control-and-roles.md` 4 はほかのロールの閲覧も認めるが、見せる画面をこの計画では作らない。015 と同じ。
   Date/Author: 2026-12-24 AI（計画作成時）
+- Decision: 着手の了承を転記する。
+  Rationale: 2026-12-24 に、PR #53 の了承を選択肢で聞き、メンテナが「重要で了承・マージ」を選んだ。
+  Date/Author: 2026-12-24 AI（メンテナの指示で転記）
 
 ## Outcomes & Retrospective
 
