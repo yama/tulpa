@@ -89,6 +89,9 @@ test('部品に渡した文字は、エスケープされて1回だけ出る', f
     '選択欄の選択肢の値' => '<x-select name="kind" label="種類" :options="[$text => \'A\']" />',
     '選択欄の空の選択肢' => '<x-select name="kind" label="種類" :options="[\'a\' => \'A\']" :placeholder="$text" />',
     '選択欄に渡した属性' => '<x-select name="kind" label="種類" :options="[\'a\' => \'A\']" :title="$text" />',
+    // ExecPlan 013 U4
+    '主な操作へ進むリンクの文字' => '<x-button-link href="/">{{ $text }}</x-button-link>',
+    '主な操作へ進むリンクの行き先' => '<x-button-link :href="$text">進む</x-button-link>',
 ]);
 
 test('入力欄はラベルと結び付き、渡した属性が付く。誤りが無ければ誤りの印も文も無い', function () {

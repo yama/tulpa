@@ -33,6 +33,7 @@ test('ログインの入力の誤りは、1回ずつ、その入力欄に結び�
     }
 });
 
+// エンジニアのホーム（/engineer）の見出しと <title> は EngineerHomeScreenTest（ExecPlan 013 U3）
 test('入口と行き先の画面は、見出しと「準備中」を出す', function (UserRole $role, string $path, string $heading) {
     $html = (string) actingAs(User::factory()->makeOne(['role' => $role]))->get($path)->assertOk()->assertSee('準備中')->getContent();
 
@@ -40,7 +41,6 @@ test('入口と行き先の画面は、見出しと「準備中」を出す', fu
     expect($html)->toContain("<title>{$heading}</title>");
 })->with([
     [UserRole::Agent, '/agent', 'ダッシュボード'],
-    [UserRole::Engineer, '/engineer', 'ホーム'],
     [UserRole::Engineer, '/engineer/work-records', '稼働'],
     [UserRole::Engineer, '/engineer/profile', 'プロフィール'],
     [UserRole::ClientContact, '/client', '稼働報告'],

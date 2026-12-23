@@ -10,6 +10,9 @@ use App\Http\Controllers\Agent\EngineerLeadController;
 use App\Http\Controllers\Agent\ProjectController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Engineer\ContractController as EngineerContractController;
+use App\Http\Controllers\Engineer\HomeController as EngineerHomeController;
+use App\Http\Controllers\Engineer\WorkEndController;
+use App\Http\Controllers\Engineer\WorkStartController;
 use App\Http\Controllers\HomeController;
 use App\Http\Middleware\EnsureUserHasRole;
 use Illuminate\Support\Facades\Route;
@@ -73,7 +76,12 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::middleware(EnsureUserHasRole::any(UserRole::Engineer))->group(function () {
-        Route::view('/engineer', 'engineer.dashboard')->name('engineer.dashboard');
+        // ホームと、作業開始・作業終了の記録（ExecPlan 013 U3・U4）。create は契約を選ぶ画面。記録できない契約（agent_client・ほかのエンジニア）は 404（ContractPolicy::view）
+        Route::get('/engineer', EngineerHomeController::class)->name('engineer.dashboard');
+        Route::get('/engineer/work-start', [WorkStartController::class, 'create'])->name('engineer.work-records.start.create');
+        Route::get('/engineer/work-end', [WorkEndController::class, 'create'])->name('engineer.work-records.end.create');
+        Route::post('/engineer/contracts/{contract}/work-start', [WorkStartController::class, 'store'])->name('engineer.work-records.start.store');
+        Route::post('/engineer/contracts/{contract}/work-end', [WorkEndController::class, 'store'])->name('engineer.work-records.end.store');
         Route::view('/engineer/work-records', 'placeholder', ['heading' => '稼働'])->name('engineer.work-records.index');
         // 本人の契約（ExecPlan 011 U8）。agent_client とほかのエンジニアの契約は、詳細で 404（ContractPolicy::view）
         Route::get('/engineer/contracts', [EngineerContractController::class, 'index'])->name('engineer.contracts.index');

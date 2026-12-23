@@ -1,6 +1,25 @@
-{{-- エンジニアの入口 --}}
+{{--
+    エンジニアのホーム（ExecPlan 013 U3・U4。requirements.md「5.2.1」、work-record-and-report-design.md「3.1」「3.2」「3.5」）。
+    契約ごとに今日の区間と合計を出す。契約が1件なら状態に合うボタンを、2件以上ならボタンの代わりに契約を選ぶ画面へのリンクを出す
+    （どれかが作業中なら作業終了、ほかは作業開始）。
+    リンクは、契約が増えても狭い画面で送らずに押せるよう、記録の上に置く
+--}}
 <x-layouts::app title="ホーム">
     <x-page heading="ホーム">
-        <x-empty-state>準備中</x-empty-state>
+        <x-form-error :name="\App\View\WorkRecordDisplay::RULE_ERROR" />
+        @if ($contracts->isEmpty())
+            <x-empty-state>稼働中の契約がありません。</x-empty-state>
+        @else
+            @if ($contracts->count() > 1)
+                <p>
+                    @if ($contracts->contains(\App\View\WorkRecordDisplay::isInProgress(...)))
+                        <x-button-link :href="route('engineer.work-records.end.create')">作業終了</x-button-link>
+                    @else
+                        <x-button-link :href="route('engineer.work-records.start.create')">作業開始</x-button-link>
+                    @endif
+                </p>
+            @endif
+            <x-today-work-records :contracts="$contracts" :buttons="$contracts->count() === 1" />
+        @endif
     </x-page>
 </x-layouts::app>
