@@ -18,11 +18,13 @@ final class WorkRecordMonthController extends WorkRecordController
 {
     public function __invoke(Request $request): View
     {
-        $month = self::month($request);
+        $today = CarbonImmutable::today();
+        $month = self::month($request, $today);
         $engineer = self::engineer($request);
 
         return view('engineer.work-records.index', [
             'month' => $month,
+            'today' => $today,
             // Engineer の無いエンジニアのロールのユーザーには、契約が無い（空状態を出す）
             'contracts' => $engineer === null ? new Collection : Contract::query()
                 ->visibleToEngineer($engineer)
@@ -35,10 +37,10 @@ final class WorkRecordMonthController extends WorkRecordController
     /**
      * 選んだ月の1日。年月の形でない値（空・配列を含む）は 404
      */
-    private static function month(Request $request): CarbonImmutable
+    private static function month(Request $request, CarbonImmutable $today): CarbonImmutable
     {
         if (! $request->has('month')) {
-            return CarbonImmutable::today()->startOfMonth();
+            return $today->startOfMonth();
         }
 
         $value = $request->input('month');

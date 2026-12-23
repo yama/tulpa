@@ -12,8 +12,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 
 /**
- * エンジニアの稼働記録の画面（ホーム・作業開始・作業終了・「稼働」・手動入力）のコントローラーが共通で使う、ログインしているエンジニアと、
- * ホームに出す契約の取り出し（ExecPlan 013 U4、015 U1）
+ * エンジニアの稼働記録の画面（ホーム・作業開始・作業終了・「稼働」・手動入力・作業終了を入れる画面）のコントローラーが共通で使う、ログインしているエンジニアと、
+ * ホームに出す契約の取り出し（ExecPlan 013 U4、015）
  */
 abstract class WorkRecordController extends Controller
 {

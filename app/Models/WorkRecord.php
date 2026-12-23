@@ -81,6 +81,19 @@ class WorkRecord extends Model
     }
 
     /**
+     * 1件を閉じる画面に要る分だけを、契約と一緒に読む（ExecPlan 015 U2）。契約は、WorkRecordPolicy が見る列と、案件名・クライアント名だけ
+     * （単価などの条件は読まない）
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function withContractNames(Builder $query): void
+    {
+        $query->select(['id', 'contract_id', 'work_date', 'start_time', 'end_time'])
+            ->with(['contract:id,project_id,engineer_id,contract_party_type', 'contract.project:id,client_id,title', 'contract.project.client:id,name']);
+    }
+
+    /**
      * 開始の順に並べる（同じ開始の時刻は作った順）
      *
      * @param  Builder<self>  $query

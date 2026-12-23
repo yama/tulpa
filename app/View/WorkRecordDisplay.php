@@ -9,12 +9,15 @@ use Illuminate\Support\Collection;
 use LogicException;
 
 /**
- * 稼働記録の画面に出す値（ExecPlan 013 U3、015 U1）。日付・時刻・区間・合計の表記と、契約の選択肢を返す
+ * 稼働記録の画面に出す値（ExecPlan 013 U3、015）。日付・時刻・区間・合計の表記と、契約の選択肢を返す
  */
 final class WorkRecordDisplay
 {
     /** 操作が稼働記録の規則に反して拒否したときの誤りの文のキー（欄に結び付かない誤り） */
     public const RULE_ERROR = 'work_record';
+
+    /** 今日の作業終了の無い区間の表記 */
+    private const IN_PROGRESS = '作業中';
 
     /** 曜日の文字（CarbonInterface::dayOfWeek の順） */
     private const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
@@ -32,7 +35,18 @@ final class WorkRecordDisplay
      */
     public static function segment(WorkRecord $record): string
     {
-        return self::time($record->start_time).'〜'.($record->end_time === null ? '作業中' : self::time($record->end_time));
+        return self::time($record->start_time).'〜'.($record->end_time === null ? self::IN_PROGRESS : self::time($record->end_time));
+    }
+
+    /**
+     * 「稼働」の画面の区間の表記。今日より前の日の作業終了の無い区間は、今は作業中でないので「9:00〜（作業終了なし）」と事実だけを出す。
+     * ほかは segment() と同じ
+     */
+    public static function segmentInMonth(WorkRecord $record, CarbonInterface $today): string
+    {
+        return $record->isInProgress() && $record->work_date->toDateString() < $today->toDateString()
+            ? self::time($record->start_time).'〜（作業終了なし）'
+            : self::segment($record);
     }
 
     /**
@@ -89,18 +103,19 @@ final class WorkRecordDisplay
     }
 
     /**
-     * 区間の合計の表記（例: 8時間0分）。終わった区間の和で、作業中の区間があれば数えていないと添える
+     * 区間の合計の表記（例: 8時間0分）。終わった区間の和で、作業終了の無い区間があれば数えていないと添える
      *
      * @param  Collection<int, WorkRecord>  $records
+     * @param  string  $excluded  数えない区間の呼び方（今日だけの画面は「作業中」、前の日も出る「稼働」の画面は「作業終了の無い」）
      */
-    public static function total(Collection $records): string
+    public static function total(Collection $records, string $excluded = self::IN_PROGRESS.'の'): string
     {
         $minutes = 0;
         foreach ($records as $record) {
             $minutes += $record->minutes() ?? 0;
         }
 
-        return intdiv($minutes, 60).'時間'.($minutes % 60).'分'.(self::hasInProgress($records) ? '（作業中の区間は含みません）' : '');
+        return intdiv($minutes, 60).'時間'.($minutes % 60).'分'.(self::hasInProgress($records) ? "（{$excluded}区間は含みません）" : '');
     }
 
     /**

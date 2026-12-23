@@ -1,9 +1,11 @@
 <?php
 
 use App\Actions\AddWorkRecord;
+use App\Actions\CloseWorkRecord;
 use App\Actions\WorkRecordRules;
 use App\Enums\ContractPartyType;
 use App\Enums\UserRole;
+use App\Exceptions\WorkRecordRuleViolationException;
 use App\Models\Client;
 use App\Models\Contract;
 use App\Models\Engineer;
@@ -19,15 +21,17 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Tests\Support\NarrowSelect;
 use Tests\Support\PageHeading;
+use Tests\Support\PolicyProbe;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\followingRedirects;
 use function Pest\Laravel\get;
 use function Pest\Laravel\post;
+use function Pest\Laravel\put;
 use function Pest\Laravel\travelTo;
 
-// 「稼働」の画面と手動入力（ExecPlan 015 U1。work-record-and-report-design.md「3.5」「3.6」、open-questions.md「2.1」「7.16」）。
-// テストの名前の先頭の [U1-n] は、ExecPlan の受け入れ条件の [U1] の n 行目（[U1-7] のホームは EngineerHomeScreenTest）。
+// 「稼働」の画面・手動入力（ExecPlan 015 U1）と、作業終了の無い区間を閉じる画面（同 U2。work-record-and-report-design.md「3.5」「3.6」、open-questions.md「2.1」「7.16」）。
+// テストの名前の先頭の [U1-n]・[U2-n] は、ExecPlan の受け入れ条件の [U1]・[U2] の n 行目（[U1-7] のホームは EngineerHomeScreenTest）。
 // 「今」は断らなければ2027年2月10日 10時0分（日本時間）。契約 A は1月1日〜1月31日（終了済み）、契約 B は2月1日〜3月31日
 
 uses(RefreshDatabase::class);
@@ -202,6 +206,47 @@ function expectWorkMonthAdded(Contract $contract, string $date, string $start, s
         ->and(workMonthSegments())->toBe([...$before, [$contract->id, $date, $start.':00', $end.':00']]);
 }
 
+/**
+ * 作業終了の無い区間を作る
+ */
+function workMonthOpenRecord(Contract $contract, string $date, string $start = '09:00:00'): WorkRecord
+{
+    return WorkRecord::factory()->for($contract)->inProgress()->createOne(['work_date' => $date, 'start_time' => $start]);
+}
+
+/**
+ * 作業終了を入れる画面の URL（送り先も同じ）
+ */
+function workMonthCloseUrl(WorkRecord|int $record): string
+{
+    return route('engineer.work-records.close.edit', $record);
+}
+
+/**
+ * 作業終了を画面から送り、移り先の HTML を返す
+ *
+ * @param  array<string, mixed>  $input
+ */
+function workMonthClose(WorkRecord $record, array $input): string
+{
+    return (string) followingRedirects()->from(workMonthCloseUrl($record))->put(workMonthCloseUrl($record), $input)->assertOk()->getContent();
+}
+
+/**
+ * 作業終了が拒否され、同じ画面に誤りの文が $error だけ出て、入れた値が残り、区間が変わらないことを確かめる
+ */
+function expectWorkMonthCloseRejected(WorkRecord $record, string $end, string $error): void
+{
+    $before = workMonthSegments();
+    $html = workMonthClose($record, ['end_time' => $end]);
+
+    PageHeading::assertOne($html, '作業終了を入れる');
+    expect(workMonthErrors($html))->toBe([$error])
+        ->and(workMonthNotices($html))->toBe([])
+        ->and(workMonthTexts($html, '//input[@name="end_time"]/@value'))->toBe([$end])
+        ->and(workMonthSegments())->toBe($before);
+}
+
 test('[U1-1] 終わった契約 A の1月30日に2つの区間を続けて足すと、入れた値のとおりに保存され、1月の画面に日の合計と月の合計が出る', function () {
     $a = workMonthContract(workMonthLogin(), '案件 <b>A</b>');
 
@@ -345,7 +390,7 @@ test('[U1-5] 他人の契約・本人の agent_client の契約・無い契約�
     expect(workMonthSegments())->toBe($before);
 });
 
-test('[U1-6] 月の画面には、本人の選んだ月の記録だけが、契約ごと・日ごとに出る。作業終了の無い区間は作業中と出て、合計に入らない', function () {
+test('[U1-6] 月の画面には、本人の選んだ月の記録だけが、契約ごと・日ごとに出る。作業終了の無い区間は、今日のものは作業中、前の日のものは作業終了なしと出て、合計に入らない', function () {
     $engineer = workMonthLogin();
     // 開始日の順に出る（作る順と逆にする）
     $b = workMonthContractB($engineer);
@@ -361,6 +406,7 @@ test('[U1-6] 月の画面には、本人の選んだ月の記録だけが、契�
         [$c, '2027-02-01', '01:11:00', '01:12:00'],
         [$c, '2026-12-31', '01:13:00', '01:14:00'],
         [$b, '2027-02-09', '09:00:00', null],
+        [$b, '2027-02-10', '09:30:00', null],
         [$agentClient, '2027-01-15', '02:22:00', '02:23:00'],
         [$others, '2027-01-15', '03:33:00', '03:34:00'],
     ] as [$contract, $date, $start, $end]) {
@@ -369,11 +415,11 @@ test('[U1-6] 月の画面には、本人の選んだ月の記録だけが、契�
 
     $january = workMonthHtml('2027-01');
     expect(workMonthTexts($january, '//dl[1]//dd'))->toBe([
-        '案件A', '案件Aの会社', '2027年1月1日〜2027年1月31日', '3時間55分（作業中の区間は含みません）',
+        '案件A', '案件Aの会社', '2027年1月1日〜2027年1月31日', '3時間55分（作業終了の無い区間は含みません）',
         '案件C', '案件Cの会社', '2027年1月2日〜2027年3月31日', '1時間30分',
     ])
         ->and(workMonthTexts($january, '//dl[2]/div/*'))->toBe([
-            '1月1日（金）', '9:05〜10:00 13:00〜作業中 合計 0時間55分（作業中の区間は含みません）',
+            '1月1日（金）', '9:05〜10:00 13:00〜（作業終了なし） 作業終了を入れる 合計 0時間55分（作業終了の無い区間は含みません）',
             '1月31日（日）', '9:00〜12:00 合計 3時間0分',
             '1月15日（金）', '9:00〜10:30 合計 1時間30分',
         ])
@@ -381,6 +427,7 @@ test('[U1-6] 月の画面には、本人の選んだ月の記録だけが、契�
             ['手動入力', route('engineer.work-records.create')],
             ['前の月（2026年12月）', route('engineer.work-records.index', ['month' => '2026-12'])],
             ['次の月（2027年2月）', route('engineer.work-records.index', ['month' => '2027-02'])],
+            ['作業終了を入れる', workMonthCloseUrl(WorkRecord::query()->where('start_time', '13:00:00')->sole())],
         ]);
 
     // 既定は今日の月
@@ -391,8 +438,16 @@ test('[U1-6] 月の画面には、本人の選んだ月の記録だけが、契�
         ->and(workMonthTexts($february, '//h2'))->toBe(['2027年2月の稼働記録'])
         ->and(workMonthTexts($february, '//dl[2]/div/*'))->toBe([
             '2月1日（月）', '1:11〜1:12 合計 0時間1分',
-            '2月9日（火）', '9:00〜作業中 合計 0時間0分（作業中の区間は含みません）',
+            '2月9日（火）', '9:00〜（作業終了なし） 作業終了を入れる 合計 0時間0分（作業終了の無い区間は含みません）',
+            '2月10日（水）', '9:30〜作業中 作業終了を入れる 合計 0時間0分（作業終了の無い区間は含みません）',
         ]);
+});
+
+test('[U1-6] 既定の月は日本時間で決める（協定世界時でまだ前の月の時刻でも、日本時間の今日の月が出る）', function () {
+    workMonthLogin();
+    workMonthTravel('2027-02-01 00:30:00');
+
+    expect(workMonthTexts(workMonthHtml(), '//h2'))->toBe(['2027年2月の稼働記録']);
 });
 
 test('[U1-6] 月の値が年月の形でなければ 404', function (string $query) {
@@ -505,3 +560,226 @@ test('[U1-9] 「稼働」と手動入力は、契約と記録が増えても問�
     '稼働' => ['engineer.work-records.index', ['contracts', 'projects', 'clients', 'work_records']],
     '手動入力' => ['engineer.work-records.create', ['contracts', 'projects', 'clients']],
 ]);
+
+test('[U2-1] 前日の作業終了の無い区間に作業終了を入れると、同じ区間が閉じて、その月の画面に日の合計が出る。理由は求めず、ほかの値は送っても変わらない', function () {
+    $engineer = workMonthLogin();
+    $a = workMonthContract($engineer);
+    $b = workMonthContractB($engineer);
+    $record = workMonthOpenRecord($b, '2027-02-09');
+
+    expect(workMonthTexts(workMonthHtml(), '//a[.="作業終了を入れる"]/@href'))->toBe([workMonthCloseUrl($record)]);
+
+    $form = (string) get(workMonthCloseUrl($record))->assertOk()->getContent();
+    PageHeading::assertOne($form, '作業終了を入れる');
+    expect(workMonthTexts($form, '//dd'))->toBe(['案件B', '案件Bの会社', '2月9日（火）', '9:00'])
+        // 入れる欄は作業終了だけ（ほかは CSRF とメソッドの隠し欄）
+        ->and(workMonthTexts($form, '//form//*[self::input or self::select or self::textarea]/@name'))->toBe(['_token', '_method', 'end_time'])
+        ->and(workMonthTexts($form, '//a/@href'))->toBe([route('engineer.work-records.index', ['month' => '2027-02'])]);
+
+    $html = workMonthClose($record, ['end_time' => '17:30', 'start_time' => '08:00', 'work_date' => '2027-01-30', 'contract_id' => (string) $a->id]);
+
+    expect(workMonthSegments())->toBe([[$b->id, '2027-02-09', '09:00:00', '17:30:00']])
+        ->and(WorkRecord::query()->sole()->id)->toBe($record->id)
+        ->and(workMonthNotices($html))->toBe(['作業終了を記録しました（2月9日（火） 9:00〜17:30）'])
+        ->and(workMonthErrors($html))->toBe([])
+        ->and(workMonthTexts($html, '//h2'))->toBe(['2027年2月の稼働記録'])
+        ->and(workMonthTexts($html, '//dl[2]/div/*'))->toBe(['2月9日（火）', '9:00〜17:30 合計 8時間30分'])
+        ->and(workMonthTexts($html, '//a[.="作業終了を入れる"]'))->toBe([]);
+});
+
+test('[U2-1] 前の月の区間を閉じると、その区間の月の画面へ戻る', function () {
+    $record = workMonthOpenRecord(workMonthContract(workMonthLogin()), '2027-01-30');
+
+    put(workMonthCloseUrl($record), ['end_time' => '12:00'])->assertRedirect(route('engineer.work-records.index', ['month' => '2027-01']));
+});
+
+test('[U2-2] 作業開始より前の作業終了は拒否され、同じ時刻（0分）なら閉じられる', function () {
+    $record = workMonthOpenRecord($b = workMonthContractB(workMonthLogin()), '2027-02-09');
+
+    expectWorkMonthCloseRejected($record, '08:59', WorkRecordRules::END_BEFORE_START);
+    workMonthClose($record, ['end_time' => '09:00']);
+    expect(workMonthSegments())->toBe([[$b->id, '2027-02-09', '09:00:00', '09:00:00']]);
+});
+
+test('[U2-2] 今日の区間に今より後の作業終了は拒否され、今の分までなら閉じられる。前日の区間は今より後の時刻でも閉じられる', function () {
+    $b = workMonthContractB(workMonthLogin());
+    // 秒は捨てて比べる
+    workMonthTravel('2027-02-10 10:00:59');
+    $today = workMonthOpenRecord($b, '2027-02-10');
+    $yesterday = workMonthOpenRecord($b, '2027-02-09');
+
+    expectWorkMonthCloseRejected($today, '10:01', WorkRecordRules::IN_FUTURE);
+    workMonthClose($today, ['end_time' => '10:00']);
+    workMonthClose($yesterday, ['end_time' => '23:59']);
+    expect(workMonthSegments())->toBe([
+        [$b->id, '2027-02-10', '09:00:00', '10:00:00'],
+        [$b->id, '2027-02-09', '09:00:00', '23:59:00'],
+    ]);
+});
+
+test('[U2-2] 作業終了が空・時刻の形でない・配列・欄が無いなら、誤りの文が出て、区間は変わらず、例外で落ちない', function (array $input, string $message) {
+    /** @var array<string, mixed> $input */
+    $record = workMonthOpenRecord(workMonthContractB(workMonthLogin()), '2027-02-09');
+    $before = workMonthSegments();
+
+    $html = workMonthClose($record, $input);
+
+    PageHeading::assertOne($html, '作業終了を入れる');
+    expect(workMonthErrors($html))->toBe([$message])
+        ->and(workMonthSegments())->toBe($before);
+})->with([
+    '空' => [['end_time' => ''], '作業終了を入力してください。'],
+    '欄が無い' => [[], '作業終了を入力してください。'],
+    '配列' => [['end_time' => ['17:30']], '作業終了は文字列で入力してください。'],
+    '時刻の形でない' => [['end_time' => '24:00'], '作業終了は時刻（例: 09:00）で入力してください。'],
+    '秒がある' => [['end_time' => '17:30:15'], '作業終了は時刻（例: 09:00）で入力してください。'],
+]);
+
+test('[U2-2] 途中終了で期間外になった契約の区間も閉じられる', function () {
+    $b = workMonthContractB(workMonthLogin());
+    $record = workMonthOpenRecord($b, '2027-02-09');
+    $b->forceFill(['end_date' => '2027-02-08'])->save();
+
+    get(workMonthCloseUrl($record))->assertOk();
+    $html = workMonthClose($record, ['end_time' => '17:30']);
+
+    expect(workMonthErrors($html))->toBe([])
+        ->and(workMonthSegments())->toBe([[$b->id, '2027-02-09', '09:00:00', '17:30:00']]);
+});
+
+test('[U2-3] 画面を開いた後にボタンで作業終了が記録された区間へ送ると、その月の画面に誤りの文が出て、記録済みの作業終了は変わらない', function () {
+    $b = workMonthContractB(workMonthLogin());
+    $record = workMonthOpenRecord($b, '2027-02-10');
+    get(workMonthCloseUrl($record))->assertOk();
+    post(route('engineer.work-records.end.store', $b))->assertSessionHas(Notice::SESSION_KEY);
+
+    foreach (['09:30', '10:00', '08:00'] as $end) {
+        $html = workMonthClose($record, ['end_time' => $end]);
+
+        PageHeading::assertOne($html, '稼働');
+        expect(workMonthErrors($html))->toBe([CloseWorkRecord::ALREADY_ENDED])
+            ->and(workMonthNotices($html))->toBe([])
+            ->and(workMonthTexts($html, '//dl[2]/div/*'))->toBe(['2月10日（水）', '9:00〜10:00 合計 1時間0分'])
+            ->and(workMonthSegments())->toBe([[$b->id, '2027-02-10', '09:00:00', '10:00:00']]);
+    }
+
+    // 閉じた区間の画面を開いても、同じ月の画面へ送る
+    get(workMonthCloseUrl($record))->assertRedirect(route('engineer.work-records.index', ['month' => '2027-02']));
+});
+
+test('[U2-3] 作業終了の有無と契約のエンジニアは、渡された値でなく、ロックの中で読み直した値で決める', function (string $change, string $error) {
+    $engineer = workMonthLogin();
+    $b = workMonthContractB($engineer);
+    $stale = workMonthOpenRecord($b, '2027-02-09');
+    match ($change) {
+        '作業終了' => WorkRecord::query()->whereKey($stale->id)->update(['end_time' => '12:00:00']),
+        'エンジニア' => Contract::query()->whereKey($b->id)->update(['engineer_id' => Engineer::factory()->createOne()->id]),
+        default => throw new LogicException($change),
+    };
+    $before = workMonthSegments();
+
+    expect(fn () => app(CloseWorkRecord::class)->handle($engineer, $stale, '17:30:00', CarbonImmutable::now()))
+        ->toThrow(WorkRecordRuleViolationException::class, $error)
+        ->and(workMonthSegments())->toBe($before);
+})->with([
+    ['作業終了', CloseWorkRecord::ALREADY_ENDED],
+    ['エンジニア', WorkRecordRules::NOT_OWN],
+]);
+
+test('[U2-4] 他人の記録・本人の agent_client の契約の記録・無い記録は、画面も送信も 404 で、区間は変わらない', function (bool $hasEngineer) {
+    if ($hasEngineer) {
+        $engineer = workMonthLogin();
+        $agentClient = workMonthContract($engineer, '当事者でない案件', ['contract_party_type' => ContractPartyType::AgentClient]);
+    } else {
+        actingAs(User::factory()->engineerRoleOnly()->createOne());
+        $agentClient = workMonthContract(Engineer::factory()->createOne(), '当事者でない案件', ['contract_party_type' => ContractPartyType::AgentClient]);
+    }
+    $others = workMonthContract(Engineer::factory()->createOne(), 'ほかの人の案件');
+    $open = workMonthOpenRecord($others, '2027-01-30');
+    $ids = [
+        $open->id,
+        workMonthOpenRecord($agentClient, '2027-01-30')->id,
+        // 作業終了のある記録も、あることを漏らさない
+        WorkRecord::factory()->for($others)->createOne(['work_date' => '2027-01-29'])->id,
+        $open->id + 1000,
+    ];
+    $before = workMonthSegments();
+
+    foreach ($ids as $id) {
+        get(workMonthCloseUrl($id))->assertNotFound();
+        // 送った値が形に合うかで応答が変わらない
+        foreach (['12:00', '', '08:00'] as $end) {
+            put(workMonthCloseUrl($id), ['end_time' => $end])->assertNotFound();
+        }
+    }
+    get('/engineer/work-records/abc/close')->assertNotFound();
+    expect(workMonthSegments())->toBe($before);
+})->with(['エンジニア' => [true], 'Engineer の無いユーザー' => [false]]);
+
+test('[U2-5] 作業終了を入れる画面は、エンジニアのほかのロールには 403、未ログインならログイン画面へ送られ、区間は変わらない。Policy もほかのロールに許さない', function () {
+    $record = workMonthOpenRecord(workMonthContract($engineer = Engineer::factory()->createOne()), '2027-01-30');
+    $before = workMonthSegments();
+
+    get(workMonthCloseUrl($record))->assertRedirect('/login');
+    put(workMonthCloseUrl($record), ['end_time' => '12:00'])->assertRedirect('/login');
+
+    foreach ([UserRole::Owner, UserRole::Agent, UserRole::ClientContact] as $role) {
+        // 本人の Engineer を持っていても、ロールがエンジニアでなければ許さない
+        $user = $engineer->user()->sole();
+        $user->forceFill(['role' => $role])->save();
+        actingAs($user);
+        get(workMonthCloseUrl($record))->assertForbidden();
+        put(workMonthCloseUrl($record), ['end_time' => '12:00'])->assertForbidden();
+        expect(PolicyProbe::status($user, 'update', $record))->toBe(404);
+    }
+    expect(workMonthSegments())->toBe($before);
+});
+
+test('[U2-5] 作業終了を入れる操作は、自分のトランザクションだけを始め、エンジニアの行のロックを、変える区間と契約の読み直しより先に取る', function () {
+    $engineer = workMonthLogin();
+    $record = workMonthOpenRecord(workMonthContractB($engineer), '2027-02-09');
+    $begun = 0;
+    $queries = [];
+    Event::listen(TransactionBeginning::class, function () use (&$begun, &$queries): void {
+        $begun++;
+        // 見るのは、操作のトランザクションの中の問い合わせだけ（本人の記録かの判定は、その前に読む）
+        $queries = [];
+    });
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = [$query->sql, $query->bindings];
+    });
+
+    put(workMonthCloseUrl($record), ['end_time' => '17:30'])->assertSessionHas(Notice::SESSION_KEY);
+
+    $sql = array_column($queries, 0);
+    expect($begun)->toBe(1)
+        ->and($sql[0] ?? '')->toContain('from `engineers`')->toContain('for update')
+        ->and($queries[0][1] ?? null)->toBe([$engineer->id])
+        ->and($sql[1] ?? '')->toStartWith('select')->toContain('from `work_records`')
+        ->and($sql[2] ?? '')->toStartWith('select')->toContain('from `contracts`')
+        ->and($sql[3] ?? '')->toStartWith('update `work_records`')
+        ->and(array_filter($sql, fn (string $query): bool => str_contains($query, 'for update')))->toHaveCount(1);
+});
+
+test('[U2-5] 作業終了を入れる画面と送信は、全列で読まず、契約の条件と催促の語を出さない', function () {
+    $engineer = workMonthLogin();
+    $contract = workMonthContractB($engineer);
+    $contract->forceFill(['rate' => 7654321, 'settlement_min' => 143, 'settlement_max' => 187, 'payment_terms_days' => 47])->save();
+    $record = workMonthOpenRecord($contract, '2027-02-09');
+    $read = ['contracts', 'projects', 'clients', 'work_records'];
+
+    actingAs($engineer->user()->sole());
+    $form = (string) NarrowSelect::assertNarrow(fn () => get(workMonthCloseUrl($record))->assertOk(), $read)->getContent();
+    $month = workMonthHtml();
+    actingAs($engineer->user()->sole());
+    NarrowSelect::assertNarrow(fn () => put(workMonthCloseUrl($record), ['end_time' => '17:30'])->assertSessionHas(Notice::SESSION_KEY), $read);
+
+    expect($form)->toContain('時刻は精算の明細です。作業する時間帯を指定するものではありません。')
+        ->toContain('記録は後からまとめて入れてもかまいません。');
+    foreach ([$form, $month] as $html) {
+        $text = implode(' ', workMonthTexts($html, ''));
+        foreach ([...WORK_MONTH_FORBIDDEN_WORDS, '7,654,321', '7654321', '143', '187', '47', '単価', '精算幅', '支払いサイト'] as $value) {
+            expect($text)->not->toContain($value);
+        }
+    }
+});

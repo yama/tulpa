@@ -17,7 +17,10 @@ final class WorkRecordRequest extends FormRequest
     /** 時刻の欄の形（入力欄の type="time" が送る形） */
     private const TIME_FORMAT = 'H:i';
 
-    private const TIME_RULES = ['bail', 'required', 'string', 'date_format:'.self::TIME_FORMAT];
+    /** 時刻の欄の規則（作業終了だけを入れる CloseWorkRecordRequest も使う） */
+    public const TIME_RULES = ['bail', 'required', 'string', 'date_format:'.self::TIME_FORMAT];
+
+    public const END_TIME_FORMAT_MESSAGE = '作業終了は時刻（例: 09:00）で入力してください。';
 
     /**
      * @return array<string, list<string>>
@@ -44,12 +47,12 @@ final class WorkRecordRequest extends FormRequest
 
     public function startTime(): string
     {
-        return $this->timeOf('start_time');
+        return self::timeOf($this, 'start_time');
     }
 
     public function endTime(): string
     {
-        return $this->timeOf('end_time');
+        return self::timeOf($this, 'end_time');
     }
 
     /**
@@ -61,7 +64,7 @@ final class WorkRecordRequest extends FormRequest
             'contract_id.required' => '契約を選んでください。',
             'contract_id.integer' => '契約は選択肢から選んでください。',
             'start_time.date_format' => '作業開始は時刻（例: 09:00）で入力してください。',
-            'end_time.date_format' => '作業終了は時刻（例: 09:00）で入力してください。',
+            'end_time.date_format' => self::END_TIME_FORMAT_MESSAGE,
         ];
     }
 
@@ -81,8 +84,8 @@ final class WorkRecordRequest extends FormRequest
     /**
      * 入力の時刻を、保存する形（'H:i:00'）にする（検査を通った後に呼ぶ）
      */
-    private function timeOf(string $key): string
+    public static function timeOf(FormRequest $request, string $key): string
     {
-        return $this->string($key)->toString().':00';
+        return $request->string($key)->toString().':00';
     }
 }

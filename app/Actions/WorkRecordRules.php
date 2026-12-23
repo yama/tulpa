@@ -5,10 +5,12 @@ namespace App\Actions;
 use App\Exceptions\WorkRecordRuleViolationException;
 use App\Models\Contract;
 use App\Models\Engineer;
+use App\Models\WorkRecord;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 
 /**
- * 稼働記録の操作（StartWork・EndWork・AddWorkRecord）が共通で使う、時刻の扱いとロック（ExecPlan 013 U2、015 U1）
+ * 稼働記録の操作（StartWork・EndWork・AddWorkRecord・CloseWorkRecord）が共通で使う、時刻の扱いとロック（ExecPlan 013 U2、015）
  *
  * - 日付と時刻は、呼ぶ側が受け付けた時点で1回だけ求めた $now から、日本時間（アプリの時間帯）で決める。秒は捨てて分にする
  * - ロックは契約の操作（ContractRules）と同じ順で、エンジニアの行を lockForUpdate() してから、契約と稼働記録を読む。
@@ -52,7 +54,7 @@ final class WorkRecordRules
      *
      * @throws WorkRecordRuleViolationException 規則に反した
      */
-    public static function assertFinishedSegment(CarbonImmutable $workDate, string $startTime, string $endTime, CarbonImmutable $now): void
+    public static function assertFinishedSegment(CarbonInterface $workDate, string $startTime, string $endTime, CarbonImmutable $now): void
     {
         if ($endTime < $startTime) {
             throw new WorkRecordRuleViolationException(self::END_BEFORE_START);
@@ -76,6 +78,36 @@ final class WorkRecordRules
     {
         ContractRules::lockEngineer($engineer->id);
 
+        return self::loadOwnContract($engineer, $contractId);
+    }
+
+    /**
+     * エンジニアの行をロックしてから稼働記録とその契約を読み直し、本人の、エンジニアが当事者の組み合わせの契約の記録か確かめる
+     * （トランザクションの中で呼ぶ）。無い記録も同じ文で拒否する
+     *
+     * @throws WorkRecordRuleViolationException 本人の、エンジニアが当事者の組み合わせの契約の記録でない
+     */
+    public static function lockAndLoadOwnRecord(Engineer $engineer, int $recordId): WorkRecord
+    {
+        ContractRules::lockEngineer($engineer->id);
+
+        $current = WorkRecord::query()
+            ->whereKey($recordId)
+            ->first(['id', 'contract_id', 'work_date', 'start_time', 'end_time'])
+            ?? throw new WorkRecordRuleViolationException(self::NOT_OWN);
+
+        self::loadOwnContract($engineer, $current->contract_id);
+
+        return $current;
+    }
+
+    /**
+     * 契約を読み、本人の、エンジニアが当事者の組み合わせの契約か確かめる（エンジニアの行をロックした後に呼ぶ）
+     *
+     * @throws WorkRecordRuleViolationException 本人の、エンジニアが当事者の組み合わせの契約でない
+     */
+    private static function loadOwnContract(Engineer $engineer, int $contractId): Contract
+    {
         $current = Contract::query()
             ->whereKey($contractId)
             ->first(['id', 'engineer_id', 'contract_party_type', 'start_date', 'end_date']);
