@@ -23,6 +23,8 @@ use Illuminate\Support\Facades\DB;
  * - ロックは、今のエンジニアと直した先のエンジニアの行を id の小さい順に取ってから契約を読み直す。読み直した契約のエンジニアが
  *   ロックしたエンジニアと違えば（別の修正が先に替えた）、何も変えずに拒否する（ContractRules::lockAndReload()。
  *   ExecPlan 011 の Decision Log）
+ * - 稼働記録のある契約は直せない（ロックの中で確かめる）。ロックを待つ間に日付が変わり、開始日になって記録が付いた後に直すと、
+ *   記録と修正履歴が直した先のエンジニアへ移り、前のエンジニアの氏名・修正理由などが見えてしまう（ExecPlan 015）
  * - 規則に反したら、何も変えずに ContractRuleViolationException を投げる。渡された $contract は古いことがあり、書き換えない。
  *   ロックと読み取りの約束は ContractRules
  */
@@ -32,6 +34,11 @@ final class CorrectContract
      * 開始日の当日か後の契約を直そうとしたときの文（修正の画面の理由にも出す）
      */
     public const STARTED = '登録内容を直せるのは、開始日より前の契約だけです。開始日からは、条件の変更か途中終了を使ってください。';
+
+    /**
+     * 稼働記録のある契約を直そうとしたときの文
+     */
+    public const HAS_WORK_RECORDS = 'この契約には稼働記録があるため、登録内容を直せません。条件の変更か途中終了を使ってください。';
 
     /**
      * @return Contract 直した契約（渡されたのと同じ行を、読み直したもの）
@@ -61,6 +68,10 @@ final class CorrectContract
 
             if (! $current->canBeCorrectedOn($today)) {
                 throw new ContractRuleViolationException(self::STARTED);
+            }
+
+            if ($current->workRecords()->exists()) {
+                throw new ContractRuleViolationException(self::HAS_WORK_RECORDS);
             }
 
             ContractRules::assertNoConflict($project->id, $engineer->id, $partyType, $start, $end, $current->id);

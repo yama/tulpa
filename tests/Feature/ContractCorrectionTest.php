@@ -15,6 +15,7 @@ use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\Project;
 use App\Models\User;
+use App\Models\WorkRecord;
 use App\View\Notice;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
@@ -431,6 +432,25 @@ test('[U6-3] 今日は受け付けた時点（ロックを取る前）に求め�
         ->and(contractCorrectionRows()[0]['rate'])->toBe(530000);
 });
 
+test('[015] ロックを待つ間に開始日になって稼働記録が付いた契約は、受け付けた日が開始日の前でも直せず、記録は前のエンジニアの契約に残る', function () {
+    $contract = contractCorrectionContract();
+    contractCorrectionTravel('2027-03-31 23:59:59');
+    // 最初のロックを取った直後に、開始日になって稼働記録が付いた状態にする
+    $recorded = false;
+    Event::listen(QueryExecuted::class, function (QueryExecuted $query) use (&$recorded, $contract): void {
+        if (! $recorded && str_contains($query->sql, 'for update')) {
+            $recorded = true;
+            WorkRecord::factory()->for($contract)->createOne(['work_date' => '2027-04-01', 'start_time' => '00:00:00', 'end_time' => '00:00:00']);
+        }
+    });
+    $before = contractCorrectionRows();
+
+    expect(fn () => correctContract($contract, $contract->project()->sole(), Engineer::factory()->createOne(), ContractPartyType::AgentEngineer, '2027-04-01', '2028-03-31', new ContractTerms(500000, 140, 180, 30)))
+        ->toThrow(ContractRuleViolationException::class, CorrectContract::HAS_WORK_RECORDS)
+        ->and($recorded)->toBeTrue()
+        ->and(contractCorrectionRows())->toBe($before);
+});
+
 test('[U6-3] 修正は、渡した契約が古くても、ロックの中で読み直した開始日で判定する', function () {
     $contract = contractCorrectionContract();
     $stale = Contract::query()->findOrFail($contract->id);
@@ -486,10 +506,10 @@ test('[U6-4] 直した先の組み合わせの契約と別の月なら直せ、�
 ]);
 
 test('[U6-1] 例外の文は日本語で、ほかの規則の文と違う', function () {
-    $messages = [CorrectContract::STARTED, ContractRules::ENGINEER_CHANGED, CONTRACT_CORRECTION_RULE_PERIOD, CONTRACT_CORRECTION_RULE_RATE, CONTRACT_CORRECTION_RULE_OVERLAP, CONTRACT_CORRECTION_RULE_SAME_MONTH];
+    $messages = [CorrectContract::STARTED, CorrectContract::HAS_WORK_RECORDS, ContractRules::ENGINEER_CHANGED, CONTRACT_CORRECTION_RULE_PERIOD, CONTRACT_CORRECTION_RULE_RATE, CONTRACT_CORRECTION_RULE_OVERLAP, CONTRACT_CORRECTION_RULE_SAME_MONTH];
 
     expect(array_unique($messages))->toHaveCount(count($messages));
-    foreach ([CorrectContract::STARTED, ContractRules::ENGINEER_CHANGED] as $message) {
+    foreach ([CorrectContract::STARTED, CorrectContract::HAS_WORK_RECORDS, ContractRules::ENGINEER_CHANGED] as $message) {
         expect($message)->toMatch('/\p{Han}/u')->toMatch('/\p{Hiragana}/u');
     }
 });

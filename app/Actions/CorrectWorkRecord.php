@@ -20,7 +20,7 @@ use Illuminate\Support\Str;
  * 判定の順（どれかに当たれば、何も変えずに WorkRecordRuleViolationException を投げる）:
  * 1. 本人の、エンジニアが当事者の組み合わせの契約の区間でない（WorkRecordRules::NOT_OWN）
  * 2. 作業終了が無い（先に CloseWorkRecord で閉じる）
- * 3. 画面を開いた時点の値が、今の値と違う（別の画面の修正を、気づかずに上書きしない）
+ * 3. 画面を開いた時点の記録（openedKey()）と違う。別の画面の修正を、気づかずに上書きしない。値が元へ戻る修正や、別の記録の画面の値も見分ける
  * 4. 理由が空か空白だけ
  * 5. 何も変えていない
  * 6. 作業終了が作業開始より前か、今より後（WorkRecordRules::assertFinishedSegment）
@@ -53,7 +53,7 @@ final class CorrectWorkRecord
 
     /**
      * @param  WorkRecord  $record  直す区間（読み直すので、渡された値は古くてもよい）
-     * @param  string  $openedKey  画面を開いた時点の値（WorkRecordValues::key()）
+     * @param  string  $openedKey  画面を開いた時点の値（openedKey()）
      * @param  WorkRecordValues  $new  直した後の値（契約が本人のものかは、ここで確かめる）
      * @param  CarbonImmutable  $now  呼ぶ側が受け付けた時点で1回だけ求めた今の時刻
      * @return WorkRecord 直した区間
@@ -72,7 +72,7 @@ final class CorrectWorkRecord
             $previous = WorkRecordValues::of($current);
             $reason = Str::trim($reason);
 
-            if ($openedKey !== $previous->key()) {
+            if ($openedKey !== self::openedKey($current)) {
                 throw new WorkRecordRuleViolationException(self::STALE);
             }
 
@@ -109,6 +109,17 @@ final class CorrectWorkRecord
 
             return $current;
         });
+    }
+
+    /**
+     * 画面を開いた時点の記録を表す文字列。記録の id・最後の修正履歴の id・今の値をつなぐ（作業終了のある区間だけに使う）。
+     * 値だけだと、直した後に元の値へ戻ったことと、値の同じ別の記録を見分けられない
+     */
+    public static function openedKey(WorkRecord $record): string
+    {
+        $latest = $record->revisions()->orderByDesc('id')->first(['id']);
+
+        return implode(' ', [$record->id, $latest === null ? 0 : $latest->id, WorkRecordValues::of($record)->key()]);
     }
 
     /**

@@ -13,7 +13,7 @@ use App\Actions\WorkRecordValues;
  */
 final class CorrectWorkRecordRequest extends OwnWorkRecordRequest
 {
-    /** 画面を開いた時点の値（WorkRecordValues::key()）を送る隠し欄の名前 */
+    /** 画面を開いた時点の記録（CorrectWorkRecord::openedKey()）を送る隠し欄の名前 */
     public const OPENED_KEY = 'opened_values';
 
     /**
@@ -28,7 +28,7 @@ final class CorrectWorkRecordRequest extends OwnWorkRecordRequest
     }
 
     /**
-     * 画面を開いた時点の値。欄が無いか文字列でなければ空文字（今の値と必ず違うので、操作が拒否する）
+     * 画面を開いた時点の記録。欄が無いか文字列でなければ空文字（今の記録と必ず違うので、操作が拒否する）
      */
     public function openedKey(): string
     {

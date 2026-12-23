@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Engineer;
 
 use App\Actions\CorrectWorkRecord;
-use App\Actions\WorkRecordValues;
 use App\Exceptions\WorkRecordRuleViolationException;
 use App\Http\Requests\CorrectWorkRecordRequest;
 use App\Models\Contract;
@@ -13,6 +12,7 @@ use App\View\WorkRecordDisplay;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use LogicException;
@@ -27,15 +27,20 @@ use LogicException;
  */
 final class WorkRecordDetailController extends WorkRecordController
 {
+    /**
+     * 今の値と修正履歴を1つのトランザクションで読む（間に修正が入っても、同じ時点の値がそろう）
+     */
     public function show(string $workRecord): View
     {
-        $record = WorkRecord::query()->withContractNames()->findOrFail($workRecord);
-        Gate::authorize('view', $record);
+        return DB::transaction(function () use ($workRecord): View {
+            $record = WorkRecord::query()->withContractNames()->findOrFail($workRecord);
+            Gate::authorize('view', $record);
 
-        return view('engineer.work-records.show', [
-            'record' => $record,
-            'revisions' => $record->revisions()->withNamesNewestFirst()->get(),
-        ]);
+            return view('engineer.work-records.show', [
+                'record' => $record,
+                'revisions' => $record->revisions()->withNamesNewestFirst()->get(),
+            ]);
+        });
     }
 
     /**
@@ -55,7 +60,7 @@ final class WorkRecordDetailController extends WorkRecordController
 
         return view('engineer.work-records.edit', [
             'record' => $record,
-            'openedKey' => WorkRecordValues::of($record)->key(),
+            'openedKey' => CorrectWorkRecord::openedKey($record),
             'contracts' => Contract::query()->visibleToEngineer($engineer)->withNamesInPeriodOrder()->get(),
         ]);
     }

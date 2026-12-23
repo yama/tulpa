@@ -32,7 +32,7 @@ final readonly class WorkRecordValues
     }
 
     /**
-     * 4つの値を1つの文字列にしたもの。値が同じかを比べるのに使い、編集の画面は開いた時点のものを一緒に送る
+     * 4つの値を1つの文字列にしたもの。値が同じかを比べるのに使う
      */
     public function key(): string
     {

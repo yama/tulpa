@@ -1014,7 +1014,7 @@ test('[U3-3] 操作に直に渡した空白だけの理由も拒否し、上限�
     $record = workMonthEndedRecord($b = workMonthContractB($engineer), '2027-02-09');
     $new = new WorkRecordValues($b->id, CarbonImmutable::parse('2027-02-09'), '09:00:00', '11:00:00');
 
-    expect(fn () => app(CorrectWorkRecord::class)->handle($engineer, $record, WorkRecordValues::of($record)->key(), $new, " \n　", CarbonImmutable::now()))
+    expect(fn () => app(CorrectWorkRecord::class)->handle($engineer, $record, CorrectWorkRecord::openedKey($record), $new, " \n　", CarbonImmutable::now()))
         ->toThrow(WorkRecordRuleViolationException::class, CorrectWorkRecord::REASON_REQUIRED)
         ->and(workMonthRevisions())->toBe([]);
 
@@ -1111,21 +1111,53 @@ test('[U3-5] 画面を開いた後に別の画面で直された区間へ古い�
     }
 });
 
+test('[U3-5] 直した後に元の値へ戻った記録と、値の同じ別の記録には、前に開いた画面の値を送っても直せない', function () {
+    $b = workMonthContractB(workMonthLogin());
+    $record = workMonthEndedRecord($b, '2027-02-09');
+    $same = workMonthEndedRecord($b, '2027-02-09');
+    $stale = workMonthEditInput($record, ['start_time' => '08:00', 'reason' => '古い画面']);
+    workMonthCorrect($record, workMonthEditInput($record, ['end_time' => '11:00', 'reason' => '1回目']));
+    workMonthCorrect($record, workMonthEditInput($record, ['end_time' => '12:00', 'reason' => '元へ戻す']));
+    $saved = [workMonthSegments(), workMonthRevisions()];
+    expect($saved[0])->toBe([[$b->id, '2027-02-09', '09:00:00', '12:00:00'], [$b->id, '2027-02-09', '09:00:00', '12:00:00']])
+        ->and($saved[1])->toHaveCount(2);
+
+    foreach ([$record, $same] as $target) {
+        expect(workMonthErrors(workMonthCorrect($target, $stale)))->toBe([CorrectWorkRecord::STALE])
+            ->and([workMonthSegments(), workMonthRevisions()])->toBe($saved);
+    }
+});
+
+test('[U3-5] 記録の画面は、今の値と修正履歴を1つのトランザクションの中で読む', function () {
+    $record = workMonthEndedRecord(workMonthContractB(workMonthLogin()), '2027-02-09');
+    $outside = DB::transactionLevel();
+    $levels = [];
+    DB::listen(function (QueryExecuted $query) use (&$levels): void {
+        if (preg_match('/from `(work_records|work_record_revisions)`/', $query->sql, $table) === 1) {
+            $levels[$table[1]] = DB::transactionLevel();
+        }
+    });
+
+    get(workMonthRecordUrl($record))->assertOk();
+
+    expect($levels)->toBe(['work_records' => $outside + 1, 'work_record_revisions' => $outside + 1]);
+});
+
 test('[U3-5] 履歴の修正前の値と契約のエンジニアは、渡された記録でなく、ロックの中で読み直した値で決める', function () {
     $engineer = workMonthLogin();
     $b = workMonthContractB($engineer);
     $passed = workMonthEndedRecord($b, '2027-02-09');
     WorkRecord::query()->whereKey($passed->id)->update(['end_time' => '11:00:00']);
-    $current = WorkRecordValues::of(WorkRecord::query()->findOrFail($passed->id));
+    $openedKey = CorrectWorkRecord::openedKey(WorkRecord::query()->findOrFail($passed->id));
     $new = new WorkRecordValues($b->id, CarbonImmutable::parse('2027-02-09'), '09:00:00', '10:00:00');
     $correct = fn (string $key): WorkRecord => app(CorrectWorkRecord::class)->handle($engineer, $passed, $key, $new, '時刻の誤り', CarbonImmutable::now());
 
-    expect(fn () => $correct(WorkRecordValues::of($passed)->key()))->toThrow(WorkRecordRuleViolationException::class, CorrectWorkRecord::STALE);
-    $correct($current->key());
+    expect(fn () => $correct(CorrectWorkRecord::openedKey($passed)))->toThrow(WorkRecordRuleViolationException::class, CorrectWorkRecord::STALE);
+    $correct($openedKey);
     expect(array_column(workMonthRevisions(), 'previous_end_time'))->toBe(['11:00:00']);
 
     Contract::query()->whereKey($b->id)->update(['engineer_id' => Engineer::factory()->createOne()->id]);
-    expect(fn () => $correct($new->key()))->toThrow(WorkRecordRuleViolationException::class, WorkRecordRules::NOT_OWN)
+    expect(fn () => $correct($openedKey))->toThrow(WorkRecordRuleViolationException::class, WorkRecordRules::NOT_OWN)
         ->and(workMonthRevisions())->toHaveCount(1);
 });
 
@@ -1144,7 +1176,7 @@ test('[U3-5] 履歴の保存か記録の更新のどちらかが失敗したら�
     });
     $new = new WorkRecordValues($b->id, CarbonImmutable::parse('2027-02-09'), '09:00:00', '11:00:00');
 
-    expect(fn () => app(CorrectWorkRecord::class)->handle($engineer, $record, WorkRecordValues::of($record)->key(), $new, '時刻の誤り', CarbonImmutable::now()))
+    expect(fn () => app(CorrectWorkRecord::class)->handle($engineer, $record, CorrectWorkRecord::openedKey($record), $new, '時刻の誤り', CarbonImmutable::now()))
         ->toThrow(RuntimeException::class, '保存の失敗')
         // 履歴を先に保存する（更新が失敗するときは、履歴の保存が済んでいる）
         ->and($statements)->toHaveCount($failing === 'insert into `work_record_revisions`' ? 1 : 2)
@@ -1165,7 +1197,7 @@ test('[U3-6] 他人の記録・本人の agent_client の契約の記録・無�
         get(workMonthRecordUrl($id))->assertNotFound();
         get(workMonthEditUrl($id))->assertNotFound();
         // 送った値が形に合うかで応答が変わらない
-        $input = [...workMonthInput($others, '2027-01-30', '09:00', '11:00'), 'opened_values' => WorkRecordValues::of($ended)->key(), 'reason' => '時刻の誤り'];
+        $input = [...workMonthInput($others, '2027-01-30', '09:00', '11:00'), 'opened_values' => CorrectWorkRecord::openedKey($ended), 'reason' => '時刻の誤り'];
         foreach ([$input, [], [...$input, 'reason' => '']] as $sent) {
             put(workMonthRecordUrl($id), $sent)->assertNotFound();
         }
@@ -1178,7 +1210,7 @@ test('[U3-6] 他人の記録・本人の agent_client の契約の記録・無�
 
 test('[U3-6] 記録の画面と直す画面は、エンジニアのほかのロールには 403、未ログインならログイン画面へ送られ、何も変わらない。Policy もほかのロールに許さない', function () {
     $record = workMonthEndedRecord($a = workMonthContract($engineer = Engineer::factory()->createOne()), '2027-01-30');
-    $input = [...workMonthInput($a, '2027-01-30', '09:00', '11:00'), 'opened_values' => WorkRecordValues::of($record)->key(), 'reason' => '時刻の誤り'];
+    $input = [...workMonthInput($a, '2027-01-30', '09:00', '11:00'), 'opened_values' => CorrectWorkRecord::openedKey($record), 'reason' => '時刻の誤り'];
     $before = workMonthSegments();
 
     get(workMonthRecordUrl($record))->assertRedirect('/login');
@@ -1223,9 +1255,10 @@ test('[U3-6] 直す操作は、自分のトランザクションだけを始め�
         ->and($queries[0][1] ?? null)->toBe([$engineer->id])
         ->and($sql[1] ?? '')->toStartWith('select')->toContain('from `work_records`')
         ->and($sql[2] ?? '')->toStartWith('select')->toContain('from `contracts`')
-        ->and($sql[3] ?? '')->toStartWith('select')->toContain('from `contracts`')
-        ->and($sql[4] ?? '')->toStartWith('insert into `work_record_revisions`')
-        ->and($sql[5] ?? '')->toStartWith('update `work_records`')
+        ->and($sql[3] ?? '')->toStartWith('select')->toContain('from `work_record_revisions`')
+        ->and($sql[4] ?? '')->toStartWith('select')->toContain('from `contracts`')
+        ->and($sql[5] ?? '')->toStartWith('insert into `work_record_revisions`')
+        ->and($sql[6] ?? '')->toStartWith('update `work_records`')
         ->and(array_filter($sql, fn (string $query): bool => str_contains($query, 'for update')))->toHaveCount(1);
 });
 
