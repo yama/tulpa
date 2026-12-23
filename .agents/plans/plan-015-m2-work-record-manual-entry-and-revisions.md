@@ -1,6 +1,6 @@
 # エンジニアが稼働記録を後から入力・編集でき、直した履歴が残るようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/Controllers/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/WorkRecordPolicy.php`・`app/View/`・`resources/views/`・`public/build/`・`routes/web.php`・`database/migrations/`・`database/factories/`・`lang/`・`tests/`
 Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config/`・`bootstrap/`・`database/seeders/`・`composer.json`・`composer.lock`・`package.json`・`package-lock.json`
@@ -8,7 +8,7 @@ Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config
 Milestone: M2
 Depends On: 013
 Approved: 2026-12-23 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -133,7 +133,15 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- 成果: エンジニアが「稼働」の画面で月ごとの記録と合計を見て、過去の日の区間を足し、作業終了の無い区間を閉じ、記録済みの値を理由付きで直して修正履歴を見られるようになった。契約が終わった後も、期間中の日の記録は足せる。PR は1つ（#51）
+- レビュー: 4単位とも、単位の独立レビューは1回目で合格（修正必須0件）
+- 学び:
+  - 閉じる・直すの操作は、画面を開いた時点の値でなく、ロックの中で読んだ値で判定すると、ボタンや別の画面の割り込みを1か所で防げる
+  - 狭い画面の選択欄は後ろが切れる。見分けに要る語を先頭に置く。Feature テストでは気づけず、ブラウザで見て分かった
+  - ブラウザのスイートを走らせるたびにコンテナへ playwright のサーバーが残り、メモリを使い切る。全スイートの前にコンテナを再起動してしのいだ。片付ける仕組みはまだ無い
+- 残したこと:
+  - 閉じる・直すの結果が別の区間とまったく同じになっても拒否しない。一部だけの重なりと合わせて、分割案 5 で決める
+  - 設計書「2.1」の仮決めは、動く画面で人に確かめてもらう
 
 ## Context and Orientation
 
