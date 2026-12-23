@@ -1,6 +1,6 @@
 # エンジニアが稼働記録を後から入力・編集でき、直した履歴が残るようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/Controllers/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/WorkRecordPolicy.php`・`app/View/`・`resources/views/`・`public/build/`・`routes/web.php`・`database/migrations/`・`database/factories/`・`lang/`・`tests/`
 Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config/`・`bootstrap/`・`database/seeders/`・`composer.json`・`composer.lock`・`package.json`・`package-lock.json`
