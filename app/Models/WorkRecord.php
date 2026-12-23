@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 // 稼働記録。作業開始から作業終了までの1区間を1件にし、日の合計は区間の和（work-record-and-report-design.md「3.1」）。
-// 作業開始・作業終了の操作（app/Actions）だけで作り変えるので、一括代入できる列を持たない（ExecPlan 013 U1）。
+// 稼働記録の操作（app/Actions）だけで作り変えるので、一括代入できる列を持たない（ExecPlan 013 U1）。
 // start_time・end_time は日本時間の 'H:i:s' の文字列で、秒は 00。end_time が null なら作業中
 /**
  * キャストした値（Larastan はマイグレーションから文字列と読むので、型を明示する）
@@ -45,6 +45,17 @@ class WorkRecord extends Model
     protected function onDay(Builder $query, CarbonImmutable $day): void
     {
         $query->where('work_date', $day->toDateString());
+    }
+
+    /**
+     * $month（日本時間の月の中の日付）の月の区間に絞る
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function inMonth(Builder $query, CarbonImmutable $month): void
+    {
+        $query->whereBetween('work_date', [$month->startOfMonth()->toDateString(), $month->endOfMonth()->toDateString()]);
     }
 
     /**

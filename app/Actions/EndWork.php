@@ -43,7 +43,7 @@ final class EndWork
         [$day, $time] = WorkRecordRules::dayAndMinute($now);
 
         return DB::transaction(function () use ($engineer, $contract, $day, $time): WorkRecord {
-            $current = WorkRecordRules::lockAndLoadOwnContract($engineer, $contract);
+            $current = WorkRecordRules::lockAndLoadOwnContract($engineer, $contract->id);
 
             $open = $current->workRecords()->onDay($day)->inProgress()->inStartOrder()->first();
 

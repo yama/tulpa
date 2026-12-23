@@ -8,7 +8,7 @@ use App\Models\Engineer;
 use Carbon\CarbonImmutable;
 
 /**
- * 作業開始・作業終了の操作（StartWork・EndWork）が共通で使う、時刻の扱いとロック（ExecPlan 013 U2）
+ * 稼働記録の操作（StartWork・EndWork・AddWorkRecord）が共通で使う、時刻の扱いとロック（ExecPlan 013 U2、015 U1）
  *
  * - 日付と時刻は、呼ぶ側が受け付けた時点で1回だけ求めた $now から、日本時間（アプリの時間帯）で決める。秒は捨てて分にする
  * - ロックは契約の操作（ContractRules）と同じ順で、エンジニアの行を lockForUpdate() してから、契約と稼働記録を読む。
@@ -22,7 +22,17 @@ final class WorkRecordRules
      * 本人の、エンジニアが当事者の組み合わせの契約でないときの文（画面は先に 404 にする。ここに来るのは、開いた後に別の操作で
      * 契約のエンジニアが替わったときなど）
      */
-    public const NOT_OWN = 'この契約には、稼働記録を付けられません。ホームを開き直して、契約を確かめてください。';
+    public const NOT_OWN = 'この契約には、稼働記録を付けられません。画面を開き直して、契約を確かめてください。';
+
+    /**
+     * 作業終了が作業開始より前のときの文
+     */
+    public const END_BEFORE_START = '作業終了が作業開始より前です。作業開始と同じか、それより後の時刻にしてください。';
+
+    /**
+     * 今日より後の日付か、今日の、今より後の時刻のときの文
+     */
+    public const IN_FUTURE = '今より後の稼働記録は入れられません。日付と時刻を確かめてください。';
 
     /**
      * $now を日本時間（アプリの時間帯）の日付と、秒を捨てた時刻（'H:i:00'）に分ける
@@ -37,17 +47,37 @@ final class WorkRecordRules
     }
 
     /**
-     * エンジニアの行をロックしてから契約を読み直し、本人の、エンジニアが当事者の組み合わせの契約か確かめる（トランザクションの中で呼ぶ。
-     * 渡された $contract は古いことがあり、id だけを使う）
+     * 後から入れる終わった区間の規則（work-record-and-report-design.md「3.6」）。作業終了は作業開始と同じか後で、区間は今より後に掛からない。
+     * 時刻は 'H:i:00' の形（文字列のまま比べる）
+     *
+     * @throws WorkRecordRuleViolationException 規則に反した
+     */
+    public static function assertFinishedSegment(CarbonImmutable $workDate, string $startTime, string $endTime, CarbonImmutable $now): void
+    {
+        if ($endTime < $startTime) {
+            throw new WorkRecordRuleViolationException(self::END_BEFORE_START);
+        }
+
+        [$today, $time] = self::dayAndMinute($now);
+
+        // 作業終了は作業開始以後なので、今日の区間は作業終了だけを今と比べれば足りる
+        if ([$workDate->toDateString(), $endTime] > [$today->toDateString(), $time]) {
+            throw new WorkRecordRuleViolationException(self::IN_FUTURE);
+        }
+    }
+
+    /**
+     * エンジニアの行をロックしてから契約を読み直し、本人の、エンジニアが当事者の組み合わせの契約か確かめる（トランザクションの中で呼ぶ）。
+     * 無い契約も、本人の契約でないときと同じ文で拒否する
      *
      * @throws WorkRecordRuleViolationException 本人の、エンジニアが当事者の組み合わせの契約でない
      */
-    public static function lockAndLoadOwnContract(Engineer $engineer, Contract $contract): Contract
+    public static function lockAndLoadOwnContract(Engineer $engineer, int $contractId): Contract
     {
         ContractRules::lockEngineer($engineer->id);
 
         $current = Contract::query()
-            ->whereKey($contract->id)
+            ->whereKey($contractId)
             ->first(['id', 'engineer_id', 'contract_party_type', 'start_date', 'end_date']);
 
         if ($current === null || $current->engineer_id !== $engineer->id || ! $current->contract_party_type->hasEngineerAsParty()) {

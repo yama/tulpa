@@ -4,14 +4,20 @@ namespace App\View;
 
 use App\Models\Contract;
 use App\Models\WorkRecord;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
+use LogicException;
 
 /**
- * 稼働記録の画面に出す値（ExecPlan 013 U3）。時刻・区間・日の合計の表記を返す
+ * 稼働記録の画面に出す値（ExecPlan 013 U3、015 U1）。日付・時刻・区間・合計の表記と、契約の選択肢を返す
  */
 final class WorkRecordDisplay
 {
     /** 操作が稼働記録の規則に反して拒否したときの誤りの文のキー（欄に結び付かない誤り） */
     public const RULE_ERROR = 'work_record';
+
+    /** 曜日の文字（CarbonInterface::dayOfWeek の順） */
+    private const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
     /**
      * 時刻の表記（例: 9:00）。$time は WorkRecord の 'H:i:s' の時刻
@@ -30,16 +36,71 @@ final class WorkRecordDisplay
     }
 
     /**
-     * 読み込んだ区間（Contract::withWorkRecordsOn）の合計の表記（例: 8時間0分）。終わった区間の和で、作業中の区間があれば数えていないと添える
+     * 日付の表記（例: 1月30日（土））
      */
-    public static function total(Contract $contract): string
+    public static function day(CarbonInterface $date): string
+    {
+        return $date->format('n月j日').'（'.self::WEEKDAYS[$date->dayOfWeek].'）';
+    }
+
+    /**
+     * 月の表記（例: 2027年1月）
+     */
+    public static function month(CarbonInterface $date): string
+    {
+        return $date->format('Y年n月');
+    }
+
+    /**
+     * 「稼働」の画面の month に渡す値（例: 2027-01）
+     */
+    public static function monthValue(CarbonInterface $date): string
+    {
+        return $date->format('Y-m');
+    }
+
+    /**
+     * 読み込んだ区間（Contract::withWorkRecordsIn）を日ごとに分ける（日付の順。日の中は開始の順）
+     *
+     * @return Collection<string, Collection<int, WorkRecord>>
+     */
+    public static function byDay(Contract $contract): Collection
+    {
+        return $contract->workRecords->toBase()->groupBy(fn (WorkRecord $record): string => $record->work_date->toDateString());
+    }
+
+    /**
+     * 手動入力の契約の選択肢（id => 「案件名（クライアント名、期間）」。同じ案件の新旧の契約を見分けられるように期間を添える）
+     *
+     * @param  Collection<int, Contract>  $contracts  Contract::withNamesInPeriodOrder で読んだもの
+     * @return array<int, string>
+     */
+    public static function contractOptions(Collection $contracts): array
+    {
+        $options = [];
+        foreach ($contracts as $contract) {
+            // 外部キーがあるので、読み込んだ案件とクライアントは必ずある
+            $project = $contract->project ?? throw new LogicException("契約 {$contract->id} の案件が無い");
+            $client = $project->client ?? throw new LogicException("案件 {$project->id} のクライアントが無い");
+            $options[$contract->id] = $project->title.'（'.$client->name.'、'.ContractDisplay::period($contract).'）';
+        }
+
+        return $options;
+    }
+
+    /**
+     * 区間の合計の表記（例: 8時間0分）。終わった区間の和で、作業中の区間があれば数えていないと添える
+     *
+     * @param  Collection<int, WorkRecord>  $records
+     */
+    public static function total(Collection $records): string
     {
         $minutes = 0;
-        foreach ($contract->workRecords as $record) {
+        foreach ($records as $record) {
             $minutes += $record->minutes() ?? 0;
         }
 
-        return intdiv($minutes, 60).'時間'.($minutes % 60).'分'.(self::isInProgress($contract) ? '（作業中の区間は含みません）' : '');
+        return intdiv($minutes, 60).'時間'.($minutes % 60).'分'.(self::hasInProgress($records) ? '（作業中の区間は含みません）' : '');
     }
 
     /**
@@ -47,6 +108,14 @@ final class WorkRecordDisplay
      */
     public static function isInProgress(Contract $contract): bool
     {
-        return $contract->workRecords->contains(fn (WorkRecord $record): bool => $record->isInProgress());
+        return self::hasInProgress($contract->workRecords);
+    }
+
+    /**
+     * @param  Collection<int, WorkRecord>  $records
+     */
+    private static function hasInProgress(Collection $records): bool
+    {
+        return $records->contains(fn (WorkRecord $record): bool => $record->isInProgress());
     }
 }

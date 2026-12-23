@@ -11,7 +11,9 @@ use App\Http\Controllers\Agent\ProjectController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Engineer\ContractController as EngineerContractController;
 use App\Http\Controllers\Engineer\HomeController as EngineerHomeController;
+use App\Http\Controllers\Engineer\ManualWorkRecordController;
 use App\Http\Controllers\Engineer\WorkEndController;
+use App\Http\Controllers\Engineer\WorkRecordMonthController;
 use App\Http\Controllers\Engineer\WorkStartController;
 use App\Http\Controllers\HomeController;
 use App\Http\Middleware\EnsureUserHasRole;
@@ -82,7 +84,10 @@ Route::middleware('auth')->group(function () {
         Route::get('/engineer/work-end', [WorkEndController::class, 'create'])->name('engineer.work-records.end.create');
         Route::post('/engineer/contracts/{contract}/work-start', [WorkStartController::class, 'store'])->name('engineer.work-records.start.store');
         Route::post('/engineer/contracts/{contract}/work-end', [WorkEndController::class, 'store'])->name('engineer.work-records.end.store');
-        Route::view('/engineer/work-records', 'placeholder', ['heading' => '稼働'])->name('engineer.work-records.index');
+        // 月ごとの稼働記録と手動入力（ExecPlan 015 U1）。本人の契約かは、一覧は問い合わせ、手動入力は操作（AddWorkRecord）が確かめる
+        Route::get('/engineer/work-records', WorkRecordMonthController::class)->name('engineer.work-records.index');
+        Route::get('/engineer/work-records/create', [ManualWorkRecordController::class, 'create'])->name('engineer.work-records.create');
+        Route::post('/engineer/work-records', [ManualWorkRecordController::class, 'store'])->name('engineer.work-records.store');
         // 本人の契約（ExecPlan 011 U8）。agent_client とほかのエンジニアの契約は、詳細で 404（ContractPolicy::view）
         Route::get('/engineer/contracts', [EngineerContractController::class, 'index'])->name('engineer.contracts.index');
         Route::get('/engineer/contracts/{contract}', [EngineerContractController::class, 'show'])->name('engineer.contracts.show');

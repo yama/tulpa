@@ -1,0 +1,88 @@
+<?php
+
+namespace App\Http\Requests;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Http\FormRequest;
+
+/**
+ * 稼働記録の手動入力（ExecPlan 015 U1。work-record-and-report-design.md「3.6」）。
+ *
+ * - 確かめるのは、4つの欄があることと形だけ。稼働記録の規則は操作（AddWorkRecord）が確かめ、その例外の文を出す
+ * - 契約が有るかはここで確かめない（exists を使わない）。無い契約と他人の契約を、操作が同じ文で拒否する
+ *   （access-control-and-roles.md「6.4」。ロールの制限はルート）
+ */
+final class WorkRecordRequest extends FormRequest
+{
+    /** 時刻の欄の形（入力欄の type="time" が送る形） */
+    private const TIME_FORMAT = 'H:i';
+
+    private const TIME_RULES = ['bail', 'required', 'string', 'date_format:'.self::TIME_FORMAT];
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public function rules(): array
+    {
+        return [
+            'contract_id' => ['bail', 'required', 'integer'],
+            'work_date' => ContractRequest::DATE_RULES,
+            'start_time' => self::TIME_RULES,
+            'end_time' => self::TIME_RULES,
+        ];
+    }
+
+    public function contractId(): int
+    {
+        return $this->integer('contract_id');
+    }
+
+    public function workDate(): CarbonImmutable
+    {
+        return ContractRequest::dateOf($this, 'work_date');
+    }
+
+    public function startTime(): string
+    {
+        return $this->timeOf('start_time');
+    }
+
+    public function endTime(): string
+    {
+        return $this->timeOf('end_time');
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'contract_id.required' => '契約を選んでください。',
+            'contract_id.integer' => '契約は選択肢から選んでください。',
+            'start_time.date_format' => '作業開始は時刻（例: 09:00）で入力してください。',
+            'end_time.date_format' => '作業終了は時刻（例: 09:00）で入力してください。',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'contract_id' => '契約',
+            'work_date' => '日付',
+            'start_time' => '作業開始',
+            'end_time' => '作業終了',
+        ];
+    }
+
+    /**
+     * 入力の時刻を、保存する形（'H:i:00'）にする（検査を通った後に呼ぶ）
+     */
+    private function timeOf(string $key): string
+    {
+        return $this->string($key)->toString().':00';
+    }
+}

@@ -49,7 +49,7 @@ final class StartWork
         [$day, $time] = WorkRecordRules::dayAndMinute($now);
 
         return DB::transaction(function () use ($engineer, $contract, $day, $time): WorkRecord {
-            $current = WorkRecordRules::lockAndLoadOwnContract($engineer, $contract);
+            $current = WorkRecordRules::lockAndLoadOwnContract($engineer, $contract->id);
 
             if (! $current->coversDay($day)) {
                 throw new WorkRecordRuleViolationException(self::OUT_OF_PERIOD);
