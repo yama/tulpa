@@ -563,6 +563,27 @@ test('[U1-8] 報告の画面は、下書き・提出できない月・提出済�
     '差戻し' => [WorkReportStatus::Returned, true],
 ]);
 
+test('[016] 報告の画面と契約の詳細は、契約の判定・記録・報告を1つのトランザクションの中で読む（途中の提出や担当の変更で、別の時点の値を並べない）', function (string $route) {
+    $contract = workReportContract(workReportLogin());
+    workReportRecord($contract, '2027-01-29');
+    $outside = DB::transactionLevel();
+    $began = 0;
+    $levels = [];
+    Event::listen(function (TransactionBeginning $event) use (&$began): void {
+        $began++;
+    });
+    DB::listen(function (QueryExecuted $query) use (&$levels): void {
+        if (preg_match('/from `(contracts|work_records|work_reports)`/', $query->sql, $table) === 1 && ! isset($levels[$table[1]])) {
+            $levels[$table[1]] = DB::transactionLevel();
+        }
+    });
+
+    get($route === 'report' ? workReportUrl($contract, '2027-01') : route('engineer.contracts.show', $contract))->assertOk();
+
+    expect($began)->toBe(1)
+        ->and($levels)->toEqual(['contracts' => $outside + 1, 'work_records' => $outside + 1, 'work_reports' => $outside + 1]);
+})->with(['報告の画面' => ['report'], '契約の詳細' => ['contract']]);
+
 test('[U1-9] work_reports の列は、この計画で書く値だけで、作成と更新の日時のほかはすべて必須', function () {
     $columns = array_column(Schema::getColumns('work_reports'), 'nullable', 'name');
 

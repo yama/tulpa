@@ -11,6 +11,7 @@ use App\View\WorkRecordDisplay;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use LogicException;
@@ -29,10 +30,14 @@ final class WorkReportController extends WorkRecordController
 
     public function show(string $contract, string $month): View
     {
-        $model = self::contract($contract, 'view');
         $target = self::monthOf($month);
-        $records = SubmitWorkReport::records($model->id, $target);
-        $report = SubmitWorkReport::report($model->id, $target);
+        // 契約の判定・記録・報告を同じ時点で読む。間に提出や担当の変更が入っても、提出で残した合計と前の明細や、後の担当者の記録を並べない
+        // （REPEATABLE READ の、トランザクションの最初の読み取りの時点にそろう）
+        [$model, $records, $report] = DB::transaction(function () use ($contract, $target): array {
+            $model = self::contract($contract, 'view');
+
+            return [$model, SubmitWorkReport::records($model->id, $target), SubmitWorkReport::report($model->id, $target)];
+        });
 
         return view('engineer.work-reports.show', [
             'contract' => $model,
