@@ -124,7 +124,7 @@ final class WorkRecordDisplay
     }
 
     /**
-     * 契約の表記（「案件名（クライアント名、期間）」。同じ案件の新旧の契約を見分けられるように期間を添える）
+     * 契約の表記（「期間 案件名（クライアント名）」。同じ案件の新旧の契約を、狭い画面の選択欄で後ろが切れても見分けられるように、期間を先頭に置く）
      *
      * @param  Contract  $contract  期間・案件名・クライアント名を読んだもの
      */
@@ -134,7 +134,7 @@ final class WorkRecordDisplay
         $project = $contract->project ?? throw new LogicException("契約 {$contract->id} の案件が無い");
         $client = $project->client ?? throw new LogicException("案件 {$project->id} のクライアントが無い");
 
-        return $project->title.'（'.$client->name.'、'.ContractDisplay::period($contract).'）';
+        return ContractDisplay::period($contract).' '.$project->title.'（'.$client->name.'）';
     }
 
     /**

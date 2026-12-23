@@ -352,7 +352,7 @@ test('[U1-1] 終わった契約 A の1月30日に2つの区間を続けて足す
         ->and(workMonthTexts($january, '//a[.="手動入力"]/@href'))->toBe([route('engineer.work-records.create')]);
 
     $form = (string) get(route('engineer.work-records.create'))->assertOk()->getContent();
-    expect(workMonthTexts($form, '//select[@name="contract_id"]/option'))->toBe(['選んでください', '案件 <b>A</b>（案件 <b>A</b>の会社、2027年1月1日〜2027年1月31日）'])
+    expect(workMonthTexts($form, '//select[@name="contract_id"]/option'))->toBe(['選んでください', '2027年1月1日〜2027年1月31日 案件 <b>A</b>（案件 <b>A</b>の会社）'])
         ->and($form)->not->toContain('<b>');
 
     post(route('engineer.work-records.store'), workMonthInput($a, '2027-01-30', '13:00', '18:00'))
@@ -903,7 +903,7 @@ test('[U3-1] 1月30日の区間を理由付きで1月29日 9:30〜12:00 に直�
     $html = workMonthCorrect($record, [...$input, 'work_date' => '2027-01-29', 'start_time' => '09:30', 'reason' => '入力の<b>誤り</b>']);
 
     PageHeading::assertOne($html, '稼働記録');
-    $contractName = '案件A（案件Aの会社、2027年1月1日〜2027年1月31日）';
+    $contractName = '2027年1月1日〜2027年1月31日 案件A（案件Aの会社）';
     $firstRevision = [
         '2027年2月10日（水） 10:00',
         '山田 <i>太郎</i>',
@@ -970,8 +970,8 @@ test('[U3-2] 契約だけを変える編集でも、前後の契約が履歴に�
     expect(workMonthErrors($html))->toBe([])
         ->and(workMonthSegments())->toBe([[$c->id, '2027-02-02', '09:00:00', '12:00:00']])
         ->and(workMonthTexts($html, '/section//dd'))->toContain(
-            '日付 2027年2月2日（火） 契約 案件B（案件Bの会社、2027年2月1日〜2027年3月31日） 作業開始 9:00 作業終了 12:00',
-            '日付 2027年2月2日（火） 契約 案件C（案件Cの会社、2027年2月1日〜2027年3月31日） 作業開始 9:00 作業終了 12:00',
+            '日付 2027年2月2日（火） 契約 2027年2月1日〜2027年3月31日 案件B（案件Bの会社） 作業開始 9:00 作業終了 12:00',
+            '日付 2027年2月2日（火） 契約 2027年2月1日〜2027年3月31日 案件C（案件Cの会社） 作業開始 9:00 作業終了 12:00',
         );
 
     workMonthCorrect($record, workMonthEditInput($record, ['contract_id' => (string) $a->id, 'work_date' => '2027-01-31', 'reason' => '日付と契約の誤り']));
