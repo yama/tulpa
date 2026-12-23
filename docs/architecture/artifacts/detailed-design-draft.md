@@ -77,8 +77,8 @@
 |------|------|------|
 | `contract_id` | 自分がアクセス可能な契約であること | 権限必須 |
 | `work_date` | 契約期間内であること | 境界条件あり |
-| `started_at` | `ended_at` より前であること | 日跨ぎは未確定 |
-| `ended_at` | `started_at` より後であること |  |
+| `started_at` | `ended_at` と同じか前であること | 日跨ぎは日ごとに分けて入力する（[稼働記録と月次稼働報告](../workflows/work-record-and-report-design.md) の 3.4・3.6） |
+| `ended_at` | `started_at` と同じか後であること | 0 分の区間を許す |
 | `revision_reason` | 修正時は 1 文字以上 | ダミーの最小条件 |
 
 ### 3.7 例外系
