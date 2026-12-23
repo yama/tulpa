@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 // 稼働記録。作業開始から作業終了までの1区間を1件にし、日の合計は区間の和（work-record-and-report-design.md「3.1」）。
@@ -34,6 +35,16 @@ class WorkRecord extends Model
     public function contract(): BelongsTo
     {
         return $this->belongsTo(Contract::class);
+    }
+
+    /**
+     * 修正履歴（1回の修正で1件。直していない記録には無い）
+     *
+     * @return HasMany<WorkRecordRevision, $this>
+     */
+    public function revisions(): HasMany
+    {
+        return $this->hasMany(WorkRecordRevision::class);
     }
 
     /**
@@ -81,7 +92,7 @@ class WorkRecord extends Model
     }
 
     /**
-     * 1件を閉じる画面に要る分だけを、契約と一緒に読む（ExecPlan 015 U2）。契約は、WorkRecordPolicy が見る列と、案件名・クライアント名だけ
+     * 1件の記録の画面（閉じる・見る・直す）に要る分だけを、契約と一緒に読む（ExecPlan 015 U2・U3）。契約は、WorkRecordPolicy が見る列と、期間・案件名・クライアント名だけ
      * （単価などの条件は読まない）
      *
      * @param  Builder<self>  $query
@@ -90,7 +101,7 @@ class WorkRecord extends Model
     protected function withContractNames(Builder $query): void
     {
         $query->select(['id', 'contract_id', 'work_date', 'start_time', 'end_time'])
-            ->with(['contract:id,project_id,engineer_id,contract_party_type', 'contract.project:id,client_id,title', 'contract.project.client:id,name']);
+            ->with(['contract:id,project_id,engineer_id,contract_party_type,start_date,end_date', 'contract.project:id,client_id,title', 'contract.project.client:id,name']);
     }
 
     /**

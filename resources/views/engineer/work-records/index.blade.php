@@ -1,6 +1,7 @@
 {{--
-    「稼働」の画面（ExecPlan 015 U1・U2。work-record-and-report-design.md「3.5」「3.6」）。選んだ月の記録を、契約ごと・日ごとに、
+    「稼働」の画面（ExecPlan 015 U1〜U3。work-record-and-report-design.md「3.5」「3.6」）。選んだ月の記録を、契約ごと・日ごとに、
     区間・日の合計・月の合計で出す。作業終了の無い区間はそのまま示して、作業終了を入れる画面へのリンクを添え、催促しない。
+    終わった区間の時刻は、その記録の画面（修正履歴と、直す画面への入口）へのリンクにする。
     手動入力へのリンクは、記録が増えても狭い画面で送らずに押せるよう、記録の上に置く
 --}}
 @use('App\View\WorkRecordDisplay')
@@ -11,6 +12,9 @@
         <x-section :heading="WorkRecordDisplay::month($month).'の稼働記録'">
             <p><x-link :href="route('engineer.work-records.index', ['month' => WorkRecordDisplay::monthValue($month->subMonth())])">前の月（{{ WorkRecordDisplay::month($month->subMonth()) }}）</x-link></p>
             <p><x-link :href="route('engineer.work-records.index', ['month' => WorkRecordDisplay::monthValue($month->addMonth())])">次の月（{{ WorkRecordDisplay::month($month->addMonth()) }}）</x-link></p>
+            @if ($contracts->isNotEmpty())
+                <p>終わった区間の時刻を押すと、記録を直す画面と修正履歴へ進めます。</p>
+            @endif
             @forelse ($contracts as $contract)
                 <x-card>
                     <x-stack>
@@ -26,9 +30,11 @@
                                 <x-description-list.item :term="WorkRecordDisplay::day($records->first()->work_date)">
                                     @foreach ($records as $record)
                                         <p>
-                                            {{ WorkRecordDisplay::segmentInMonth($record, $today) }}
                                             @if ($record->isInProgress())
+                                                {{ WorkRecordDisplay::segmentInMonth($record, $today) }}
                                                 <x-link :href="route('engineer.work-records.close.edit', $record)">作業終了を入れる</x-link>
+                                            @else
+                                                <x-link :href="route('engineer.work-records.show', $record)">{{ WorkRecordDisplay::segment($record) }}</x-link>
                                             @endif
                                         </p>
                                     @endforeach

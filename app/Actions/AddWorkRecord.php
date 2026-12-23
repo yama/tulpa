@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\DB;
 final class AddWorkRecord
 {
     /**
-     * 日付が契約の期間の外のときの文
+     * 日付が契約の期間の外のときの文（日付か契約を直す CorrectWorkRecord も使う）
      */
     public const OUT_OF_PERIOD = '日付が契約の期間の外です。契約の期間内の日付にしてください。';
 

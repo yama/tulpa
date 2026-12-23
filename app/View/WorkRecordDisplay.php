@@ -58,6 +58,30 @@ final class WorkRecordDisplay
     }
 
     /**
+     * 年の付いた日付の表記（例: 2027年1月30日（土））。月の決まっていない画面で使う
+     */
+    public static function fullDay(CarbonInterface $date): string
+    {
+        return $date->format('Y年').self::day($date);
+    }
+
+    /**
+     * 修正日時の表記（例: 2027年2月10日（水） 10:00）
+     */
+    public static function dateTime(CarbonInterface $time): string
+    {
+        return self::fullDay($time).' '.$time->format('G:i');
+    }
+
+    /**
+     * 時刻の入力欄（type="time"）に入れる値（例: 09:00）。$time は WorkRecord の 'H:i:s' の時刻
+     */
+    public static function timeValue(string $time): string
+    {
+        return substr($time, 0, 5);
+    }
+
+    /**
      * 月の表記（例: 2027年1月）
      */
     public static function month(CarbonInterface $date): string
@@ -84,7 +108,7 @@ final class WorkRecordDisplay
     }
 
     /**
-     * 手動入力の契約の選択肢（id => 「案件名（クライアント名、期間）」。同じ案件の新旧の契約を見分けられるように期間を添える）
+     * 手動入力と編集の契約の選択肢（id => contractName()）
      *
      * @param  Collection<int, Contract>  $contracts  Contract::withNamesInPeriodOrder で読んだもの
      * @return array<int, string>
@@ -93,13 +117,24 @@ final class WorkRecordDisplay
     {
         $options = [];
         foreach ($contracts as $contract) {
-            // 外部キーがあるので、読み込んだ案件とクライアントは必ずある
-            $project = $contract->project ?? throw new LogicException("契約 {$contract->id} の案件が無い");
-            $client = $project->client ?? throw new LogicException("案件 {$project->id} のクライアントが無い");
-            $options[$contract->id] = $project->title.'（'.$client->name.'、'.ContractDisplay::period($contract).'）';
+            $options[$contract->id] = self::contractName($contract);
         }
 
         return $options;
+    }
+
+    /**
+     * 契約の表記（「案件名（クライアント名、期間）」。同じ案件の新旧の契約を見分けられるように期間を添える）
+     *
+     * @param  Contract  $contract  期間・案件名・クライアント名を読んだもの
+     */
+    public static function contractName(Contract $contract): string
+    {
+        // 外部キーがあるので、読み込んだ案件とクライアントは必ずある
+        $project = $contract->project ?? throw new LogicException("契約 {$contract->id} の案件が無い");
+        $client = $project->client ?? throw new LogicException("案件 {$project->id} のクライアントが無い");
+
+        return $project->title.'（'.$client->name.'、'.ContractDisplay::period($contract).'）';
     }
 
     /**

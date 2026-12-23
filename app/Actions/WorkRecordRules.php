@@ -10,7 +10,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
 /**
- * 稼働記録の操作（StartWork・EndWork・AddWorkRecord・CloseWorkRecord）が共通で使う、時刻の扱いとロック（ExecPlan 013 U2、015）
+ * 稼働記録の操作（StartWork・EndWork・AddWorkRecord・CloseWorkRecord・CorrectWorkRecord）が共通で使う、時刻の扱いとロック（ExecPlan 013 U2、015）
  *
  * - 日付と時刻は、呼ぶ側が受け付けた時点で1回だけ求めた $now から、日本時間（アプリの時間帯）で決める。秒は捨てて分にする
  * - ロックは契約の操作（ContractRules）と同じ順で、エンジニアの行を lockForUpdate() してから、契約と稼働記録を読む。
@@ -106,7 +106,7 @@ final class WorkRecordRules
      *
      * @throws WorkRecordRuleViolationException 本人の、エンジニアが当事者の組み合わせの契約でない
      */
-    private static function loadOwnContract(Engineer $engineer, int $contractId): Contract
+    public static function loadOwnContract(Engineer $engineer, int $contractId): Contract
     {
         $current = Contract::query()
             ->whereKey($contractId)

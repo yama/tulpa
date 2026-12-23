@@ -27,6 +27,16 @@ final class WorkRecordRequest extends FormRequest
      */
     public function rules(): array
     {
+        return self::segmentRules();
+    }
+
+    /**
+     * 区間の4つの欄の規則（手動入力と、記録済みの値を直す CorrectWorkRecordRequest で共通）
+     *
+     * @return array<string, list<string>>
+     */
+    public static function segmentRules(): array
+    {
         return [
             'contract_id' => ['bail', 'required', 'integer'],
             'work_date' => ContractRequest::DATE_RULES,
@@ -60,6 +70,16 @@ final class WorkRecordRequest extends FormRequest
      */
     public function messages(): array
     {
+        return self::segmentMessages();
+    }
+
+    /**
+     * 区間の4つの欄の誤りの文（segmentRules と同じく共通）
+     *
+     * @return array<string, string>
+     */
+    public static function segmentMessages(): array
+    {
         return [
             'contract_id.required' => '契約を選んでください。',
             'contract_id.integer' => '契約は選択肢から選んでください。',
@@ -72,6 +92,16 @@ final class WorkRecordRequest extends FormRequest
      * @return array<string, string>
      */
     public function attributes(): array
+    {
+        return self::segmentAttributes();
+    }
+
+    /**
+     * 区間の4つの欄の名前（segmentRules と同じく共通）
+     *
+     * @return array<string, string>
+     */
+    public static function segmentAttributes(): array
     {
         return [
             'contract_id' => '契約',

@@ -14,6 +14,7 @@ use App\Http\Controllers\Engineer\HomeController as EngineerHomeController;
 use App\Http\Controllers\Engineer\ManualWorkRecordController;
 use App\Http\Controllers\Engineer\WorkEndController;
 use App\Http\Controllers\Engineer\WorkRecordCloseController;
+use App\Http\Controllers\Engineer\WorkRecordDetailController;
 use App\Http\Controllers\Engineer\WorkRecordMonthController;
 use App\Http\Controllers\Engineer\WorkStartController;
 use App\Http\Controllers\HomeController;
@@ -92,6 +93,11 @@ Route::middleware('auth')->group(function () {
         // 作業終了の無い区間を、作業終了だけを入れて閉じる（ExecPlan 015 U2）。本人の記録でなければ 404（WorkRecordPolicy::update）
         Route::get('/engineer/work-records/{workRecord}/close', [WorkRecordCloseController::class, 'edit'])->whereNumber('workRecord')->name('engineer.work-records.close.edit');
         Route::put('/engineer/work-records/{workRecord}/close', [WorkRecordCloseController::class, 'update'])->whereNumber('workRecord')->name('engineer.work-records.close.update');
+        // 1件の記録と修正履歴を見て、記録済みの値を理由付きで直す（ExecPlan 015 U3）。本人の記録でなければ 404（WorkRecordPolicy）。
+        // 記録は消さない（work-record-and-report-design.md「8.2」）ので、削除のルートは作らない。修正履歴を変えるルートも作らない
+        Route::get('/engineer/work-records/{workRecord}', [WorkRecordDetailController::class, 'show'])->whereNumber('workRecord')->name('engineer.work-records.show');
+        Route::get('/engineer/work-records/{workRecord}/edit', [WorkRecordDetailController::class, 'edit'])->whereNumber('workRecord')->name('engineer.work-records.edit');
+        Route::put('/engineer/work-records/{workRecord}', [WorkRecordDetailController::class, 'update'])->whereNumber('workRecord')->name('engineer.work-records.update');
         // 本人の契約（ExecPlan 011 U8）。agent_client とほかのエンジニアの契約は、詳細で 404（ContractPolicy::view）
         Route::get('/engineer/contracts', [EngineerContractController::class, 'index'])->name('engineer.contracts.index');
         Route::get('/engineer/contracts/{contract}', [EngineerContractController::class, 'show'])->name('engineer.contracts.show');
