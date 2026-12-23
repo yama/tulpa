@@ -16,8 +16,9 @@ use Illuminate\Support\Facades\DB;
  * 判定の順（どれかに当たれば、何も変えずに WorkRecordRuleViolationException を投げる）:
  * 1. 本人の、エンジニアが当事者の組み合わせの契約でない（WorkRecordRules::NOT_OWN）
  * 2. 今日が契約の期間の外（project-contract-lifecycle.md「6.1」〜「6.3」。新しい記録は足さない）
- * 3. その契約の今日の区間が作業中（2回押し。区間は1件のまま）
- * 4. 別の契約の今日の区間が作業中（重なりの拒否。前日以前の作業中の区間は数えない）
+ * 3. 今月の稼働報告が提出済みか確認済み（WorkRecordRules::assertMonthNotFixed）
+ * 4. その契約の今日の区間が作業中（2回押し。区間は1件のまま）
+ * 5. 別の契約の今日の区間が作業中（重なりの拒否。前日以前の作業中の区間は数えない）
  *
  * 作業終了の後の再開、前日の作業中の区間があるときも、新しい区間を作る。ロックと時刻の扱いは WorkRecordRules
  */
@@ -54,6 +55,8 @@ final class StartWork
             if (! $current->coversDay($day)) {
                 throw new WorkRecordRuleViolationException(self::OUT_OF_PERIOD);
             }
+
+            WorkRecordRules::assertMonthNotFixed($current->id, $day);
 
             $open = WorkRecord::query()->ofEngineer($engineer)->onDay($day)->inProgress()
                 ->first(['work_records.id', 'work_records.contract_id']);

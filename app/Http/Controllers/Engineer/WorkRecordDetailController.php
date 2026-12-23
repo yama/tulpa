@@ -38,18 +38,25 @@ final class WorkRecordDetailController extends WorkRecordController
 
             return view('engineer.work-records.show', [
                 'record' => $record,
+                'fixedReason' => self::fixedReason($record),
                 'revisions' => $record->revisions()->withNamesNewestFirst()->get(),
             ]);
         });
     }
 
     /**
-     * 作業終了の無い区間は直せないので、誤りの文を添えて、作業終了を入れる画面へ送る
+     * 提出済み・確認済みの月の記録には、欄の代わりに理由を出す（ExecPlan 016 U2）。作業終了の無い区間は直せないので、誤りの文を添えて、作業終了を入れる画面へ送る
      */
     public function edit(Request $request, string $workRecord): View|RedirectResponse
     {
         $record = WorkRecord::query()->withContractNames()->findOrFail($workRecord);
         Gate::authorize('update', $record);
+
+        $fixedReason = self::fixedReason($record);
+
+        if ($fixedReason !== null) {
+            return view('engineer.work-records.not-editable', ['heading' => '記録を直す', 'record' => $record, 'reason' => $fixedReason]);
+        }
 
         if ($record->isInProgress()) {
             return redirect()->route('engineer.work-records.close.edit', $record)

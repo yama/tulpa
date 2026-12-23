@@ -60,6 +60,16 @@ class Contract extends Model
     }
 
     /**
+     * 契約の月次稼働報告（1か月1件。提出した月だけ）
+     *
+     * @return HasMany<WorkReport, $this>
+     */
+    public function workReports(): HasMany
+    {
+        return $this->hasMany(WorkReport::class);
+    }
+
+    /**
      * エンジニア本人に見せる契約（そのエンジニアの、エンジニアが当事者の組み合わせの契約。agent_client を除く）に絞る
      * （access-control-and-roles.md「4」の補足。ExecPlan 011 U8 の本人の契約の一覧）。1件を見てよいかは ContractPolicy::view が決める
      *
@@ -124,6 +134,20 @@ class Contract extends Model
                 ->inMonth($month)
                 ->orderBy('work_date')
                 ->inStartOrder()]);
+    }
+
+    /**
+     * 契約ごとの $month（日本時間の月の中の日付）の月の稼働報告（無いか1件）を、状態と合計だけ一緒に読む（ExecPlan 016 U2・U3）。
+     * 読んだ報告は workReports の関連に入る
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function withWorkReportIn(Builder $query, CarbonImmutable $month): void
+    {
+        $query->with(['workReports' => fn (HasMany $reports) => $reports
+            ->select(['id', 'contract_id', 'target_month', 'status', 'total_minutes'])
+            ->forMonth($month)]);
     }
 
     /**

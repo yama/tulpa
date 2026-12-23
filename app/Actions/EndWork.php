@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\DB;
  * 判定の順（どれかに当たれば、何も変えずに WorkRecordRuleViolationException を投げる）:
  * 1. 本人の、エンジニアが当事者の組み合わせの契約でない（WorkRecordRules::NOT_OWN）
  * 2. その契約の今日の作業中の区間が無い（2回押しの2つ目と、期間外で作業中の区間が無い契約も同じ文）
+ * 3. 今月の稼働報告が提出済みか確認済み（WorkRecordRules::assertMonthNotFixed）
  *
  * ロックと時刻の扱いは WorkRecordRules
  */
@@ -50,6 +51,8 @@ final class EndWork
             if ($open === null) {
                 throw new WorkRecordRuleViolationException(self::NOT_STARTED);
             }
+
+            WorkRecordRules::assertMonthNotFixed($current->id, $day);
 
             $open->end_time = max($open->start_time, $time);
             $open->save();

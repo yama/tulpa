@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Engineer;
 use App\Http\Controllers\Controller;
 use App\Models\Contract;
 use App\Models\User;
+use App\View\WorkReportDisplay;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -51,16 +53,23 @@ final class ContractController extends Controller
      */
     public function show(string $contract): View
     {
-        $model = Contract::query()->findOrFail($contract, self::SHOW_COLUMNS);
-        Gate::authorize('view', $model);
+        // 契約の判定・記録・報告を同じ時点で読む（WorkReportController::show と同じ理由）
+        $model = DB::transaction(function () use ($contract): Contract {
+            $model = Contract::query()->findOrFail($contract, self::SHOW_COLUMNS);
+            Gate::authorize('view', $model);
 
-        $model->load([
-            'project' => fn ($query) => $query->select(['id', 'client_id', 'title', 'description', 'skills', 'location', 'utilization_rate']),
-            'project.client' => fn ($query) => $query->select(['id', 'name']),
-        ]);
+            return $model->load([
+                'project' => fn ($query) => $query->select(['id', 'client_id', 'title', 'description', 'skills', 'location', 'utilization_rate']),
+                'project.client' => fn ($query) => $query->select(['id', 'name']),
+                // 月ごとの稼働報告の状態と合計に使う（ExecPlan 016 U1）
+                'workRecords' => fn ($query) => $query->select(['id', 'contract_id', 'work_date', 'start_time', 'end_time']),
+                'workReports' => fn ($query) => $query->select(['id', 'contract_id', 'target_month', 'status', 'total_minutes']),
+            ]);
+        });
 
         return view('engineer.contracts.show', [
             'contract' => $model,
+            'reportMonths' => WorkReportDisplay::months($model),
             // 続きの契約は同じ組み合わせ（エンジニアが当事者の組み合わせ）・同じエンジニアなので、本人に見せてよい
             'following' => $model->followingContract(),
         ]);

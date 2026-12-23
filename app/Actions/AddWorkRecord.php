@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\DB;
  * 1. 作業終了が作業開始より前（同じ時刻は 0 分の区間として通す）、または今より後（WorkRecordRules::assertFinishedSegment）
  * 2. 本人の、エンジニアが当事者の組み合わせの契約でない（無い契約も同じ文。WorkRecordRules::NOT_OWN）
  * 3. 日付が契約の期間の外（契約が今日終わっているかは見ない）
- * 4. 契約・日付・作業開始・作業終了がすべて同じ区間がある（2回押し。一部だけ重なる区間は通す）
+ * 4. その月の稼働報告が提出済みか確認済み（WorkRecordRules::assertMonthNotFixed）
+ * 5. 契約・日付・作業開始・作業終了がすべて同じ区間がある（2回押し。一部だけ重なる区間は通す）
  *
  * ロックと時刻の扱いは WorkRecordRules
  */
@@ -51,6 +52,8 @@ final class AddWorkRecord
             if (! $contract->coversDay($workDate)) {
                 throw new WorkRecordRuleViolationException(self::OUT_OF_PERIOD);
             }
+
+            WorkRecordRules::assertMonthNotFixed($contract->id, $workDate);
 
             if ($contract->workRecords()->onDay($workDate)->where('start_time', $startTime)->where('end_time', $endTime)->exists()) {
                 throw new WorkRecordRuleViolationException(self::DUPLICATE);

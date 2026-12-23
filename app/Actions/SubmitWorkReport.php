@@ -1,0 +1,148 @@
+<?php
+
+namespace App\Actions;
+
+use App\Enums\WorkReportStatus;
+use App\Exceptions\WorkRecordRuleViolationException;
+use App\Models\Engineer;
+use App\Models\WorkRecord;
+use App\Models\WorkReport;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use LogicException;
+
+/**
+ * 契約の1か月分の稼働を、月次稼働報告として提出する（ExecPlan 016 U1。work-record-and-report-design.md「5.3」「5.4」、open-questions.md「2.2」「7.17」）。
+ * 合計（分）と提出日時を入れた報告の行を、提出済みで1件作る。差し戻された月の再提出は、この操作では受け付けない（行があれば拒否する）
+ *
+ * 判定の順（どれかに当たれば、何も変えずに WorkRecordRuleViolationException を投げる）:
+ * 1. 本人の、エンジニアが当事者の組み合わせの契約でない（WorkRecordRules::NOT_OWN）
+ * 2. 報告がもうある・記録が1件も無い・作業終了の無い記録が残る（rejection()）
+ * 3. 画面を開いた時点の記録（openedKey()）と違う。提出すると直せないので、見ていない内容を固定しない
+ *
+ * 月の途中か、記録が契約の期間内かは見ない（期間外は確定のときに見る。同「5.3」）。ロックの扱いは WorkRecordRules
+ */
+final class SubmitWorkReport
+{
+    /**
+     * 報告がもうあるときの文（2回押しの2つ目もこの文になる。1つ目は提出済み）
+     */
+    public const ALREADY_SUBMITTED = 'この月の稼働報告は、すでに提出されています。状態と合計を確かめてください。';
+
+    /**
+     * 記録が1件も無いときの文
+     */
+    public const NO_RECORDS = 'この月には稼働記録が無いので、稼働報告を提出できません。';
+
+    /**
+     * 作業終了の無い記録が残るときの文（どの記録かは画面が示す）
+     */
+    public const NOT_ENDED = '作業終了の無い記録があるので、稼働報告を提出できません。作業終了を入れてから提出してください。';
+
+    /**
+     * 画面を開いた後に、その月の記録が変わっていたときの文
+     */
+    public const STALE = '画面を開いた後に、この月の稼働記録が変わっています。今の内容を確かめて、もう一度提出してください。';
+
+    /**
+     * @param  CarbonImmutable  $month  対象月の中の日付
+     * @param  string  $openedKey  画面を開いた時点の記録（openedKey()）
+     * @param  CarbonImmutable  $now  呼ぶ側が受け付けた時点で1回だけ求めた今の時刻
+     *
+     * @throws WorkRecordRuleViolationException 規則に反した
+     */
+    public function handle(Engineer $engineer, int $contractId, CarbonImmutable $month, string $openedKey, CarbonImmutable $now): WorkReport
+    {
+        return DB::transaction(function () use ($engineer, $contractId, $month, $openedKey, $now): WorkReport {
+            $contract = WorkRecordRules::lockAndLoadOwnContract($engineer, $contractId);
+            $records = self::records($contract->id, $month);
+            $rejection = self::rejection(self::report($contract->id, $month), $records);
+
+            if ($rejection !== null) {
+                throw new WorkRecordRuleViolationException($rejection);
+            }
+
+            if ($openedKey !== self::openedKey($records)) {
+                throw new WorkRecordRuleViolationException(self::STALE);
+            }
+
+            $minutes = WorkRecordRules::totalMinutes($records);
+
+            if ($minutes < 0) {
+                throw new LogicException("契約 {$contract->id} の {$month->format('Y-m')} の合計が負になる（作業終了が作業開始より前の区間がある）");
+            }
+
+            $report = new WorkReport;
+            $report->contract_id = $contract->id;
+            $report->target_month = ContractRules::attribute($month->startOfMonth());
+            $report->status = WorkReportStatus::Submitted;
+            $report->total_minutes = $minutes;
+            $report->submitted_at = ContractRules::attribute($now->setTimezone(date_default_timezone_get()));
+            $report->save();
+
+            return $report;
+        });
+    }
+
+    /**
+     * 契約の月の報告（無ければ null）。画面と操作が同じものを読む
+     */
+    public static function report(int $contractId, CarbonImmutable $month): ?WorkReport
+    {
+        return WorkReport::query()
+            ->where('contract_id', $contractId)
+            ->forMonth($month)
+            ->first(['id', 'contract_id', 'target_month', 'status', 'total_minutes', 'submitted_at']);
+    }
+
+    /**
+     * 契約の月の記録を、最後の修正履歴の id と一緒に、日付と開始の順に読む。画面と操作が同じものを読む
+     *
+     * @return Collection<int, WorkRecord>
+     */
+    public static function records(int $contractId, CarbonImmutable $month): Collection
+    {
+        return WorkRecord::query()
+            ->select(['id', 'contract_id', 'work_date', 'start_time', 'end_time'])
+            ->withMax('revisions', 'id')
+            ->where('contract_id', $contractId)
+            ->inMonth($month)
+            ->orderBy('work_date')
+            ->inStartOrder()
+            ->get()
+            ->toBase();
+    }
+
+    /**
+     * 提出できない理由（提出できるなら null）。画面が提出のボタンを出すかも、これで決める
+     *
+     * @param  Collection<int, WorkRecord>  $records  records() で読んだもの
+     */
+    public static function rejection(?WorkReport $report, Collection $records): ?string
+    {
+        return match (true) {
+            $report !== null => self::ALREADY_SUBMITTED,
+            $records->isEmpty() => self::NO_RECORDS,
+            $records->contains(fn (WorkRecord $record): bool => $record->isInProgress()) => self::NOT_ENDED,
+            default => null,
+        };
+    }
+
+    /**
+     * 画面を開いた時点の記録を表す文字列。記録ごとの id・最後の修正履歴の id・今の値から作るので、記録の増減と、直した後に元の値へ
+     * 戻ったことも見分ける（CorrectWorkRecord::openedKey と同じ考え方。1か月分は長いのでハッシュにする）
+     *
+     * @param  Collection<int, WorkRecord>  $records  records() で読んだもの
+     */
+    public static function openedKey(Collection $records): string
+    {
+        return hash('sha256', json_encode($records->map(fn (WorkRecord $record): array => [
+            $record->id,
+            $record->getAttribute('revisions_max_id'),
+            $record->work_date->toDateString(),
+            $record->start_time,
+            $record->end_time,
+        ])->values()->all(), JSON_THROW_ON_ERROR));
+    }
+}

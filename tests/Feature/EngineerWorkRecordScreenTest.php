@@ -524,9 +524,11 @@ test('[U1-6] 月の画面には、本人の選んだ月の記録だけが、契�
             ['手動入力', route('engineer.work-records.create')],
             ['前の月（2026年12月）', route('engineer.work-records.index', ['month' => '2026-12'])],
             ['次の月（2027年2月）', route('engineer.work-records.index', ['month' => '2027-02'])],
+            ['2027年1月の稼働報告', route('engineer.contracts.work-reports.show', [$a, '2027-01'])],
             ['9:05〜10:00', workMonthRecordUrl(WorkRecord::query()->where('start_time', '09:05:00')->sole())],
             ['作業終了を入れる', workMonthCloseUrl(WorkRecord::query()->where('start_time', '13:00:00')->sole())],
             ['9:00〜12:00', workMonthRecordUrl(WorkRecord::query()->where('work_date', '2027-01-31')->sole())],
+            ['2027年1月の稼働報告', route('engineer.contracts.work-reports.show', [$c, '2027-01'])],
             ['9:00〜10:30', workMonthRecordUrl(WorkRecord::query()->where('end_time', '10:30:00')->sole())],
         ]);
 
@@ -857,7 +859,8 @@ test('[U2-5] 作業終了を入れる操作は、自分のトランザクショ�
         ->and($queries[0][1] ?? null)->toBe([$engineer->id])
         ->and($sql[1] ?? '')->toStartWith('select')->toContain('from `work_records`')
         ->and($sql[2] ?? '')->toStartWith('select')->toContain('from `contracts`')
-        ->and($sql[3] ?? '')->toStartWith('update `work_records`')
+        ->and($sql[3] ?? '')->toStartWith('select')->toContain('from `work_reports`')
+        ->and($sql[4] ?? '')->toStartWith('update `work_records`')
         ->and(array_filter($sql, fn (string $query): bool => str_contains($query, 'for update')))->toHaveCount(1);
 });
 
@@ -1255,10 +1258,12 @@ test('[U3-6] 直す操作は、自分のトランザクションだけを始め�
         ->and($queries[0][1] ?? null)->toBe([$engineer->id])
         ->and($sql[1] ?? '')->toStartWith('select')->toContain('from `work_records`')
         ->and($sql[2] ?? '')->toStartWith('select')->toContain('from `contracts`')
-        ->and($sql[3] ?? '')->toStartWith('select')->toContain('from `work_record_revisions`')
-        ->and($sql[4] ?? '')->toStartWith('select')->toContain('from `contracts`')
-        ->and($sql[5] ?? '')->toStartWith('insert into `work_record_revisions`')
-        ->and($sql[6] ?? '')->toStartWith('update `work_records`')
+        ->and($sql[3] ?? '')->toStartWith('select')->toContain('from `work_reports`')
+        ->and($sql[4] ?? '')->toStartWith('select')->toContain('from `work_record_revisions`')
+        ->and($sql[5] ?? '')->toStartWith('select')->toContain('from `contracts`')
+        ->and($sql[6] ?? '')->toStartWith('select')->toContain('from `work_reports`')
+        ->and($sql[7] ?? '')->toStartWith('insert into `work_record_revisions`')
+        ->and($sql[8] ?? '')->toStartWith('update `work_records`')
         ->and(array_filter($sql, fn (string $query): bool => str_contains($query, 'for update')))->toHaveCount(1);
 });
 

@@ -16,6 +16,7 @@ use App\Http\Controllers\Engineer\WorkEndController;
 use App\Http\Controllers\Engineer\WorkRecordCloseController;
 use App\Http\Controllers\Engineer\WorkRecordDetailController;
 use App\Http\Controllers\Engineer\WorkRecordMonthController;
+use App\Http\Controllers\Engineer\WorkReportController;
 use App\Http\Controllers\Engineer\WorkStartController;
 use App\Http\Controllers\HomeController;
 use App\Http\Middleware\EnsureUserHasRole;
@@ -101,6 +102,9 @@ Route::middleware('auth')->group(function () {
         // 本人の契約（ExecPlan 011 U8）。agent_client とほかのエンジニアの契約は、詳細で 404（ContractPolicy::view）
         Route::get('/engineer/contracts', [EngineerContractController::class, 'index'])->name('engineer.contracts.index');
         Route::get('/engineer/contracts/{contract}', [EngineerContractController::class, 'show'])->name('engineer.contracts.show');
+        // 契約の1か月分の稼働報告を確かめて提出する（ExecPlan 016 U1）。{month} は 2027-01 の形（ほかは 404）。本人の契約でなければ 404（WorkReportPolicy）
+        Route::get('/engineer/contracts/{contract}/work-reports/{month}', [WorkReportController::class, 'show'])->whereNumber('contract')->name('engineer.contracts.work-reports.show');
+        Route::post('/engineer/contracts/{contract}/work-reports/{month}', [WorkReportController::class, 'store'])->whereNumber('contract')->name('engineer.contracts.work-reports.store');
         Route::view('/engineer/profile', 'placeholder', ['heading' => 'プロフィール'])->name('engineer.profile');
     });
 

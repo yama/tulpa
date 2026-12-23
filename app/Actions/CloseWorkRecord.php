@@ -18,7 +18,8 @@ use Illuminate\Support\Facades\DB;
  * 判定の順（どれかに当たれば、何も変えずに WorkRecordRuleViolationException を投げる）:
  * 1. 本人の、エンジニアが当事者の組み合わせの契約の区間でない（WorkRecordRules::NOT_OWN）
  * 2. 作業終了が既にある（2回押しの2つ目も同じ文）
- * 3. 作業終了が作業開始より前か、今より後（WorkRecordRules::assertFinishedSegment）
+ * 3. その月の稼働報告が提出済みか確認済み（WorkRecordRules::assertMonthNotFixed）
+ * 4. 作業終了が作業開始より前か、今より後（WorkRecordRules::assertFinishedSegment）
  *
  * ロックと時刻の扱いは WorkRecordRules
  */
@@ -46,6 +47,7 @@ final class CloseWorkRecord
                 throw new WorkRecordRuleViolationException(self::ALREADY_ENDED);
             }
 
+            WorkRecordRules::assertMonthNotFixed($current->contract_id, $current->work_date);
             WorkRecordRules::assertFinishedSegment($current->work_date, $current->start_time, $endTime, $now);
 
             $current->end_time = $endTime;

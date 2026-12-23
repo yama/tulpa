@@ -2,6 +2,7 @@
     エンジニア本人の契約の詳細（ExecPlan 011 U8。requirements.md「5.2.3」、project-contract-lifecycle.md「4.3」「4.4」）。
     契約の条件・次回更新日・続きを始められる日と、案件の項目のうちエンジニアに見せるもの（案件名・クライアント名・概要・必要スキル・勤務地・
     稼働率。access-control-and-roles.md「4」の補足）だけを出す。単価レンジ・案件の状態・クライアントの住所と社内用メモは出さない。
+    稼働記録か稼働報告のある月を新しい順に並べ、月の稼働報告の画面へ進める（ExecPlan 016 U1）。
     エージェント向けの詳細（agent.contracts.show）とは別のビューにし、条件の変更・途中終了・修正と、エージェント向けの画面へのリンクを置かない
 --}}
 @php($heading = \App\View\ContractDisplay::projectHeading($contract))
@@ -23,6 +24,18 @@
                 @endif
             </x-description-list>
         </x-card>
+
+        <x-section heading="稼働報告">
+            <x-table :headings="['対象月', '状態', '合計']" empty="稼働記録のある月はまだありません。">
+                @foreach ($reportMonths as $row)
+                    <tr>
+                        <td><x-link :href="route('engineer.contracts.work-reports.show', [$contract, \App\View\WorkRecordDisplay::monthValue($row['month'])])">{{ \App\View\WorkRecordDisplay::month($row['month']) }}</x-link></td>
+                        <td>{{ $row['statusLabel'] }}</td>
+                        <td>{{ $row['total'] }}</td>
+                    </tr>
+                @endforeach
+            </x-table>
+        </x-section>
 
         <x-section heading="案件">
             <x-card>
