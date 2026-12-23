@@ -77,7 +77,7 @@ class Contract extends Model
      * 組み合わせの契約（visibleToEngineer）のうち、$today を期間に含む契約（稼働中。project-contract-lifecycle.md「4.3」）と、
      * $today の作業中の区間を持つ契約（途中終了・条件の変更で期間外になっても作業終了で閉じられるように。open-questions.md「7.15」）。
      * 前日以前の作業中の区間は数えない。$today は日本時間の今日で、呼ぶ側が求めて渡す。
-     * 読む列は画面に出す分だけ（契約の id・期間、案件名、クライアント名）で、単価などの条件は読まない。開始日の順に並べる。
+     * 読む列と並びは withNamesInPeriodOrder()。
      * 稼働中か（期間外で作業中の区間だけを持つか）は coversDay() で分ける
      *
      * @param  Builder<self>  $query
@@ -91,10 +91,39 @@ class Contract extends Model
             ->where(fn (Builder $shown) => $shown
                 ->where(fn (Builder $active) => $active->where('start_date', '<=', $date)->where('end_date', '>=', $date))
                 ->orWhereHas('workRecords', fn (Builder $records) => $records->onDay($today)->inProgress()))
-            ->select(['contracts.id', 'contracts.project_id', 'contracts.start_date', 'contracts.end_date'])
+            ->withNamesInPeriodOrder();
+    }
+
+    /**
+     * エンジニアの稼働記録の画面（ホーム・「稼働」・手動入力）に出す分だけを読み（契約の id・期間、案件名、クライアント名。単価などの条件は
+     * 読まない）、開始日の順に並べる（ExecPlan 013 U1、015 U1）
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function withNamesInPeriodOrder(Builder $query): void
+    {
+        $query->select(['contracts.id', 'contracts.project_id', 'contracts.start_date', 'contracts.end_date'])
             ->with(['project:id,client_id,title', 'project.client:id,name'])
             ->orderBy('contracts.start_date')
             ->orderBy('contracts.id');
+    }
+
+    /**
+     * $month（日本時間の月の中の日付）の月に区間のある契約に絞り、その月の区間を日付と開始の順に一緒に読む（ExecPlan 015 U1）。
+     * 読んだ区間は workRecords の関連に入る
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function withWorkRecordsIn(Builder $query, CarbonImmutable $month): void
+    {
+        $query->whereHas('workRecords', fn (Builder $records) => $records->inMonth($month))
+            ->with(['workRecords' => fn (HasMany $records) => $records
+                ->select(['id', 'contract_id', 'work_date', 'start_time', 'end_time'])
+                ->inMonth($month)
+                ->orderBy('work_date')
+                ->inStartOrder()]);
     }
 
     /**

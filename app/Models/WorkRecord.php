@@ -10,10 +10,11 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 // 稼働記録。作業開始から作業終了までの1区間を1件にし、日の合計は区間の和（work-record-and-report-design.md「3.1」）。
-// 作業開始・作業終了の操作（app/Actions）だけで作り変えるので、一括代入できる列を持たない（ExecPlan 013 U1）。
+// 稼働記録の操作（app/Actions）だけで作り変えるので、一括代入できる列を持たない（ExecPlan 013 U1）。
 // start_time・end_time は日本時間の 'H:i:s' の文字列で、秒は 00。end_time が null なら作業中
 /**
  * キャストした値（Larastan はマイグレーションから文字列と読むので、型を明示する）
@@ -37,6 +38,16 @@ class WorkRecord extends Model
     }
 
     /**
+     * 修正履歴（1回の修正で1件。直していない記録には無い）
+     *
+     * @return HasMany<WorkRecordRevision, $this>
+     */
+    public function revisions(): HasMany
+    {
+        return $this->hasMany(WorkRecordRevision::class);
+    }
+
+    /**
      * $day（日本時間の日付。呼ぶ側が求めて渡す）の区間に絞る
      *
      * @param  Builder<self>  $query
@@ -45,6 +56,17 @@ class WorkRecord extends Model
     protected function onDay(Builder $query, CarbonImmutable $day): void
     {
         $query->where('work_date', $day->toDateString());
+    }
+
+    /**
+     * $month（日本時間の月の中の日付）の月の区間に絞る
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function inMonth(Builder $query, CarbonImmutable $month): void
+    {
+        $query->whereBetween('work_date', [$month->startOfMonth()->toDateString(), $month->endOfMonth()->toDateString()]);
     }
 
     /**
@@ -67,6 +89,19 @@ class WorkRecord extends Model
     protected function ofEngineer(Builder $query, Engineer $engineer): void
     {
         $query->whereHas('contract', fn (Builder $contracts) => $contracts->where('engineer_id', $engineer->id));
+    }
+
+    /**
+     * 1件の記録の画面（閉じる・見る・直す）に要る分だけを、契約と一緒に読む（ExecPlan 015 U2・U3）。契約は、WorkRecordPolicy が見る列と、期間・案件名・クライアント名だけ
+     * （単価などの条件は読まない）
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function withContractNames(Builder $query): void
+    {
+        $query->select(['id', 'contract_id', 'work_date', 'start_time', 'end_time'])
+            ->with(['contract:id,project_id,engineer_id,contract_party_type,start_date,end_date', 'contract.project:id,client_id,title', 'contract.project.client:id,name']);
     }
 
     /**

@@ -19,7 +19,6 @@ use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Schema;
 
 use function Pest\Laravel\travelTo;
 
@@ -106,7 +105,7 @@ function expectWorkActionRejected(Closure $operation, string $message): void
         ->and(workActionRows())->toBe($before);
 }
 
-test('[U2-1] 1月15日 9時0分の作業開始で作業中の区間が1件でき、12時0分の作業終了で終了 12:00 が入る。修正履歴のテーブルは無い', function () {
+test('[U2-1] 1月15日 9時0分の作業開始で作業中の区間が1件でき、12時0分の作業終了で終了 12:00 が入る。修正履歴は残らない', function () {
     $engineer = Engineer::factory()->createOne();
     $contract = workActionContract($engineer);
 
@@ -122,7 +121,7 @@ test('[U2-1] 1月15日 9時0分の作業開始で作業中の区間が1件でき
     expect($ended->id)->toBe($started->id)
         ->and($ended->isInProgress())->toBeFalse()
         ->and(workActionRows())->toBe([[$started->id, $contract->id, '2027-01-15', '09:00:00', '12:00:00']])
-        ->and(Schema::hasTable('work_record_revisions'))->toBeFalse();
+        ->and(DB::table('work_record_revisions')->count())->toBe(0);
 });
 
 test('[U2-2] 9時0分59秒の作業開始は 9:00、12時0分59秒の作業終了は 12:00 で保存される（区間ごとに秒を切り捨てる）', function () {

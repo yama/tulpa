@@ -4,14 +4,23 @@ namespace App\View;
 
 use App\Models\Contract;
 use App\Models\WorkRecord;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
+use LogicException;
 
 /**
- * 稼働記録の画面に出す値（ExecPlan 013 U3）。時刻・区間・日の合計の表記を返す
+ * 稼働記録の画面に出す値（ExecPlan 013 U3、015）。日付・時刻・区間・合計の表記と、契約の選択肢を返す
  */
 final class WorkRecordDisplay
 {
     /** 操作が稼働記録の規則に反して拒否したときの誤りの文のキー（欄に結び付かない誤り） */
     public const RULE_ERROR = 'work_record';
+
+    /** 今日の作業終了の無い区間の表記 */
+    private const IN_PROGRESS = '作業中';
+
+    /** 曜日の文字（CarbonInterface::dayOfWeek の順） */
+    private const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
     /**
      * 時刻の表記（例: 9:00）。$time は WorkRecord の 'H:i:s' の時刻
@@ -26,20 +35,122 @@ final class WorkRecordDisplay
      */
     public static function segment(WorkRecord $record): string
     {
-        return self::time($record->start_time).'〜'.($record->end_time === null ? '作業中' : self::time($record->end_time));
+        return self::time($record->start_time).'〜'.($record->end_time === null ? self::IN_PROGRESS : self::time($record->end_time));
     }
 
     /**
-     * 読み込んだ区間（Contract::withWorkRecordsOn）の合計の表記（例: 8時間0分）。終わった区間の和で、作業中の区間があれば数えていないと添える
+     * 「稼働」の画面の区間の表記。今日より前の日の作業終了の無い区間は、今は作業中でないので「9:00〜（作業終了なし）」と事実だけを出す。
+     * ほかは segment() と同じ
      */
-    public static function total(Contract $contract): string
+    public static function segmentInMonth(WorkRecord $record, CarbonInterface $today): string
+    {
+        return $record->isInProgress() && $record->work_date->toDateString() < $today->toDateString()
+            ? self::time($record->start_time).'〜（作業終了なし）'
+            : self::segment($record);
+    }
+
+    /**
+     * 日付の表記（例: 1月30日（土））
+     */
+    public static function day(CarbonInterface $date): string
+    {
+        return $date->format('n月j日').'（'.self::WEEKDAYS[$date->dayOfWeek].'）';
+    }
+
+    /**
+     * 年の付いた日付の表記（例: 2027年1月30日（土））。月の決まっていない画面で使う
+     */
+    public static function fullDay(CarbonInterface $date): string
+    {
+        return $date->format('Y年').self::day($date);
+    }
+
+    /**
+     * 修正日時の表記（例: 2027年2月10日（水） 10:00）
+     */
+    public static function dateTime(CarbonInterface $time): string
+    {
+        return self::fullDay($time).' '.$time->format('G:i');
+    }
+
+    /**
+     * 時刻の入力欄（type="time"）に入れる値（例: 09:00）。$time は WorkRecord の 'H:i:s' の時刻
+     */
+    public static function timeValue(string $time): string
+    {
+        return substr($time, 0, 5);
+    }
+
+    /**
+     * 月の表記（例: 2027年1月）
+     */
+    public static function month(CarbonInterface $date): string
+    {
+        return $date->format('Y年n月');
+    }
+
+    /**
+     * 「稼働」の画面の month に渡す値（例: 2027-01）
+     */
+    public static function monthValue(CarbonInterface $date): string
+    {
+        return $date->format('Y-m');
+    }
+
+    /**
+     * 読み込んだ区間（Contract::withWorkRecordsIn）を日ごとに分ける（日付の順。日の中は開始の順）
+     *
+     * @return Collection<string, Collection<int, WorkRecord>>
+     */
+    public static function byDay(Contract $contract): Collection
+    {
+        return $contract->workRecords->toBase()->groupBy(fn (WorkRecord $record): string => $record->work_date->toDateString());
+    }
+
+    /**
+     * 手動入力と編集の契約の選択肢（id => contractName()）
+     *
+     * @param  Collection<int, Contract>  $contracts  Contract::withNamesInPeriodOrder で読んだもの
+     * @return array<int, string>
+     */
+    public static function contractOptions(Collection $contracts): array
+    {
+        $options = [];
+        foreach ($contracts as $contract) {
+            $options[$contract->id] = self::contractName($contract);
+        }
+
+        return $options;
+    }
+
+    /**
+     * 契約の表記（「期間 案件名（クライアント名）」。同じ案件の新旧の契約を、狭い画面の選択欄で後ろが切れても見分けられるように、期間を先頭に置く）
+     *
+     * @param  Contract  $contract  期間・案件名・クライアント名を読んだもの
+     */
+    public static function contractName(Contract $contract): string
+    {
+        // 外部キーがあるので、読み込んだ案件とクライアントは必ずある
+        $project = $contract->project ?? throw new LogicException("契約 {$contract->id} の案件が無い");
+        $client = $project->client ?? throw new LogicException("案件 {$project->id} のクライアントが無い");
+
+        return ContractDisplay::period($contract).' '.$project->title.'（'.$client->name.'）';
+    }
+
+    /**
+     * 区間の合計の表記（例: 8時間0分）。終わった区間の和で、作業終了の無い区間があれば数えていないと添える
+     *
+     * @param  Collection<int, WorkRecord>  $records
+     * @param  string  $excluded  数えない区間の呼び方（今日だけの画面は「作業中」、前の日も出る「稼働」の画面は「作業終了の無い」）
+     */
+    public static function total(Collection $records, string $excluded = self::IN_PROGRESS.'の'): string
     {
         $minutes = 0;
-        foreach ($contract->workRecords as $record) {
+        foreach ($records as $record) {
             $minutes += $record->minutes() ?? 0;
         }
 
-        return intdiv($minutes, 60).'時間'.($minutes % 60).'分'.(self::isInProgress($contract) ? '（作業中の区間は含みません）' : '');
+        return intdiv($minutes, 60).'時間'.($minutes % 60).'分'.(self::hasInProgress($records) ? "（{$excluded}区間は含みません）" : '');
     }
 
     /**
@@ -47,6 +158,14 @@ final class WorkRecordDisplay
      */
     public static function isInProgress(Contract $contract): bool
     {
-        return $contract->workRecords->contains(fn (WorkRecord $record): bool => $record->isInProgress());
+        return self::hasInProgress($contract->workRecords);
+    }
+
+    /**
+     * @param  Collection<int, WorkRecord>  $records
+     */
+    private static function hasInProgress(Collection $records): bool
+    {
+        return $records->contains(fn (WorkRecord $record): bool => $record->isInProgress());
     }
 }
