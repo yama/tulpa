@@ -7,8 +7,8 @@ Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config
 レビュー強度: 重要 — 精算の基礎になる稼働時間を書き換える操作と、設計書どおりの新しい Policy・ルートを足すため（認証・ロールの仕組みと既存の Policy は変えない）
 Milestone: M2
 Depends On: 013
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-23 yamamoto
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
