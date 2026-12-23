@@ -1,6 +1,6 @@
 # エンジニアが月次稼働報告を確かめて提出でき、提出した月の記録が変わらないようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Engineer/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/WorkReportPolicy.php`・`app/View/`・`resources/views/engineer/`・`resources/views/components/`・`public/build/`・`routes/web.php`・`database/migrations/`・`database/factories/`・`lang/`・`tests/`
 Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config/`・`bootstrap/`・`database/seeders/`・`composer.json`・`composer.lock`・`package.json`・`package-lock.json`
@@ -8,7 +8,7 @@ Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config
 Milestone: M2
 Depends On: 013, 015
 Approved: 2026-12-24 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -150,7 +150,18 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+2026-12-24 完了。エンジニアは、契約の詳細から月の稼働報告を開いて確かめ、提出できる。提出済み・確認済みの月の記録は、作業開始・作業終了・手動入力・閉じる・編集のどれでも変わらない。ホームには、契約ごとの今月の累計と月末見込みが出る。4単位とも、独立レビューは1回目で合格した。
+
+残したこと:
+
+- 差戻しと確認（報告を戻す・確かめる側の画面）は分割案 4。それまで、提出した月を画面から戻す手段は無い
+- 仮決め（`open-questions.md` 2.2）を、動く画面で人に確かめてもらう。見てもらう点は、提出の取り下げが無いこと、月の途中でも提出できること、0分の区間だけの月も提出できること、提出済みの契約のホームに残る説明の文、累計と見込みを「今日の稼働記録」の見出しの下に置いたこと
+- 提出と記録の操作が2つの接続で本当に並行したときの動きは、テストで走らせていない。ロックが先に来る順だけを確かめた
+
+学び:
+
+- 記録を書き換える操作のすべてに検査が要る規則は、共通の1か所（`WorkRecordRules`）に置き、5つの操作をまとめて回すテストで漏れを見張ると、レビューで穴が出なかった
+- 既存のテストが画面の見出しや項目を完全一致で見ていると、後の計画の画面の形が縛られる。受け入れ条件に要る値だけを見るほうが、後で直しやすい
 
 ## Context and Orientation
 
