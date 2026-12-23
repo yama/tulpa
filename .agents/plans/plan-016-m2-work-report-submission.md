@@ -1,6 +1,6 @@
 # エンジニアが月次稼働報告を確かめて提出でき、提出した月の記録が変わらないようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Engineer/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/WorkReportPolicy.php`・`app/View/`・`resources/views/engineer/`・`resources/views/components/`・`public/build/`・`routes/web.php`・`database/migrations/`・`database/factories/`・`lang/`・`tests/`
 Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config/`・`bootstrap/`・`database/seeders/`・`composer.json`・`composer.lock`・`package.json`・`package-lock.json`
