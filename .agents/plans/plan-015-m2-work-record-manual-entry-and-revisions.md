@@ -2,7 +2,7 @@
 
 Status: todo
 Autonomy Level: B（実行＋報告）
-Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/`・`app/Models/`・`app/Policies/WorkRecordPolicy.php`・`app/View/`・`resources/views/`・`public/build/`・`routes/web.php`・`database/migrations/`・`database/factories/`・`lang/`・`tests/`
+Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/Controllers/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/WorkRecordPolicy.php`・`app/View/`・`resources/views/`・`public/build/`・`routes/web.php`・`database/migrations/`・`database/factories/`・`lang/`・`tests/`
 Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config/`・`bootstrap/`・`database/seeders/`・`composer.json`・`composer.lock`・`package.json`・`package-lock.json`
 レビュー強度: 重要 — 精算の基礎になる稼働時間を書き換える操作と、設計書どおりの新しい Policy・ルートを足すため（認証・ロールの仕組みと既存の Policy は変えない）
 Milestone: M2
@@ -121,7 +121,7 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Plan of Work
 
-**U1**: 「稼働」の画面に、選んだ月（既定は今日の月。前後の月へ移れる）の記録を、契約ごと・日ごとに、区間・日の合計・月の合計で出す。終わった契約の記録も、その月に記録があれば出す。作業終了の無い区間はそのまま示し、催促しない。画面から手動入力へ進み、区間を1件足すとその月の画面へ戻り、続けて入れられる。契約の候補は本人の・エンジニアが当事者の契約で、終わったものを含む。検査は設計書 3.6 に従う。ホームから「稼働」へ進めるリンクも足す。
+**U1**: 「稼働」の画面に、選んだ月（既定は今日の月。前後の月へ移れる）の記録を、契約ごと・日ごとに、区間・日の合計・月の合計で出す。終わった契約の記録も、その月に記録があれば出す。作業終了の無い区間はそのまま示し、催促しない。画面から手動入力へ進み、区間を1件足すとその月の画面へ戻り、続けて入れられる。契約の候補と検査は設計書 3.6 に従う。ホームから「稼働」へ進めるリンクも足す。
 
 **U2**: 作業終了の無い区間に、作業終了だけを入れる画面を足す。今日の作業中の区間にも、前日までの区間にも使える。閉じた後は U1 の画面へ戻る。
 
