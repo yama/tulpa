@@ -60,6 +60,16 @@ class Contract extends Model
     }
 
     /**
+     * 契約の月次稼働報告（1か月1件。提出した月だけ）
+     *
+     * @return HasMany<WorkReport, $this>
+     */
+    public function workReports(): HasMany
+    {
+        return $this->hasMany(WorkReport::class);
+    }
+
+    /**
      * エンジニア本人に見せる契約（そのエンジニアの、エンジニアが当事者の組み合わせの契約。agent_client を除く）に絞る
      * （access-control-and-roles.md「4」の補足。ExecPlan 011 U8 の本人の契約の一覧）。1件を見てよいかは ContractPolicy::view が決める
      *

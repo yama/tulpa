@@ -39,13 +39,6 @@ final class WorkRecordMonthController extends WorkRecordController
      */
     private static function month(Request $request, CarbonImmutable $today): CarbonImmutable
     {
-        if (! $request->has('month')) {
-            return $today->startOfMonth();
-        }
-
-        $value = $request->input('month');
-        abort_unless(is_string($value) && preg_match('/\A[1-9]\d{3}-(0[1-9]|1[0-2])\z/', $value) === 1, 404);
-
-        return CarbonImmutable::parse($value.'-01');
+        return $request->has('month') ? self::monthOf($request->input('month')) : $today->startOfMonth();
     }
 }

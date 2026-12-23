@@ -1,0 +1,59 @@
+{{--
+    契約の1か月分の稼働報告の画面（ExecPlan 016 U1。work-record-and-report-design.md「3.5」「5.4」）。状態・合計と、日ごと・週ごとの記録を出し、
+    提出できる月には提出のボタンを、できない月には理由を出す。契約の条件（単価など）は出さず、催促もしない。
+    提出のボタンは、記録が増えても狭い画面で送らずに押せるよう、記録の上に置く
+--}}
+@use('App\View\WorkRecordDisplay')
+@use('App\View\WorkReportDisplay')
+@php($heading = WorkRecordDisplay::month($month).'の稼働報告')
+<x-layouts::app :title="$heading">
+    <x-page :heading="$heading">
+        <x-form-error :name="WorkRecordDisplay::RULE_ERROR" />
+        <x-card>
+            <x-description-list>
+                <x-description-list.item term="案件">{{ $contract->project->title }}</x-description-list.item>
+                <x-description-list.item term="クライアント">{{ $contract->project->client->name }}</x-description-list.item>
+                <x-description-list.item term="状態">{{ WorkReportDisplay::statusLabel($report) }}</x-description-list.item>
+                <x-description-list.item term="月の合計">{{ WorkReportDisplay::total($report, $records) }}</x-description-list.item>
+                @if ($report !== null)
+                    <x-description-list.item term="提出日時">{{ WorkRecordDisplay::dateTime($report->submitted_at) }}</x-description-list.item>
+                @endif
+            </x-description-list>
+        </x-card>
+        @if ($rejection === null)
+            <form method="POST" action="{{ route('engineer.contracts.work-reports.store', [$contract, WorkRecordDisplay::monthValue($month)]) }}">
+                @csrf
+                <input type="hidden" name="{{ \App\Http\Controllers\Engineer\WorkReportController::OPENED_KEY }}" value="{{ $openedKey }}">
+                <x-stack>
+                    <p>提出すると、差し戻されるまで、この契約の{{ WorkRecordDisplay::month($month) }}の記録を足すことも直すこともできません。</p>
+                    <x-button>提出する</x-button>
+                </x-stack>
+            </form>
+        @elseif ($report === null)
+            <x-stack>
+                <p>{{ $rejection }}</p>
+                @foreach ($records->filter->isInProgress() as $record)
+                    <p>
+                        {{ WorkRecordDisplay::day($record->work_date) }} {{ WorkRecordDisplay::segmentInMonth($record, $today) }}
+                        <x-link :href="route('engineer.work-records.close.edit', $record)">作業終了を入れる</x-link>
+                    </p>
+                @endforeach
+            </x-stack>
+        @elseif (WorkReportDisplay::isFixed($report))
+            <p>差し戻されるまで、この契約の{{ WorkRecordDisplay::month($month) }}の記録は、足すことも直すこともできません。</p>
+        @endif
+        <x-section heading="稼働記録">
+            @if ($records->isEmpty())
+                <x-empty-state>この月の稼働記録はありません。</x-empty-state>
+            @else
+                <x-card>
+                    <x-stack>
+                        <x-work-record-days :records="$records" :today="$today" />
+                    </x-stack>
+                </x-card>
+            @endif
+        </x-section>
+        <p><x-link :href="route('engineer.work-records.index', ['month' => WorkRecordDisplay::monthValue($month)])">「稼働」でこの月の記録を見る</x-link></p>
+        <p><x-link :href="route('engineer.contracts.show', $contract)">契約へ戻る</x-link></p>
+    </x-page>
+</x-layouts::app>

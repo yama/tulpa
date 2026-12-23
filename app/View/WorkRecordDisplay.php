@@ -2,6 +2,7 @@
 
 namespace App\View;
 
+use App\Actions\WorkRecordRules;
 use App\Models\Contract;
 use App\Models\WorkRecord;
 use Carbon\CarbonInterface;
@@ -18,6 +19,9 @@ final class WorkRecordDisplay
 
     /** 今日の作業終了の無い区間の表記 */
     private const IN_PROGRESS = '作業中';
+
+    /** 合計に数えない区間の呼び方のうち、前の日の区間も出る画面（「稼働」と稼働報告）で使うもの */
+    public const NOT_ENDED = '作業終了の無い';
 
     /** 曜日の文字（CarbonInterface::dayOfWeek の順） */
     private const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
@@ -98,13 +102,32 @@ final class WorkRecordDisplay
     }
 
     /**
-     * 読み込んだ区間（Contract::withWorkRecordsIn）を日ごとに分ける（日付の順。日の中は開始の順）
+     * 日付と開始の順に読んだ区間を、日ごとに分ける（並びはそのまま）
      *
+     * @param  Collection<int, WorkRecord>  $records
      * @return Collection<string, Collection<int, WorkRecord>>
      */
-    public static function byDay(Contract $contract): Collection
+    public static function byDay(Collection $records): Collection
     {
-        return $contract->workRecords->toBase()->groupBy(fn (WorkRecord $record): string => $record->work_date->toDateString());
+        return $records->toBase()->groupBy(fn (WorkRecord $record): string => $record->work_date->toDateString());
+    }
+
+    /**
+     * 日付の順に読んだ1か月分の区間を、月曜から日曜の週ごとに分ける（work-record-and-report-design.md「6.1」）。鍵は週の表記
+     * （例: 1月25日〜1月31日）で、月をまたぐ週は、合計に入るその月の日だけを出す（例: 3月29日〜3月31日）
+     *
+     * @param  Collection<int, WorkRecord>  $records
+     * @return Collection<string, Collection<int, WorkRecord>>
+     */
+    public static function byWeek(Collection $records): Collection
+    {
+        return $records->toBase()->groupBy(function (WorkRecord $record): string {
+            $date = $record->work_date->toImmutable();
+            $first = $date->startOfWeek(CarbonInterface::MONDAY)->max($date->startOfMonth());
+            $last = $date->endOfWeek(CarbonInterface::SUNDAY)->min($date->endOfMonth());
+
+            return $first->format('n月j日').'〜'.$last->format('n月j日');
+        });
     }
 
     /**
@@ -145,12 +168,15 @@ final class WorkRecordDisplay
      */
     public static function total(Collection $records, string $excluded = self::IN_PROGRESS.'の'): string
     {
-        $minutes = 0;
-        foreach ($records as $record) {
-            $minutes += $record->minutes() ?? 0;
-        }
+        return self::duration(WorkRecordRules::totalMinutes($records)).(self::hasInProgress($records) ? "（{$excluded}区間は含みません）" : '');
+    }
 
-        return intdiv($minutes, 60).'時間'.($minutes % 60).'分'.(self::hasInProgress($records) ? "（{$excluded}区間は含みません）" : '');
+    /**
+     * 分の表記（例: 480 は 8時間0分）
+     */
+    public static function duration(int $minutes): string
+    {
+        return intdiv($minutes, 60).'時間'.($minutes % 60).'分';
     }
 
     /**

@@ -8,9 +8,10 @@ use App\Models\Engineer;
 use App\Models\WorkRecord;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 
 /**
- * 稼働記録の操作（StartWork・EndWork・AddWorkRecord・CloseWorkRecord・CorrectWorkRecord）が共通で使う、時刻の扱いとロック（ExecPlan 013 U2、015）
+ * 稼働記録の操作（StartWork・EndWork・AddWorkRecord・CloseWorkRecord・CorrectWorkRecord）と、稼働報告の提出（SubmitWorkReport）が共通で使う、時刻の扱いとロック（ExecPlan 013 U2、015、016）
  *
  * - 日付と時刻は、呼ぶ側が受け付けた時点で1回だけ求めた $now から、日本時間（アプリの時間帯）で決める。秒は捨てて分にする
  * - ロックは契約の操作（ContractRules）と同じ順で、エンジニアの行を lockForUpdate() してから、契約と稼働記録を読む。
@@ -46,6 +47,21 @@ final class WorkRecordRules
         $local = $now->setTimezone(date_default_timezone_get());
 
         return [$local->startOfDay(), $local->format('H:i:00')];
+    }
+
+    /**
+     * 区間の合計（分）。作業終了の無い区間は数えない
+     *
+     * @param  Collection<int, WorkRecord>  $records
+     */
+    public static function totalMinutes(Collection $records): int
+    {
+        $minutes = 0;
+        foreach ($records as $record) {
+            $minutes += $record->minutes() ?? 0;
+        }
+
+        return $minutes;
     }
 
     /**

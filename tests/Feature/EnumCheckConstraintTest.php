@@ -3,9 +3,11 @@
 use App\Enums\ContractPartyType;
 use App\Enums\ProjectStatus;
 use App\Enums\UserRole;
+use App\Enums\WorkReportStatus;
 use App\Models\Contract;
 use App\Models\Project;
 use App\Models\User;
+use App\Models\WorkReport;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +24,7 @@ $createRow = fn (string $table): int => match ($table) {
     'users' => User::factory()->owner()->createOne()->id,
     'projects' => Project::factory()->createOne()->id,
     'contracts' => Contract::factory()->createOne()->id,
+    'work_reports' => WorkReport::factory()->createOne()->id,
     default => throw new InvalidArgumentException("行の作り方を知らない表: {$table}"),
 };
 
@@ -59,6 +62,7 @@ dataset('enum check columns', [
     'users.role' => ['users', 'role', UserRole::class],
     'projects.status' => ['projects', 'status', ProjectStatus::class],
     'contracts.contract_party_type' => ['contracts', 'contract_party_type', ContractPartyType::class],
+    'work_reports.status' => ['work_reports', 'status', WorkReportStatus::class],
 ]);
 
 test('Enum の外の値の更新と挿入を拒否する', function (string $table, string $column, string $enum) use ($createRow, $insertCopy, $expectCheckViolation, $enumValues) {
