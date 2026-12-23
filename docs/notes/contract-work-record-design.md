@@ -95,7 +95,7 @@ Tulpa の `Contract` は、法律上の契約書ファイルだけを表すモ�
 | `previous_contract_id` | 修正前の契約 |
 | `previous_work_date` | 修正前の日付 |
 | `previous_start_time` | 修正前の作業開始時刻 |
-| `previous_end_time` | 修正前の作業終了時刻（作業終了の無い区間を直したときは空） |
+| `previous_end_time` | 修正前の作業終了時刻 |
 | `new_contract_id` | 修正後の契約 |
 | `new_work_date` | 修正後の日付 |
 | `new_start_time` | 修正後の作業開始時刻 |

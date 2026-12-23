@@ -829,7 +829,7 @@ MVP実装時の判断をしやすくするため、主要エンティティを�
 - **Engineer** を中心に Contract・SkillSheet・WorkRecord・EngineerApproach・EngineerActivity・PublicProfile が紐付く
 - **Contract** を中心に WorkRecord・WorkReport・PaymentNotice・OrderDocument が紐付く
 - **Contract** は contract_party_type により契約当事者の組み合わせを表現する
-- **WorkRecord** の修正履歴は別テーブルで保持し、変更前後の時刻・修正理由・更新者を残して透明性を確保する
+- **WorkRecord** の修正履歴は別テーブルで保持し、変更前後の日付・契約・時刻と、修正理由・更新者を残して透明性を確保する
 - **WorkReport** は確認日時・差戻し日時・差戻しコメントを保持し、月次稼働報告の確認フローを追跡できるようにする
 
 ### 7.4 全体構想で含める主要要素
