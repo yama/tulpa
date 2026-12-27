@@ -24,6 +24,9 @@ uses(RefreshDatabase::class);
 const SKILL_SHEET_JOURNEY_CONTENT = '[...document.querySelectorAll("main dt")].filter((dt) => ["スキル", "AIスキル", "経験"].includes(dt.textContent.trim()))'
     .'.map((dt) => [dt.textContent.trim(), dt.nextElementSibling.innerText])';
 
+/** 値が、どれも自分の枠（カード）からはみ出していないか */
+const SKILL_SHEET_JOURNEY_VALUES_FIT = '[...document.querySelectorAll("main dd")].every((dd) => dd.scrollWidth <= dd.clientWidth && dd.getBoundingClientRect().right <= dd.closest(".card").getBoundingClientRect().right)';
+
 /** 入力欄に入っている文（並び順） */
 const SKILL_SHEET_JOURNEY_INPUTS = '[...document.querySelectorAll("main textarea")].map((textarea) => textarea.value)';
 
@@ -158,7 +161,7 @@ test('[018 U3] 空白の無い長い英数字を入れても、狭い画面の�
     assertSkillSheetJourneyScreen($page, '/engineer/profile', 'プロフィール');
     $page->assertScript(SKILL_SHEET_JOURNEY_CONTENT, [['スキル', $long], ['AIスキル', $long], ['経験', $long]])
         // 画面の幅だけでなく、値が自分の枠（カード）からもはみ出さない
-        ->assertScript('[...document.querySelectorAll("main dd")].every((dd) => dd.scrollWidth <= dd.clientWidth && dd.getBoundingClientRect().right <= dd.closest(".card").getBoundingClientRect().right)');
+        ->assertScript(SKILL_SHEET_JOURNEY_VALUES_FIT);
     assertMainActionOnSkillSheetJourney($page, 'スキルシートを編集する');
 
     BrowserActions::press($page, 'main a:text-is("スキルシートを編集する")');
@@ -170,7 +173,8 @@ test('[018 U3] 空白の無い長い英数字を入れても、狭い画面の�
     BrowserActions::press($agent, 'nav:visible :text-is("エンジニア")');
     BrowserActions::press($agent, 'main a:text-is("開発用のエンジニア")');
     assertSkillSheetJourneyScreen($agent, '/agent/engineers/'.Engineer::query()->sole()->id, '開発用のエンジニア');
-    $agent->assertScript(SKILL_SHEET_JOURNEY_CONTENT, [['スキル', $long], ['AIスキル', $long], ['経験', $long]]);
+    $agent->assertScript(SKILL_SHEET_JOURNEY_CONTENT, [['スキル', $long], ['AIスキル', $long], ['経験', $long]])
+        ->assertScript(SKILL_SHEET_JOURNEY_VALUES_FIT);
 });
 
 // Chromium は、autocomplete="off" が無くても読み込み直しで文を戻さない（戻すのは Firefox）。属性そのものは EngineerProfileScreenTest が見る
