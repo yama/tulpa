@@ -31,10 +31,10 @@ final class WorkReportController extends Controller
      */
     public function index(Request $request): View
     {
-        $contact = self::user($request)->clientContact;
-        $reports = $contact === null
+        $clientId = self::user($request)->contactClientId();
+        $reports = $clientId === null
             ? new Collection
-            : WorkReport::query()->withClientNames()->ofClient($contact->client_id)
+            : WorkReport::query()->withClientNames()->ofClient($clientId)
                 ->orderByDesc('target_month')->orderByDesc('id')
                 ->get()->toBase();
         [$waiting, $others] = $reports->partition(fn (WorkReport $report): bool => $report->status === WorkReportStatus::Submitted);

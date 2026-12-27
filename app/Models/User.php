@@ -58,6 +58,15 @@ class User extends Authenticatable
     }
 
     /**
+     * クライアント担当者として所属する会社（Client）の id。ClientContact の無いユーザーは null。
+     * 氏名とメールアドレスは要らないので読まない（ExecPlan 017 U2）
+     */
+    public function contactClientId(): ?int
+    {
+        return $this->loadMissing('clientContact:id,user_id,client_id')->clientContact?->client_id;
+    }
+
+    /**
      * 属性の型変換の定義
      *
      * @return array<string, string>

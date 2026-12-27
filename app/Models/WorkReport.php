@@ -81,6 +81,27 @@ class WorkReport extends Model
     }
 
     /**
+     * エンジニアのホームに出す、差し戻された報告を、対象月の古い順に読む（ExecPlan 017 U2。work-record-and-report-design.md「5.5」）。
+     * 本人の、エンジニアが当事者の組み合わせの契約（終わった契約も含む）の報告のうち、その月の記録が1件でも残るもの（残っていなければ、
+     * 再提出するものが無い）。契約は、期間・案件名・クライアント名だけを読む
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function returnedOnEngineerHome(Builder $query, Engineer $engineer): void
+    {
+        $query->select(['work_reports.id', 'work_reports.contract_id', 'work_reports.target_month'])
+            ->where('work_reports.status', WorkReportStatus::Returned)
+            ->whereHas('contract', fn (Builder $contracts) => $contracts
+                ->visibleToEngineer($engineer)
+                ->whereHas('workRecords', fn (Builder $records) => $records
+                    ->whereRaw('work_records.work_date between work_reports.target_month and last_day(work_reports.target_month)')))
+            ->with(['contract:id,project_id,start_date,end_date', 'contract.project:id,client_id,title', 'contract.project.client:id,name'])
+            ->orderBy('work_reports.target_month')
+            ->orderBy('work_reports.id');
+    }
+
+    /**
      * クライアントの案件の報告に絞る。1件を見てよいかは WorkReportPolicy::viewSubmitted が決める
      *
      * @param  Builder<self>  $query

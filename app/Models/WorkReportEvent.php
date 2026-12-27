@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\UserRole;
 use App\Enums\WorkReportEventType;
 use Database\Factories\WorkReportEventFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -50,20 +51,33 @@ class WorkReportEvent extends Model
     }
 
     /**
-     * クライアント担当者に見せる差戻しのコメントを、新しい順に読む。書いた人が $clientId の会社の担当者のものだけに絞る
-     * （エージェントとオーナーが書いたものは見せない。access-control-and-roles.md「4」の補足）。
-     * ほかの担当者の氏名も見せないので、書いた人は読まない。
+     * 差戻しのコメントと日時を、新しい順に読む。エンジニアには書いた人によらず見せるが、クライアント担当者の氏名は見せない
+     * （access-control-and-roles.md「4」の補足）ので、書いた人は読まない。
      * 同じ報告の操作はエンジニアの行のロックで1つずつ通るので、id の順が操作の順になる（日時は秒までで、同じになりうる）
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function returnComments(Builder $query): void
+    {
+        $query->select(['id', 'work_report_id', 'comment', 'occurred_at'])
+            ->where('type', WorkReportEventType::Returned)
+            ->orderByDesc('id');
+    }
+
+    /**
+     * クライアント担当者に見せる差戻しのコメントを、新しい順に読む。書いた人が $clientId の会社の担当者のものだけに絞る
+     * （エージェントとオーナーが書いたものは見せない。同じ会社の ClientContact に結び付いていても、ロールで除く。同）
      *
      * @param  Builder<self>  $query
      */
     #[Scope]
     protected function commentsForClient(Builder $query, int $clientId): void
     {
-        $query->select(['id', 'work_report_id', 'comment', 'occurred_at'])
-            ->where('type', WorkReportEventType::Returned)
-            ->whereHas('actedBy.clientContact', fn (Builder $contacts) => $contacts->where('client_id', $clientId))
-            ->orderByDesc('id');
+        $query->returnComments()
+            ->whereHas('actedBy', fn (Builder $users) => $users
+                ->where('role', UserRole::ClientContact)
+                ->whereHas('clientContact', fn (Builder $contacts) => $contacts->where('client_id', $clientId)));
     }
 
     /**

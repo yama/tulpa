@@ -243,7 +243,7 @@ test('[U1-1] 「稼働」の月の画面から、契約ごとの報告へ進め�
         ]);
 });
 
-test('[U1-1] 詳細の一覧は、記録の無くなった月の報告も出し、固まった月は提出で残した合計を、差し戻された月は今の記録の和を出す', function (WorkReportStatus $status, string $label, string $total) {
+test('[U1-1] 詳細の一覧は、記録の無くなった月の報告も出し、固まった月は提出で残した合計を、差し戻された月は今の記録の和を出す', function (WorkReportStatus $status, string $label, string $total, array $buttons) {
     $a = workReportContract(workReportLogin());
     workReportRecord($a, '2027-01-15');
     WorkReport::factory()->for($a)->createOne(['status' => $status, 'total_minutes' => 61]);
@@ -254,11 +254,11 @@ test('[U1-1] 詳細の一覧は、記録の無くなった月の報告も出し�
     $html = workReportHtml(workReportUrl($a, '2027-01'));
     expect(workReportItem($html, '状態'))->toBe($label)
         ->and(workReportItem($html, '月の合計'))->toBe($total)
-        ->and(workReportButtons($html))->toBe([]);
+        ->and(workReportButtons($html))->toBe($buttons);
 })->with([
-    '提出済み' => [WorkReportStatus::Submitted, '提出済み', '1時間1分'],
-    '確認済み' => [WorkReportStatus::Confirmed, '確認済み', '1時間1分'],
-    '差戻し' => [WorkReportStatus::Returned, '差戻し', '3時間0分'],
+    '提出済み' => [WorkReportStatus::Submitted, '提出済み', '1時間1分', []],
+    '確認済み' => [WorkReportStatus::Confirmed, '確認済み', '1時間1分', []],
+    '差戻し' => [WorkReportStatus::Returned, '差戻し', '3時間0分', ['提出する']],
 ]);
 
 test('[U1-2] 月をまたぐ週は、報告の画面でも「稼働」でも、その月の日だけを足す', function () {
@@ -399,16 +399,16 @@ test('[U1-5] 2回続けて提出しても報告は1件で、2回目は拒否さ�
         ->and(workReportRows())->toBe([[$a->id, '2027-01-01', 'submitted', 180, '2027-02-10 10:00:00']]);
 })->with(['そのまま' => [false], '記録が変わった' => [true]]);
 
-test('[U1-5] 確認済み・差戻しの報告がある月への提出も拒否され、報告は変わらない（再提出は分割案 4）', function (WorkReportStatus $status) {
+test('[U1-5] 確認済みの報告がある月への提出も拒否され、報告は変わらない（差戻しの月の再提出は EngineerResubmitWorkReportTest）', function () {
     $a = workReportContract(workReportLogin());
     workReportRecord($a, '2027-01-28');
     $openedKey = workReportOpenedKey(workReportHtml(workReportUrl($a, '2027-01')));
-    WorkReport::factory()->for($a)->createOne(['status' => $status]);
+    WorkReport::factory()->for($a)->createOne(['status' => WorkReportStatus::Confirmed]);
     $before = workReportRows();
 
     expect(workReportErrors(workReportSubmit($a, '2027-01', $openedKey)))->toBe([SubmitWorkReport::ALREADY_SUBMITTED])
         ->and(workReportRows())->toBe($before);
-})->with([WorkReportStatus::Confirmed, WorkReportStatus::Returned]);
+});
 
 test('[U1-6] 他人の契約・本人の agent_client の契約・無い契約の報告は、見るのも提出するのも 404 で、報告は増えない', function (bool $hasEngineer) {
     $engineer = Engineer::factory()->for(User::factory()->engineerRoleOnly())->createOne();

@@ -141,10 +141,13 @@ function clientReportHtml(string $url): string
 
 function clientReportAssertHidden(string $html): string
 {
-    // 属性の値（id・CSRF のトークン）は短い数字と偶然に一致しうるので、画面の文字と入力欄の値を見る
+    // 属性の値（id・CSRF のトークン）や部品のファイル名と偶然に一致しうる短い数字だけは、画面の文字と入力欄の値を見る。
+    // ログインしている本人の氏名も、画面の枠（ヘッダー）に出るので、本文の枠の中に無いことを見る。
+    // ほかは、属性・コメント・<head> も含む HTML 全体に無いことを見る
+    $ownName = auth()->user()?->name;
     $text = implode(' ', [...clientReportTexts($html, ''), ...clientReportTexts($html, '//textarea')]);
     foreach (CLIENT_REPORT_HIDDEN as $value) {
-        expect($text)->not->toContain($value);
+        expect($value === $ownName || preg_match('/\A\d{1,3}\z/', $value) === 1 ? $text : $html)->not->toContain($value);
     }
 
     return $html;
@@ -245,9 +248,10 @@ test('[U1-1] ログインすると入口に確認待ちの報告が出て、詳�
     actingAs(clientReportEngineer($report)->user()->sole());
     $records = DB::table('work_records')->orderBy('id')->get()->all();
     $values = ['contract_id' => (string) $report->contract_id, 'work_date' => '2027-01-30', 'start_time' => '09:00', 'end_time' => '10:00'];
-    post(route('engineer.work-records.store'), $values)->assertSessionHasErrors('work_record');
+    $fixed = ['work_record' => 'この契約の2027年1月の稼働報告は確認済みなので、差し戻されるまで、この月の記録は足すことも変えることもできません。'];
+    post(route('engineer.work-records.store'), $values)->assertSessionHasErrors($fixed);
     $record = WorkRecord::query()->firstOrFail();
-    put(route('engineer.work-records.update', $record), [...$values, 'reason' => '入力の誤り', 'opened_values' => 'x'])->assertSessionHasErrors('work_record');
+    put(route('engineer.work-records.update', $record), [...$values, 'reason' => '入力の誤り', 'opened_values' => 'x'])->assertSessionHasErrors($fixed);
     expect(DB::table('work_records')->orderBy('id')->get()->all())->toEqual($records);
 });
 
@@ -343,6 +347,20 @@ test('[U1-3] 差戻しのコメントは、同じ会社の担当者が書いた�
             ->and(clientReportHtml('/client'))->not->toContain($comment);
     }
 })->with(WorkReportStatus::cases());
+
+test('[U1-3] ClientContactの付いたエージェントのコメントは出ない（オーナーも同じ）', function (UserRole $role) {
+    $report = clientReport();
+    $company = clientReportCompany($report);
+    $author = User::factory()->createOne(['role' => $role]);
+    ClientContact::factory()->for($company)->for($author)->createOne();
+    clientReportEvent($report, WorkReportEventType::Returned, $author, '社内の人のコメント');
+    clientReportEvent($report, WorkReportEventType::Returned, clientReportContact($company, 'Q'), 'Qのコメント');
+    actingAs(clientReportContact($company, 'P'));
+
+    $html = clientReportHtml(clientReportUrl($report));
+    expect(clientReportTexts($html, '//section[h2="これまでの差戻しのコメント"]//dd'))->toBe(['Qのコメント'])
+        ->and($html)->not->toContain('社内の人のコメント');
+})->with([UserRole::Agent, UserRole::Owner]);
 
 test('[U1-3] ほかの報告のコメントと、見せられるコメントの無いまとまりは出ない', function () {
     $report = clientReport();
@@ -652,7 +670,7 @@ test('[017] 一覧と詳細は、報告・記録・コメントが増えても�
         $count = 0;
         NarrowSelect::assertNarrow(
             fn () => get($screen === '一覧' ? '/client' : clientReportUrl($report))->assertOk(),
-            ['work_reports', 'contracts', 'projects', 'users', ...($screen === '一覧' ? [] : ['work_records', 'work_report_events'])],
+            ['work_reports', 'contracts', 'projects', 'users', 'client_contacts', ...($screen === '一覧' ? [] : ['work_records', 'work_report_events'])],
         );
         $counts[] = $count;
     }

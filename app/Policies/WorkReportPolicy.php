@@ -56,13 +56,13 @@ class WorkReportPolicy
     private static function onlyOwnCompany(User $user, WorkReport $report): Response
     {
         // ClientContact の無いユーザーを、null どうしで会社と一致させない
-        $contact = $user->clientContact;
+        $clientId = $user->contactClientId();
         $project = $report->contract?->project;
 
         return $user->role === UserRole::ClientContact
-            && $contact !== null
+            && $clientId !== null
             && $project !== null
-            && $project->client_id === $contact->client_id
+            && $project->client_id === $clientId
                 ? Response::allow()
                 : Response::denyAsNotFound();
     }
