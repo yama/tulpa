@@ -1,6 +1,6 @@
 # クライアント担当者が稼働報告を確認・差戻しでき、エンジニアが直して再提出できるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/WorkRecordPolicy.php`・`app/Policies/WorkReportPolicy.php`・`app/View/`・`resources/views/`・`public/build/`・`routes/web.php`・`database/migrations/`・`database/factories/`・`lang/`・`tests/`
 Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config/`・`bootstrap/`・`database/seeders/`・`app/Http/Middleware/`・`app/Http/Controllers/Auth/`・`app/Providers/`・`composer.json`・`composer.lock`・`package.json`・`package-lock.json`
@@ -96,7 +96,8 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Surprises & Discoveries
 
-（実装中に書く）
+- Observation: 差し戻した月の記録をすべて外へ移すと、報告が「差戻し」のまま残り、再提出も解消もできない。記録も契約も止めないので、この計画では直さない。完了の後の docs の PR で、`open-questions.md` 2.3 に既知の制限として書き足す。同じ PR で、2.3 の「提出前の月の記録も見せる」を、了承で決定済みと分かるように直す。
+  Evidence: PR #55 の CodeRabbit の指摘（コメント 5066993592）と、見送りを妥当とした独立レビュー。
 
 ## Decision Log
 
