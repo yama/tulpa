@@ -49,14 +49,7 @@
                     @csrf
                     <input type="hidden" name="{{ ReviewWorkReportRequest::OPENED_KEY }}" value="{{ $openedKey }}">
                     <x-stack>
-                        <p>
-                            @if ($isConfirmed)
-                                差し戻すと、この月の合計の確定が外れ、エンジニアが記録を直して再提出できるようになります。
-                            @else
-                                差し戻すと、エンジニアが記録を直して再提出できるようになります。
-                            @endif
-                            コメントはエンジニアに表示されます。クライアント担当者には表示されません。
-                        </p>
+                        <p>{{ $isConfirmed ? '差し戻すと、この月の合計の確定が外れ、エンジニアが記録を直して再提出できるようになります。' : '差し戻すと、エンジニアが記録を直して再提出できるようになります。' }}コメントはエンジニアに表示されます。クライアント担当者には表示されません。</p>
                         <x-textarea name="comment" label="差戻しのコメント" :maxlength="ClientRequest::TEXT_MAX" required />
                         <x-button :variant="$canConfirm ? 'secondary' : 'primary'">差し戻す</x-button>
                     </x-stack>

@@ -179,6 +179,24 @@ test('[U4-1] 条件の変更は、新しい条件の開始日からの月に確�
     '年またぎ' => ['2026-11-01', '2027-04-30', ['2026-12'], '2026-12-01', '2027-01-01', '2026-12-31', '2026年12月', '2026年12月31日'],
 ]);
 
+test('[U4-1] 掛かる確認済みの月が複数あれば、拒否の文にすべて挙げる。続く月は範囲にまとめ、掛からない月と確認済みでない月は挙げない', function (array $months, string $list, string $lastDay) {
+    /** @var list<string> $months */
+    $contract = confirmedMonthContract('2026-10-01', '2027-09-30');
+    confirmedMonthReport($contract, '2026-10');
+    confirmedMonthReport($contract, '2027-08', WorkReportStatus::Submitted);
+    foreach ($months as $month) {
+        confirmedMonthReport($contract, $month);
+    }
+    $message = "この契約の{$list}の稼働報告は確認済みなので、{$lastDay}までの契約の期間と条件は変えられません。変えるには、先にこれらの稼働報告を差し戻してください。";
+
+    expectConfirmedMonthRejected(fn () => confirmedMonthEnd($contract, '2026-10-31'), $message);
+    expectConfirmedMonthRejected(fn () => confirmedMonthChange($contract, '2026-11-01', '2027-10-31'), $message);
+})->with([
+    '続く月（年またぎ。作った順は問わない）' => [['2027-01', '2026-11', '2026-12'], '2026年11月〜2027年1月', '2027年1月31日'],
+    '飛び飛びの月' => [['2026-11', '2027-01', '2027-03'], '2026年11月、2027年1月、2027年3月', '2027年3月31日'],
+    '続く月と離れた月' => [['2026-12', '2027-01', '2027-02', '2027-05'], '2026年12月〜2027年2月、2027年5月', '2027年5月31日'],
+]);
+
 test('[U4-1] 1月だけが確認済みなら、2月1日からと3月1日からの条件の変更は通る', function (string $start) {
     $contract = confirmedMonthContract();
     confirmedMonthReport($contract);
@@ -287,6 +305,31 @@ test('[U4-2] 開始日より前の契約でも、稼働報告だけが指して�
     '提出済み' => WorkReportStatus::Submitted,
     '差戻し' => WorkReportStatus::Returned,
     '確認済み' => WorkReportStatus::Confirmed,
+]);
+
+test('[U4-2] 訂正がエンジニアの行のロックを待つ間に付いた修正履歴と稼働報告も、ロックの後に読んだ状態で拒否する', function (Closure $attach, string $message) {
+    $contract = confirmedMonthContract('2027-03-01');
+    $other = confirmedMonthContract();
+    $record = WorkRecord::factory()->for($other)->createOne();
+    $engineer = Engineer::factory()->createOne();
+    $before = $contract->refresh()->getAttributes();
+    $attached = false;
+    // 最初のロック（契約のエンジニアの行）を取った直後に、別の操作が契約を使った状態にする
+    Event::listen(QueryExecuted::class, function (QueryExecuted $query) use (&$attached, $attach, $contract, $other, $record): void {
+        if (! $attached && str_contains($query->sql, 'for update')) {
+            expect($query->sql)->toContain('`engineers`')
+                ->and($query->bindings)->toContain($contract->engineer_id);
+            $attached = true;
+            $attach($contract, $other, $record);
+        }
+    });
+
+    expect(fn () => confirmedMonthCorrect($contract, $engineer))->toThrow(ContractRuleViolationException::class, $message)
+        ->and($attached)->toBeTrue()
+        ->and(Contract::query()->findOrFail($contract->id)->getAttributes())->toBe($before);
+})->with([
+    '修正履歴' => [fn (Contract $contract, Contract $other, WorkRecord $record) => confirmedMonthRevision($contract, $other, $record), CorrectContract::HAS_WORK_RECORD_REVISIONS],
+    '稼働報告' => [fn (Contract $contract, Contract $other, WorkRecord $record) => confirmedMonthReport($contract, '2027-03', WorkReportStatus::Returned), CorrectContract::HAS_WORK_REPORTS],
 ]);
 
 test('[U4-2] 記録・修正履歴・報告がほかの契約だけを指していれば、訂正は通る', function () {

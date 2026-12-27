@@ -11,7 +11,7 @@
             ['差戻し・確認済み', $others, '差戻し・確認済みの稼働報告はありません。'],
         ] as [$heading, $reports, $empty])
             <x-section :heading="$heading">
-                <x-table :headings="['対象月', '案件', 'エンジニア', '状態', '合計', '提出日時']" :empty="$empty">
+                <x-table wide :headings="['対象月', '案件', 'エンジニア', '状態', '合計', '提出日時']" :empty="$empty">
                     @foreach ($reports as $report)
                         <tr>
                             <td><x-link :href="route('client.work-reports.show', $report)">{{ WorkRecordDisplay::month($report->target_month) }}</x-link></td>

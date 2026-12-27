@@ -9,7 +9,7 @@
             <x-empty-state>今日は対応不要です</x-empty-state>
         @else
             <x-section heading="確認待ちの稼働報告">
-                <x-table :headings="['対象月', '案件', 'クライアント', 'エンジニア', '合計', '提出日時']">
+                <x-table wide :headings="['対象月', '案件', 'クライアント', 'エンジニア', '合計', '提出日時']">
                     @foreach ($waiting as $report)
                         <tr>
                             <td><x-link :href="route('agent.clients.contracts.work-reports.show', [$report->contract_id, WorkRecordDisplay::monthValue($report->target_month)])">{{ WorkRecordDisplay::month($report->target_month) }}</x-link></td>
