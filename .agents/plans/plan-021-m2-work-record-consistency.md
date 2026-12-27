@@ -7,8 +7,8 @@ Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config
 レビュー強度: 重要 — 精算の基礎になる稼働時間の記録と提出を、新しく拒否する条件を足すため（`.agents/PLANS.md`「レビュー強度」の重要の1）。Policy・ルート・認証・表は変えず、厳格の項目に触れない
 Milestone: M2
 Depends On: 013, 015, 016, 017
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-28 yamamoto
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -123,6 +123,9 @@ AI が決めてよいこと: 検査を置く場所と形、判定の順、誤り
 - Decision: 分割案 5 に無い再読み込みの修正を、この計画に入れる。
   Rationale: 018 が残した課題で、同じ記録の整合の穴。1つの画面の小さな直しで、別の計画にするほどでない。
   Date/Author: 2026-12-28 AI（依頼による）
+- Decision: 着手の了承を転記する。
+  Rationale: メンテナが、重要の ExecPlan は独立レビューに合格したら自分の了承として記録し、着手してよいと、作業の依頼で指示した。この計画を名指しした了承ではない。独立レビューは 21c598d を修正必須0件・強度 重要で合格とした。別の契約との重なりを許すか（`open-questions.md` 2.6 の判断待ち）は、この了承に含まない。仮決めのまま進め、メンテナが別の案を選んだら再了承の手順で直す。
+  Date/Author: 2026-12-28 AI（メンテナの指示で転記）
 
 ## Outcomes & Retrospective
 
