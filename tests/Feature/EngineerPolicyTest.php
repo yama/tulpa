@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\UserRole;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\SkillSheet;
@@ -120,7 +121,8 @@ test('1件（view）は、オーナーとエージェントに全件、エンジ
 test('持ち主の無いスキルシートを、Engineer の無いエンジニアのものと見なさない', function () {
     $user = User::factory()->engineerRoleOnly()->createOne();
 
-    expect(PolicyProbe::status($user, 'view', new SkillSheet))->toBe(404);
+    expect(PolicyProbe::status($user, 'view', new SkillSheet))->toBe(404)
+        ->and(PolicyProbe::status($user, 'update', new SkillSheet))->toBe(404);
 });
 
 test('スキルシートの作成は、Engineer のあるエンジニアだけに許し、ほかは 403', function (Closure $state, int $viewAny, array $view, int $createSkillSheet) {
@@ -130,7 +132,19 @@ test('スキルシートの作成は、Engineer のあるエンジニアだけ�
     expect(PolicyProbe::status($user, 'create', SkillSheet::class))->toBe($createSkillSheet);
 })->with('見る人');
 
-test('編集・削除と、スキルシートのほかの作成は、自分のデータでも、どのロールにも許さない', function (Closure $state) {
+test('スキルシートの編集は、エンジニア本人だけに許し、見られるオーナーとエージェントも含めて、ほかは 404', function (Closure $state) {
+    /** @var Closure(UserFactory): UserFactory $state */
+    $user = $state(User::factory())->createOne(['id' => 1_000_000]);
+    $sheets = array_filter(engineerDataFor($user), fn (Model $target): bool => $target instanceof SkillSheet);
+
+    expect($sheets)->toHaveKey('別人の SkillSheet');
+    foreach ($sheets as $name => $sheet) {
+        $isAllowed = $name === '自分の SkillSheet' && $user->role === UserRole::Engineer;
+        expect(PolicyProbe::status($user, 'update', $sheet))->toBe($isAllowed ? 200 : 404, $name);
+    }
+})->with('見る人');
+
+test('スキルシートの削除と、エンジニアと見込みエンジニアの作成・編集・削除は、自分のデータでも、どのロールにも許さない', function (Closure $state) {
     /** @var Closure(UserFactory): UserFactory $state */
     $user = $state(User::factory())->createOne();
 
@@ -138,7 +152,10 @@ test('編集・削除と、スキルシートのほかの作成は、自分の�
         expect(PolicyProbe::status($user, 'create', $model))->toBe(403, $model);
     }
     foreach (engineerDataFor($user) as $name => $target) {
-        expect(PolicyProbe::status($user, 'update', $target))->toBe(403, $name)
-            ->and(PolicyProbe::status($user, 'delete', $target))->toBe(403, $name);
+        expect(PolicyProbe::status($user, 'delete', $target))->toBe(403, $name);
+        // スキルシートの編集は、上のテストが見る
+        if (! $target instanceof SkillSheet) {
+            expect(PolicyProbe::status($user, 'update', $target))->toBe(403, $name);
+        }
     }
 })->with('見る人');

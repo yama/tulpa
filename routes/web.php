@@ -105,10 +105,12 @@ Route::middleware('auth')->group(function () {
         // 契約の1か月分の稼働報告を確かめて提出する（ExecPlan 016 U1）。{month} は 2027-01 の形（ほかは 404）。本人の契約でなければ 404（WorkReportPolicy）
         Route::get('/engineer/contracts/{contract}/work-reports/{month}', [WorkReportController::class, 'show'])->whereNumber('contract')->name('engineer.contracts.work-reports.show');
         Route::post('/engineer/contracts/{contract}/work-reports/{month}', [WorkReportController::class, 'store'])->whereNumber('contract')->name('engineer.contracts.work-reports.store');
-        // 本人のプロフィール（ExecPlan 018 U1）。スキルシートは1人1件なので URI に id を持たず、ログインしている人から決める
+        // 本人のプロフィールと、スキルシートの登録・編集（ExecPlan 018 U1・U2）。スキルシートは1人1件なので URI に id を持たず、ログインしている人から決める
         Route::get('/engineer/profile', [ProfileController::class, 'show'])->name('engineer.profile.index');
         Route::get('/engineer/profile/skill-sheet/create', [ProfileController::class, 'create'])->name('engineer.profile.create');
         Route::post('/engineer/profile/skill-sheet', [ProfileController::class, 'store'])->name('engineer.profile.store');
+        Route::get('/engineer/profile/skill-sheet/edit', [ProfileController::class, 'edit'])->name('engineer.profile.edit');
+        Route::put('/engineer/profile/skill-sheet', [ProfileController::class, 'update'])->name('engineer.profile.update');
     });
 
     Route::view('/client', 'client.dashboard')

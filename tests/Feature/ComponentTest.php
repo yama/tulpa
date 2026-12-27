@@ -410,3 +410,12 @@ test('欄に結び付かない誤りの表示は、そのキーの誤りがあ�
         ->and($error->getAttribute('role'))->toBe('alert')
         ->and(Blade::render('<x-form-error name="contract" />'))->not->toContain('<b>');
 });
+
+test('欄に結び付かない誤りの表示に text を渡すと、送り直しの誤りが無くても、その文をエスケープして出す（ExecPlan 018 U2）', function () {
+    $template = '<x-form-error name="skill_sheet" :text="$text" />';
+
+    $error = onlyElement(renderedComponent($template, ['text' => COMPONENT_TEXT]), '//p[@id="error-skill_sheet"]');
+    expect($error->textContent)->toBe(COMPONENT_TEXT)
+        ->and($error->getAttribute('role'))->toBe('alert')
+        ->and(Blade::render($template, ['text' => COMPONENT_TEXT]))->not->toContain('<b>');
+});

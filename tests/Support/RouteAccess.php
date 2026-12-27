@@ -142,6 +142,8 @@ final class RouteAccess
             'GET|HEAD /engineer/profile' => self::roles(UserRole::Engineer),
             'GET|HEAD /engineer/profile/skill-sheet/create' => self::roles(UserRole::Engineer),
             'POST /engineer/profile/skill-sheet' => self::roles(UserRole::Engineer),
+            'GET|HEAD /engineer/profile/skill-sheet/edit' => self::roles(UserRole::Engineer),
+            'PUT /engineer/profile/skill-sheet' => self::roles(UserRole::Engineer),
             'GET|HEAD /client' => self::roles(UserRole::ClientContact),
 
             "GET|HEAD {$livewire}/{$livewireScript}" => self::public('Livewire のスクリプト。ログイン画面でも読む。パッケージに同梱のファイルで、データを含まない'),

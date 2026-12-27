@@ -6,6 +6,7 @@ use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\Project;
+use App\Models\SkillSheet;
 use App\Models\User;
 use App\View\Navigation;
 use Illuminate\Database\Eloquent\Model;
@@ -149,9 +150,13 @@ test('本人の契約の詳細の画面では、「契約」の項目にだけ a
     ]));
 });
 
-// スキルシートの登録（ExecPlan 018 U1）
-test('スキルシートの登録の画面では、「プロフィール」の項目にだけ aria-current が付く', function () {
-    $html = (string) actingAs(User::factory()->engineer()->createOne())->get(route('engineer.profile.create'))->assertOk()->getContent();
+// スキルシートの登録と編集（ExecPlan 018 U1・U2）
+test('スキルシートの登録と編集の画面では、「プロフィール」の項目にだけ aria-current が付く', function (string $name, bool $registered) {
+    $engineer = Engineer::factory()->createOne();
+    if ($registered) {
+        SkillSheet::factory()->for($engineer)->createOne();
+    }
+    $html = (string) actingAs($engineer->user()->sole())->get(route($name))->assertOk()->getContent();
 
     expect(navigations($html))->toBe(array_fill(0, NAVIGATION_COUNT, [
         ['ホーム', '/engineer', ''],
@@ -159,7 +164,10 @@ test('スキルシートの登録の画面では、「プロフィール」の�
         ['契約', '/engineer/contracts', ''],
         ['プロフィール', '/engineer/profile', 'page'],
     ]));
-});
+})->with([
+    '登録' => ['engineer.profile.create', false],
+    '編集' => ['engineer.profile.edit', true],
+]);
 
 test('今の項目は、ルート名の一致か、.index を除いた接頭辞で決まる', function (string $item, ?string $current, bool $expected) {
     expect(Navigation::isCurrent($item, $current))->toBe($expected);

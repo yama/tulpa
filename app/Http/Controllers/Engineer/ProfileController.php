@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Engineer;
 
-use App\Actions\RegisterSkillSheet;
+use App\Actions\SaveSkillSheet;
 use App\Exceptions\StaleSkillSheetException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SkillSheetRequest;
@@ -17,13 +17,15 @@ use Illuminate\View\View;
 use LogicException;
 
 /**
- * エンジニア本人の「プロフィール」。自分のスキルシートを見て、まだ無ければ登録する（ExecPlan 018 U1。ui-and-screen-design.md「3.1」）。
+ * エンジニア本人の「プロフィール」。自分のスキルシートを見て、まだ無ければ登録し、あれば直す（ExecPlan 018 U1・U2。ui-and-screen-design.md「3.1」）。
  *
- * どのスキルシートかは、送られた値でなくログインしている人から決める。Engineer の無いエンジニアのロールのユーザーは、見られるが登録できない
+ * - どのスキルシートかは、送られた値でなくログインしている人から決める。Engineer の無いエンジニアのロールのユーザーは、見られるが登録・編集できない
+ * - 別の画面の変更が先に入っていて拒否したら、登録からでも編集の画面へ送り、今の内容と、入力した文の入った入力欄を並べる。
+ *   拒否された画面を読み込み直すと、入力した文の無い、ふつうの編集の画面になる（ほかの入力の誤りの画面と同じ）
  */
 final class ProfileController extends Controller
 {
-    /** 別の画面の変更が先に入っていたときの誤りのキー（欄に結び付かない） */
+    /** 別の画面の変更が先に入っていたときの誤りの名前（欄に結び付かない） */
     public const STALE_ERROR = 'skill_sheet';
 
     public function show(#[CurrentUser] User $user): View
@@ -32,33 +34,96 @@ final class ProfileController extends Controller
     }
 
     /**
-     * 登録済みなら「プロフィール」へ送る。ただし送り直し（拒否された入力がある）なら、入力した文を失わないよう、今の内容と並べて出す
+     * 登録済みなら「プロフィール」へ送る。ただし、登録の入力の誤りで戻る間に別の画面で登録されていたら、入力した文を持ったまま編集へ送る
      */
     public function create(Request $request, #[CurrentUser] User $user): View|RedirectResponse
     {
         Gate::authorize('create', SkillSheet::class);
-        $skillSheet = self::skillSheet($user);
 
-        if ($skillSheet !== null && ! $request->session()->hasOldInput()) {
+        if (self::skillSheet($user) === null) {
+            return view('engineer.profile.create');
+        }
+
+        if (self::resubmittedKey($request) === null) {
             return redirect()->route('engineer.profile.index');
         }
 
-        return view('engineer.profile.create', ['skillSheet' => $skillSheet]);
+        $request->session()->reflash();
+
+        return redirect()->route('engineer.profile.edit');
     }
 
-    public function store(SkillSheetRequest $request, RegisterSkillSheet $register, #[CurrentUser] User $user): RedirectResponse
+    public function store(SkillSheetRequest $request, SaveSkillSheet $save, #[CurrentUser] User $user): RedirectResponse
     {
-        $engineer = $user->engineer ?? throw new LogicException('Policy を通ったのに、ログインしているユーザーの Engineer が無い');
+        // 登録の画面が見せるのは、いつも未登録の状態
+        return self::save($request, $save, $user, SaveSkillSheet::openedKey(null), 'スキルシートを登録しました。');
+    }
 
-        try {
-            $register->handle($engineer, $request->content());
-        } catch (StaleSkillSheetException $exception) {
-            return redirect()->route('engineer.profile.create')
-                ->withInput()
-                ->withErrors([self::STALE_ERROR => $exception->getMessage()]);
+    /**
+     * まだ無ければ、登録への入口のある「プロフィール」へ送る。
+     *
+     * 入力した文を持って戻ったときは、送った時点の「画面に見せた内容」と今の内容を比べ、違えば今の内容を並べて見せる。
+     * どちらの場合も画面が見せているのは今の内容なので、次に送る「画面に見せた内容」は今の内容から作る
+     */
+    public function edit(Request $request, #[CurrentUser] User $user): View|RedirectResponse
+    {
+        $skillSheet = self::skillSheet($user);
+
+        if ($skillSheet === null) {
+            Gate::authorize('create', SkillSheet::class);
+
+            return redirect()->route('engineer.profile.index');
         }
 
-        return redirect()->route('engineer.profile.index')->with(Notice::SESSION_KEY, 'スキルシートを登録しました。');
+        Gate::authorize('update', $skillSheet);
+        $openedKey = SaveSkillSheet::openedKey($skillSheet);
+        $resubmittedKey = self::resubmittedKey($request);
+
+        if ($resubmittedKey === null) {
+            // ほかの画面の直前の入力が残っていると、入力欄が今の内容でなく空になる（App\View\FieldValue）。この要求で消える値なので、先に消す
+            $request->session()->forget('_old_input');
+        }
+
+        return view('engineer.profile.edit', [
+            'skillSheet' => $skillSheet,
+            'openedKey' => $openedKey,
+            'isStale' => $resubmittedKey !== null && $resubmittedKey !== $openedKey,
+        ]);
+    }
+
+    public function update(SkillSheetRequest $request, SaveSkillSheet $save, #[CurrentUser] User $user): RedirectResponse
+    {
+        return self::save($request, $save, $user, $request->openedKey(), 'スキルシートを保存しました。');
+    }
+
+    private static function save(SkillSheetRequest $request, SaveSkillSheet $save, User $user, string $openedKey, string $notice): RedirectResponse
+    {
+        $engineer = $user->engineer ?? throw new LogicException('Policy を通ったのに、ログインしているユーザーの Engineer が無い');
+        $content = $request->content();
+
+        try {
+            $save->handle($engineer, $openedKey, $content);
+        } catch (StaleSkillSheetException) {
+            // 「画面に見せた内容」を空にして、編集の画面が必ず「変更が先に入った」と見なすようにする（移る間に内容が元へ戻っても、保存しなかったことを伝える）
+            return redirect()->route('engineer.profile.edit')->withInput([...$content, SkillSheetRequest::OPENED_KEY => '']);
+        }
+
+        return redirect()->route('engineer.profile.index')->with(Notice::SESSION_KEY, $notice);
+    }
+
+    /**
+     * スキルシートの入力を持って戻ってきたとき、その入力が送った「画面に見せた内容」（文字列でなければ空文字）。
+     * 入力が無いか、ほかの画面の入力なら null
+     */
+    private static function resubmittedKey(Request $request): ?string
+    {
+        $old = $request->session()->getOldInput();
+
+        if (! is_array($old) || ! array_key_exists(SkillSheetRequest::OPENED_KEY, $old)) {
+            return null;
+        }
+
+        return is_string($old[SkillSheetRequest::OPENED_KEY]) ? $old[SkillSheetRequest::OPENED_KEY] : '';
     }
 
     /**
@@ -66,7 +131,7 @@ final class ProfileController extends Controller
      */
     private static function skillSheet(User $user): ?SkillSheet
     {
-        $skillSheet = $user->engineer === null ? null : RegisterSkillSheet::current($user->engineer);
+        $skillSheet = $user->engineer === null ? null : SaveSkillSheet::current($user->engineer);
 
         if ($skillSheet !== null) {
             Gate::authorize('view', $skillSheet);
