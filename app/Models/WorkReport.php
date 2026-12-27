@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ContractPartyType;
 use App\Enums\WorkReportStatus;
 use Carbon\CarbonImmutable;
 use Database\Factories\WorkReportFactory;
@@ -64,7 +65,7 @@ class WorkReport extends Model
     }
 
     /**
-     * クライアント担当者の画面に出す分だけを読む（ExecPlan 017 U1。access-control-and-roles.md「4」の補足）。契約は、
+     * クライアント担当者の画面に出す分だけを読む（ExecPlan 017 U1。access-control-and-roles.md「4」の補足）。確認・差戻しの受け付けにも使う。契約は、
      * WorkReportPolicy と操作が見る列だけ（単価などの条件は読まない）、案件は案件名、エンジニアは氏名だけ
      *
      * @param  Builder<self>  $query
@@ -73,11 +74,34 @@ class WorkReport extends Model
     protected function withClientNames(Builder $query): void
     {
         $query->addSelect(self::COLUMNS)->with([
-            'contract:id,project_id,engineer_id,start_date,end_date',
+            'contract:id,project_id,engineer_id,contract_party_type,start_date,end_date',
             'contract.project:id,client_id,title',
             'contract.engineer:id,user_id',
             'contract.engineer.user:id,name',
         ]);
+    }
+
+    /**
+     * エージェントとオーナーのダッシュボードに出す、確認待ちの報告を、提出の古い順に読む（ExecPlan 017 U3。requirements.md「5.3.1」）。
+     * 報告の画面を開ける契約（WorkReportPolicy::view）の分だけに絞る。契約の条件は読まない
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function waitingOnAgentDashboard(Builder $query): void
+    {
+        $query->select(self::COLUMNS)
+            ->where('work_reports.status', WorkReportStatus::Submitted)
+            ->whereHas('contract', fn (Builder $contracts) => $contracts->whereIn('contract_party_type', ContractPartyType::engineerParties()))
+            ->with([
+                'contract:id,project_id,engineer_id',
+                'contract.project:id,client_id,title',
+                'contract.project.client:id,name',
+                'contract.engineer:id,user_id',
+                'contract.engineer.user:id,name',
+            ])
+            ->orderBy('work_reports.submitted_at')
+            ->orderBy('work_reports.id');
     }
 
     /**

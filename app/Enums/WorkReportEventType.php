@@ -13,4 +13,16 @@ enum WorkReportEventType: string
     case Returned = 'returned';
     // 確認
     case Confirmed = 'confirmed';
+
+    /**
+     * 画面の表記
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::Submitted => '提出',
+            self::Returned => '差戻し',
+            self::Confirmed => '確認',
+        };
+    }
 }

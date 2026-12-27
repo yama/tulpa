@@ -91,9 +91,20 @@ final class WorkReportDisplay
     }
 
     /**
+     * 契約の詳細に並べる月（months()）に使う記録と報告を読み込む（使う列だけ）。渡した契約に読み込んで返す
+     */
+    public static function loadForMonths(Contract $contract): Contract
+    {
+        return $contract->load([
+            'workRecords' => fn ($query) => $query->select(['id', 'contract_id', 'work_date', 'start_time', 'end_time']),
+            'workReports' => fn ($query) => $query->select(['id', 'contract_id', 'target_month', 'status', 'total_minutes']),
+        ]);
+    }
+
+    /**
      * 契約の詳細に並べる月（その契約の記録か報告がある月。新しい順）
      *
-     * @param  Contract  $contract  workRecords と workReports を読み込んだもの
+     * @param  Contract  $contract  loadForMonths() で読み込んだもの
      * @return list<array{month: CarbonImmutable, statusLabel: string, total: string}>
      */
     public static function months(Contract $contract): array

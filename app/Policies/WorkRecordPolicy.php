@@ -10,7 +10,8 @@ use Illuminate\Auth\Access\Response;
 /**
  * 稼働記録を見て・変えてよい範囲（ExecPlan 015 U2・U3。access-control-and-roles.md「4」「6.4」）。使う操作だけを書く（書かない操作は、Laravel がすべて拒否する）。
  *
- * 許すのはエンジニア本人だけ。オーナーとエージェントには、見せる画面を作る ExecPlan で足す（ExecPlan 015 の Decision Log）。
+ * 許すのはエンジニア本人だけ。オーナーとエージェントには、契約の月の記録を稼働報告の画面で見せ（WorkReportPolicy::view。ExecPlan 017 U3）、
+ * 1件の記録の画面と修正履歴は見せない。記録を変える操作も持たせない（work-record-and-report-design.md「5.5」）。
  * そのため、オーナーとエージェントに全件を許す EngineerDataPolicy は継承しない
  */
 class WorkRecordPolicy

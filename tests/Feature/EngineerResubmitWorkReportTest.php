@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\SubmitWorkReport;
+use App\Actions\WorkRecordRules;
 use App\Actions\WorkReportRules;
 use App\Enums\ContractPartyType;
 use App\Enums\WorkReportEventType;
@@ -425,6 +426,36 @@ test('[U2-3] 差戻しでない報告・ほかのエンジニアの差戻し・�
 
     resubmitAssertNoReturnWords(resubmitHtml('/engineer'));
 })->with(['エンジニア' => [true], 'Engineer の無いユーザー' => [false]]);
+
+test('[U2-3] 今月が提出済みか確認済みのホームで、差戻しに触れるのは、記録を変えられない理由の1文だけ', function (WorkReportStatus $status) {
+    $a = resubmitContract(resubmitLogin());
+    resubmitRecord($a, '2027-02-01');
+    $report = WorkReport::factory()->for($a)->createOne(['target_month' => '2027-02-01', 'status' => $status]);
+
+    $home = resubmitHtml('/engineer');
+    $reason = WorkRecordRules::fixedReason($report);
+    expect($reason)->toContain('差し戻')
+        ->and(resubmitTexts($home, '//h2'))->not->toContain('差し戻された稼働報告')
+        ->and(substr_count($home, $reason))->toBe(1);
+    resubmitAssertNoReturnWords(str_replace($reason, '', $home));
+})->with([WorkReportStatus::Submitted, WorkReportStatus::Confirmed]);
+
+test('[U2-3][U2-4] 契約のエンジニアが替わると、差戻しは前のエンジニアのホームに出ず、報告の画面は 404 になる', function () {
+    $engineer = resubmitLogin();
+    $a = resubmitContract($engineer);
+    resubmitRecord($a, '2027-01-29');
+    resubmitReturned($a);
+    expect(resubmitHomeRows(resubmitHtml('/engineer')))->toHaveCount(1);
+    get(resubmitUrl($a))->assertOk();
+    $before = resubmitRows();
+
+    $a->forceFill(['engineer_id' => Engineer::factory()->createOne()->id])->save();
+
+    resubmitAssertNoReturnWords(resubmitHtml('/engineer'));
+    get(resubmitUrl($a))->assertNotFound();
+    post(resubmitUrl($a), ['opened_records' => 'x'])->assertNotFound();
+    expect(resubmitRows())->toBe($before);
+});
 
 test('[U2-4] 期間外の記録がある差戻しの月には、どの記録が期間外かと、直す画面へのリンクが出る。ほかのエンジニアには 404', function () {
     $a = resubmitContract(resubmitLogin());

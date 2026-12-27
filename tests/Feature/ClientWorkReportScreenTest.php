@@ -404,7 +404,7 @@ test('[U1-4] 提出前の月（報告の行が無い月）は、同じ会社の�
     get("/client/work-reports/{$report->id}x")->assertNotFound();
 });
 
-test('[U1-4] クライアント担当者用の画面と操作は、ほかのロールには 403、未ログインなら /login へ送られ、何も変わらない。Policy もほかのロールに許さない', function () {
+test('[U1-4] クライアント担当者用の画面と操作は、ほかのロールには 403、未ログインなら /login へ送られ、何も変わらない。Policy は、画面を見ることはほかのロールに許さず、確認・差戻しはエージェントとオーナーにも許す', function () {
     $report = clientReport();
     $before = clientReportState($report);
     $input = ['opened_report' => WorkReportRules::openedKey(WorkReport::query()->withLatestEventId()->findOrFail($report->id)), 'comment' => 'x'];
@@ -429,9 +429,9 @@ test('[U1-4] クライアント担当者用の画面と操作は、ほかのロ�
         foreach (['confirm', 'return'] as $action) {
             post(clientReportUrl($report, $action), $input)->assertForbidden();
         }
-        foreach (['viewSubmitted', 'review'] as $ability) {
-            expect((new WorkReportPolicy)->{$ability}($user, $loaded)->status())->toBe(404);
-        }
+        // 確認・差戻しは、エージェントとオーナーにも許す（ExecPlan 017 U3）。使えるのはエージェント用の画面からだけ
+        expect((new WorkReportPolicy)->viewSubmitted($user, $loaded)->status())->toBe(404)
+            ->and((new WorkReportPolicy)->review($user, $loaded)->allowed())->toBe($user->role !== UserRole::Engineer);
     }
     expect(clientReportState($report))->toBe($before);
 });

@@ -51,6 +51,19 @@ class WorkReportEvent extends Model
     }
 
     /**
+     * エージェント用の画面に出す履歴を、行った人の氏名と一緒に、新しい順に読む（ExecPlan 017 U3）。クライアント担当者とエンジニアの画面では使わない
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function withNamesNewestFirst(Builder $query): void
+    {
+        $query->select(['id', 'work_report_id', 'type', 'acted_by_user_id', 'total_minutes', 'comment', 'occurred_at'])
+            ->with('actedBy:id,name')
+            ->orderByDesc('id');
+    }
+
+    /**
      * 差戻しのコメントと日時を、新しい順に読む。エンジニアには書いた人によらず見せるが、クライアント担当者の氏名は見せない
      * （access-control-and-roles.md「4」の補足）ので、書いた人は読まない。
      * 同じ報告の操作はエンジニアの行のロックで1つずつ通るので、id の順が操作の順になる（日時は秒までで、同じになりうる）

@@ -446,7 +446,7 @@ test('[U1-6] 月が年月の形でなければ、見るのも提出するのも 
     expect(workReportRows())->toBe([]);
 })->with(['2027', '2027-13', '2027-00', '2027-1', '2027-01-01', '0000-01', 'abc', '2027-01%0A']);
 
-test('[U1-6] 報告の画面と提出は、エンジニアのほかのロールには 403、未ログインならログイン画面へ送られ、報告は増えない。Policy もほかのロールに許さない', function () {
+test('[U1-6] 報告の画面と提出は、エンジニアのほかのロールには 403、未ログインならログイン画面へ送られ、報告は増えない。Policy は、見ることだけをエージェントとオーナーに許し、提出はほかのロールに許さない', function () {
     $contract = workReportContract(Engineer::factory()->createOne());
     workReportRecord($contract, '2027-01-28');
     $input = ['opened_records' => SubmitWorkReport::openedKey(SubmitWorkReport::records($contract->id, CarbonImmutable::parse('2027-01-01')))];
@@ -461,9 +461,9 @@ test('[U1-6] 報告の画面と提出は、エンジニアのほかのロール�
             get($url)->assertForbidden();
             post($url, $input)->assertForbidden();
         }
-        foreach (['view', 'submit'] as $ability) {
-            expect((new WorkReportPolicy)->{$ability}($user, $contract)->status())->toBe(404);
-        }
+        // 見ることは、エージェントとオーナーにも許す（ExecPlan 017 U3）。開けるのはエージェント用の画面だけ
+        expect((new WorkReportPolicy)->view($user, $contract)->allowed())->toBe($role !== UserRole::ClientContact)
+            ->and((new WorkReportPolicy)->submit($user, $contract)->status())->toBe(404);
     }
     expect(workReportRows())->toBe([]);
 });

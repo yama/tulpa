@@ -4,14 +4,11 @@ namespace App\Http\Controllers\Client;
 
 use App\Actions\ConfirmWorkReport;
 use App\Actions\ReturnWorkReport;
-use App\Actions\WorkReportRules;
 use App\Enums\WorkReportStatus;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\ReturnWorkReportRequest;
-use App\Models\User;
+use App\Http\Requests\ReviewWorkReportRequest;
 use App\Models\WorkReport;
 use App\Models\WorkReportEvent;
-use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -65,23 +62,13 @@ final class WorkReportController extends Controller
             ];
         });
 
-        // コメントの誤りで開き直したときは、最初に開いた時点の値のまま送る（今の値に替えると、間に入った変更に気づかずに操作できてしまう）
-        $opened = $request->old(ReturnWorkReportRequest::OPENED_KEY);
-
         return view('client.work-reports.show', [
             'report' => $report,
             'canConfirm' => ConfirmWorkReport::isConfirmable($report->status) && ! $isOutOfPeriod,
             'canReturn' => ReturnWorkReport::isReturnable($role, $report->status),
             'isOutOfPeriod' => $isOutOfPeriod,
             'comments' => $comments,
-            'openedKey' => is_string($opened) ? $opened : WorkReportRules::openedKey($report),
+            'openedKey' => ReviewWorkReportRequest::openedKeyToSend($request, $report),
         ]);
-    }
-
-    private static function user(Request $request): User
-    {
-        $user = $request->user();
-
-        return $user instanceof User ? $user : throw new AuthenticationException;
     }
 }

@@ -3,7 +3,8 @@
     同じ組み合わせの続きの契約があれば、その開始日とリンクも出す（ExecPlan 011 の Decision Log）。
     条件の変更と途中終了の画面へのリンクは ExecPlan 011 U5 で、常に出す。2つの操作は今日との前後を見ないので、期間の終わった契約も
     規則に合えば変えられる（確定済みの月に掛かる変更の拒否は M2）。受け付けるかは操作が決め、反すると理由の文を出す。
-    開始前の修正（登録内容の修正。ExecPlan 011 U6）へのリンクは、今日（日本時間の日付）が開始日より前のときだけ出す
+    開始前の修正（登録内容の修正。ExecPlan 011 U6）へのリンクは、今日（日本時間の日付）が開始日より前のときだけ出す。
+    エンジニアが当事者の契約には、稼働記録か稼働報告のある月を新しい順に並べ、月の画面へ進める（ExecPlan 017 U3）
 --}}
 @php($heading = \App\View\ContractDisplay::heading($contract))
 <x-layouts::app :title="$heading">
@@ -31,6 +32,9 @@
                 @endif
             </x-description-list>
         </x-card>
+        @if ($reportMonths !== null)
+            <x-work-report-months :contract="$contract" :months="$reportMonths" route="agent.clients.contracts.work-reports.show" />
+        @endif
         @if ($correctable)
             <p><x-link :href="route('agent.clients.contracts.edit', $contract)">登録内容を修正する</x-link></p>
         @endif
