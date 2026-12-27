@@ -1,0 +1,212 @@
+# 人が了承した範囲の PR は、制限を緩めるものも計画の PR も AI がマージする
+
+Status: todo
+Autonomy Level: B（実行＋報告）
+Scope: `scripts/merge-pr.sh`・`scripts/tests/test-merge-pr.sh`・`.agents/knowledge/agent-authority.md`・`.agents/PLANS.md`・`.agents/skills/execplan-create/SKILL.md`・`.agents/skills/execplan-run/SKILL.md`・`.claude/agents/reviewer.md`・`.agents/plans/plan-017-m2-work-report-confirmation.md`・`.agents/plans/plan-018-m3-skill-sheet-editing.md`
+Excluded: `.agents/scripts/`・`.claude/hooks/`・`.claude/settings.json`・`.claude/rules/`・`.claude/scripts/`・`.github/`・`scripts/verify.sh`・`AGENTS.md`・`CLAUDE.md`・`CODEX.md`・`docs/`・`app/`・`bootstrap/`・`config/`・`routes/`・`database/`・`tests/`
+レビュー強度: 厳格 — 自律マージの条件と守りのパスの一覧という、守りの仕組みそのものを変えるため（`.agents/PLANS.md`「レビュー強度」の厳格の2）
+Milestone: -
+Depends On: 004
+Approved: 未
+Next Actor: human — 着手の了承
+GitHub: 未同期
+
+このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
+
+このドキュメントは [.agents/PLANS.md](../PLANS.md) の仕様に従っています。
+
+## Purpose / Big Picture
+
+メンテナが計画を1回了承すれば、その範囲の PR は、マージの確認なしに `main` へ入る。今は、既存の Policy の制限を緩める計画（ExecPlan 017・018）で、計画の PR と実装の PR の両方にマージの確認が出る。計画の PR では、了承とマージで同じことを2回聞いている。`merge-pr.sh --human-instructed` の確認の画面が開いている間は、並行の作業も止まる。
+
+終わった後に人のマージが残るのは、ログイン・ロールなど認証の仕組みそのものを変える PR、守りのパスを変える PR、了承の範囲から出た PR、ExecPlan に結び付かない重要・厳格の PR だけになる。認証の中心のファイルを変えた PR は、ExecPlan に何と書いてあっても人のマージで止まる。この点は今より厳しくなる。
+
+## Source Documents
+
+- メンテナの決定（2026-12-28。選択肢への回答「了承した範囲なら AI」）: 厳格でも、計画を人が了承し、変更がその範囲に収まり、独立レビューと CI に合格すれば AI がマージする。計画の PR も了承だけで済む。ログイン・ロールなど認証の仕組みそのものと、守りのパス（規定・フック・CI）は人のマージのまま。この計画の範囲の根拠
+- `.agents/knowledge/agent-authority.md`「人が決めること」1・2・4、「自律マージの条件」6・7・方式・限界: 変える規定
+- `.agents/PLANS.md`「レビュー強度」「状態の表」「了承の効力」: 強度の項目、計画の PR に当たる遷移、再了承が要る変更
+- `scripts/merge-pr.sh`（`PROTECTED_PATHS`・`check_important`・`check_human_needed`）と `scripts/tests/test-merge-pr.sh`: 今の判定と、固定されている拒否の場合
+- `.agents/scripts/plans.py`（`plan_view`・`check_header`）: 強度・了承・状態の読み方。重要・厳格の AI の了承は lint の問題になる
+- `.claude/hooks/block-destructive.py`: 確認の画面は `--human-instructed` にだけ出る。変えなくてよいことの確認
+- コミット f3395ec（重要を分けた変更）: 前の案は、本文の一致や認可のパスまで機械で見て独立レビューと二重になり、収束しなかった。機械で見るものを少なく保つ根拠
+- `.agents/learnings/` の「検証を通すために検査を緩めない」「守りの仕組みは変異と崩れた入力でレビューする」: テストとレビューの観点
+- ExecPlan 012・015・016 の `Outcomes & Retrospective`: 判定を書き写さず同じコードを呼ぶ、注意書きより仕組みで止める
+- `docs/requirements.md`・`docs/architecture/open-questions.md`: 製品の要件と業務ルールには触れないことの確認
+
+## Scope Boundary
+
+やること:
+
+- 認証の中心のファイルを、守りのパスの一覧に足す
+- 計画の PR を、人の了承が書かれていれば AI がマージできるようにする
+- レビュー強度の項目を並べ替え、設計書の範囲で既存の制限を緩めることを、厳格から重要へ移す
+- ExecPlan 017・018 の強度を、新しい項目に合わせる
+
+やらないこと:
+
+- 新しい強度や、状態行の項目を足すこと。`plans.py` の変更
+- 認証・ロールの仕組みと守りのパスの、人のマージの廃止
+- ExecPlan に結び付かない重要・厳格の PR の扱い（了承した人が居ないので、人のマージのまま）
+- 確認の画面を出すフックの変更
+- AI 用の別アカウントや、GitHub の承認を使った了承の証明。残る限界を閉じる本当の手段だが、GitHub の設定変更と秘密情報が要る（`Decision Log`）
+
+## Open Questions Check
+
+影響する項目は無い。業務ルールと画面を変えない。
+
+## Terminology Check
+
+`AGENTS.md` の用語と衝突しない。この計画で使う語は2つ。
+
+- **計画の PR**: 重要か厳格の ExecPlan を作る・了承する・着手前に変える PR。`.agents/PLANS.md`「遷移」の「作成」「了承」「着手前の人の作業が済んだ」「了承済みの内容を変える（着手前）」に当たる
+- **認証の中心のパス**: 守りのパスの一覧に足す、認証・ロールの仕組みを持つファイル
+
+## Design Priority
+
+メンテナの決定 → `AGENTS.md` → `.agents/knowledge/agent-authority.md` → `.agents/PLANS.md` → この ExecPlan。人のマージを減らすのはメンテナの決定に当たる場合だけで、迷う入力は人のマージへ倒す。
+
+## Autonomy and Stop Conditions
+
+AI が決めてよいこと: `merge-pr.sh` の関数の分け方、止まる理由の文、テストの場合の作り方、文書の言い回し。
+
+止めて人に渡す条件:
+
+- 決定に無い PR まで AI のマージに変える必要が出た
+- 今のテストが拒否している場合を、許可に変えないと進めない
+- 認証の中心のパスを、下の `Decision Log` の一覧から減らしたくなった（足すのはよい）
+- `plans.py`・フック・CI を変える必要が出た
+- 検証とレビューのループが3回で収束しない
+
+この計画の PR も実装の PR も、今の規定で人がマージする。実装の途中で、変えた後の規定を先取りして使わない。
+
+## Quality Gates and Review
+
+合否の見方は `execplan-run`。要る検証のグループは `required-groups.sh` が決める。
+
+レビューで見てほしい点:
+
+- 判定を1つずつ壊した変異と、崩れた入力を実際に作り、テストが落ちるか。とくに計画の PR の条件は、1つ外すごとに落ちるテストがあるか
+- 計画の PR の判定で、実装のファイルを通せないか（リネーム元、実装と計画を混ぜた PR、複数の ExecPlan に結び付く PR）
+- 今のテストの期待を変えたり消したりしていないか
+- 規定・仕様・スキル・レビュー役の定義・スクリプトのコメントが、同じ場合に同じ答えを返すか。「`origin/main` の値は人のマージで入った」という、成り立たなくなる説明が残っていないか
+- 限界の節が、AI が自分で了承を書ける穴を隠さず書いているか
+
+## Progress
+
+- [ ] U1: 認証の中心のパスを変える PR が、ExecPlan の書き方によらず人のマージで止まる
+- [ ] U2: 人の了承が書かれた計画の PR を AI がマージでき、了承の無いもの・計画以外を含むものは止まる
+- [ ] U3: 設計書の範囲で既存の制限を緩める作業が重要になり、作る・進める・レビューする手順が新しい条件で揃う
+- [ ] U4: ExecPlan 017・018 に新しい規定が効く
+
+## Surprises & Discoveries
+
+（実装中に書く）
+
+## Decision Log
+
+- Decision: 「人のマージが残る厳格」と「了承の範囲なら AI がマージする厳格」は、強度の項目の並べ替えで見分ける。設計書に書いてある範囲で既存の Policy・ルートの制限を緩めることを、厳格の1から重要の5へ移す。厳格は「人がマージする」の意味のまま残す。
+  Rationale: 重要は既に「人が了承し、範囲の中なら AI がマージする」で、決定の求める動きと同じ。`merge-pr.sh` の条件 7、lint の `Scope` の書式、合格コメントの強度がそのまま使え、実装の PR の判定に新しいコードが要らない。移した後の厳格には、認証の仕組みそのもの・守りの仕組み・設計書に無い見てよい範囲の変更だけが残る。最後のものは、計画で設計書ごと了承されていれば実装の時点では「設計書の範囲」なので、残るのは了承の外へ出た場合だけになり、決定と食い違わない。
+  Alternatives: (1) 4つ目の強度を足す。lint・`plan_view`・テスト・全文書に値が増え、重要との違いが無い。(2) 厳格にも条件 7 を当て、パスと独立レビューだけで人のマージを決める。重要と厳格の差が消え、新しいファイルに作る認証の仕組み（招待など）を計画の時点で「人がマージ」と宣言できなくなる。(3) 状態行に「マージする人」を足す。強度と二重になり、食い違う組が生まれる。
+  Date/Author: 2026-12-28 AI（計画作成時。人の了承で確定）
+- Decision: 認証の中心のパスは、別の一覧を作らず、今の守りのパスの一覧に足す。足すのは `app/Http/Middleware/`・`app/Http/Controllers/Auth/`・`app/Http/Requests/LoginRequest.php`・`app/Providers/`・`bootstrap/`・`config/auth.php`・`config/session.php`・`app/Enums/UserRole.php`・`app/Models/User.php`・`app/Actions/CreateFirstOwner.php`・`app/Console/Commands/CreateOwnerCommand.php`。
+  Rationale: 守りのパスの判定は強度も `Scope` も見ずに人のマージへ倒すので、求める動きと同じ。リネーム元の判定と、規定の一覧との一致のテストも付いてくる。選んだ根拠は実際のコード: `bootstrap/app.php` は未ログインの行き先とロールの制限の順序、`AppServiceProvider` は Livewire にかけ直すロールの制限とパスワードの条件、`User` はロールを一括代入から外す宣言とパスワードのハッシュ、残りはログイン・セッション・ロールの定義と付与を持つ。
+  Alternatives: 別の一覧にする（判定・表示・一致のテストが二重になる）。`app/Policies/`・`routes/web.php`・`tests/Support/RouteAccess.php` も足す（画面を足すほぼすべての PR が変えるので、決定が減らしたい確認が全部残る）。`docs/architecture/access-control-and-roles.md` も足す（017 の計画の PR が変えたファイルで、「計画の PR も了承だけで済む」に反する）。
+  Date/Author: 2026-12-28 AI（計画作成時。人の了承で確定）
+- Decision: 計画の PR は、機械が次をすべて確かめたときだけ AI がマージする。値は PR の head から読む。(1) 変えたファイル（リネーム元を含む）が、ExecPlan のファイルと `docs/architecture/` の中だけ。(2) 結び付く重要・厳格の ExecPlan が、head で lint の問題が無く、`todo` で、`Approved` が日付。(3) `origin/main` ではまだ無いか、`todo` で強度が同じ。(4) 合格コメントの強度が `重要`。1つでも欠ければ今の判定のまま。
+  Rationale: `origin/main` に了承が無い時点の PR なので、条件 7 は使えない。厳格の計画も同じ扱いにできる。計画の PR は文書しか変えず、その実装の PR は厳格のまま人がマージするため。強度の行は「厳格なら人のマージ」の意味を保ち、計画の PR で了承の記録を確かめられれば `重要`、確かめられなければ `厳格` と書かせる。
+  Alternatives: 計画の PR は人のマージのまま（了承の偽りを人が最後に見られるが、決定に反する）。`docs/` 全体を許す（計画に要るのは設計書とロードマップで、広げる理由が無い）。
+  Date/Author: 2026-12-28 AI（計画作成時。人の了承で確定）
+- Decision: AI が自分で了承を書いて計画の PR をマージできる穴は、機械では塞がず、限界として規定に書く。代わりに、了承を転記するときは、人の回答の文言・日付・人に見せた内容のコミットを `Decision Log` に残す。独立レビューは、その記録があることと、見せたコミットから head までに「了承の効力」で再了承が要る変更が無いことを確かめる。AI がマージした計画の PR は、作業の終わりの報告に了承の文言と一緒に挙げる。
+  Rationale: AI は人と同じ GitHub アカウントで書くので、了承のコメントを照合しても、同じ AI がそのコメントを書ける。合格コメントの偽造と同じ限界で、照合を足しても守りは増えない。記録で防げるのは、了承の後に中身が変わる・別の話への返事を了承と取り違えるといった取りこぼし。影響は今より大きい: これまでは計画の PR の人のマージが了承の裏付けで、条件 7 はそれを根拠にしていた。変えた後は、転記が偽りなら計画と実装の両方が人を通らずに `main` へ入る。認証の中心のパスと守りのパスは、その場合も人のマージで止まる。
+  Alternatives: 了承のコメントと head の SHA を `merge-pr.sh` が照合する（偽れるうえ、誤字の直しのたびに了承を聞き直す）。フックの確認の画面で了承を受ける（並行の作業が止まる問題が戻る）。AI 用の別アカウントで PR を作り、人の GitHub の承認を `merge-pr.sh` が読む（穴を本当に閉じられる唯一の案。GitHub の設定と秘密情報が要るので、別の計画にする）。
+  Date/Author: 2026-12-28 AI（計画作成時。人の了承で確定）
+- Decision: 新しい規定は、この計画の実装の PR が `main` に入った時から、その時点で open な PR も含めて効く。ExecPlan 017・018 は、その時点で完了していなければ、同じ PR で強度を重要に書き換える。この計画の了承が、2つの強度の変更の再了承を兼ねる。
+  Rationale: 判定は `origin/main` の `merge-pr.sh` と `origin/main` の強度で行うので、規則だけを変えても、厳格と書かれた2つは人のマージのまま残る。強度を変える PR は人のマージなので、それぞれの作業ブランチで下げると確認が減らない。この PR はどのみち人がマージする。どちらも設計書の範囲の緩和で、`Scope`・`Excluded` は既に重要の書式を満たす。作業中の ExecPlan をその作業ブランチの外から変えるのは「状態の表」に無い例外で、人の了承の下で、この1回だけ行う。
+  Alternatives: 2つは厳格のまま終える（決定が名指しした2つに効かない）。規定に「日付より前の厳格は重要と読む」と書く（読み替えの規則が残り続ける）。
+  Date/Author: 2026-12-28 AI（計画作成時。人の了承で確定）
+- Decision: 1つの PR にし、止める側（U1）を先に入れる。
+  Rationale: 緩める変更だけが先に `main` へ入る時間を作らない。規定・スクリプト・手順が食い違ったまま `main` に入ることも避けられる。
+  Date/Author: 2026-12-28 AI（計画作成時）
+
+## Outcomes & Retrospective
+
+（完了時に書く。`main` に入った後の最初の計画の PR と、017・018 のマージが確認の画面なしで通ったかも、次の作業で確かめて書き足す）
+
+## Context and Orientation
+
+- 人のマージが要るかは `merge-pr.sh` の `check_human_needed` が決める。理由が1つでもあれば止まり、`--human-instructed` で進む。条件 2〜6 はどちらでも外れない
+- 今、新しい重要の ExecPlan を足す PR は「`origin/main` で重要ではない」、新しい厳格は「厳格に結び付く」で止まる。テストの `imp-new`（head が `in_progress`）と `strict-new`（未了承）がこれを固定している。どちらも計画の PR の条件を満たさないので、期待は変わらない
+- 守りのパスの一覧は `agent-authority.md`「人が決めること」2 と `merge-pr.sh` の2か所にあり、一致をテストが見る。`--show-config` を読む巡回は、守りのパスの行を使わない
+- `merge-pr.sh` は、作業ツリーの自分が `origin/main` と違うと止まる。この計画が `main` に入ると、それより前に切ったブランチからは実行できない。`origin/main` まで最新にした `main` のワークツリーから実行する
+- 強度は `origin/main` と head の両方から読む。017・018 の作業ブランチは、単位の境目で `origin/main` を取り込むまで head が厳格なので、人のマージのまま
+
+変える文書の写し（同じ規則が書かれている場所。ここに無い場所で見つけたら足す）:
+
+| ファイル | 場所 |
+|---|---|
+| `agent-authority.md` | 「人が決めること」1・2、「自律マージの条件」6・7、方式、限界、「確認後に実行」、「エスカレーション基準」の末尾 |
+| `PLANS.md` | 「レビュー強度」の表・項目・理由の段落、「遷移」の了承とマージに触れる行 |
+| `execplan-create` | 手順 9・10（計画の PR の出し方と了承） |
+| `execplan-run` | 手順 6 の `merge-pr.sh` の段落、手順 7a の人のマージ待ちの PR |
+| `reviewer.md` | 「見るところ」の重要の項、「返す形」の強度 |
+| `merge-pr.sh` | 冒頭のコメント、守りのパスの一覧、`check_important` と `check_human_needed` の説明 |
+
+## Plan of Work
+
+**U1**: 守りのパスの一覧に認証の中心のパスを足し、規定の「人が決めること」2 に、足した理由（誤りが外から見えにくい）を書く。一覧のファイルが移動や改名で実在しなくなると、黙って守りが外れる。一覧の全項目が実在することもテストで見張る。
+
+**U2**: `merge-pr.sh` に計画の PR の判定を足す。条件は `Decision Log`。今の判定を置き換えず、計画の PR と言い切れるときだけ、厳格・重要に結び付くことによる理由を外す。守りのパス・読めない ExecPlan・強度の変更・合格コメントの強度の理由は外さない。規定の条件 7・方式・限界を同じ単位で直す。
+
+**U3**: `PLANS.md` の強度の項目を並べ替え、`execplan-create`・`execplan-run`・`reviewer.md` を合わせる。了承は、内容と自動レビューの指摘の対応が固まった後に1回だけ聞く。了承を転記してから最後の head で独立レビューを受け、`merge-pr.sh` でマージする。足すより書き換え、同じ規則を2か所に書かない。
+
+**U4**: 着手の時点ではなく、この単位を始める時点の `origin/main` を見る。017・018 のうち完了していないものの強度を重要にし、理由の文を新しい項目に合わせ、再了承の記録を足す。完了していれば触らない。作業ブランチの側の取り込みは、それぞれの `execplan-run` が単位の境目で行う。
+
+## Concrete Steps
+
+なし。
+
+## Validation and Acceptance
+
+`merge-pr.sh` の場合は、すべて `scripts/tests/test-merge-pr.sh` の恒久の場合にする（`gh` は偽物、git は一時リポジトリ）。「止まる」は、指示なしで終了コード 1・マージを呼ばない・理由に下の語を含むこと。あわせて `--human-instructed` なら進むことも確かめる。
+
+- [U1] 認証の中心のパスの各項目について、了承済みの重要の ExecPlan の `Scope` に入れ、合格コメントを `強度: 重要` にした PR が「守りのパスを変える」で止まる
+- [U1] ExecPlan に結び付かず、合格コメントが `強度: 標準` の PR でも、`app/Http/Middleware/` に新しいファイルを足すもの、`app/Providers/` のファイルをほかへ移すもの（リネーム元だけが一覧の中）が止まる
+- [U1] 了承済みの重要の ExecPlan の `Scope` の中で、`app/Models/` のほかのモデルと `app/Policies/` を変える PR は、今までどおり指示なしでマージされる
+- [U1] 一覧の全項目がリポジトリに実在することをテストが確かめる。実在しない項目を混ぜた一覧を渡すと、その検査は失敗する
+- [U2] 正常系: 新しい重要の ExecPlan（`todo`・人の名前の日付・`AI`）と `docs/architecture/` の設計書を足す PR が、合格コメント `強度: 重要` で、指示なしでマージされる。新しい厳格の ExecPlan でも、`origin/main` で未了承の ExecPlan に了承だけを書く PR でも、同じくマージされる
+- [U2] 次の計画の PR は、それぞれ止まる: 未了承／了承者が `AI` で始まる／lint の問題がある／head が `in_progress`・`paused`・`done`／`origin/main` で `todo` 以外／強度を変えている／合格コメントが `強度: 標準`・`強度: 厳格`・強度の行なし
+- [U2] 次のファイルを混ぜた計画の PR は、それぞれ止まる: `app/` のファイル（その ExecPlan の `Scope` の中でも）／`docs/requirements.md`／`docs/setup/` のファイル／`app/` から `docs/architecture/` へのリネーム／`docs/architecture` で始まる別の名前のディレクトリ
+- [U2] 了承済みの計画と未了承の計画を1つの PR で足すと止まる
+- [U2] 厳格の ExecPlan の実装の PR（`origin/main` で了承済み、head が `done`）は、文書だけを変えるものでも止まる
+- [U2] 計画の PR でも、チェックの失敗・未解決のスレッド・古い head の合格のどれか1つがあれば、指示の有無によらずマージしない
+- [U2] 着手前の `test-merge-pr.sh` にある `human_case`・`expect_stop`・`expect_merge` の行が、1行も消えず、期待も変わっていない（`git diff origin/main...HEAD -- scripts/tests/test-merge-pr.sh` に、それらを消す行が無い）
+- [U2] `agent-authority.md` の限界の段落に、了承の転記は機械で確かめられず、偽れば計画と実装の両方が人を通らないことが書いてある
+- [U3] `.agents/PLANS.md`「レビュー強度」の重要の項目に既存の Policy・ルートの制限を緩めることがあり、厳格の項目に無い。厳格には、認証・ロールの仕組みそのもの、設計書に無い見てよい範囲の変更、守りの仕組みが残る
+- [U3] `grep -rn "人のマージで入った版" .agents/knowledge .agents/PLANS.md .agents/skills .claude/agents scripts/merge-pr.sh` が0件
+- [U3] `execplan-create` の重要・厳格の手順に、了承を聞く・了承の記録（文言・日付・見せたコミット）を書く・最後の head の独立レビュー・`merge-pr.sh` がこの順にあり、`grep -c -- --human-instructed .agents/skills/execplan-create/SKILL.md` が0
+- [U4] `python3 .agents/scripts/plans.py status --json` で、017・018 の `status` が `done` か、`review_strength` が `重要` になっている。`python3 .agents/scripts/plans.py lint` が通る
+- [U4] 017・018 の差分が、強度の行・了承の日付・再了承の記録だけで、`Scope`・`Excluded`・受け入れ条件・止める条件を変えていない
+- [U4] `bash scripts/verify.sh --group harness` が通る
+
+## Idempotence and Recovery
+
+何度実行してもよい。外部への書き込みは無く、`merge-pr.sh` の確認は偽の `gh` で行う。
+
+中断したら、この ExecPlan の作業ブランチで `Progress` と `git log` を照合して続ける。`main` に入る前は今の規定がそのまま効くので、途中で止まっても守りは弱くならない。
+
+`main` に入った後で誤ったマージが見つかったら、U2 と U3 の変更を戻す PR を作る（人のマージ）。U1 は止める側なので残してよい。誤ってマージされた PR は `ai-merged` ラベルで探す。
+
+## Artifacts and Notes
+
+残る限界（規定の「限界」に書くもの）:
+
+- 了承の転記の偽り。上の `Decision Log`
+- 一覧に無いファイルに作る認証の仕組み（招待の操作など）、`users` テーブルのマイグレーション、`routes/web.php` での認証やロールの制限の外し方は、パスでは見分けられない。独立レビューの強度の判定と、ルートごとに誰が開けるかを表と照合する `RouteAccessTest` が見る
+- 設計書の範囲かどうか、了承の範囲から中身が出ていないかは、独立レビューの判断に頼る
+
+## Interfaces and Dependencies
+
+- 足す依存パッケージは無い
+- 合格コメントの書式は変えない。`強度:` の値の意味に、計画の PR の場合を足す
+- `merge-pr.sh --show-config` の出力の形は変えない。守りのパスの行が増えるだけ
