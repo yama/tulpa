@@ -46,7 +46,7 @@ const REVIEW_JOURNEY_CELLS_ON_ONE_LINE = '(() => {'
     .'})()';
 
 /**
- * 着いた画面を、通知・見出し・パスで確かめ（どれも満たすまで待つ）、誤りが出ず、横にはみ出さず、JavaScript のエラーが無く、読みやすいことを見る。
+ * 着いた画面を、見出し・パス・通知で確かめ（どれも満たすまで待つ）、誤りが出ず、横にはみ出さず、JavaScript のエラーが無く、読みやすいことを見る。
  * $items は項目の名前と値の組、$rows は表の行（渡したときだけ見る）
  *
  * @param  list<array{string, string}>|null  $items
@@ -54,9 +54,10 @@ const REVIEW_JOURNEY_CELLS_ON_ONE_LINE = '(() => {'
  */
 function assertReviewJourneyScreen(PendingAwaitablePage $page, string $path, string $heading, ?array $items = null, ?array $rows = null, ?string $notice = null): void
 {
-    $page->assertScript('[...document.querySelectorAll("main [role='.Notice::ROLE.'], main [role=alert]")].map((e) => e.textContent.trim())', $notice === null ? [] : [$notice])
-        ->assertScript('[...document.querySelectorAll("h1")].map((h1) => h1.textContent.trim()).join()', $heading)
-        ->assertPathIs($path);
+    $page->assertScript('[...document.querySelectorAll("h1")].map((h1) => h1.textContent.trim()).join()', $heading)
+        ->assertPathIs($path)
+        // 着いた後に見る（先に見ると、通知の無い前の画面で満たされる）
+        ->assertScript('[...document.querySelectorAll("main [role='.Notice::ROLE.'], main [role=alert]")].map((e) => e.textContent.trim())', $notice === null ? [] : [$notice]);
     if ($items !== null) {
         $page->assertScript(REVIEW_JOURNEY_ITEMS, $items);
     }
@@ -283,10 +284,18 @@ test('[U5] 案件名と差戻しのコメントに空白の無い長い文が入
     $comment = 'https://example.com/'.str_repeat('a', 300);
     $comments = '[...document.querySelectorAll("main dd")].map((dd) => dd.textContent.trim()).filter((text) => text.startsWith("https://"))';
 
+    // 入口の表の列も、長い案件名の幅まで広がらない
+    $cellsFit = '(() => { const cells = [...document.querySelectorAll("main tbody td")];'
+        .' return cells.length > 0 && cells.every((cell) => cell.getBoundingClientRect().width <= 240 && cell.scrollWidth <= cell.clientWidth); })()';
+
+    // エージェントの入口に表が出るのは、確認待ちの間だけ
+    $agent = loginOnReviewJourney('agent@tulpa.test');
+    assertReviewJourneyScreen($agent, '/agent', 'ダッシュボード');
+    $agent->assertScript($cellsFit);
+
     $contact = loginOnReviewJourney(DevelopmentClientSeeder::CLIENT_CONTACT_EMAIL);
     assertReviewJourneyScreen($contact, '/client', '稼働報告');
-    // 入口の表の列も、長い案件名の幅まで広がらない
-    $contact->assertScript('[...document.querySelectorAll("main tbody td")].every((cell) => cell.getBoundingClientRect().width <= 240 && cell.scrollWidth <= cell.clientWidth)');
+    $contact->assertScript($cellsFit);
     BrowserActions::press($contact, "main a:text-is(\"{$month}\")");
     assertReviewJourneyScreen($contact, "/client/work-reports/{$report->id}", $heading);
     BrowserActions::enter($contact, ['comment' => $comment]);
@@ -301,8 +310,6 @@ test('[U5] 案件名と差戻しのコメントに空白の無い長い文が入
     $engineer->assertScript($comments, [$comment]);
     assertReviewJourneyAction($engineer, '提出する', scrolls: true);
 
-    $agent = loginOnReviewJourney('agent@tulpa.test');
-    assertReviewJourneyScreen($agent, '/agent', 'ダッシュボード');
     BrowserMemory::forget();
     $agent->navigate("/agent/contracts/{$contract->id}/work-reports/{$year}-02");
     assertReviewJourneyScreen($agent, "/agent/contracts/{$contract->id}/work-reports/{$year}-02", $heading);
