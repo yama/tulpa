@@ -74,6 +74,7 @@ test('部品に渡した文字は、エスケープされて1回だけ出る', f
     '複数行の入力欄の名前' => '<x-textarea :name="$text" label="名前" />',
     '複数行の入力欄の今の値' => '<x-textarea name="notes" label="名前" :value="$text" />',
     '複数行の入力欄に渡した属性' => '<x-textarea name="notes" label="名前" :placeholder="$text" />',
+    '複数行の入力欄の目安の文' => '<x-textarea name="notes" label="名前" :hint="$text" />',
     '通知表示' => '<x-notice>{{ $text }}</x-notice>',
     '表の見出し' => '<x-table :headings="[$text]" empty="空"><tr><td>行</td></tr></x-table>',
     '表の行' => '<x-table :headings="[\'列\']" empty="空"><tr><td>{{ $text }}</td></tr></x-table>',
@@ -250,6 +251,20 @@ test('複数行の入力欄に誤りがあると、aria-invalid と、エスケ�
     expect($error->textContent)->toBe(COMPONENT_TEXT)
         ->and($error->getAttribute('role'))->toBe('alert');
 });
+
+// ExecPlan 018 U1
+test('複数行の入力欄の目安の文は、欄に結び付き、誤りがあれば誤りの文と両方が結び付く', function (array $errors, string $describedBy) {
+    /** @var array<string, string> $errors */
+    shareErrors($errors);
+
+    $html = renderedComponent('<x-textarea name="notes" label="社内用メモ" hint="書く目安" />');
+
+    expect(onlyElement($html, '//textarea')->getAttribute('aria-describedby'))->toBe($describedBy)
+        ->and(onlyElement($html, '//*[@id="hint-notes"]')->textContent)->toBe('書く目安');
+})->with([
+    '誤りが無い' => [[], 'hint-notes'],
+    '誤りがある' => [['notes' => '誤りの文'], 'error-notes hint-notes'],
+]);
 
 test('表は、行があれば見出しと行を出し、空状態の文を出さない', function () {
     $html = renderedComponent(<<<'BLADE'

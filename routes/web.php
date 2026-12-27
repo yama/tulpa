@@ -12,6 +12,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Engineer\ContractController as EngineerContractController;
 use App\Http\Controllers\Engineer\HomeController as EngineerHomeController;
 use App\Http\Controllers\Engineer\ManualWorkRecordController;
+use App\Http\Controllers\Engineer\ProfileController;
 use App\Http\Controllers\Engineer\WorkEndController;
 use App\Http\Controllers\Engineer\WorkRecordCloseController;
 use App\Http\Controllers\Engineer\WorkRecordDetailController;
@@ -37,7 +38,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
     // ロールごとの入口と、ナビゲーション（App\View\Navigation）の行き先。オーナーはエージェント用を使う（UserRole::homeRouteName()）。
-    // placeholder は中身をまだ作っていない画面。見出しは項目名と揃える
     Route::middleware(EnsureUserHasRole::any(UserRole::Agent, UserRole::Owner))->group(function () {
         Route::view('/agent', 'agent.dashboard')->name('agent.dashboard');
 
@@ -105,7 +105,10 @@ Route::middleware('auth')->group(function () {
         // 契約の1か月分の稼働報告を確かめて提出する（ExecPlan 016 U1）。{month} は 2027-01 の形（ほかは 404）。本人の契約でなければ 404（WorkReportPolicy）
         Route::get('/engineer/contracts/{contract}/work-reports/{month}', [WorkReportController::class, 'show'])->whereNumber('contract')->name('engineer.contracts.work-reports.show');
         Route::post('/engineer/contracts/{contract}/work-reports/{month}', [WorkReportController::class, 'store'])->whereNumber('contract')->name('engineer.contracts.work-reports.store');
-        Route::view('/engineer/profile', 'placeholder', ['heading' => 'プロフィール'])->name('engineer.profile');
+        // 本人のプロフィール（ExecPlan 018 U1）。スキルシートは1人1件なので URI に id を持たず、ログインしている人から決める
+        Route::get('/engineer/profile', [ProfileController::class, 'show'])->name('engineer.profile.index');
+        Route::get('/engineer/profile/skill-sheet/create', [ProfileController::class, 'create'])->name('engineer.profile.create');
+        Route::post('/engineer/profile/skill-sheet', [ProfileController::class, 'store'])->name('engineer.profile.store');
     });
 
     Route::view('/client', 'client.dashboard')

@@ -60,7 +60,7 @@ dataset('destinations', [
     'agent.engineers.index' => ['/agent/engineers', 'agent.engineers.index', [UserRole::Owner, UserRole::Agent]],
     'engineer.work-records.index' => ['/engineer/work-records', 'engineer.work-records.index', [UserRole::Engineer]],
     'engineer.contracts.index' => ['/engineer/contracts', 'engineer.contracts.index', [UserRole::Engineer]],
-    'engineer.profile' => ['/engineer/profile', 'engineer.profile', [UserRole::Engineer]],
+    'engineer.profile.index' => ['/engineer/profile', 'engineer.profile.index', [UserRole::Engineer]],
 ]);
 
 test('行き先の画面は、決めたロールだけが開ける', function (string $path, string $name, array $allowed, UserRole $role) {
@@ -146,6 +146,18 @@ test('本人の契約の詳細の画面では、「契約」の項目にだけ a
         ['稼働', '/engineer/work-records', ''],
         ['契約', '/engineer/contracts', 'page'],
         ['プロフィール', '/engineer/profile', ''],
+    ]));
+});
+
+// スキルシートの登録（ExecPlan 018 U1）
+test('スキルシートの登録の画面では、「プロフィール」の項目にだけ aria-current が付く', function () {
+    $html = (string) actingAs(User::factory()->engineer()->createOne())->get(route('engineer.profile.create'))->assertOk()->getContent();
+
+    expect(navigations($html))->toBe(array_fill(0, NAVIGATION_COUNT, [
+        ['ホーム', '/engineer', ''],
+        ['稼働', '/engineer/work-records', ''],
+        ['契約', '/engineer/contracts', ''],
+        ['プロフィール', '/engineer/profile', 'page'],
     ]));
 });
 

@@ -47,17 +47,19 @@ function engineerDataFor(User $user): array
     return $targets;
 }
 
-// ユーザーの作り方・viewAny の応答・view の応答（自分のデータは、Engineer を持つユーザーにだけある）
+// ユーザーの作り方・viewAny の応答・view の応答（自分のデータは、Engineer を持つユーザーにだけある）・スキルシートの create の応答
 dataset('見る人', [
     'オーナー' => [
         fn (UserFactory $factory): UserFactory => $factory->owner(),
         200,
         ['別人の Engineer' => 200, '別人の EngineerLead' => 200, '別人の SkillSheet' => 200],
+        403,
     ],
     'エージェント' => [
         fn (UserFactory $factory): UserFactory => $factory->agent(),
         200,
         ['別人の Engineer' => 200, '別人の EngineerLead' => 200, '別人の SkillSheet' => 200],
+        403,
     ],
     'エンジニア' => [
         fn (UserFactory $factory): UserFactory => $factory->engineer(),
@@ -66,16 +68,19 @@ dataset('見る人', [
             '自分の Engineer' => 200, '自分の EngineerLead' => 404, '自分の SkillSheet' => 200,
             '別人の Engineer' => 404, '別人の EngineerLead' => 404, '別人の SkillSheet' => 404,
         ],
+        200,
     ],
     'Engineer の無いエンジニア' => [
         fn (UserFactory $factory): UserFactory => $factory->engineerRoleOnly(),
         403,
         ['別人の Engineer' => 404, '別人の EngineerLead' => 404, '別人の SkillSheet' => 404],
+        403,
     ],
     'クライアント担当者' => [
         fn (UserFactory $factory): UserFactory => $factory->clientContact(),
         403,
         ['別人の Engineer' => 404, '別人の EngineerLead' => 404, '別人の SkillSheet' => 404],
+        403,
     ],
     'Engineer を持つクライアント担当者' => [
         fn (UserFactory $factory): UserFactory => $factory->clientContact()->has(Engineer::factory()),
@@ -84,6 +89,7 @@ dataset('見る人', [
             '自分の Engineer' => 404, '自分の EngineerLead' => 404, '自分の SkillSheet' => 404,
             '別人の Engineer' => 404, '別人の EngineerLead' => 404, '別人の SkillSheet' => 404,
         ],
+        403,
     ],
 ]);
 
@@ -117,11 +123,18 @@ test('持ち主の無いスキルシートを、Engineer の無いエンジニ�
     expect(PolicyProbe::status($user, 'view', new SkillSheet))->toBe(404);
 });
 
-test('作成・編集・削除は、自分のデータでも、どのロールにも許さない', function (Closure $state) {
+test('スキルシートの作成は、Engineer のあるエンジニアだけに許し、ほかは 403', function (Closure $state, int $viewAny, array $view, int $createSkillSheet) {
     /** @var Closure(UserFactory): UserFactory $state */
     $user = $state(User::factory())->createOne();
 
-    foreach (ENGINEER_DATA_MODELS as $model) {
+    expect(PolicyProbe::status($user, 'create', SkillSheet::class))->toBe($createSkillSheet);
+})->with('見る人');
+
+test('編集・削除と、スキルシートのほかの作成は、自分のデータでも、どのロールにも許さない', function (Closure $state) {
+    /** @var Closure(UserFactory): UserFactory $state */
+    $user = $state(User::factory())->createOne();
+
+    foreach ([Engineer::class, EngineerLead::class] as $model) {
         expect(PolicyProbe::status($user, 'create', $model))->toBe(403, $model);
     }
     foreach (engineerDataFor($user) as $name => $target) {
