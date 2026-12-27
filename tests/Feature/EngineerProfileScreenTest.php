@@ -778,3 +778,13 @@ test('「プロフィール」・編集の画面・保存は、スキルシー�
     expect($sql)->not->toBe([])
         ->and(array_filter($sql, fn (string $query): bool => str_contains($query, '`users`')))->toBe([]);
 });
+
+test('登録と編集のどちらの入力欄も、読み込み直したときに、ブラウザが直前の文を戻さないようにする', function (bool $registered, string $path) {
+    $registered ? profileLoginWithSheet() : profileLogin();
+
+    // 直前の文だけが戻り、隠し欄が新しくなると、間に入った変更を見せないまま上書きできてしまう（Firefox で起きる。ExecPlan 018 U3）
+    expect(profileTexts(get($path)->assertOk(), '//form[.//textarea]/@autocomplete'))->toBe(['off']);
+})->with([
+    '登録' => [false, PROFILE_CREATE_PATH],
+    '編集' => [true, PROFILE_EDIT_PATH],
+]);

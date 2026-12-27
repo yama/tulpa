@@ -1,9 +1,11 @@
 {{--
     スキルシートの入力欄（ExecPlan 018 U1・U2）。登録と編集で同じものを使う。$skillSheet は今の内容（登録では null）。
-    $openedKey は画面に見せた内容（SaveSkillSheet::openedKey()）で、送った時点の今の内容と違えば、操作が保存を拒否する
+    $openedKey は画面に見せた内容（SaveSkillSheet::openedKey()）で、送った時点の今の内容と違えば、操作が保存を拒否する。
+    autocomplete="off" は、読み込み直したときにブラウザが直前の文を入力欄に戻さないようにする（戻すと、$openedKey だけが新しくなり、間に入った
+    変更を見せないまま上書きできてしまう）
 --}}
 @use('App\Http\Requests\ClientRequest')
-<form method="POST" action="{{ $action }}" novalidate>
+<form method="POST" action="{{ $action }}" autocomplete="off" novalidate>
     @csrf
     @method($method)
     <input type="hidden" name="{{ \App\Http\Requests\SkillSheetRequest::OPENED_KEY }}" value="{{ $openedKey }}">
