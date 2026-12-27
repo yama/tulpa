@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Enums\WorkReportEventType;
 use App\Enums\WorkReportStatus;
 use App\Exceptions\WorkRecordRuleViolationException;
 use App\Models\Engineer;
@@ -14,7 +15,7 @@ use LogicException;
 
 /**
  * 契約の1か月分の稼働を、月次稼働報告として提出する（ExecPlan 016 U1。work-record-and-report-design.md「5.3」「5.4」、open-questions.md「2.2」「7.17」）。
- * 合計（分）と提出日時を入れた報告の行を、提出済みで1件作る。差し戻された月の再提出は、この操作では受け付けない（行があれば拒否する）
+ * 合計（分）と提出日時を入れた報告の行を、提出済みで1件作り、提出の履歴を1件残す（ExecPlan 017 U1）。差し戻された月の再提出は、この操作では受け付けない（行があれば拒否する）
  *
  * 判定の順（どれかに当たれば、何も変えずに WorkRecordRuleViolationException を投げる）:
  * 1. 本人の、エンジニアが当事者の組み合わせの契約でない（WorkRecordRules::NOT_OWN）
@@ -80,6 +81,8 @@ final class SubmitWorkReport
             $report->total_minutes = $minutes;
             $report->submitted_at = ContractRules::attribute($now->setTimezone(date_default_timezone_get()));
             $report->save();
+
+            WorkReportRules::recordEvent($report, WorkReportEventType::Submitted, $engineer->user_id, null, $now);
 
             return $report;
         });

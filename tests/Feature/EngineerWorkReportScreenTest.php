@@ -218,6 +218,8 @@ test('[U1-1] 契約の詳細から1月の報告を開くと下書きと合計が
         ->and(workReportItem($submitted, '提出日時'))->toBe('2027年2月10日（水） 10:00')
         ->and(workReportButtons($submitted))->toBe([])
         ->and(workReportRows())->toBe([[$a->id, '2027-01-01', 'submitted', 660, '2027-02-10 10:00:00']])
+        ->and(DB::table('work_report_events')->get(['type', 'acted_by_user_id', 'total_minutes', 'comment', 'occurred_at'])->map(fn (object $row): array => array_values((array) $row))->all())
+        ->toBe([['submitted', $a->engineer()->sole()->user_id, 660, null, '2027-02-10 10:00:00']])
         ->and(workReportTexts(workReportHtml(route('engineer.contracts.show', $a)), '//table//tbody//td'))
         ->toBe(['2027年2月', '下書き', '3時間0分', '2027年1月', '提出済み', '11時間0分']);
 });
@@ -479,7 +481,7 @@ test('[U1-6] 契約のエンジニアは、渡された値でなく、ロック�
         ->and(workReportRows())->toBe([]);
 });
 
-test('[U1-7] 提出は、自分のトランザクションだけを始め、エンジニアの行のロック、契約・記録・報告の読み直し、報告の保存の順に行う', function () {
+test('[U1-7] 提出は、自分のトランザクションだけを始め、エンジニアの行のロック、契約・記録・報告の読み直し、報告と履歴（ExecPlan 017 U1）の保存の順に行う', function () {
     $engineer = workReportLogin();
     $a = workReportContract($engineer);
     workReportRecord($a, '2027-01-28');
@@ -499,13 +501,14 @@ test('[U1-7] 提出は、自分のトランザクションだけを始め、エ�
 
     $sql = array_column($queries, 0);
     expect($begun)->toBe(1)
-        ->and($sql)->toHaveCount(5)
+        ->and($sql)->toHaveCount(6)
         ->and($sql[0] ?? '')->toContain('from `engineers`')->toContain('for update')
         ->and($queries[0][1] ?? null)->toBe([$engineer->id])
         ->and($sql[1] ?? '')->toStartWith('select')->toContain('from `contracts`')
         ->and($sql[2] ?? '')->toStartWith('select')->toContain('from `work_records`')
         ->and($sql[3] ?? '')->toStartWith('select')->toContain('from `work_reports`')
         ->and($sql[4] ?? '')->toStartWith('insert into `work_reports`')
+        ->and($sql[5] ?? '')->toStartWith('insert into `work_report_events`')
         ->and(array_filter($sql, fn (string $query): bool => str_contains($query, 'for update')))->toHaveCount(1);
 });
 

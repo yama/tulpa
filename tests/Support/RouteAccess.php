@@ -141,6 +141,9 @@ final class RouteAccess
             'POST /engineer/contracts/{contract}/work-end' => self::roles(UserRole::Engineer),
             'GET|HEAD /engineer/profile' => self::roles(UserRole::Engineer),
             'GET|HEAD /client' => self::roles(UserRole::ClientContact),
+            'GET|HEAD /client/work-reports/{workReport}' => self::roles(UserRole::ClientContact),
+            'POST /client/work-reports/{workReport}/confirm' => self::roles(UserRole::ClientContact),
+            'POST /client/work-reports/{workReport}/return' => self::roles(UserRole::ClientContact),
 
             "GET|HEAD {$livewire}/{$livewireScript}" => self::public('Livewire のスクリプト。ログイン画面でも読む。パッケージに同梱のファイルで、データを含まない'),
             "GET|HEAD {$livewire}/livewire.min.js.map" => self::public('Livewire のスクリプトのソースマップ。パッケージに同梱のファイルで、データを含まない'),

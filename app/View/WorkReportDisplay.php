@@ -29,6 +29,14 @@ final class WorkReportDisplay
     }
 
     /**
+     * クライアント担当者の画面での状態の表記。提出済みは、担当者から見た「確認待ち」にする（ExecPlan 017 U1）
+     */
+    public static function clientStatusLabel(WorkReport $report): string
+    {
+        return $report->status === WorkReportStatus::Submitted ? '確認待ち' : $report->status->label();
+    }
+
+    /**
      * 固まった月の記録を変えられない理由（固まっていなければ null）。画面は、記録を足す・変える入口の代わりにこれを出す
      */
     public static function fixedReason(?WorkReport $report): ?string

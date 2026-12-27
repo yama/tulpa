@@ -48,6 +48,16 @@ class User extends Authenticatable
     }
 
     /**
+     * クライアント担当者としての行（招待を受けたクライアント担当者のユーザーだけが持つ）
+     *
+     * @return HasOne<ClientContact, $this>
+     */
+    public function clientContact(): HasOne
+    {
+        return $this->hasOne(ClientContact::class);
+    }
+
+    /**
      * 属性の型変換の定義
      *
      * @return array<string, string>

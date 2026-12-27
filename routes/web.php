@@ -9,6 +9,9 @@ use App\Http\Controllers\Agent\EngineerController;
 use App\Http\Controllers\Agent\EngineerLeadController;
 use App\Http\Controllers\Agent\ProjectController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Client\WorkReportConfirmController;
+use App\Http\Controllers\Client\WorkReportController as ClientWorkReportController;
+use App\Http\Controllers\Client\WorkReportReturnController;
 use App\Http\Controllers\Engineer\ContractController as EngineerContractController;
 use App\Http\Controllers\Engineer\HomeController as EngineerHomeController;
 use App\Http\Controllers\Engineer\ManualWorkRecordController;
@@ -108,7 +111,11 @@ Route::middleware('auth')->group(function () {
         Route::view('/engineer/profile', 'placeholder', ['heading' => 'プロフィール'])->name('engineer.profile');
     });
 
-    Route::view('/client', 'client.dashboard')
-        ->middleware(EnsureUserHasRole::any(UserRole::ClientContact))
-        ->name('client.dashboard');
+    Route::middleware(EnsureUserHasRole::any(UserRole::ClientContact))->group(function () {
+        // 自社の案件の稼働報告の一覧・詳細と、確認・差戻し（ExecPlan 017 U1）。他社の報告は 404（WorkReportPolicy）
+        Route::get('/client', [ClientWorkReportController::class, 'index'])->name('client.dashboard');
+        Route::get('/client/work-reports/{workReport}', [ClientWorkReportController::class, 'show'])->whereNumber('workReport')->name('client.work-reports.show');
+        Route::post('/client/work-reports/{workReport}/confirm', WorkReportConfirmController::class)->whereNumber('workReport')->name('client.work-reports.confirm');
+        Route::post('/client/work-reports/{workReport}/return', WorkReportReturnController::class)->whereNumber('workReport')->name('client.work-reports.return');
+    });
 });
