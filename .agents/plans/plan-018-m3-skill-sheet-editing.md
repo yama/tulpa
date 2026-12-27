@@ -1,6 +1,6 @@
 # エンジニアが自分のスキルシートを登録・編集できるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/Controllers/Engineer/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/SkillSheetPolicy.php`・`app/Policies/EngineerDataPolicy.php`・`app/View/`・`resources/views/`・`public/build/`・`routes/web.php`・`lang/`・`tests/`
 Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config/`・`bootstrap/`・`database/`・`app/Http/Middleware/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Auth/`・`app/Providers/`・`resources/views/agent/`・`composer.json`・`composer.lock`・`package.json`・`package-lock.json`
