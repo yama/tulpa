@@ -1,6 +1,6 @@
 # クライアント担当者が稼働報告を確認・差戻しでき、エンジニアが直して再提出できるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/WorkRecordPolicy.php`・`app/Policies/WorkReportPolicy.php`・`app/View/`・`resources/views/`・`public/build/`・`routes/web.php`・`database/migrations/`・`database/factories/`・`lang/`・`tests/`
 Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config/`・`bootstrap/`・`database/seeders/`・`app/Http/Middleware/`・`app/Http/Controllers/Auth/`・`app/Providers/`・`composer.json`・`composer.lock`・`package.json`・`package-lock.json`
@@ -8,7 +8,7 @@ Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config
 Milestone: M2
 Depends On: 010, 011, 016
 Approved: 2026-12-28 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -92,7 +92,7 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - [x] U2: （2026-12-28 01:44 JST）エンジニアが、差し戻された月にホームで気づき、直して再提出できる。U1 の推奨4件も直した。検証: `scripts/verify.sh` 全スイート通過（1bee9b2、dirty: false）。レビュー: 1回目で合格（修正必須0件・推奨2件。足すテスト2件は U3 で入れる）
 - [x] U3: （2026-12-28 02:32 JST）エージェントとオーナーが、契約の月ごとの記録と報告を見て、確認・差戻し・確認済みからの差戻しができる。U2 の推奨2件のテストも足した。検証: `scripts/verify.sh` 全スイート通過（c39dfdc、dirty: false）。レビュー: 1回目で合格（修正必須0件・推奨2件。`engineers` の読み取りの監視は U4 で足し、もう1件は `Surprises & Discoveries` に書いた）
 - [x] U4: （2026-12-28 04:04 JST）確認済みの月に掛かる契約の変更と、記録か報告に使われた契約の訂正を拒否する。U3 の推奨1件のテストも足した。検証: `scripts/verify.sh` 全スイート通過（f5297d4、dirty: false）。レビュー: 1回目で合格（修正必須0件・推奨2件。拒否の文に掛かる月をすべて示す件と、訂正の検査がロックの後に読むことのテストは U5 で足す）
-- [ ] U5: 提出から差戻し・再提出・確認までを、狭い画面のブラウザで通す
+- [x] U5: （2026-12-28 04:44 JST）提出から差戻し・再提出・確認までを、狭い画面のブラウザで通す。U4 の推奨2件も直した。検証: `scripts/verify.sh` 全スイート通過（eeb00b1、dirty: false）。レビュー: 1回目で合格（d164ebf。修正必須0件・推奨3件。どれもテストを確かにする直しで、eeb00b1 で入れた）
 
 ## Surprises & Discoveries
 
@@ -106,6 +106,8 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
   Evidence: U2 の単位レビュー（報告の画面の Policy は、契約の今のエンジニアだけを見る）。
 - Observation: エージェントの契約の詳細は、ログイン中のユーザー自身の `engineers` の行を全列で読む。この計画の前からの動きで、直すには `ContractPolicy` の変更が要り、止める条件に当たるので直さない。U3 の「全列の読み取りが無い」は、この1件を除いて満たす。
   Evidence: U3 の実装役の申告と単位レビュー（`ContractPolicy::view` の `$user->engineer`）。
+- Observation: 狭い画面で、空白の無い長いコメントが横にはみ出し、報告の一覧の案件名と合計が1、2文字ずつ折れた。項目の並びの部品は ExecPlan 018 と同じ内容で直し、表の部品には値を語の途中で折らない `wide` を足して、報告の一覧2つで使った。契約の一覧の表も同じように折れるが、この計画の前からある画面なので直していない。
+  Evidence: `tests/Browser/WorkReportReviewJourneyTest.php` と、U5 の実装役が見たスクリーンショット。
 
 ## Decision Log
 
@@ -151,7 +153,20 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+2026-12-28 完了。クライアント担当者は自社の稼働報告を見て、確認するかコメント付きで差し戻せる。エンジニアはホームで差戻しに気づき、直して再提出できる。エージェントとオーナーは月ごとの記録・報告・履歴を見て、確認と差戻しができ、確認済みも戻せる。確認済みの月に掛かる契約の変更は拒否される。5単位とも、独立レビューは1回目で合格した。
+
+残したこと:
+
+- 仮決めを、動く画面で人に確かめてもらう。見てもらう点は、クライアント担当者に見せる項目、エンジニアに最新の差戻しのコメントだけを出すこと、エージェントの月の画面の履歴と差戻しの説明、390px で一覧の表を横に送って見ること
+- `open-questions.md` 2.3 の「提出前の月の記録も見せる」を決定済みと分かる形に直すことと、`Surprises & Discoveries` に書いた文書の書き足しは、`docs/` が範囲の外なので別の PR で行う
+- 契約の一覧の表が狭い画面で細かく折れる。表の部品の `wide` を付ければ直る見込み
+- 契約の詳細で、ログイン中の人の `engineers` の行を全列で読む。直すには `ContractPolicy` の変更が要る
+
+学び:
+
+- 権限を広げる単位では、ロール × 操作 × 契約の種類の全部の組み合わせを1つの表でテストすると、広げた範囲と広げていない範囲が同時に見える
+- 既にある検査が「報告があれば記録がある」のような前提に頼っていると、後の計画がその前提を外したときに穴になる。訂正の拒否は、記録・修正履歴・報告を別々に確かめる形にした
+- 裏で動く実装役が止まっても、完了の知らせが来ないだけで気づけない。U4 で約1時間を失った。記録の更新が止まったら知らせる見張りを、頼むときに付ける
 
 ## Context and Orientation
 
