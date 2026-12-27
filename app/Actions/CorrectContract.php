@@ -7,8 +7,10 @@ use App\Exceptions\ContractRuleViolationException;
 use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\Project;
+use App\Models\WorkRecordRevision;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -23,8 +25,9 @@ use Illuminate\Support\Facades\DB;
  * - ロックは、今のエンジニアと直した先のエンジニアの行を id の小さい順に取ってから契約を読み直す。読み直した契約のエンジニアが
  *   ロックしたエンジニアと違えば（別の修正が先に替えた）、何も変えずに拒否する（ContractRules::lockAndReload()。
  *   ExecPlan 011 の Decision Log）
- * - 稼働記録のある契約は直せない（ロックの中で確かめる）。ロックを待つ間に日付が変わり、開始日になって記録が付いた後に直すと、
- *   記録と修正履歴が直した先のエンジニアへ移り、前のエンジニアの氏名・修正理由などが見えてしまう（ExecPlan 015）
+ * - 稼働記録・その修正履歴・稼働報告のどれかが指す契約は直せない（ロックの中で確かめる）。ロックを待つ間に日付が変わり、開始日になって記録が付いた後に直すと、
+ *   記録と修正履歴が直した先のエンジニアへ移り、前のエンジニアの氏名・修正理由などが見えてしまう（ExecPlan 015）。
+ *   記録がすべて別の契約へ移っても、修正履歴と差戻しの報告は残るので、それぞれ確かめる（ExecPlan 017 U4）
  * - 規則に反したら、何も変えずに ContractRuleViolationException を投げる。渡された $contract は古いことがあり、書き換えない。
  *   ロックと読み取りの約束は ContractRules
  */
@@ -39,6 +42,16 @@ final class CorrectContract
      * 稼働記録のある契約を直そうとしたときの文
      */
     public const HAS_WORK_RECORDS = 'この契約には稼働記録があるため、登録内容を直せません。条件の変更か途中終了を使ってください。';
+
+    /**
+     * 稼働記録は残っていないが、稼働記録の修正履歴（修正の前か後の契約）に出てくる契約を直そうとしたときの文
+     */
+    public const HAS_WORK_RECORD_REVISIONS = 'この契約には稼働記録の修正履歴があるため、登録内容を直せません。条件の変更か途中終了を使ってください。';
+
+    /**
+     * 稼働報告のある契約を直そうとしたときの文
+     */
+    public const HAS_WORK_REPORTS = 'この契約には稼働報告があるため、登録内容を直せません。条件の変更か途中終了を使ってください。';
 
     /**
      * @return Contract 直した契約（渡されたのと同じ行を、読み直したもの）
@@ -74,6 +87,14 @@ final class CorrectContract
                 throw new ContractRuleViolationException(self::HAS_WORK_RECORDS);
             }
 
+            if (self::hasRevisions($current)) {
+                throw new ContractRuleViolationException(self::HAS_WORK_RECORD_REVISIONS);
+            }
+
+            if ($current->workReports()->exists()) {
+                throw new ContractRuleViolationException(self::HAS_WORK_REPORTS);
+            }
+
             ContractRules::assertNoConflict($project->id, $engineer->id, $partyType, $start, $end, $current->id);
 
             $current->project_id = $project->id;
@@ -89,5 +110,17 @@ final class CorrectContract
 
             return $current;
         });
+    }
+
+    /**
+     * 稼働記録の修正履歴が、修正の前か後の契約として、この契約を指しているか
+     */
+    private static function hasRevisions(Contract $contract): bool
+    {
+        return WorkRecordRevision::query()
+            ->where(fn (Builder $either) => $either
+                ->where('previous_contract_id', $contract->id)
+                ->orWhere('new_contract_id', $contract->id))
+            ->exists();
     }
 }

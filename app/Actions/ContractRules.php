@@ -3,9 +3,11 @@
 namespace App\Actions;
 
 use App\Enums\ContractPartyType;
+use App\Enums\WorkReportStatus;
 use App\Exceptions\ContractRuleViolationException;
 use App\Models\Contract;
 use App\Models\Engineer;
+use App\Models\WorkReport;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
@@ -130,6 +132,29 @@ final class ContractRules
         }
 
         return $current;
+    }
+
+    /**
+     * 契約を $lastUnchangedDay の翌日から変えても、確認済みの月に掛からないか確かめる（4.3。途中終了では新しい終了日、条件の変更では
+     * 新しい条件の開始日の前日を渡す）。掛かるのは、月の末日が $lastUnchangedDay より後の月。提出済みと差戻しの月は止めない。
+     * 確認と並行しても漏れないよう、エンジニアの行をロックした後に呼ぶ（ExecPlan 017 U4）
+     */
+    public static function assertNoConfirmedMonthAfter(Contract $contract, CarbonImmutable $lastUnchangedDay): void
+    {
+        $latest = WorkReport::query()
+            ->where('contract_id', $contract->id)
+            ->where('status', WorkReportStatus::Confirmed)
+            ->where('target_month', '>=', $lastUnchangedDay->addDay()->startOfMonth()->toDateString())
+            ->orderByDesc('target_month')
+            ->first(['id', 'target_month']);
+
+        if ($latest !== null) {
+            $month = self::date($latest->target_month);
+
+            throw new ContractRuleViolationException(
+                "この契約の{$month->format('Y年n月')}の稼働報告は確認済みなので、{$month->endOfMonth()->format('Y年n月j日')}までの契約の期間と条件は変えられません。変えるには、先にこの稼働報告を差し戻してください。",
+            );
+        }
     }
 
     /**
