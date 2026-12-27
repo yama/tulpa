@@ -3,9 +3,11 @@
 namespace App\Actions;
 
 use App\Enums\ContractPartyType;
+use App\Enums\WorkReportStatus;
 use App\Exceptions\ContractRuleViolationException;
 use App\Models\Contract;
 use App\Models\Engineer;
+use App\Models\WorkReport;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
@@ -130,6 +132,58 @@ final class ContractRules
         }
 
         return $current;
+    }
+
+    /**
+     * 契約を $lastUnchangedDay の翌日から変えても、確認済みの月に掛からないか確かめる（4.3。途中終了では新しい終了日、条件の変更では
+     * 新しい条件の開始日の前日を渡す）。掛かるのは、月の末日が $lastUnchangedDay より後の月。提出済みと差戻しの月は止めない。
+     * 拒否の文には、掛かる月をすべて挙げる（差し戻すたびに別の月で止まらないように）。
+     * 確認と並行しても漏れないよう、エンジニアの行をロックした後に呼ぶ（ExecPlan 017 U4）
+     */
+    public static function assertNoConfirmedMonthAfter(Contract $contract, CarbonImmutable $lastUnchangedDay): void
+    {
+        $months = [];
+        $reports = WorkReport::query()
+            ->where('contract_id', $contract->id)
+            ->where('status', WorkReportStatus::Confirmed)
+            ->where('target_month', '>=', $lastUnchangedDay->addDay()->startOfMonth()->toDateString())
+            ->orderBy('target_month')
+            ->get(['id', 'target_month']);
+        foreach ($reports as $report) {
+            $months[] = self::date($report->target_month);
+        }
+
+        if ($months !== []) {
+            $last = $months[count($months) - 1];
+            $these = count($months) === 1 ? 'この' : 'これらの';
+
+            throw new ContractRuleViolationException(
+                'この契約の'.self::monthList($months)."の稼働報告は確認済みなので、{$last->endOfMonth()->format('Y年n月j日')}までの契約の期間と条件は変えられません。変えるには、先に{$these}稼働報告を差し戻してください。",
+            );
+        }
+    }
+
+    /**
+     * 月を並べた表記。続く月は、数が多くても長くならないよう「2027年1月〜2027年3月」とまとめる（間の空いた月は「、」で分ける）
+     *
+     * @param  non-empty-list<CarbonImmutable>  $months  月の1日。古い順で、重ならない
+     */
+    private static function monthList(array $months): string
+    {
+        $ranges = [];
+        foreach ($months as $month) {
+            $last = array_key_last($ranges);
+            if ($last !== null && $ranges[$last][1]->addMonth()->equalTo($month)) {
+                $ranges[$last][1] = $month;
+            } else {
+                $ranges[] = [$month, $month];
+            }
+        }
+
+        return implode('、', array_map(
+            fn (array $range): string => implode('〜', array_unique([$range[0]->format('Y年n月'), $range[1]->format('Y年n月')])),
+            $ranges,
+        ));
     }
 
     /**

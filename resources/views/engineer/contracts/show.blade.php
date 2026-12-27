@@ -25,17 +25,7 @@
             </x-description-list>
         </x-card>
 
-        <x-section heading="稼働報告">
-            <x-table :headings="['対象月', '状態', '合計']" empty="稼働記録のある月はまだありません。">
-                @foreach ($reportMonths as $row)
-                    <tr>
-                        <td><x-link :href="route('engineer.contracts.work-reports.show', [$contract, \App\View\WorkRecordDisplay::monthValue($row['month'])])">{{ \App\View\WorkRecordDisplay::month($row['month']) }}</x-link></td>
-                        <td>{{ $row['statusLabel'] }}</td>
-                        <td>{{ $row['total'] }}</td>
-                    </tr>
-                @endforeach
-            </x-table>
-        </x-section>
+        <x-work-report-months :contract="$contract" :months="$reportMonths" route="engineer.contracts.work-reports.show" />
 
         <x-section heading="案件">
             <x-card>
