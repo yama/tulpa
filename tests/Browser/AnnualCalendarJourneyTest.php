@@ -125,6 +125,8 @@ test('[U3] 開発用のエンジニアが狭い画面で、「稼働」から年
     BrowserActions::press($page, 'main a:text-is("年間カレンダー")');
     assertCalendarJourneyScreen($page, '/engineer/work-records/calendar', '年間カレンダー', "{$year}年");
     $page->assertScript($marks, ["{$saturday->day} 記録", "{$comingOfAge->day} 祝 成人の日 記録", "{$tuesday->day} 記録"])
+        // 祝日は差し替えた一覧の2つだけ（同梱の一覧のままなら、ほかの祝日も出て落ちる）
+        ->assertScript('[...document.querySelectorAll("main td")].filter((td) => td.textContent.includes("祝")).map((td) => td.textContent.replace(/\\s+/g, " ").trim())', ['1 祝 元日', "{$comingOfAge->day} 祝 成人の日 記録"])
         ->assertDontSee('未反映');
     assertCalendarFitsOnJourney($page);
 
