@@ -136,6 +136,8 @@ description: 了承済みの ExecPlan を単位ごとに自律実行する（選
    - open PR の本文の「判断待ち」
    - `plan/` ブランチの open PR 上の ExecPlan（`git show refs/remotes/origin/<ブランチ>:<パス>`）で `Next Actor` が `human` のもの
    - 人のマージ待ちの PR: `plan/`・`execplan/` ブランチの Ready の open PR のうち、`merge-pr.sh` の欠けが人の指示だけのもの（厳格の実装・守りのパス・条件 7 の欠け。ExecPlan の状態では絞らない。draft は作業中なので含めない。`Approved: 未` の計画の PR は、マージでなく了承を聞く。`execplan-create` 手順 10）
+
+   「AI がマージした計画の PR」には、このセッションで `merge-pr.sh` が人の指示なしにマージした計画の PR をすべて挙げる。後から探すときは、`gh pr list --state merged --label ai-merged` のうち、差分が重要・厳格の `todo` の ExecPlan に `Approved` の日付を書いたもの（ブランチ名では見分けない。人の指示でマージした PR にも同じラベルが付くので混じる）。了承の文言は、その ExecPlan の `Decision Log` の了承の記録から写す
 4. **起きてしまった事故は待たずにすぐ伝える**: 秘密情報の漏えいやその疑い、`main` の破損、途中の PR の誤マージ、共有の資源の破壊
 
 仮決めを確かめてもらうのは、動く画面か実例ができてから。無いうちは聞かずに進める。`agent-authority.md`「人が決めること」に当たるものは仮決めにせず、画面の有無によらず上の 2 で扱う。
