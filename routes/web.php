@@ -5,10 +5,17 @@ use App\Http\Controllers\Agent\ClientController;
 use App\Http\Controllers\Agent\ContractController;
 use App\Http\Controllers\Agent\ContractEarlyEndController;
 use App\Http\Controllers\Agent\ContractTermsController;
+use App\Http\Controllers\Agent\DashboardController;
 use App\Http\Controllers\Agent\EngineerController;
 use App\Http\Controllers\Agent\EngineerLeadController;
 use App\Http\Controllers\Agent\ProjectController;
+use App\Http\Controllers\Agent\WorkReportConfirmController as AgentWorkReportConfirmController;
+use App\Http\Controllers\Agent\WorkReportController as AgentWorkReportController;
+use App\Http\Controllers\Agent\WorkReportReturnController as AgentWorkReportReturnController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Client\WorkReportConfirmController;
+use App\Http\Controllers\Client\WorkReportController as ClientWorkReportController;
+use App\Http\Controllers\Client\WorkReportReturnController;
 use App\Http\Controllers\Engineer\ContractController as EngineerContractController;
 use App\Http\Controllers\Engineer\HomeController as EngineerHomeController;
 use App\Http\Controllers\Engineer\ManualWorkRecordController;
@@ -39,7 +46,8 @@ Route::middleware('auth')->group(function () {
 
     // ロールごとの入口と、ナビゲーション（App\View\Navigation）の行き先。オーナーはエージェント用を使う（UserRole::homeRouteName()）。
     Route::middleware(EnsureUserHasRole::any(UserRole::Agent, UserRole::Owner))->group(function () {
-        Route::view('/agent', 'agent.dashboard')->name('agent.dashboard');
+        // 確認待ちの稼働報告を出す（ExecPlan 017 U3）
+        Route::get('/agent', DashboardController::class)->name('agent.dashboard');
 
         // クライアント（ExecPlan 011 U2）。削除のルートは作らない。create は {client} より前に置く
         Route::get('/agent/clients', [ClientController::class, 'index'])->name('agent.clients.index');
@@ -72,6 +80,12 @@ Route::middleware('auth')->group(function () {
         Route::put('/agent/contracts/{contract}/terms', [ContractTermsController::class, 'update'])->name('agent.clients.contracts.terms.update');
         Route::get('/agent/contracts/{contract}/early-end', [ContractEarlyEndController::class, 'edit'])->name('agent.clients.contracts.early-end.edit');
         Route::put('/agent/contracts/{contract}/early-end', [ContractEarlyEndController::class, 'update'])->name('agent.clients.contracts.early-end.update');
+
+        // 契約の月ごとの稼働記録と稼働報告、確認・差戻し（ExecPlan 017 U3）。{month} は 2027-01 の形（ほかは 404）。agent_client の契約は 404（WorkReportPolicy）。
+        // 記録を足す・直す・提出するルートは作らない
+        Route::get('/agent/contracts/{contract}/work-reports/{month}', [AgentWorkReportController::class, 'show'])->whereNumber('contract')->name('agent.clients.contracts.work-reports.show');
+        Route::post('/agent/work-reports/{workReport}/confirm', AgentWorkReportConfirmController::class)->whereNumber('workReport')->name('agent.clients.work-reports.confirm');
+        Route::post('/agent/work-reports/{workReport}/return', AgentWorkReportReturnController::class)->whereNumber('workReport')->name('agent.clients.work-reports.return');
 
         // エンジニアと見込みエンジニア（ExecPlan 011 U7）。見込みエンジニアの一覧はエンジニアの一覧に並べ、詳細の名前は
         // ナビゲーションの「エンジニア」に付くよう agent.engineers. で始める。作成・編集は作らない（M3）
@@ -113,7 +127,11 @@ Route::middleware('auth')->group(function () {
         Route::put('/engineer/profile/skill-sheet', [ProfileController::class, 'update'])->name('engineer.profile.update');
     });
 
-    Route::view('/client', 'client.dashboard')
-        ->middleware(EnsureUserHasRole::any(UserRole::ClientContact))
-        ->name('client.dashboard');
+    Route::middleware(EnsureUserHasRole::any(UserRole::ClientContact))->group(function () {
+        // 自社の案件の稼働報告の一覧・詳細と、確認・差戻し（ExecPlan 017 U1）。他社の報告は 404（WorkReportPolicy）
+        Route::get('/client', [ClientWorkReportController::class, 'index'])->name('client.dashboard');
+        Route::get('/client/work-reports/{workReport}', [ClientWorkReportController::class, 'show'])->whereNumber('workReport')->name('client.work-reports.show');
+        Route::post('/client/work-reports/{workReport}/confirm', WorkReportConfirmController::class)->whereNumber('workReport')->name('client.work-reports.confirm');
+        Route::post('/client/work-reports/{workReport}/return', WorkReportReturnController::class)->whereNumber('workReport')->name('client.work-reports.return');
+    });
 });

@@ -218,6 +218,8 @@ test('[U1-1] 契約の詳細から1月の報告を開くと下書きと合計が
         ->and(workReportItem($submitted, '提出日時'))->toBe('2027年2月10日（水） 10:00')
         ->and(workReportButtons($submitted))->toBe([])
         ->and(workReportRows())->toBe([[$a->id, '2027-01-01', 'submitted', 660, '2027-02-10 10:00:00']])
+        ->and(DB::table('work_report_events')->get(['type', 'acted_by_user_id', 'total_minutes', 'comment', 'occurred_at'])->map(fn (object $row): array => array_values((array) $row))->all())
+        ->toBe([['submitted', $a->engineer()->sole()->user_id, 660, null, '2027-02-10 10:00:00']])
         ->and(workReportTexts(workReportHtml(route('engineer.contracts.show', $a)), '//table//tbody//td'))
         ->toBe(['2027年2月', '下書き', '3時間0分', '2027年1月', '提出済み', '11時間0分']);
 });
@@ -241,7 +243,7 @@ test('[U1-1] 「稼働」の月の画面から、契約ごとの報告へ進め�
         ]);
 });
 
-test('[U1-1] 詳細の一覧は、記録の無くなった月の報告も出し、固まった月は提出で残した合計を、差し戻された月は今の記録の和を出す', function (WorkReportStatus $status, string $label, string $total) {
+test('[U1-1] 詳細の一覧は、記録の無くなった月の報告も出し、固まった月は提出で残した合計を、差し戻された月は今の記録の和を出す', function (WorkReportStatus $status, string $label, string $total, array $buttons) {
     $a = workReportContract(workReportLogin());
     workReportRecord($a, '2027-01-15');
     WorkReport::factory()->for($a)->createOne(['status' => $status, 'total_minutes' => 61]);
@@ -252,11 +254,11 @@ test('[U1-1] 詳細の一覧は、記録の無くなった月の報告も出し�
     $html = workReportHtml(workReportUrl($a, '2027-01'));
     expect(workReportItem($html, '状態'))->toBe($label)
         ->and(workReportItem($html, '月の合計'))->toBe($total)
-        ->and(workReportButtons($html))->toBe([]);
+        ->and(workReportButtons($html))->toBe($buttons);
 })->with([
-    '提出済み' => [WorkReportStatus::Submitted, '提出済み', '1時間1分'],
-    '確認済み' => [WorkReportStatus::Confirmed, '確認済み', '1時間1分'],
-    '差戻し' => [WorkReportStatus::Returned, '差戻し', '3時間0分'],
+    '提出済み' => [WorkReportStatus::Submitted, '提出済み', '1時間1分', []],
+    '確認済み' => [WorkReportStatus::Confirmed, '確認済み', '1時間1分', []],
+    '差戻し' => [WorkReportStatus::Returned, '差戻し', '3時間0分', ['提出する']],
 ]);
 
 test('[U1-2] 月をまたぐ週は、報告の画面でも「稼働」でも、その月の日だけを足す', function () {
@@ -397,16 +399,16 @@ test('[U1-5] 2回続けて提出しても報告は1件で、2回目は拒否さ�
         ->and(workReportRows())->toBe([[$a->id, '2027-01-01', 'submitted', 180, '2027-02-10 10:00:00']]);
 })->with(['そのまま' => [false], '記録が変わった' => [true]]);
 
-test('[U1-5] 確認済み・差戻しの報告がある月への提出も拒否され、報告は変わらない（再提出は分割案 4）', function (WorkReportStatus $status) {
+test('[U1-5] 確認済みの報告がある月への提出も拒否され、報告は変わらない（差戻しの月の再提出は EngineerResubmitWorkReportTest）', function () {
     $a = workReportContract(workReportLogin());
     workReportRecord($a, '2027-01-28');
     $openedKey = workReportOpenedKey(workReportHtml(workReportUrl($a, '2027-01')));
-    WorkReport::factory()->for($a)->createOne(['status' => $status]);
+    WorkReport::factory()->for($a)->createOne(['status' => WorkReportStatus::Confirmed]);
     $before = workReportRows();
 
     expect(workReportErrors(workReportSubmit($a, '2027-01', $openedKey)))->toBe([SubmitWorkReport::ALREADY_SUBMITTED])
         ->and(workReportRows())->toBe($before);
-})->with([WorkReportStatus::Confirmed, WorkReportStatus::Returned]);
+});
 
 test('[U1-6] 他人の契約・本人の agent_client の契約・無い契約の報告は、見るのも提出するのも 404 で、報告は増えない', function (bool $hasEngineer) {
     $engineer = Engineer::factory()->for(User::factory()->engineerRoleOnly())->createOne();
@@ -444,7 +446,7 @@ test('[U1-6] 月が年月の形でなければ、見るのも提出するのも 
     expect(workReportRows())->toBe([]);
 })->with(['2027', '2027-13', '2027-00', '2027-1', '2027-01-01', '0000-01', 'abc', '2027-01%0A']);
 
-test('[U1-6] 報告の画面と提出は、エンジニアのほかのロールには 403、未ログインならログイン画面へ送られ、報告は増えない。Policy もほかのロールに許さない', function () {
+test('[U1-6] 報告の画面と提出は、エンジニアのほかのロールには 403、未ログインならログイン画面へ送られ、報告は増えない。Policy は、見ることだけをエージェントとオーナーに許し、提出はほかのロールに許さない', function () {
     $contract = workReportContract(Engineer::factory()->createOne());
     workReportRecord($contract, '2027-01-28');
     $input = ['opened_records' => SubmitWorkReport::openedKey(SubmitWorkReport::records($contract->id, CarbonImmutable::parse('2027-01-01')))];
@@ -459,9 +461,9 @@ test('[U1-6] 報告の画面と提出は、エンジニアのほかのロール�
             get($url)->assertForbidden();
             post($url, $input)->assertForbidden();
         }
-        foreach (['view', 'submit'] as $ability) {
-            expect((new WorkReportPolicy)->{$ability}($user, $contract)->status())->toBe(404);
-        }
+        // 見ることは、エージェントとオーナーにも許す（ExecPlan 017 U3）。開けるのはエージェント用の画面だけ
+        expect((new WorkReportPolicy)->view($user, $contract)->allowed())->toBe($role !== UserRole::ClientContact)
+            ->and((new WorkReportPolicy)->submit($user, $contract)->status())->toBe(404);
     }
     expect(workReportRows())->toBe([]);
 });
@@ -479,7 +481,7 @@ test('[U1-6] 契約のエンジニアは、渡された値でなく、ロック�
         ->and(workReportRows())->toBe([]);
 });
 
-test('[U1-7] 提出は、自分のトランザクションだけを始め、エンジニアの行のロック、契約・記録・報告の読み直し、報告の保存の順に行う', function () {
+test('[U1-7] 提出は、自分のトランザクションだけを始め、エンジニアの行のロック、契約・記録・報告の読み直し、報告と履歴（ExecPlan 017 U1）の保存の順に行う', function () {
     $engineer = workReportLogin();
     $a = workReportContract($engineer);
     workReportRecord($a, '2027-01-28');
@@ -499,13 +501,14 @@ test('[U1-7] 提出は、自分のトランザクションだけを始め、エ�
 
     $sql = array_column($queries, 0);
     expect($begun)->toBe(1)
-        ->and($sql)->toHaveCount(5)
+        ->and($sql)->toHaveCount(6)
         ->and($sql[0] ?? '')->toContain('from `engineers`')->toContain('for update')
         ->and($queries[0][1] ?? null)->toBe([$engineer->id])
         ->and($sql[1] ?? '')->toStartWith('select')->toContain('from `contracts`')
         ->and($sql[2] ?? '')->toStartWith('select')->toContain('from `work_records`')
         ->and($sql[3] ?? '')->toStartWith('select')->toContain('from `work_reports`')
         ->and($sql[4] ?? '')->toStartWith('insert into `work_reports`')
+        ->and($sql[5] ?? '')->toStartWith('insert into `work_report_events`')
         ->and(array_filter($sql, fn (string $query): bool => str_contains($query, 'for update')))->toHaveCount(1);
 });
 
