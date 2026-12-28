@@ -29,6 +29,14 @@ final class WorkReportDisplay
     }
 
     /**
+     * クライアント担当者の画面での状態の表記。提出済みは、担当者から見た「確認待ち」にする（ExecPlan 017 U1）
+     */
+    public static function clientStatusLabel(WorkReport $report): string
+    {
+        return $report->status === WorkReportStatus::Submitted ? '確認待ち' : $report->status->label();
+    }
+
+    /**
      * 固まった月の記録を変えられない理由（固まっていなければ null）。画面は、記録を足す・変える入口の代わりにこれを出す
      */
     public static function fixedReason(?WorkReport $report): ?string
@@ -83,9 +91,20 @@ final class WorkReportDisplay
     }
 
     /**
+     * 契約の詳細に並べる月（months()）に使う記録と報告を読み込む（使う列だけ）。渡した契約に読み込んで返す
+     */
+    public static function loadForMonths(Contract $contract): Contract
+    {
+        return $contract->load([
+            'workRecords' => fn ($query) => $query->select(['id', 'contract_id', 'work_date', 'start_time', 'end_time']),
+            'workReports' => fn ($query) => $query->select(['id', 'contract_id', 'target_month', 'status', 'total_minutes']),
+        ]);
+    }
+
+    /**
      * 契約の詳細に並べる月（その契約の記録か報告がある月。新しい順）
      *
-     * @param  Contract  $contract  workRecords と workReports を読み込んだもの
+     * @param  Contract  $contract  loadForMonths() で読み込んだもの
      * @return list<array{month: CarbonImmutable, statusLabel: string, total: string}>
      */
     public static function months(Contract $contract): array

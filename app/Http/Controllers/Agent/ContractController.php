@@ -12,8 +12,10 @@ use App\Models\Contract;
 use App\Models\Project;
 use App\View\ContractDisplay;
 use App\View\Notice;
+use App\View\WorkReportDisplay;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -29,6 +31,12 @@ use Illuminate\View\View;
  */
 final class ContractController extends Controller
 {
+    /** 詳細に出す契約の列（ContractPolicy::view と続きの契約が使う列を含む） */
+    private const SHOW_COLUMNS = [
+        'id', 'project_id', 'engineer_id', 'contract_party_type', 'start_date', 'end_date',
+        'rate', 'settlement_min', 'settlement_max', 'payment_terms_days',
+    ];
+
     public function create(Project $project): View
     {
         Gate::authorize('create', Contract::class);
@@ -61,14 +69,26 @@ final class ContractController extends Controller
         return redirect()->route('agent.clients.contracts.show', $contract)->with(Notice::SESSION_KEY, '契約を登録しました。');
     }
 
-    public function show(Contract $contract): View
+    /**
+     * ルートのモデルの結び付けを使わず、出す列だけを取り出してから判定する（結び付けは契約の全列を読む）。
+     * エンジニアが当事者の契約には、稼働記録か稼働報告のある月も並べる（ExecPlan 017 U3）。agent_client の契約には、どちらも付かない
+     */
+    public function show(string $contract): View
     {
-        Gate::authorize('view', $contract);
+        // 契約の判定・記録・報告を同じ時点で読む（WorkReportController::show と同じ理由）
+        $model = DB::transaction(function () use ($contract): Contract {
+            $model = Contract::query()->findOrFail($contract, self::SHOW_COLUMNS);
+            Gate::authorize('view', $model);
+            ContractDisplay::loadForScreen($model);
+
+            return $model->contract_party_type->hasEngineerAsParty() ? WorkReportDisplay::loadForMonths($model) : $model;
+        });
 
         return view('agent.contracts.show', [
-            'contract' => ContractDisplay::loadForScreen($contract),
-            'following' => $contract->followingContract(),
-            'correctable' => $contract->canBeCorrectedOn(CarbonImmutable::today()),
+            'contract' => $model,
+            'reportMonths' => $model->contract_party_type->hasEngineerAsParty() ? WorkReportDisplay::months($model) : null,
+            'following' => $model->followingContract(),
+            'correctable' => $model->canBeCorrectedOn(CarbonImmutable::today()),
         ]);
     }
 

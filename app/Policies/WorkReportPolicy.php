@@ -5,30 +5,92 @@ namespace App\Policies;
 use App\Enums\UserRole;
 use App\Models\Contract;
 use App\Models\User;
+use App\Models\WorkReport;
 use Illuminate\Auth\Access\Response;
 
 /**
- * 月次稼働報告を見て・提出してよい範囲（ExecPlan 016 U1。access-control-and-roles.md「4」「6.4」）。使う操作だけを書く（書かない操作は、Laravel がすべて拒否する）。
+ * 月次稼働報告を見て・提出し・確認してよい範囲（ExecPlan 016 U1、017 U1・U3。access-control-and-roles.md「4」「6.4」）。使う操作だけを書く（書かない操作は、Laravel がすべて拒否する）。
  *
- * 提出するまで報告の行が無いので、報告でなく契約で判定する（Gate::authorize('view', [WorkReport::class, $contract])）。
- * 許すのはエンジニア本人だけ。オーナー・エージェント・クライアント担当者には、見せる画面を作る ExecPlan で足す（ExecPlan 016 の Decision Log）
+ * - viewAny は、会社を問わない一覧（ダッシュボードの確認待ち）。オーナーとエージェントだけ
+ * - view・submit は契約で判定する（提出するまで報告の行が無い。Gate::authorize('view', [WorkReport::class, $contract])）。見るのは、
+ *   エンジニア本人と、オーナー・エージェント。提出はエンジニア本人だけ
+ * - viewSubmitted・review は報告で判定する（提出された報告だけが対象）。viewSubmitted はクライアント担当者の画面だけが使い、
+ *   確認・差戻しは、クライアント担当者と、オーナー・エージェント
+ * オーナーとエージェントに許すのは、エンジニアが当事者の組み合わせのすべての契約（agent_client には記録も報告も付かないので 404）
  */
 class WorkReportPolicy
 {
     /**
-     * 契約の月の報告を見る。範囲は submit と同じ
+     * すべての契約の報告を並べた一覧を見る
+     */
+    public function viewAny(User $user): bool
+    {
+        return self::isAgency($user);
+    }
+
+    /**
+     * 契約の月の記録と報告を見る。提出前の月も含む
      */
     public function view(User $user, Contract $contract): Response
+    {
+        return self::isAgency($user) ? self::onlyEngineerParty($contract) : self::onlyOwn($user, $contract);
+    }
+
+    /**
+     * 契約の月の報告を提出する。オーナーとエージェントの代理の提出は無い
+     */
+    public function submit(User $user, Contract $contract): Response
     {
         return self::onlyOwn($user, $contract);
     }
 
     /**
-     * 契約の月の報告を提出する。範囲は view と同じ
+     * クライアント担当者用の画面で、提出された報告を見る
      */
-    public function submit(User $user, Contract $contract): Response
+    public function viewSubmitted(User $user, WorkReport $report): Response
     {
-        return self::onlyOwn($user, $contract);
+        return self::onlyOwnCompany($user, $report);
+    }
+
+    /**
+     * 提出された報告を確認・差戻しする。状態によってできるか（確認済みを戻せるのはオーナーとエージェントだけなど）は操作（ConfirmWorkReport・ReturnWorkReport）が決める
+     */
+    public function review(User $user, WorkReport $report): Response
+    {
+        return self::isAgency($user) ? self::onlyEngineerParty($report->contract) : self::onlyOwnCompany($user, $report);
+    }
+
+    private static function isAgency(User $user): bool
+    {
+        return in_array($user->role, [UserRole::Owner, UserRole::Agent], true);
+    }
+
+    /**
+     * エンジニアが当事者の組み合わせの契約だけを許す。ほかは 404
+     */
+    private static function onlyEngineerParty(?Contract $contract): Response
+    {
+        return $contract !== null && $contract->contract_party_type->hasEngineerAsParty()
+            ? Response::allow()
+            : Response::denyAsNotFound();
+    }
+
+    /**
+     * 自社の案件の報告だけを許す（案件ごとの担当の割り当ては持たない。access-control-and-roles.md「4」の補足）。ほかは 404（データの存在を漏らさない）。
+     * 呼ぶ側は、契約と案件を要る列だけで先に読んでおく（WorkReport::withClientNames）
+     */
+    private static function onlyOwnCompany(User $user, WorkReport $report): Response
+    {
+        // ClientContact の無いユーザーを、null どうしで会社と一致させない
+        $clientId = $user->contactClientId();
+        $project = $report->contract?->project;
+
+        return $user->role === UserRole::ClientContact
+            && $clientId !== null
+            && $project !== null
+            && $project->client_id === $clientId
+                ? Response::allow()
+                : Response::denyAsNotFound();
     }
 
     /**
