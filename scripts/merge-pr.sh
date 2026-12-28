@@ -74,6 +74,19 @@ PROTECTED_PATHS = [
     "scripts/verify.sh",
     "scripts/merge-pr.sh",
     "scripts/tests/",
+    # 認証の中心のパス（認証・ロールの仕組みを持つファイル。誤りが外から見えにくいので、強度と Scope によらず止める）。
+    # app/Models/User.php は業務の関連も持つので入れず、ロールとパスワードの性質を UserRoleTest で固定する
+    "app/Http/Middleware/",
+    "app/Http/Controllers/Auth/",
+    "app/Http/Requests/LoginRequest.php",
+    "app/Providers/",
+    "bootstrap/",
+    "config/auth.php",
+    "config/session.php",
+    "app/Enums/UserRole.php",
+    "app/Actions/CreateFirstOwner.php",
+    "app/Console/Commands/CreateOwnerCommand.php",
+    "tests/Feature/UserRoleTest.php",
 ]
 
 # 期待するチェック（agent-authority.md「自律マージの条件」3）

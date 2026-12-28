@@ -68,6 +68,16 @@ mkplan "{\"status\": \"paused\", \"approved\": \"2026-12-21 yama\", \"next_actor
 # 022 は Excluded のディレクトリを `/` なしで書いた重要（Excluded は配下も除く向きに読む）
 NOSLASH_HDR='"レビュー強度": "重要 — テスト", "Scope": "`app/`", "Excluded": "`app/Legacy`"'
 mkplan "{\"status\": \"in_progress\", \"approved\": \"2026-12-21 yama\", \"header_override\": {$NOSLASH_HDR}}" >"$repo/.agents/plans/plan-022-noslash.md"
+# 023 は認証の中心のパス（守りのパス）と、app/Models/・app/Policies/ を Scope に持つ重要
+# 認証の中心のパスは merge-pr.sh から読まずに書き下す（一覧から項目が消えたら落ちるように）
+AUTH_PATHS=(app/Http/Middleware/ app/Http/Controllers/Auth/ app/Http/Requests/LoginRequest.php app/Providers/ bootstrap/
+  config/auth.php config/session.php app/Enums/UserRole.php app/Actions/CreateFirstOwner.php
+  app/Console/Commands/CreateOwnerCommand.php tests/Feature/UserRoleTest.php)
+AUTH_SCOPE=$(printf '`%s`・' "${AUTH_PATHS[@]}")'`app/Models/`・`app/Policies/`'
+AUTH_HDR="\"レビュー強度\": \"重要 — テスト\", \"Scope\": \"$AUTH_SCOPE\", \"Excluded\": \"なし\""
+mkplan "{\"status\": \"in_progress\", \"approved\": \"2026-12-21 yama\", \"header_override\": {$AUTH_HDR}}" >"$repo/.agents/plans/plan-023-auth.md"
+mkdir -p "$repo/app/Providers"
+printf '%s\n' '<?php' 'class MovedProvider {}' >"$repo/app/Providers/MovedProvider.php"
 echo base >"$repo/docs/a.md"
 "${G[@]}" -C "$repo" add -A
 "${G[@]}" -C "$repo" commit -qm base
@@ -192,6 +202,22 @@ SHA_FF=$(branch plan/006-ff docs/a.md ff-work)
 SHA_LS=$(branch feature/new-ls .agents/plans/plan-011-ls.md "$(mkplan "{$STRICT_HDR}" '# テスト用の ExecPlan' $'# 行区切り\u2028')")
 SHA_OUT=$(branch feature/new-out .agents/plans/plan-012-out.md "$(mkplan '{}' $'GitHub: 未同期\n' $'GitHub: 未同期\nレビュー強度: 厳格 — 窓の外\n')")
 SHA_BODYSTRICT=$(branch feature/body-strict .agents/plans/plan-015-body.md "$(mkplan '{}' "$DL" "$DL"$'\n\nレビュー強度: 厳格 — 本文の行')")
+
+# 認証の中心のパス（守りのパス）を変える PR。head の ExecPlan は done で、変更はすべて Scope の中
+P23=.agents/plans/plan-023-auth.md
+AUTH_DONE=$(mkplan "{\"status\": \"done\", \"approved\": \"2026-12-21 yama\", \"header_override\": {$AUTH_HDR}}")
+auth_file() { case $1 in */) printf '%sAdded.php' "$1" ;; *) printf '%s' "$1" ;; esac; }   # 一覧の項目 → 変えるファイル
+SHA_AUTH=()
+for i in "${!AUTH_PATHS[@]}"; do
+  SHA_AUTH[i]=$(imp_branch "plan/023-auth-$i" $P23 "$AUTH_DONE" "$(auth_file "${AUTH_PATHS[i]}")")
+done
+SHA_AUTH_OTHER=$(imp_branch plan/023-other $P23 "$AUTH_DONE" app/Models/Client.php app/Policies/ClientPolicy.php)
+SHA_AUTH_USER=$(imp_branch plan/023-user $P23 "$AUTH_DONE" app/Models/User.php)
+SHA_AUTH_USERTEST=$(imp_branch plan/023-user-test $P23 "$AUTH_DONE" app/Models/User.php tests/Feature/UserRoleTest.php)
+SHA_MW_NEW=$(imp_branch feature/mw-new "" "" app/Http/Middleware/Added.php)
+g checkout -q -b feature/provider-moved main
+mkdir -p "$repo/app/Support"; g mv app/Providers/MovedProvider.php app/Support/MovedProvider.php
+SHA_MOVED=$(commit provider-moved); g push -q origin feature/provider-moved; g checkout -q main
 
 # --- 偽の gh --------------------------------------------------------------------------
 # 準備に失敗したら直ちに中止する（偽の gh が置けないと、PATH の後ろの本物の gh が呼ばれる）
@@ -548,6 +574,16 @@ elif case.startswith("imp-") or case in ("strict-ff", "strict-ls", "window-out",
     names, strength = imp_cases[case]
     files = [{"filename": n} for n in names]
     comments[1]["body"] = judge("合格", head, "強度: " + strength)
+elif case.startswith("diff-"):
+    # 変更ファイルを一時リポジトリの差分（mkfx.py の隣の diff.tsv。diff_fx が書く）から作る。場合の名前の後ろが合格コメントの強度
+    files = []
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "diff.tsv"), encoding="utf-8") as handle:
+        for line in handle.read().splitlines():
+            status, *names = line.split("\t")
+            files.append({"filename": names[-1]})
+            if status.startswith("R"):
+                files[-1].update(status="renamed", previous_filename=names[0])
+    comments[1]["body"] = judge("合格", head, "強度: " + {"diff-important": "重要", "diff-standard": "標準"}[case])
 elif case == "old-touch": files = [{"filename": ".agents/plans/plan-001-old.md"}]
 elif case == "strength-important": comments[1]["body"] = judge("合格", head, "強度: 重要")
 elif case == "pass-trailing":
@@ -1014,6 +1050,26 @@ human_case "標準から重要へ上げる" imp-raise "$SHA_IMP_RAISE" feature/i
 human_case "人の名前で了承した標準の ExecPlan の本文に重要の行を足す" imp-e1 "$SHA_IMP_E1" plan/013-e1 "人が了承した重要の ExecPlan に結び付かない"
 human_case "Scope に散文の混じる重要の ExecPlan（lint が拒む）" imp-prose "$SHA_IMP_PROSE" feature/imp-prose "plans.py で読めない"
 
+echo "== 認証の中心のパスは、ExecPlan の強度と Scope によらず守りのパスとして止まる"
+diff_fx() { g -c core.quotePath=false diff --name-status -M "main...$1" >"$WORK/diff.tsv"; }   # diff_fx <head>: 続く diff-* の場合の変更ファイル
+only_guarded() { printf '人の指示が要る PR: 守りのパスを変える（%s）（メンテナの' "$1"; }   # 理由が守りのパスだけのときの表示
+for i in "${!AUTH_PATHS[@]}"; do
+  diff_fx "${SHA_AUTH[i]}"
+  human_case "了承済みの重要の Scope の中の ${AUTH_PATHS[i]}" diff-important "${SHA_AUTH[i]}" "plan/023-auth-$i" "$(only_guarded "$(auth_file "${AUTH_PATHS[i]}")")"
+done
+diff_fx "$SHA_MW_NEW"
+human_case "ExecPlan に結び付かず app/Http/Middleware/ に新しいファイルを足す" diff-standard "$SHA_MW_NEW" feature/mw-new "$(only_guarded app/Http/Middleware/Added.php)"
+diff_fx "$SHA_MOVED"
+if [ "$(cut -f2,3 "$WORK/diff.tsv")" = $'app/Providers/MovedProvider.php\tapp/Support/MovedProvider.php' ]; then ok "移す PR の差分がリネームとして出る"
+else ng "移す PR の差分がリネームでない" "$(cat "$WORK/diff.tsv")"; fi
+human_case "ExecPlan に結び付かず app/Providers/ のファイルをほかへ移す" diff-standard "$SHA_MOVED" feature/provider-moved "$(only_guarded app/Providers/MovedProvider.php)"
+diff_fx "$SHA_AUTH_OTHER"
+run diff-important "$SHA_AUTH_OTHER" plan/023-other 5; expect_merge "Scope の中のほかのモデルと Policy を変える" "$SHA_AUTH_OTHER"
+diff_fx "$SHA_AUTH_USER"
+run diff-important "$SHA_AUTH_USER" plan/023-user 5;   expect_merge "Scope の中の app/Models/User.php を変える" "$SHA_AUTH_USER"
+diff_fx "$SHA_AUTH_USERTEST"
+human_case "app/Models/User.php と UserRoleTest を一緒に変える" diff-important "$SHA_AUTH_USERTEST" plan/023-user-test "$(only_guarded tests/Feature/UserRoleTest.php)"
+
 echo "== origin/main の plans.py が読めなければ、厳格も重要も人のマージ"
 for broken in missing no-view syntax exit late-error; do
   "${G[@]}" -C "$repo" checkout -q main
@@ -1115,6 +1171,18 @@ PY
 have=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "protected" {print $2}' | sort)
 if [ -n "$want" ] && [ "$want" = "$have" ]; then ok "守りのパスが agent-authority.md の一覧と一致（$(printf '%s\n' "$have" | wc -l) 件）"
 else ng "守りのパスが agent-authority.md と違う" "$(diff <(printf '%s\n' "$want") <(printf '%s\n' "$have"))"; fi
+# 守りのパスの全項目が実在する（移動や改名で、黙って守りが外れないように）
+missing_paths() { # missing_paths <項目（1行に1つ）>: Git が追跡するファイルとして実在しない項目を出す。`/` で終わる項目はディレクトリであること
+  local entry
+  while IFS= read -r entry; do
+    [ -e "$REPO_ROOT/$entry" ] && [ -n "$(git -C "$REPO_ROOT" ls-files -- ":(literal)$entry")" ] || printf '%s\n' "$entry"
+  done <<<"$1"
+}
+gone=$(missing_paths "$have")
+if [ -z "$gone" ]; then ok "守りのパスの全項目が実在する"; else ng "実在しない守りのパスがある（移したなら一覧も直す）" "$gone"; fi
+absent=$'app/Http/NoSuchMiddleware/\nconfig/no-such.php\nscripts/verify.sh/'
+gone=$(missing_paths "$have"$'\n'"$absent")
+if [ "$gone" = "$absent" ]; then ok "実在しない項目を混ぜると、その項目だけを見つける"; else ng "実在しない項目の検査が効いていない" "$gone"; fi
 checks=$(printf '%s\n' "$config" | awk -F'\t' '$1 == "check" {print $2}')
 conditions=$(sed -n '/^## 自律マージの条件/,/^## /p' "$authority")
 cond3=$(grep -m 1 -E '^3\. ' <<<"$conditions")
