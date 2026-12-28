@@ -100,13 +100,16 @@ AI が決めてよいこと: 検査を置く場所と形、判定の順、誤り
 
 ## Progress
 
-- [ ] U1: 同じ契約の時間の重なる区間を、足す・閉じる・直すときに拒否し、どの区間と重なるかを示す
+- [x] U1: （2026-12-29 01:03 JST）同じ契約の時間の重なる区間を、足す・閉じる・直すときに拒否し、どの区間と重なるかを示す。検証: `scripts/verify.sh` 全スイート通過（0586f53、dirty: false）。レビュー: 1回目で合格（0586f53。修正必須0件・推奨1件は U2 で扱う）
 - [ ] U2: 前から残る重なりを報告の画面に示し、直すまで提出を止める
 - [ ] U3: 記録を直す画面の再読み込みで、別の画面の変更を上書きしないようにし、全体を狭い画面のブラウザで通す
 
 ## Surprises & Discoveries
 
-（実装中に書く）
+- Observation: 017 は着手の前に `main` で完了した（#56）。`Source Documents` と `Scope Boundary` の「017 は未完了・U3 まで」は古い。計画の作成役と実装役が今の実装と照らし、前提の食い違いは見つからなかった。
+  Evidence: `app/Actions/` の記録の5操作と `SubmitWorkReport`、契約の3操作（faaa4bb）。
+- Observation: 拒否の文の日付と時刻を画面の表記とそろえるため、`WorkRecordRules` が `App\View\WorkRecordDisplay` を使い、`app/Actions` と `app/View` が互いに参照する形になった。
+  Evidence: U1 の単位レビューの推奨。U2 で、重なりを読む部分と文を組む部分を分けるときに整える。
 
 ## Decision Log
 
