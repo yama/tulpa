@@ -7,9 +7,12 @@ use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\Project;
 use App\Models\User;
+use App\Models\WorkRecord;
 use App\Services\JapaneseHolidays;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\NarrowSelect;
 use Tests\Support\PageHeading;
 use Tests\Support\Terminology;
 
@@ -17,7 +20,7 @@ use function Pest\Laravel\actingAs;
 use function Pest\Laravel\get;
 use function Pest\Laravel\travelTo;
 
-// 年間カレンダー（ExecPlan 019 U1。work-record-and-report-design.md「6.3」、open-questions.md「2.5」）。
+// 年間カレンダー（ExecPlan 019 U1・U2。work-record-and-report-design.md「6.3」、open-questions.md「2.5」）。
 // 「今」は断らなければ2027年2月10日 10時0分（日本時間）。祝日は、断らなければ同梱の一覧（2026年と2027年の行は、年ごとの更新でも残る）
 
 uses(RefreshDatabase::class);
@@ -127,8 +130,8 @@ test('[U1] 日は月曜から始まる週に並び、土日は列の見出し、
 
     // 2027年1月1日は金曜
     expect(calendarMonthTexts($html, 1, '//thead//th'))->toBe(['月', '火', '水', '木', '金', '土', '日'])
-        ->and($week(1))->toBe(['', '', '', '', '1 祝', '2', '3'])
-        ->and($week(3))->toBe(['11 祝', '12', '13', '14', '15', '16', '17'])
+        ->and($week(1))->toBe(['', '', '', '', '1 祝 元日', '2', '3'])
+        ->and($week(3))->toBe(['11 祝 成人の日', '12', '13', '14', '15', '16', '17'])
         ->and($week(5))->toBe(['25', '26', '27', '28', '29', '30', '31'])
         ->and(calendarMonthTexts($html, 1, '//li'))->toBe(['1月1日（金） 元日', '1月11日（月） 成人の日'])
         // 祝日の無い月には、祝日の見出しも出さない
@@ -159,7 +162,7 @@ test('[U1] 振替休日は祝日・休日として引かれ、日曜の祝日は
     $html = calendarHtml(2027);
     expect(calendarNumbers($html, 3))->toBe(['22日', '176時間'])
         ->and(calendarMonthTexts($html, 3, '//li'))->toBe(['3月21日（日） 春分の日', '3月22日（月） 休日'])
-        ->and(calendarMonthTexts($html, 3, '//td[contains(., "祝")]'))->toBe(['21 祝', '22 祝']);
+        ->and(calendarMonthTexts($html, 3, '//td[contains(., "祝")]'))->toBe(['21 祝 春分の日', '22 祝 休日']);
 });
 
 test('[U1] 国民の休日は祝日・休日として引かれる', function () {
@@ -202,7 +205,7 @@ test('[U1] 一覧に行の無い年は、祝日が未反映で土日だけを除
     calendarUseListUntil2027();
 
     $html = calendarHtml(2028);
-    expect(calendarTexts($html, '//p'))->toContain('2028年の祝日は未反映です。営業日数と標準稼働時間は、土日だけを除いた数字で、祝日を引いていません。')
+    expect(calendarTexts($html, '//p'))->toContain('ただし、2028年の祝日は未反映です。この年の営業日数と標準稼働時間は、土日だけを除いた数字で、祝日・休日は引いていません。')
         ->and(calendarNumbers($html, 2))->toBe(['21日（祝日は未反映）', '168時間（祝日は未反映）'])
         ->and(calendarTexts($html, '//li'))->toBe([])
         // 収録のある年には出ない
@@ -257,4 +260,150 @@ test('[U1] エンジニアのほかのロールは 403', function (UserRole $rol
 
 test('[U1] 未ログインは /login へ送る', function () {
     get(route('engineer.work-records.calendar'))->assertRedirect(route('login'));
+});
+
+/**
+ * $engineer の契約（agent_engineer の契約 A か、agent_client の契約 B）
+ */
+function calendarContract(Engineer $engineer, ContractPartyType $type = ContractPartyType::AgentEngineer): Contract
+{
+    return Contract::query()->where('engineer_id', $engineer->id)->where('contract_party_type', $type)->sole();
+}
+
+/**
+ * 記録を直接作る
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function calendarRecord(Contract $contract, string $date, array $attributes = []): void
+{
+    WorkRecord::factory()->for($contract)->createOne(['work_date' => $date, ...$attributes]);
+}
+
+/**
+ * 印の付いたマスの文字（例: ['1月' => ['20 記録']]。印の無い月は含めない）
+ *
+ * @return array<string, list<string>>
+ */
+function calendarMarks(string $html): array
+{
+    $marks = [];
+    foreach (range(1, 12) as $month) {
+        $marks["{$month}月"] = calendarMonthTexts($html, $month, '//td[contains(., "記録")]');
+    }
+
+    return array_filter($marks);
+}
+
+test('[U2] 記録のある日に印が1つ付き、記録の無い日には何も書かれない。月の見出しから「稼働」のその月へ進める', function () {
+    $contract = calendarContract(calendarLogin());
+    calendarRecord($contract, '2027-01-20');
+    calendarRecord($contract, '2027-01-20', ['start_time' => '13:00:00', 'end_time' => '18:00:00']);
+
+    $html = calendarHtml(2027);
+    expect(calendarMarks($html))->toBe(['1月' => ['20 記録']])
+        ->and(calendarMonthTexts($html, 1, '//tbody/tr[4]/td'))->toBe(['18', '19', '20 記録', '21', '22', '23', '24'])
+        ->and(calendarTexts($html, '//p'))->toContain('表の「記録」は、稼働記録のある日です。月の見出しを押すと、その月の稼働記録へ進めます。')
+        // 記録した時間（3時間と5時間）も、標準稼働時間との差も出ない
+        ->and(calendarNumbers($html, 1))->toBe(['19日', '152時間'])
+        ->and(calendarMonthTexts($html, 1, '//dl//dt'))->toBe(['営業日数', '標準稼働時間（目安）'])
+        ->and(implode(' ', calendarMonthTexts($html, 1, '')))->not->toMatch('/(?<!\d)(3|5|8|144)時間|差|残り|達成/u');
+
+    foreach (range(1, 12) as $month) {
+        expect(calendarTexts($html, "//h3/a[normalize-space()='{$month}月']/@href"))
+            ->toBe([route('engineer.work-records.index', ['month' => sprintf('2027-%02d', $month)])]);
+    }
+    $january = (string) get(calendarTexts($html, '//h3/a/@href')[0])->assertOk()->getContent();
+    expect(calendarTexts($january, '//h2'))->toBe(['2027年1月の稼働記録']);
+});
+
+test('[U2] 年の境目の記録は、それぞれの年のカレンダーにだけ印が付く', function () {
+    $contract = calendarContract(calendarLogin());
+    calendarRecord($contract, '2026-12-31');
+    calendarRecord($contract, '2027-01-01');
+
+    expect(calendarMarks(calendarHtml(2026)))->toBe(['12月' => ['31 記録']])
+        ->and(calendarMarks(calendarHtml(2027)))->toBe(['1月' => ['1 祝 元日 記録']])
+        ->and(calendarMarks(calendarHtml(2025)))->toBe([])
+        ->and(calendarMarks(calendarHtml(2028)))->toBe([]);
+});
+
+test('[U2] 土曜・祝日・終わった契約・契約の期間外・作業終了の無い記録にも印が付き、数字は変わらない', function () {
+    $engineer = calendarLogin();
+    $before = calendarHtml(2027);
+    $contract = calendarContract($engineer);
+    calendarRecord($contract, '2027-01-23');
+    calendarRecord($contract, '2027-02-11');
+    // 途中終了で契約の期間外になった日
+    $contract->forceFill(['end_date' => '2027-03-10'])->save();
+    calendarRecord($contract, '2027-03-15');
+    calendarRecord($contract, '2027-02-09', ['end_time' => null]);
+    $ended = Contract::factory()->for($engineer)->createOne([
+        'contract_party_type' => ContractPartyType::AgentEngineer,
+        'start_date' => '2027-01-01',
+        'end_date' => '2027-01-10',
+    ]);
+    calendarRecord($ended, '2027-01-05');
+
+    $html = calendarHtml(2027);
+    expect(calendarMarks($html))->toBe(['1月' => ['5 記録', '23 記録'], '2月' => ['9 記録', '11 祝 建国記念の日 記録'], '3月' => ['15 記録']])
+        ->and(calendarTexts($html, '//dl//dd'))->toBe(calendarTexts($before, '//dl//dd'));
+});
+
+test('[U2] 0分の区間しか無い日には印が付かず、ほかの区間もある日には付く', function () {
+    $contract = calendarContract(calendarLogin());
+    $zero = ['start_time' => '09:00:00', 'end_time' => '09:00:00'];
+    calendarRecord($contract, '2027-01-20', $zero);
+    calendarRecord($contract, '2027-01-21', $zero);
+    calendarRecord($contract, '2027-01-21', ['start_time' => '10:00:00', 'end_time' => '10:01:00']);
+    calendarRecord($contract, '2027-01-22', $zero);
+    calendarRecord($contract, '2027-01-22', ['start_time' => '10:00:00', 'end_time' => null]);
+
+    expect(calendarMarks(calendarHtml(2027)))->toBe(['1月' => ['21 記録', '22 記録']]);
+});
+
+test('[U2] ほかのエンジニアの記録と agent_client の契約の記録は、印にも HTML にも出ない', function () {
+    $other = calendarLogin();
+    $engineer = calendarLogin();
+    // 本文の枠の HTML（属性を含む）をそのまま比べる
+    $html = fn (): string => preg_match('#<main.*</main>#s', calendarHtml(2027), $main) === 1 ? $main[0] : throw new RuntimeException('main が無い');
+    $before = $html();
+    calendarRecord(calendarContract($other), '2027-01-20');
+    calendarRecord(calendarContract($engineer, ContractPartyType::AgentClient), '2027-01-21');
+
+    expect(calendarMarks($before))->toBe([])
+        ->and($html())->toBe($before);
+});
+
+test('[U2] Engineer の無いエンジニアのロールのユーザーには、印の無いカレンダーが出る', function () {
+    calendarRecord(calendarContract(calendarLogin()), '2027-01-20');
+    actingAs(User::factory()->engineerRoleOnly()->createOne());
+
+    $html = calendarHtml(2027);
+    expect(calendarTexts($html, '//h3'))->toHaveCount(12)
+        ->and(calendarMarks($html))->toBe([]);
+});
+
+test('[U2] 契約と記録が増えても問い合わせの数が変わらず、全列で読まない', function () {
+    $engineer = calendarLogin();
+    $counts = [];
+    $count = 0;
+    DB::listen(function () use (&$count): void {
+        $count++;
+    });
+    foreach ([1, 3] as $contracts) {
+        for ($i = 0; $i < $contracts; $i++) {
+            $contract = Contract::factory()->for($engineer)->createOne(['contract_party_type' => ContractPartyType::AgentEngineer]);
+            foreach (['2027-01-20', '2027-02-10', '2027-03-10'] as $date) {
+                calendarRecord($contract, $date);
+            }
+        }
+        // 前の要求で読んだ関連を持ち越さないよう、ユーザーを読み直す
+        actingAs($engineer->user()->sole());
+        $count = 0;
+        $html = NarrowSelect::assertNarrow(fn (): string => calendarHtml(2027), ['work_records', 'contracts']);
+        $counts[] = $count;
+        expect(calendarMarks($html))->toBe(['1月' => ['20 記録'], '2月' => ['10 記録'], '3月' => ['10 記録']]);
+    }
+    expect($counts[1])->toBe($counts[0]);
 });

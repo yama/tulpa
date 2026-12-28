@@ -113,6 +113,9 @@ final class JapaneseHolidays
         if (preg_match('/\A[\s\p{Z}]*\z/u', $name) === 1) {
             throw new HolidayListException("{$place}: 名前が空（{$row}）");
         }
+        if (preg_match('/\A[\s\p{Z}]|[\s\p{Z}]\z|\p{C}/u', $name) === 1) {
+            throw new HolidayListException("{$place}: 名前の前後に空白があるか、制御文字を含む（".json_encode($row, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE).'）');
+        }
 
         return [sprintf('%d-%02d-%02d', $parts[1], $parts[2], $parts[3]), (int) $parts[1], $name];
     }
