@@ -1,6 +1,6 @@
 # エンジニアが年間カレンダーで、月ごとの営業日数・標準稼働時間と記録済みの日を見渡せるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/Controllers/Engineer/`・`app/Models/`・`app/Services/`・`app/View/`・`resources/data/`・`resources/views/engineer/`・`resources/views/components/`・`public/build/`・`routes/web.php`・`tests/`
 Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config/`・`bootstrap/`・`database/`・`lang/`・`app/Policies/`・`app/Http/Middleware/`・`app/Http/Controllers/Auth/`・`app/Providers/`・`composer.json`・`composer.lock`・`package.json`・`package-lock.json`
@@ -8,7 +8,7 @@ Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config
 Milestone: M3
 Depends On: 015, 016
 Approved: 2026-12-28 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -87,7 +87,7 @@ AI が決めてよいこと: クラスと部品の分け方と名前、URI、同
 
 - [x] U1: （2026-12-29 01:12 JST）祝日の一覧を同梱し、年間カレンダーに12か月の土日・祝日・営業日数・標準稼働時間を出す。検証: `scripts/verify.sh` 全スイート通過（b907ec9、dirty: false）。レビュー: b907ec9 はコードの修正必須0件、`Artifacts and Notes` への記録もれが修正必須1件で、このコミットで書いて解消（推奨3件は U2 で直す）
 - [x] U2: （2026-12-29 01:38 JST）年間カレンダーに、本人の稼働記録のある日の印を出す。検証: `scripts/verify.sh` 全スイート通過（090faa2、dirty: false）。レビュー: 1回目で合格（090faa2。修正必須0件・推奨0件）。U1 のレビューの推奨3件もここで直した
-- [ ] U3: 「稼働」の月の画面で土日・祝日を見分けられるようにし、年間カレンダーとの行き来を狭い画面のブラウザで通す
+- [x] U3: （2026-12-29 02:22 JST）「稼働」の月の画面で土日・祝日を見分けられるようにし、年間カレンダーとの行き来を狭い画面のブラウザで通す。検証: `scripts/verify.sh` 全スイート通過（04513cb、dirty: false。021 を含む `main` を取り込んだ版）。レビュー: 1回目で合格（adcdcca。修正必須0件・推奨1件。推奨は 04513cb で直した）
 
 ## Surprises & Discoveries
 
@@ -95,6 +95,12 @@ AI が決めてよいこと: クラスと部品の分け方と名前、URI、同
   Evidence: `resources/data/japanese-holidays.csv` の1行目。CP932・CRLF に戻すと公開元とバイト単位で一致する（実装役とレビュー役が別々に確かめた）。
 - Observation: 「稼働」の画面のリンクを完全一致で並べた 015 のテストが、年間カレンダーへの入口が増えて落ちた。一覧に1行足し、完全一致のまま通した。
   Evidence: `tests/Feature/EngineerWorkRecordScreenTest.php`（b907ec9）。
+- Observation: 「稼働」の画面の文字を完全一致で見る 015 のテストが、1月1日の記録に祝日の名前が出て落ちた。期待の先頭に「元日」を足し、完全一致のまま通した。
+  Evidence: `tests/Feature/EngineerWorkRecordScreenTest.php`（adcdcca）。
+- Observation: 下まで送ったとき、下部のタブの下端が画面の下端と 0.5px ずれることがある。ページの高さの端数による。新しいテストは1px 未満のずれを許した。`WorkRecordJourneyTest` と `SkillSheetJourneyTest` は完全一致で見ているので、ページの高さ次第で落ちうる。
+  Evidence: 844px の画面で 843.5px（U3 の実装役が計測）。
+- Observation: 来年が同梱の一覧に入っている間は、ブラウザのテストの一覧の差し替えが効かなくても通った。祝日が差し替えた2つだけであることを確かめる1行を足した。
+  Evidence: 差し替えを外すと2件とも落ちる（04513cb）。
 
 ## Decision Log
 
@@ -125,7 +131,13 @@ AI が決めてよいこと: クラスと部品の分け方と名前、URI、同
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+エンジニアは、年間カレンダーで12か月の土日・祝日・営業日数・標準稼働時間（目安）と、稼働記録のある日を見渡せる。「稼働」の月の画面でも、土日と祝日・休日を見分けられる。受け入れ条件は満たした。PR の CI は、この記録の時点では未確認で、マージの前に確かめる。
+
+残ること:
+
+- 営業日数・標準稼働時間・印の規則（`docs/architecture/open-questions.md` 2.5）は `仮決め` のまま。動く画面で人に確かめてもらい、結果は別の PR で書く
+- 内閣府の利用ルールが `www8.cao.go.jp` のデータにも及ぶことは、解釈による。名指しした文は無い（`Artifacts and Notes`）
+- 祝日の一覧は2027年まで。2028年分は2027年2月に公開され、手で更新する（手順は `resources/data/README.md`）。更新するまで、2028年の画面には未反映だと出る。更新を促す仕組みは無い
 
 ## Context and Orientation
 
