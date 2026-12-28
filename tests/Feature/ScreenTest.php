@@ -34,16 +34,16 @@ test('ログインの入力の誤りは、1回ずつ、その入力欄に結び�
 });
 
 // エンジニアのホーム（/engineer）の見出しと <title> は EngineerHomeScreenTest（ExecPlan 013 U3）、
-// 「稼働」（/engineer/work-records）は EngineerWorkRecordScreenTest（ExecPlan 015 U1）
+// 「稼働」（/engineer/work-records）は EngineerWorkRecordScreenTest（ExecPlan 015 U1）、
+// クライアント担当者の入口（/client）は ClientWorkReportScreenTest（ExecPlan 017 U1）、
+// エージェントとオーナーの入口（/agent）は AgentWorkReportScreenTest（ExecPlan 017 U3）
 test('入口と行き先の画面は、見出しと「準備中」を出す', function (UserRole $role, string $path, string $heading) {
     $html = (string) actingAs(User::factory()->makeOne(['role' => $role]))->get($path)->assertOk()->assertSee('準備中')->getContent();
 
     PageHeading::assertOne($html, $heading);
     expect($html)->toContain("<title>{$heading}</title>");
 })->with([
-    [UserRole::Agent, '/agent', 'ダッシュボード'],
     [UserRole::Engineer, '/engineer/profile', 'プロフィール'],
-    [UserRole::ClientContact, '/client', '稼働報告'],
 ]);
 
 test('403 の画面は、見出しと、自分の入口へ戻るリンクを出す', function () {

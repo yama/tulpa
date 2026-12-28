@@ -2,15 +2,19 @@
 
 namespace App\Http\Controllers\Engineer;
 
+use App\Actions\ConfirmWorkReport;
 use App\Actions\SubmitWorkReport;
+use App\Enums\WorkReportStatus;
 use App\Exceptions\WorkRecordRuleViolationException;
 use App\Models\Contract;
 use App\Models\WorkReport;
+use App\Models\WorkReportEvent;
 use App\View\Notice;
 use App\View\WorkRecordDisplay;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -18,6 +22,7 @@ use LogicException;
 
 /**
  * 契約の1か月分の稼働を確かめて、稼働報告として提出する画面（ExecPlan 016 U1。work-record-and-report-design.md「5.4」）。
+ * 差し戻された月は、差戻しのコメントと、期間外の記録を出し、同じ操作で再提出する（ExecPlan 017 U2。同「5.5」）。
  *
  * 他人の契約・本人の agent_client の契約・無い契約は 404（WorkReportPolicy）。年月の形でない月も 404。
  * 記録も報告も無い月と未来の月は、提出できない理由を添えた空の画面にする（記録をほかの月へ移した後でも、開いていた URL が使える）。
@@ -25,18 +30,27 @@ use LogicException;
  */
 final class WorkReportController extends WorkRecordController
 {
-    /** 画面を開いた時点の記録（SubmitWorkReport::openedKey()）を送る隠し欄の名前 */
+    /** 画面を開いた時点の記録と報告（SubmitWorkReport::openedKey()）を送る隠し欄の名前 */
     public const OPENED_KEY = 'opened_records';
 
     public function show(string $contract, string $month): View
     {
         $target = self::monthOf($month);
-        // 契約の判定・記録・報告を同じ時点で読む。間に提出や担当の変更が入っても、提出で残した合計と前の明細や、後の担当者の記録を並べない
+        // 契約の判定・記録・報告・差戻しのコメントを同じ時点で読む。間に提出や担当の変更が入っても、提出で残した合計と前の明細や、後の担当者の記録を並べない
         // （REPEATABLE READ の、トランザクションの最初の読み取りの時点にそろう）
-        [$model, $records, $report] = DB::transaction(function () use ($contract, $target): array {
+        [$model, $records, $report, $returnComment, $outOfPeriod] = DB::transaction(function () use ($contract, $target): array {
             $model = self::contract($contract, 'view');
 
-            return [$model, SubmitWorkReport::records($model->id, $target), SubmitWorkReport::report($model->id, $target)];
+            $report = SubmitWorkReport::report($model->id, $target);
+            $isReturned = $report?->status === WorkReportStatus::Returned;
+
+            return [
+                $model,
+                SubmitWorkReport::records($model->id, $target),
+                $report,
+                $isReturned ? WorkReportEvent::query()->whereBelongsTo($report)->returnComments()->first() : null,
+                $isReturned ? ConfirmWorkReport::recordsOutOfPeriod($model, $target) : new Collection,
+            ];
         });
 
         return view('engineer.work-reports.show', [
@@ -45,8 +59,10 @@ final class WorkReportController extends WorkRecordController
             'today' => CarbonImmutable::today(),
             'records' => $records,
             'report' => $report,
+            'returnComment' => $returnComment,
+            'outOfPeriod' => $outOfPeriod,
             'rejection' => SubmitWorkReport::rejection($report, $records),
-            'openedKey' => SubmitWorkReport::openedKey($records),
+            'openedKey' => SubmitWorkReport::openedKey($records, $report),
         ]);
     }
 
@@ -56,7 +72,7 @@ final class WorkReportController extends WorkRecordController
         $model = self::contract($contract, 'submit');
         $target = self::monthOf($month);
         $engineer = self::engineer($request) ?? throw new LogicException('Policy を通ったのに、ログインしているユーザーの Engineer が無い');
-        // 欄が無いか文字列でなければ空文字（今の記録と必ず違うので、操作が拒否する）
+        // 欄が無いか文字列でなければ空文字（今の値と必ず違うので、操作が拒否する）
         $openedKey = $request->input(self::OPENED_KEY);
         $redirect = redirect()->route('engineer.contracts.work-reports.show', [$model, WorkRecordDisplay::monthValue($target)]);
 

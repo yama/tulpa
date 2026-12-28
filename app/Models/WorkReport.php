@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ContractPartyType;
 use App\Enums\WorkReportStatus;
 use Carbon\CarbonImmutable;
 use Database\Factories\WorkReportFactory;
@@ -11,10 +12,11 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 // 月次稼働報告。1つの契約の1か月分を1件にする（work-record-and-report-design.md「5.4」）。行は提出のときに作り、行の無い月は下書きとみなす。
-// 稼働報告の操作（SubmitWorkReport）だけで作るので、一括代入できる列を持たない（ExecPlan 016 U1）
+// 稼働報告の操作（SubmitWorkReport・ConfirmWorkReport・ReturnWorkReport）だけで作り変えるので、一括代入できる列を持たない（ExecPlan 016 U1）
 /**
  * キャストした値（Larastan はマイグレーションから文字列と読むので、型を明示する）
  *
@@ -28,6 +30,9 @@ class WorkReport extends Model
     /** @use HasFactory<WorkReportFactory> */
     use HasFactory;
 
+    /** 確認・差戻しの画面と操作が読む列（作成と更新の日時は読まない） */
+    private const COLUMNS = ['work_reports.id', 'work_reports.contract_id', 'work_reports.target_month', 'work_reports.status', 'work_reports.total_minutes', 'work_reports.submitted_at'];
+
     /**
      * 報告の契約
      *
@@ -36,6 +41,99 @@ class WorkReport extends Model
     public function contract(): BelongsTo
     {
         return $this->belongsTo(Contract::class);
+    }
+
+    /**
+     * 提出・差戻し・確認の履歴（ExecPlan 017 より前に提出した報告には、提出の分が無い）
+     *
+     * @return HasMany<WorkReportEvent, $this>
+     */
+    public function events(): HasMany
+    {
+        return $this->hasMany(WorkReportEvent::class);
+    }
+
+    /**
+     * 確認・差戻しに要る値を、最後の履歴の id（WorkReportRules::openedKey が使う）と一緒に読む（ExecPlan 017 U1）
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function withLatestEventId(Builder $query): void
+    {
+        $query->addSelect(self::COLUMNS)->withMax('events', 'id');
+    }
+
+    /**
+     * クライアント担当者の画面に出す分だけを読む（ExecPlan 017 U1。access-control-and-roles.md「4」の補足）。確認・差戻しの受け付けにも使う。契約は、
+     * WorkReportPolicy と操作が見る列だけ（単価などの条件は読まない）、案件は案件名、エンジニアは氏名だけ
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function withClientNames(Builder $query): void
+    {
+        $query->addSelect(self::COLUMNS)->with([
+            'contract:id,project_id,engineer_id,contract_party_type,start_date,end_date',
+            'contract.project:id,client_id,title',
+            'contract.engineer:id,user_id',
+            'contract.engineer.user:id,name',
+        ]);
+    }
+
+    /**
+     * エージェントとオーナーのダッシュボードに出す、確認待ちの報告を、提出の古い順に読む（ExecPlan 017 U3。requirements.md「5.3.1」）。
+     * 報告の画面を開ける契約（WorkReportPolicy::view）の分だけに絞る。契約の条件は読まない
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function waitingOnAgentDashboard(Builder $query): void
+    {
+        $query->select(self::COLUMNS)
+            ->where('work_reports.status', WorkReportStatus::Submitted)
+            ->whereHas('contract', fn (Builder $contracts) => $contracts->whereIn('contract_party_type', ContractPartyType::engineerParties()))
+            ->with([
+                'contract:id,project_id,engineer_id',
+                'contract.project:id,client_id,title',
+                'contract.project.client:id,name',
+                'contract.engineer:id,user_id',
+                'contract.engineer.user:id,name',
+            ])
+            ->orderBy('work_reports.submitted_at')
+            ->orderBy('work_reports.id');
+    }
+
+    /**
+     * エンジニアのホームに出す、差し戻された報告を、対象月の古い順に読む（ExecPlan 017 U2。work-record-and-report-design.md「5.5」）。
+     * 本人の、エンジニアが当事者の組み合わせの契約（終わった契約も含む）の報告のうち、その月の記録が1件でも残るもの（残っていなければ、
+     * 再提出するものが無い）。契約は、期間・案件名・クライアント名だけを読む
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function returnedOnEngineerHome(Builder $query, Engineer $engineer): void
+    {
+        $query->select(['work_reports.id', 'work_reports.contract_id', 'work_reports.target_month'])
+            ->where('work_reports.status', WorkReportStatus::Returned)
+            ->whereHas('contract', fn (Builder $contracts) => $contracts
+                ->visibleToEngineer($engineer)
+                ->whereHas('workRecords', fn (Builder $records) => $records
+                    ->whereRaw('work_records.work_date between work_reports.target_month and last_day(work_reports.target_month)')))
+            ->with(['contract:id,project_id,start_date,end_date', 'contract.project:id,client_id,title', 'contract.project.client:id,name'])
+            ->orderBy('work_reports.target_month')
+            ->orderBy('work_reports.id');
+    }
+
+    /**
+     * クライアントの案件の報告に絞る。1件を見てよいかは WorkReportPolicy::viewSubmitted が決める
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function ofClient(Builder $query, int $clientId): void
+    {
+        $query->whereHas('contract.project', fn (Builder $projects) => $projects->where('client_id', $clientId));
     }
 
     /**

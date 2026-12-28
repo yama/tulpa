@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
  * - 新しい条件の開始日は、旧契約の開始日より後で、旧契約の終了日以前（旧契約に1日以上の期間が残る）
  * - 新しい終了日は新しい開始日以降。条件の値は ContractRules::applyTerms()
  * - 条件（単価・精算幅の下限と上限・支払いサイト）と終了日が、すべて今の契約と同じなら拒否する（終了日だけ違うのは通す）
+ * - 新しい条件の開始日からの月に、旧契約の確認済みの稼働報告があれば拒否する（ExecPlan 017 U4）
  * - 新契約は、旧契約を除く同じ組み合わせのほかの契約と、期間が重ならず、同じ暦月に掛からない
  * - 規則に反したら、何も変えずに ContractRuleViolationException を投げる。旧契約は、エンジニアの行のロックの中で
  *   読み直してから確かめる（渡された $contract は古いことがあり、書き換えない）。ロックと読み取りの約束は ContractRules
@@ -56,6 +57,8 @@ final class ChangeContractTerms
             if (self::unchanged($current, $next, $end)) {
                 throw new ContractRuleViolationException('条件も終了日も今の契約と同じです。変える値を入れてください。');
             }
+
+            ContractRules::assertNoConfirmedMonthAfter($current, $start->subDay());
 
             ContractRules::assertNoConflict(
                 $current->project_id,

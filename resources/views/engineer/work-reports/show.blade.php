@@ -1,8 +1,10 @@
 {{--
     契約の1か月分の稼働報告の画面（ExecPlan 016 U1。work-record-and-report-design.md「3.5」「5.4」）。状態・合計と、日ごと・週ごとの記録を出し、
     提出できる月には提出のボタンを、できない月には理由を出す。契約の条件（単価など）は出さず、催促もしない。
+    差し戻された月には、最新の差戻しの日時とコメント（書いた人の氏名は出さない）と、契約の期間外の記録も出す（ExecPlan 017 U2。同「5.5」）。
     提出のボタンは、記録が増えても狭い画面で送らずに押せるよう、記録の上に置く
 --}}
+@use('App\View\ContractDisplay')
 @use('App\View\WorkRecordDisplay')
 @use('App\View\WorkReportDisplay')
 @php($heading = WorkRecordDisplay::month($month).'の稼働報告')
@@ -19,6 +21,10 @@
                 @if ($report !== null)
                     <x-description-list.item term="提出日時">{{ WorkRecordDisplay::dateTime($report->submitted_at) }}</x-description-list.item>
                 @endif
+                @if ($returnComment !== null)
+                    <x-description-list.item term="差戻し日時">{{ WorkRecordDisplay::dateTime($returnComment->occurred_at) }}</x-description-list.item>
+                    <x-description-list.item term="差戻しのコメント" multiline>{{ $returnComment->comment }}</x-description-list.item>
+                @endif
             </x-description-list>
         </x-card>
         @if ($rejection === null)
@@ -30,7 +36,7 @@
                     <x-button>提出する</x-button>
                 </x-stack>
             </form>
-        @elseif ($report === null)
+        @elseif ($fixedReason === null)
             <x-stack>
                 <p>{{ $rejection }}</p>
                 @foreach ($records->filter->isInProgress() as $record)
@@ -40,8 +46,23 @@
                     </p>
                 @endforeach
             </x-stack>
-        @elseif ($fixedReason !== null)
+        @else
             <p>{{ $fixedReason }}</p>
+        @endif
+        @if ($outOfPeriod->isNotEmpty())
+            <x-section heading="契約の期間外の稼働記録">
+                <p>この契約の期間は {{ ContractDisplay::period($contract) }} です。次の記録は期間外です。期間外の記録が含まれている稼働報告は、確認を終えられません。</p>
+                @foreach ($outOfPeriod as $record)
+                    <p>
+                        {{ WorkRecordDisplay::day($record->work_date) }} {{ WorkRecordDisplay::segmentInMonth($record, $today) }}
+                        @if ($record->isInProgress())
+                            <x-link :href="route('engineer.work-records.close.edit', $record)">作業終了を入れる</x-link>
+                        @else
+                            <x-link :href="route('engineer.work-records.edit', $record)">記録を直す</x-link>
+                        @endif
+                    </p>
+                @endforeach
+            </x-section>
         @endif
         <x-section heading="稼働記録">
             @if ($records->isEmpty())
