@@ -6,6 +6,7 @@ use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\Project;
+use App\Models\SkillSheet;
 use App\Models\User;
 use App\View\Navigation;
 use Illuminate\Database\Eloquent\Model;
@@ -60,7 +61,7 @@ dataset('destinations', [
     'agent.engineers.index' => ['/agent/engineers', 'agent.engineers.index', [UserRole::Owner, UserRole::Agent]],
     'engineer.work-records.index' => ['/engineer/work-records', 'engineer.work-records.index', [UserRole::Engineer]],
     'engineer.contracts.index' => ['/engineer/contracts', 'engineer.contracts.index', [UserRole::Engineer]],
-    'engineer.profile' => ['/engineer/profile', 'engineer.profile', [UserRole::Engineer]],
+    'engineer.profile.index' => ['/engineer/profile', 'engineer.profile.index', [UserRole::Engineer]],
 ]);
 
 test('行き先の画面は、決めたロールだけが開ける', function (string $path, string $name, array $allowed, UserRole $role) {
@@ -148,6 +149,25 @@ test('本人の契約の詳細の画面では、「契約」の項目にだけ a
         ['プロフィール', '/engineer/profile', ''],
     ]));
 });
+
+// スキルシートの登録と編集（ExecPlan 018 U1・U2）
+test('スキルシートの登録と編集の画面では、「プロフィール」の項目にだけ aria-current が付く', function (string $name, bool $registered) {
+    $engineer = Engineer::factory()->createOne();
+    if ($registered) {
+        SkillSheet::factory()->for($engineer)->createOne();
+    }
+    $html = (string) actingAs($engineer->user()->sole())->get(route($name))->assertOk()->getContent();
+
+    expect(navigations($html))->toBe(array_fill(0, NAVIGATION_COUNT, [
+        ['ホーム', '/engineer', ''],
+        ['稼働', '/engineer/work-records', ''],
+        ['契約', '/engineer/contracts', ''],
+        ['プロフィール', '/engineer/profile', 'page'],
+    ]));
+})->with([
+    '登録' => ['engineer.profile.create', false],
+    '編集' => ['engineer.profile.edit', true],
+]);
 
 test('今の項目は、ルート名の一致か、.index を除いた接頭辞で決まる', function (string $item, ?string $current, bool $expected) {
     expect(Navigation::isCurrent($item, $current))->toBe($expected);
