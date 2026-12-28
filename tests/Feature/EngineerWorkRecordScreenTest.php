@@ -519,12 +519,13 @@ test('[U1-6] 月の画面には、本人の選んだ月の記録だけが、契�
         '案件C', '案件Cの会社', '2027年1月2日〜2027年3月31日', '1時間30分',
     ])
         ->and(workMonthTexts($january, '//dl[2]/div/*'))->toBe([
-            '1月1日（金）', '9:05〜10:00 13:00〜（作業終了なし） 作業終了を入れる 合計 0時間55分（作業終了の無い区間は含みません）',
+            '1月1日（金）', '元日 9:05〜10:00 13:00〜（作業終了なし） 作業終了を入れる 合計 0時間55分（作業終了の無い区間は含みません）',
             '1月31日（日）', '9:00〜12:00 合計 3時間0分',
             '1月15日（金）', '9:00〜10:30 合計 1時間30分',
         ])
         ->and(array_map(null, workMonthTexts($january, '//a'), workMonthTexts($january, '//a/@href')))->toBe([
             ['手動入力', route('engineer.work-records.create')],
+            ['年間カレンダー', route('engineer.work-records.calendar')],
             ['前の月（2026年12月）', route('engineer.work-records.index', ['month' => '2026-12'])],
             ['次の月（2027年2月）', route('engineer.work-records.index', ['month' => '2027-02'])],
             ['2027年1月の稼働報告', route('engineer.contracts.work-reports.show', [$a, '2027-01'])],
