@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\DB;
  * 2. 本人の、エンジニアが当事者の組み合わせの契約でない（無い契約も同じ文。WorkRecordRules::NOT_OWN）
  * 3. 日付が契約の期間の外（契約が今日終わっているかは見ない）
  * 4. その月の稼働報告が提出済みか確認済み（WorkRecordRules::assertMonthNotFixed）
- * 5. 契約・日付・作業開始・作業終了がすべて同じ区間がある（2回押し。一部だけ重なる区間は通す）
+ * 5. 契約・日付・作業開始・作業終了がすべて同じ区間がある（2回押し）
+ * 6. 同じ契約の同じ日の区間と時間が重なる（WorkRecordRules::assertNoOverlap）
  *
  * ロックと時刻の扱いは WorkRecordRules
  */
@@ -46,7 +47,7 @@ final class AddWorkRecord
     {
         WorkRecordRules::assertFinishedSegment($workDate, $startTime, $endTime, $now);
 
-        return DB::transaction(function () use ($engineer, $contractId, $workDate, $startTime, $endTime): WorkRecord {
+        return DB::transaction(function () use ($engineer, $contractId, $workDate, $startTime, $endTime, $now): WorkRecord {
             $contract = WorkRecordRules::lockAndLoadOwnContract($engineer, $contractId);
 
             if (! $contract->coversDay($workDate)) {
@@ -58,6 +59,8 @@ final class AddWorkRecord
             if ($contract->workRecords()->onDay($workDate)->where('start_time', $startTime)->where('end_time', $endTime)->exists()) {
                 throw new WorkRecordRuleViolationException(self::DUPLICATE);
             }
+
+            WorkRecordRules::assertNoOverlap($contract->id, $workDate, $startTime, $endTime, $now);
 
             $record = new WorkRecord;
             $record->contract_id = $contract->id;

@@ -18,7 +18,8 @@ use Illuminate\Support\Facades\DB;
  * 2. 今日が契約の期間の外（project-contract-lifecycle.md「6.1」〜「6.3」。新しい記録は足さない）
  * 3. 今月の稼働報告が提出済みか確認済み（WorkRecordRules::assertMonthNotFixed）
  * 4. その契約の今日の区間が作業中（2回押し。区間は1件のまま）
- * 5. 別の契約の今日の区間が作業中（重なりの拒否。前日以前の作業中の区間は数えない）
+ * 5. 別の契約の今日の区間が作業中（前日以前の作業中の区間は数えない）
+ * 6. その契約の今日の区間に、今より後に終わるものがある（WorkRecordRules::assertNoOverlap）
  *
  * 作業終了の後の再開、前日の作業中の区間があるときも、新しい区間を作る。ロックと時刻の扱いは WorkRecordRules
  */
@@ -49,7 +50,7 @@ final class StartWork
     {
         [$day, $time] = WorkRecordRules::dayAndMinute($now);
 
-        return DB::transaction(function () use ($engineer, $contract, $day, $time): WorkRecord {
+        return DB::transaction(function () use ($engineer, $contract, $now, $day, $time): WorkRecord {
             $current = WorkRecordRules::lockAndLoadOwnContract($engineer, $contract->id);
 
             if (! $current->coversDay($day)) {
@@ -64,6 +65,8 @@ final class StartWork
             if ($open !== null) {
                 throw new WorkRecordRuleViolationException($open->contract_id === $current->id ? self::IN_PROGRESS : self::OTHER_IN_PROGRESS);
             }
+
+            WorkRecordRules::assertNoOverlap($current->id, $day, $time, null, $now);
 
             $record = new WorkRecord;
             $record->contract_id = $current->id;

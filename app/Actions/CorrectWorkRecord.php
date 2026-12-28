@@ -28,6 +28,7 @@ use Illuminate\Support\Str;
  * 8. 日付か契約を変えるときだけ、変えた後の契約が 1 と同じ意味で本人のものでないか、変えた後の日付がその期間の外か、
  *    変えた後の契約と月の稼働報告が提出済みか確認済み。
  *    時刻だけなら契約の期間を見ない（途中終了などで期間外になった記録も直せる）
+ * 9. 直した後の区間が、直した後の契約と日のほかの区間と時間が重なる（WorkRecordRules::assertNoOverlap）
  *
  * ロックと時刻の扱いは WorkRecordRules
  */
@@ -89,6 +90,7 @@ final class CorrectWorkRecord
 
             WorkRecordRules::assertFinishedSegment($new->workDate, $new->startTime, $new->endTime, $now);
             $newContractId = self::newContractId($engineer, $current, $previous, $new);
+            WorkRecordRules::assertNoOverlap($newContractId, $new->workDate, $new->startTime, $new->endTime, $now, $current->id);
 
             $revision = new WorkRecordRevision;
             $revision->work_record_id = $current->id;

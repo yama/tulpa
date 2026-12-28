@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
  * 2. 作業終了が既にある（2回押しの2つ目も同じ文）
  * 3. その月の稼働報告が提出済みか確認済み（WorkRecordRules::assertMonthNotFixed）
  * 4. 作業終了が作業開始より前か、今より後（WorkRecordRules::assertFinishedSegment）
+ * 5. 閉じた区間が、同じ契約の同じ日のほかの区間と時間が重なる（WorkRecordRules::assertNoOverlap）
  *
  * ロックと時刻の扱いは WorkRecordRules
  */
@@ -49,6 +50,7 @@ final class CloseWorkRecord
 
             WorkRecordRules::assertMonthNotFixed($current->contract_id, $current->work_date);
             WorkRecordRules::assertFinishedSegment($current->work_date, $current->start_time, $endTime, $now);
+            WorkRecordRules::assertNoOverlap($current->contract_id, $current->work_date, $current->start_time, $endTime, $now, $current->id);
 
             $current->end_time = $endTime;
             $current->save();
