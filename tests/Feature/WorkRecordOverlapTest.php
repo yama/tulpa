@@ -36,7 +36,8 @@ use function Pest\Laravel\travelTo;
 
 // 同じ契約の同じ日に、時間の重なる区間を作れないこと（ExecPlan 021 U1。work-record-and-report-design.md「3.7」、open-questions.md「2.6」）。
 // 前から残る重なりのある月を提出できないこと（同 U2。同「5.4」）。
-// テストの名前の先頭の [U1-n]・[U2-n] は、ExecPlan の受け入れ条件の [U1]・[U2] の n 行目。
+// 記録を直す画面の再読み込みで、別の画面の修正を上書きしないこと（同 U3。画面を開いてからの通しは WorkRecordJourneyTest）。
+// テストの名前の先頭の [U1-n]〜[U3-n] は、ExecPlan の受け入れ条件の [U1]〜[U3] の n 行目。
 // 「今」は2027年2月10日（水）10時0分（日本時間）。契約 A と B は、本人の別の案件の agent_engineer で1月1日〜4月30日
 
 uses(RefreshDatabase::class);
@@ -154,8 +155,9 @@ function overlapClose(WorkRecord $record, string $end, ?string $error = null): v
  * 直す画面を開き、出ている値に $changes を重ねて送る。拒否されたら、入れた値が画面に残ることも確かめる
  *
  * @param  array<string, string>  $changes
+ * @param  bool  $returnsToForm  拒否の移り先が直す画面か（古い画面からの送信は、記録の画面へ移る）
  */
-function overlapCorrect(WorkRecord $record, array $changes, ?string $error = null): string
+function overlapCorrect(WorkRecord $record, array $changes, ?string $error = null, bool $returnsToForm = true): string
 {
     $form = (string) get(route('engineer.work-records.edit', $record))->assertOk()->getContent();
     $input = ['contract_id' => overlapTexts($form, '//select/option[@selected]/@value')[0] ?? '', 'reason' => '入力の誤り'];
@@ -164,7 +166,7 @@ function overlapCorrect(WorkRecord $record, array $changes, ?string $error = nul
     }
     $input = [...$input, ...$changes];
     $html = overlapSend('PUT', route('engineer.work-records.update', $record), $input, $error);
-    if ($error !== null) {
+    if ($error !== null && $returnsToForm) {
         expect(overlapTexts($html, '//select/option[@selected]/@value'))->toBe([$input['contract_id']])
             ->and(overlapTexts($html, '//textarea'))->toBe([$input['reason']]);
         foreach (['work_date', 'start_time', 'end_time'] as $name) {
@@ -675,4 +677,26 @@ test('[U2-6] 重なりの残る報告の画面は、記録が増えても問い�
         expect($html)->toContain(SubmitWorkReport::OVERLAPPING);
     }
     expect($counts[1])->toBe($counts[0]);
+});
+
+test('[U3-1] 記録を直す画面は、読み込み直したときにブラウザが直前の値を戻さないようにする。誤りで戻った画面でも同じで、入れた値は残る', function () {
+    $a = overlapContract(overlapLogin());
+    overlapRecord($a, '2027-02-09', '09:00', '12:00');
+    $record = overlapRecord($a, '2027-02-09', '13:00', '14:00');
+
+    // 直前の値だけが戻り、隠し欄が新しくなると、間に入った修正を見せないまま上書きできてしまう（Firefox で起きる）
+    expect(overlapTexts((string) get(route('engineer.work-records.edit', $record))->assertOk()->getContent(), '//form/@autocomplete'))->toBe(['off']);
+    // 入れた値が残ることは overlapCorrect が確かめる
+    $html = overlapCorrect($record, ['start_time' => '11:00', 'reason' => '開始の誤り'], overlapMessage('2月9日（火） 9:00〜12:00'));
+    expect(overlapTexts($html, '//form/@autocomplete'))->toBe(['off']);
+});
+
+test('[U3-3] 直す画面を2つ開き、片方で直した後にもう片方を読み込み直さずに送ると拒否され、先の修正が残る', function () {
+    $a = overlapContract(overlapLogin());
+    $record = overlapRecord($a, '2027-02-09', '09:00', '12:00');
+    $openedKey = overlapTexts((string) get(route('engineer.work-records.edit', $record))->assertOk()->getContent(), '//input[@name="opened_values"]/@value')[0] ?? '';
+
+    overlapCorrect($record, ['start_time' => '09:30']);
+    overlapCorrect($record, ['opened_values' => $openedKey, 'start_time' => '10:00'], CorrectWorkRecord::STALE, returnsToForm: false);
+    expect(overlapSegments($a))->toBe(['02-09 09:30-12:00']);
 });
