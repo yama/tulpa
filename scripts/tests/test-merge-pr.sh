@@ -1212,6 +1212,18 @@ for s in 重要 厳格; do
   g revert --no-edit HEAD >/dev/null; g rm -q docs/unrelated.md; commit "無関係な変更を戻す" >/dev/null; g push -q origin main
 done
 
+# ブランチ名だけで結び付き、設計書だけを変える PR。main で了承し直されても、この PR が書いた了承ではない
+for s in 重要 厳格; do
+  if [ $s = 重要 ]; then ready=$P42 br=plan/042-docs; else ready=$P43 br=plan/043-docs; fi
+  want="$ready の了承がこの PR で新しく書かれていない（この PR は ExecPlan を変えていない）"
+  sha=$(imp_branch "$br" "" "" "$DOC=$DESIGN"); diff_fx "$sha"
+  human_case "$s: ブランチ名だけで計画に結び付き、設計書だけを変える" diff-important "$sha" "$br" "$want"
+  printf '%s\n' "$(gplan $s todo "$NEW_DATE" "" "$SC_OLD" "$SC_NEW")" >"$repo/$ready"
+  commit "main で了承し直す" >/dev/null; g push -q origin main
+  human_case "$s: 同じ PR で、分岐の後に main で計画が了承し直された" diff-important "$sha" "$br" "$want"
+  g revert --no-edit HEAD >/dev/null; g push -q origin main
+done
+
 echo "== origin/main の plans.py が読めなければ、厳格も重要も人のマージ"
 for broken in missing no-view syntax exit late-error; do
   "${G[@]}" -C "$repo" checkout -q main

@@ -828,6 +828,10 @@ def plan_pr_problems(paths, plans, views, gated):
             continue
         if head["status"] != "todo" or not APPROVED_DATE.match(head["approved"] or ""):
             problems.append("%s が head で着手前の了承済みではない（%s・%s）" % (plan, head["status"], head["approved"]))
+        # ブランチ名だけで結び付く ExecPlan。main で了承し直されると head と Approved が違って見えるが、この PR が書いた了承ではない
+        if plan not in touched:
+            problems.append("%s の了承がこの PR で新しく書かれていない（この PR は ExecPlan を変えていない）" % plan)
+            continue
         if base is None:
             continue   # この PR で足した ExecPlan。了承もこの PR で書かれている
         if base["status"] != "todo":
