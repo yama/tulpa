@@ -7,8 +7,8 @@ Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Http/
 レビュー強度: 重要 — 請求の基礎になる合計の決まり方を増やし、個人の稼働が載るファイルを預かり、既存の表にも列を足すため（`.agents/PLANS.md`「レビュー強度」の重要の1・2・5）。Policy は変えず、今の `WorkReportPolicy` の範囲で見せるので、厳格の項目に触れない
 Milestone: M2
 Depends On: 016, 017, 021
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-29 yamamoto
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
