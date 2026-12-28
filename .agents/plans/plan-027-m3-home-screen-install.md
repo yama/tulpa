@@ -3,8 +3,8 @@
 Status: todo
 Autonomy Level: B（実行＋報告）
 Scope: `app/Http/Controllers/`・`app/View/`・`docs/setup/installation.md`・`lang/`・`public/app-icons/`・`public/build/`・`public/favicon.ico`・`resources/icons/`・`resources/views/components/`・`resources/views/engineer/profile/`・`resources/views/errors/`・`resources/views/layouts/`・`routes/web.php`・`tests/`
-Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Auth/`・`app/Http/Controllers/Client/`・`app/Http/Controllers/Engineer/`・`app/Http/Middleware/`・`app/Policies/`・`app/Providers/`・`bootstrap/`・`composer.json`・`composer.lock`・`config/`・`database/`・`docs/architecture/`・`docs/notes/`・`docs/requirements.md`・`package.json`・`package-lock.json`・`public/.htaccess`・`scripts/`
-レビュー強度: 重要 — 個人情報と契約の条件が出る全画面の、端末への残し方を変えるため（`.agents/PLANS.md`「レビュー強度」の重要の1）。ログイン・ロール・Middleware と Gate の登録・既存のルートの制限は変えず、厳格の項目に触れない
+Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Auth/`・`app/Http/Controllers/Client/`・`app/Http/Controllers/Engineer/`・`app/Http/Middleware/`・`app/Policies/`・`app/Providers/`・`bootstrap/`・`composer.json`・`composer.lock`・`config/`・`database/`・`docs/architecture/`・`docs/notes/`・`docs/requirements.md`・`package.json`・`package-lock.json`・`public/.htaccess`・`scripts/`・`tests/Feature/UserRoleTest.php`
+レビュー強度: 重要 — 個人情報と契約の条件が出る全画面の、端末への残し方を変え、誰でも開けるルート（マニフェスト）を足すため（`.agents/PLANS.md`「レビュー強度」の重要の1・5）。ログイン・ロール・Middleware と Gate の登録・既存のルートの制限は変えず、厳格の項目に触れない
 Milestone: M3
 Depends On: 007, 008, 018
 Approved: 未
@@ -19,7 +19,7 @@ GitHub: 未同期
 
 スマホのホーム画面に Tulpa のアイコンを置ける。押すと、アドレス欄の無い1つのアプリとして開き、ログインしていれば自分の入口が出る。エンジニアは、そこから作業開始・作業終了を記録できる。
 
-アドレス欄や再読み込みのボタンが無くても、エラーの画面で行き止まりにならない。同じ端末でログアウトした後に「戻る」を押しても、前の人の画面は出ない。
+アドレス欄や再読み込みのボタンが無くても、エラーの画面で行き止まりにならない。同じ端末でログアウトした後に「戻る」を押しても、前の人の画面は出ない（iPhone は実際の端末で確かめる）。
 
 確かめ方: ブラウザテスト（U2・U3）が、ログアウトの後の「戻る」と、エラーの画面からの復帰を通す。実際の端末での見え方は、HTTPS の環境ができたら人が見る（`open-questions.md` 2.13 の「確かめ方」）。
 
@@ -48,10 +48,11 @@ GitHub: 未同期
 - 独自のインストールのボタン。Android の一部のブラウザでしか動かない
 - 導入者がアイコンを画面から差し替える機能
 - サブディレクトリでの設置を、Tulpa 全体で保証すること。この計画は、足す物がサブディレクトリでも壊れないことまで
+- HTTPS をプロキシが終端する環境での、Tulpa 全体の動作の保証。既にある CSS やリンクの URL は `http://` になりうる。この計画は、足すマニフェストとアイコンの URL が壊れないことまで
 
 ## Open Questions Check
 
-この計画を止める `未解決` は無い。2.13 の `仮決め` で進める。同じ節の「人の判断が要る点」（ログインの続く長さ）は、今の動きを変えずに進め、答えがどれでもこの計画の物は作り直さない。変えると決まれば、認証の変更なので別の厳格の計画にする。
+この計画を止める `未解決` は無い。2.13 の `仮決め` で進める。同じ節の「人の判断が要る点」は、どれも今の動きと要件の文面を変えずに進め、答えがどれでもこの計画の物は作り直さない。
 
 ## Terminology Check
 
@@ -59,7 +60,7 @@ GitHub: 未同期
 
 ## Design Priority
 
-`AGENTS.md` → `docs/requirements.md` → 上の設計書 → `docs/notes/` → この ExecPlan。要件 6.1 の表は PWA の欄に Service Worker とオフライン対応を挙げるが、範囲は、より細かい 4.1.2 と 6.2（オフラインは将来）に従う。
+`AGENTS.md` → `docs/requirements.md` → 上の設計書 → `docs/notes/` → この ExecPlan。要件 6.1 の表の文面との食い違いは `open-questions.md` 2.13。
 
 ## Autonomy and Stop Conditions
 
@@ -100,16 +101,19 @@ AI が決めてよいこと: アイコンの図柄と色、ファイルの名前
   Rationale: 3つは目的が違う。ホーム画面への追加は MVP の必須で、`main` にある物だけで作れる。ダッシュボードの残りの中心は初回連絡の項目で、登録フォーム（分割案 7）が無いと作れない。プッシュ通知は、人の判断が要る点が多い。
   Alternatives: 1つの計画にする（いちばん遅い依存に全部が待たされる）。ダッシュボードを先にする（今作れる分は 013・016・017 で済んでいる）。
   Date/Author: 2026-12-29 AI（計画作成時）
+- Decision: M3 の PWA の計画を、2026-12-29 に作る。
+  Rationale: 同日のメンテナの決定。夜の間に作る計画として、選択肢「PWA とダッシュボードの整理」を選んだ。依存する 007・008・018 は `main` にある。
+  Date/Author: 2026-12-29 AI（メンテナの決定を記録）
 - Decision: 仮決め: Service Worker を置かない。
   Rationale: ホーム画面への追加に要らず、オフラインは要件が将来に送っている。置かなければ、個人情報のキャッシュ、更新の後に残る古い画面、消し忘れた Service Worker の問題が、どれも起きない。
   Alternatives: 「通信できません」の画面だけを持つ（通信できないときの表示は良くなるが、更新と削除の管理が増える。プッシュ通知で要るときに一緒に決められる）。
   Date/Author: 2026-12-29 AI（計画作成時）
 - Decision: マニフェストは静的なファイルでなくルートで返し、中の URL はマニフェストからの相対で書く。
-  Rationale: 名前を `APP_NAME` に合わせられ、画面のヘッダーと食い違わない。サーバの MIME の設定にも頼らない。相対なら、サブディレクトリでも、HTTPS をプロキシが終端して Laravel が http と見なす環境でも、開く先が狂わない。
+  Rationale: 名前を `APP_NAME` に合わせられ、画面のヘッダーと食い違わない。サーバの MIME の設定にも頼らない。相対なら、サブディレクトリでも、HTTPS をプロキシが終端して Laravel が http と見なす環境でも、開く先が狂わない。`<head>` に足すリンクも、同じ理由で `http://` から始まる URL にしない。
   Alternatives: 静的なファイル（名前が固定になる）。絶対 URL（上の2つの環境で壊れる）。
   Date/Author: 2026-12-29 AI（計画作成時）
 - Decision: 残させない指定は、Laravel に組み込みのルートのミドルウェア（`cache.headers`）を、`routes/web.php` のログイン前と後のグループにかける。
-  Rationale: 自作のミドルウェアも `bootstrap/` の登録も要らず、グループに足した画面へ自動でかかる。
+  Rationale: 自作のミドルウェアも `bootstrap/` の登録も要らず、グループに足した画面へ自動でかかる。付くのは GET・HEAD で成功（2xx）の応答だけ（`SetCacheHeaders` を読んで確かめた）。今の画面で個人情報を出すのは GET の 200 だけなので足りる。
   Alternatives: 自作して全体に登録する（認証と同じ場所を触る）。ログアウトの応答でブラウザのデータを消させる（対応がブラウザで分かれ、HTTPS でしか効かない）。
   Date/Author: 2026-12-29 AI（計画作成時）
 - Decision: 仮決め: アイコンは、文字の字形を使わない単純な図形を、この作業で SVG に描き起こす。PNG はそこから作り、両方をリポジトリに置く。
@@ -138,16 +142,19 @@ AI が決めてよいこと: アイコンの図柄と色、ファイルの名前
 
 並行する計画との重なり:
 
-- `routes/web.php` と `RouteAccess`: 019・022・023 はどれも行の追加。両方の行を残す。023 が足すログイン前のルートは自分で `no-store` を付けるので、二重でも害は無い
-- 022 のファイルの取り出しは U2 の指定の中に入る。先に入っていれば、取り出しの既存のテストがそのまま通ることを見る
+- `routes/web.php` と `RouteAccess`: 019・022・023・025 と、024・026 のルートの追加は、両方の行を残す。023 が足すログイン前のルートは自分で `no-store` を付けるので、二重でも害は無い
+- `auth` のグループの行そのもの: 024（無効になった人の判定）と 026（`auth.session`）も変える見込み。どれかの側を採らず、すべての指定を1つの行に並べ、3つの計画の検査を全部通す。順は 024・026 の決めた順を優先し、この計画の指定はどこにあってもよい
+- 022・025 のファイルの取り出しは U2 の指定の中に入る。先に入っていれば、取り出しの既存のテストがそのまま通ることを見る
+- エラーの画面: 022 は `errors/413` を足す。U3 はこれを置き換えない。見た目を揃えるのは、後から入る側
 - 023 の使えないリンクの画面は、専用の 404。U3 の一般の 404 で置き換えない
+- `docs/setup/installation.md`: 022・026 も足す。両方の節を残す
 - `lang/` と `public/build/`: `lang/` は両方の行を残す。生成物は手で混ぜず、作り直す
 
 ## Plan of Work
 
 **U1**: 全画面からマニフェストをたどれるようにし、Android と iOS のそれぞれが使うアイコンを置く。iOS 用は、端末が角を丸めて透明な所を塗るので、余白まで塗った不透明の画像にする。Android の丸や四角に切り抜く形に備え、大事な図柄を中央に収めた画像も置く。空の `favicon.ico` も差し替える。元の図と作り直し方を `resources/icons/` に残す。
 
-**U2**: ログイン画面と、ログイン後のすべての画面を、ブラウザに残させない。代わりに、「戻る」で書きかけの入力が消えることがある（2.13）。
+**U2**: ログイン画面と、ログイン後の、GET で 200 を返すすべての画面を、ブラウザに残させない。利用者への不利益は 2.13。
 
 **U3**: 404・419・429・500・503 を、403 と同じ見た目の日本語の画面にし、最初の画面へのリンクを置く。例外の文は出さない。419 と 500 では、直前の操作が保存されていないことがあると書く。あわせて「プロフィール」に、iPhone と Android のそれぞれの追加の手順と、追加した後にもう一度ログインが要ることがあると書く。`docs/setup/installation.md` には、HTTPS が要ること、名前は `APP_NAME` で決まること、iPhone では名前とアイコンを変えても追加し直すまで変わらないことがある点を書く。
 
@@ -159,11 +166,11 @@ PNG は、開発環境に既にある Playwright の Chromium で SVG を描い�
 
 - [U1] 未ログインでマニフェストを開くと 200 で、`Content-Type` は `application/manifest+json`、`Set-Cookie` は無い。`APP_NAME` が「架空エージェント」なら、`name` と `short_name` は「架空エージェント」。`display` は `standalone`。値に `http://`・`https://` と、`/` で始まる URL が無い
 - [U1] エンジニアでログインして開いても、未ログインと同じ中身が返る
-- [U1] マニフェストの `icons` に、192×192 と 512×512 の通常の画像と、512×512 の切り抜き用（`maskable`）がある。どのファイルもあり、実際の画素数が宣言と一致する。iOS 用は 180×180 で、透明の情報を持たない PNG。`favicon.ico` は空でない
-- [U1] ログイン画面、3つの入口（`/engineer`・`/agent`・`/client`）、403 の画面の `<head>` に、マニフェストと iOS 用のアイコンへのリンクが1つずつある
+- [U1] マニフェストの `icons` に、192×192 と 512×512 の通常の画像と、512×512 の切り抜き用（`maskable`）がある。どのファイルもあり、実際の画素数が宣言と一致する。iOS 用は 180×180 で、透明な画素が無い（全画素が不透明な）PNG。`favicon.ico` は空でない
+- [U1] ログイン画面、3つの入口（`/engineer`・`/agent`・`/client`）、403 の画面の `<head>` に、マニフェストと iOS 用のアイコンへのリンクが1つずつある。この計画が `<head>` に足すリンクは、どれも `http://`・`https://` で始まらない
 - [U1] `/tulpa/` の下に置いた形の要求（スクリプトの場所が `/tulpa/index.php`）でログイン画面を開くと、上のリンクは `/tulpa/` の下を指す。マニフェストの `start_url`・`scope`・アイコンを、マニフェストの URL を基準に解くと、`/tulpa/`・`/tulpa/`・`/tulpa/` の下のファイルになる
 - [U1] どの画面も Service Worker を登録しない（ブラウザで、登録の一覧が空）
-- [U2] ログイン画面と、4ロールそれぞれの入口の応答の `Cache-Control` に `no-store` がある。`RouteAccess` の表で未ログイン用・ログイン用・ロール用の GET のルートすべてに指定がかかっている。同じ検査に、指定の無いルートをテストの中だけで渡すと、違反として返る
+- [U2] ログイン画面と、4ロールそれぞれの入口の応答の `Cache-Control` に `no-store` がある。`RouteAccess` の表で未ログイン用・ログイン用・ロール用の GET のルートすべてに指定がかかっている（応答に付くのは 200 のとき）。同じ検査に、指定の無いルートをテストの中だけで渡すと、違反として返る
 - [U2] 正常系の通し（ブラウザ）: エンジニア「山田 花子」でログインし、ホームで作業開始を記録し、「契約」へ進み、ログアウトする。「戻る」を押すとログイン画面が出て、「山田 花子」と契約の案件名はどこにも無い。続けて別のエンジニア「佐藤 次郎」でログインすると、出る氏名は「佐藤 次郎」だけ
 - [U2] ログインの失敗の後に出るメールアドレスの残りと誤りの文、入力の誤りで戻された画面の入力の残りは、これまでどおり出る
 - [U2] 生成物の CSS とアイコンには `no-store` が付かない
@@ -190,8 +197,9 @@ PNG は、開発環境に既にある Playwright の Chromium で SVG を描い�
 
 未確認（実際の端末で見る）:
 
-- iOS の Safari が、`no-store` の画面を「戻る」で出さないか
+- iOS が、`no-store` の画面を「戻る」で出さないか
 - iOS で、Safari のログインがホーム画面の側に引き継がれるか。案内は「要ることがある」と書く
+- 長い入力の途中で別のアプリへ切り替えて戻ったときに、入力が残るか
 - ブラウザテストの Chromium が「戻る」用の保持を切っているか。切っていれば、U2 のブラウザテストが確かめるのは通常のキャッシュの分だけ
 
 ## Interfaces and Dependencies
@@ -199,5 +207,5 @@ PNG は、開発環境に既にある Playwright の Chromium で SVG を描い�
 依存パッケージは足さない。ほかの計画と約束する形:
 
 - マニフェストの URL と `start_url` は、一度公開したら変えない。端末が別のアプリと見なすことがある
-- 画面を足す計画は、`routes/web.php` の既にある2つのグループの中に置く。残させない指定が付く
+- 画面を足す計画は、`routes/web.php` の既にある2つのグループの中に置く。残させない指定は、GET で 200 を返す画面に付く。POST の応答や、エラーの状態（4xx・5xx）で個人情報の画面を返すなら、その計画が自分で付ける
 - プッシュ通知の計画が Service Worker を足すときも、画面と業務のデータはキャッシュしない（`ui-and-screen-design.md`「5.4」）
