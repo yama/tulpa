@@ -81,7 +81,7 @@ final class WorkRecordDetailController extends WorkRecordController
         try {
             $correct->handle($engineer, $record, $request->openedKey(), $request->newValues(), $request->reason(), $now);
         } catch (WorkRecordRuleViolationException $exception) {
-            $error = [WorkRecordDisplay::RULE_ERROR => $exception->getMessage()];
+            $error = [WorkRecordDisplay::RULE_ERROR => WorkRecordDisplay::ruleError($exception, $now)];
 
             // 先に直されていたときは、今の値と修正履歴の出る画面へ送る（入れた値は、古い値を見て決めたものなので戻さない）
             return $exception->getMessage() === CorrectWorkRecord::STALE

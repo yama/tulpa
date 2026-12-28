@@ -20,7 +20,7 @@ use LogicException;
  *
  * 判定の順（どれかに当たれば、何も変えずに WorkRecordRuleViolationException を投げる）:
  * 1. 本人の、エンジニアが当事者の組み合わせの契約でない（WorkRecordRules::NOT_OWN）
- * 2. 報告がもう提出済みか確認済み・記録が1件も無い・作業終了の無い記録が残る（rejection()）
+ * 2. 報告がもう提出済みか確認済み・記録が1件も無い・作業終了の無い記録が残る・時間の重なる記録が残る（rejection()。重なりは同「3.7」、open-questions.md「2.6」）
  * 3. 画面を開いた時点の記録と報告（openedKey()）と違う。提出すると直せないので、見ていない内容を固定しない
  *
  * 月の途中か、記録が契約の期間内かは見ない（期間外は確定のときに見る。同「5.3」）。ロックの扱いは WorkRecordRules
@@ -41,6 +41,11 @@ final class SubmitWorkReport
      * 作業終了の無い記録が残るときの文（どの記録かは画面が示す）
      */
     public const NOT_ENDED = '作業終了の無い記録があるので、稼働報告を提出できません。作業終了を入れてから提出してください。';
+
+    /**
+     * 同じ日に時間の重なる記録が残るときの文（どの記録かは画面が示す）
+     */
+    public const OVERLAPPING = '同じ日に時間の重なる稼働記録があるので、稼働報告を提出できません。重ならない時刻に直してから提出してください。';
 
     /**
      * 画面を開いた後に、その月の記録が変わっていたときの文（記録は同じで、報告だけが変わっていたときは WorkReportRules::STALE）
@@ -131,6 +136,7 @@ final class SubmitWorkReport
             $report !== null && $report->status->isFixed() => self::ALREADY_SUBMITTED,
             $records->isEmpty() => self::NO_RECORDS,
             $records->contains(fn (WorkRecord $record): bool => $record->isInProgress()) => self::NOT_ENDED,
+            WorkRecordRules::overlapping($records)->isNotEmpty() => self::OVERLAPPING,
             default => null,
         };
     }

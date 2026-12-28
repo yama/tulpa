@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Exceptions\WorkRecordOverlapException;
 use App\Exceptions\WorkRecordRuleViolationException;
 use App\Models\Contract;
 use App\Models\Engineer;
@@ -12,7 +13,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
 /**
- * 稼働記録の操作（StartWork・EndWork・AddWorkRecord・CloseWorkRecord・CorrectWorkRecord）と、稼働報告の提出（SubmitWorkReport）が共通で使う、時刻の扱い・固まった月の検査・ロック（ExecPlan 013 U2、015、016）
+ * 稼働記録の操作（StartWork・EndWork・AddWorkRecord・CloseWorkRecord・CorrectWorkRecord）と、稼働報告の提出（SubmitWorkReport）が共通で使う、時刻の扱い・固まった月の検査・時間の重なりの検査・ロック（ExecPlan 013 U2、015、016、021）
  *
  * - 日付と時刻は、呼ぶ側が受け付けた時点で1回だけ求めた $now から、日本時間（アプリの時間帯）で決める。秒は捨てて分にする
  * - ロックは契約の操作（ContractRules）と同じ順で、エンジニアの行を lockForUpdate() してから、契約と稼働記録を読む。
@@ -103,6 +104,45 @@ final class WorkRecordRules
         if ($report !== null && $report->status->isFixed()) {
             throw new WorkRecordRuleViolationException(self::fixedReason($report, $subject));
         }
+    }
+
+    /**
+     * 書き換えた後の区間が、同じ契約の同じ日のほかの区間と時間が重ならないか確かめる（work-record-and-report-design.md「3.7」）。
+     * 作業終了のボタン（EndWork）のほかの、記録を書き換える操作が、書き換える前に呼ぶ。別の契約の区間とは比べず、触れもしない。
+     * エンジニアの行をロックした後に呼ぶ
+     *
+     * @param  string|null  $endTime  作業終了（作業開始のボタンで作る区間なら null）
+     * @param  int|null  $exceptRecordId  閉じる・直す区間の id（自分自身とは比べない）
+     *
+     * @throws WorkRecordOverlapException 重なる区間がある（重なる区間をすべて渡す）
+     */
+    public static function assertNoOverlap(int $contractId, CarbonInterface $workDate, string $startTime, ?string $endTime, ?int $exceptRecordId = null): void
+    {
+        $overlapping = WorkRecord::query()
+            ->where('contract_id', $contractId)
+            ->onDay(ContractRules::date($workDate))
+            ->inStartOrder()
+            ->get(['id', 'work_date', 'start_time', 'end_time'])
+            ->filter(fn (WorkRecord $record): bool => $record->id !== $exceptRecordId && $record->overlaps($startTime, $endTime));
+
+        if ($overlapping->isNotEmpty()) {
+            throw new WorkRecordOverlapException($overlapping->toBase()->values());
+        }
+    }
+
+    /**
+     * 1つの契約の区間のうち、同じ日のほかの区間と時間が重なるもの（渡した順のまま）。前から残る重なりを、提出の前に見つけるのに使う
+     *
+     * @param  Collection<int, WorkRecord>  $records
+     * @return Collection<int, WorkRecord>
+     */
+    public static function overlapping(Collection $records): Collection
+    {
+        return $records
+            ->filter(fn (WorkRecord $record): bool => $records->contains(fn (WorkRecord $other): bool => $other->id !== $record->id
+                && $other->work_date->equalTo($record->work_date)
+                && $other->overlaps($record->start_time, $record->end_time)))
+            ->values();
     }
 
     /**

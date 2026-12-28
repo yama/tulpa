@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Engineer;
 
 use App\Actions\ConfirmWorkReport;
 use App\Actions\SubmitWorkReport;
+use App\Actions\WorkRecordRules;
 use App\Enums\WorkReportStatus;
 use App\Exceptions\WorkRecordRuleViolationException;
 use App\Models\Contract;
@@ -23,6 +24,7 @@ use LogicException;
 /**
  * 契約の1か月分の稼働を確かめて、稼働報告として提出する画面（ExecPlan 016 U1。work-record-and-report-design.md「5.4」）。
  * 差し戻された月は、差戻しのコメントと、期間外の記録を出し、同じ操作で再提出する（ExecPlan 017 U2。同「5.5」）。
+ * 時間の重なる記録が残る月は、どの記録かと直す画面へのリンクを出す（ExecPlan 021 U2。同「3.7」）。
  *
  * 他人の契約・本人の agent_client の契約・無い契約は 404（WorkReportPolicy）。年月の形でない月も 404。
  * 記録も報告も無い月と未来の月は、提出できない理由を添えた空の画面にする（記録をほかの月へ移した後でも、開いていた URL が使える）。
@@ -53,6 +55,8 @@ final class WorkReportController extends WorkRecordController
             ];
         });
 
+        $rejection = SubmitWorkReport::rejection($report, $records);
+
         return view('engineer.work-reports.show', [
             'contract' => $model,
             'month' => $target,
@@ -61,7 +65,9 @@ final class WorkReportController extends WorkRecordController
             'report' => $report,
             'returnComment' => $returnComment,
             'outOfPeriod' => $outOfPeriod,
-            'rejection' => SubmitWorkReport::rejection($report, $records),
+            'rejection' => $rejection,
+            // 重なりが提出できない理由のときだけ、どの記録かを示す（固まった月には示さない）
+            'overlapping' => $rejection === SubmitWorkReport::OVERLAPPING ? WorkRecordRules::overlapping($records) : new Collection,
             'openedKey' => SubmitWorkReport::openedKey($records, $report),
         ]);
     }
