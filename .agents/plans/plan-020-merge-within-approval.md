@@ -1,6 +1,6 @@
 # 人が了承した範囲の PR は、制限を緩めるものも計画の PR も AI がマージする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `scripts/merge-pr.sh`・`scripts/tests/test-merge-pr.sh`・`.agents/knowledge/agent-authority.md`・`.agents/PLANS.md`・`.agents/skills/execplan-create/SKILL.md`・`.agents/skills/execplan-run/SKILL.md`・`.claude/agents/reviewer.md`・`.agents/plans/plan-017-m2-work-report-confirmation.md`・`.agents/plans/plan-018-m3-skill-sheet-editing.md`・`tests/Feature/UserRoleTest.php`
 Excluded: `.agents/scripts/`・`.claude/hooks/`・`.claude/settings.json`・`.claude/rules/`・`.claude/scripts/`・`.github/`・`scripts/verify.sh`・`AGENTS.md`・`CLAUDE.md`・`CODEX.md`・`docs/`・`app/`・`bootstrap/`・`config/`・`routes/`・`database/`・`tests/Support/`
@@ -8,7 +8,7 @@ Excluded: `.agents/scripts/`・`.claude/hooks/`・`.claude/settings.json`・`.cl
 Milestone: -
 Depends On: 004
 Approved: 2026-12-28 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -101,8 +101,8 @@ AI が決めてよいこと: `merge-pr.sh` の関数の分け方、止まる理�
 
 - [x] U1: （2026-12-29 01:23 JST）認証の中心のパスを変える PR が、ExecPlan の書き方によらず人のマージで止まる。検証: `scripts/verify.sh` 全スイート通過（1a223d5、dirty: false）。レビュー: 1回目で合格（1a223d5。修正必須0件・推奨2件。`phpunit.xml` の限界は U2 で規定に書く。`User.php` を壊して `UserRoleTest` が落ちることの確認は U2 の担当に確かめてもらう）
 - [x] U2: （2026-12-29 02:54 JST）人の了承が書かれた計画の PR を AI がマージでき、了承の無いもの・計画以外を含むものは止まる。検証: `scripts/verify.sh` 全スイート通過（7203f2a、dirty: false）。レビュー: 2回目で合格（1回目は 0ebd159 で修正必須1件、7203f2a で直した。残った推奨1件は U3 の `reviewer.md` で扱う）
-- [ ] U3: 設計書の範囲で既存の制限を緩める作業が重要になり、作る・進める・レビューする手順が新しい条件で揃う
-- [ ] U4: ExecPlan 017・018 に新しい規定が効く
+- [x] U3: （2026-12-29 03:11 JST）設計書の範囲で既存の制限を緩める作業が重要になり、作る・進める・レビューする手順が新しい条件で揃う。検証: `scripts/verify.sh` 全スイート通過（a91280d、dirty: false）。レビュー: 2回目で合格（1回目は d953e62 で修正必須1件・推奨1件、a91280d で直した）
+- [x] U4: （2026-12-29 03:11 JST）ExecPlan 017・018 に新しい規定が効く。検証: 017・018 はどちらも `done` で、`Plan of Work` のとおり変更なし（`plans.py status --json` と `plans.py lint`）。全スイートは U3 と同じ a91280d。レビュー: U3 のレビューで、変更不要の判断を確かめた
 
 ## Surprises & Discoveries
 
@@ -149,7 +149,15 @@ AI が決めてよいこと: `merge-pr.sh` の関数の分け方、止まる理�
 
 ## Outcomes & Retrospective
 
-（完了時に書く。`main` に入った後の最初の計画の PR と、U4 で強度を下げた計画のマージが確認の画面なしで通ったかも、次の作業で確かめて書き足す）
+人が了承した計画の PR と、設計書の範囲で制限を緩める実装の PR を、AI が人の確認画面なしでマージできる。未了承の計画、認証・ロールの中心のファイル、守りのパスは、人のマージのまま。受け入れ条件は満たした。PR の CI は、この記録の時点では未確認で、マージの前に確かめる。
+
+残ること:
+
+- 了承の記録が正しいかを機械は確かめられない。AI が了承を取り違えて書けば、計画と、重要の実装の PR の両方が人を通らない。気づく手段は、独立レビューの照合と、終わりの報告の「AI がマージした計画の PR」だけ
+- `app/Models/User.php` などパスで守れないものは、`agent-authority.md` の「限界」に書いた
+- この規定が入る前の合格コメントは、計画の PR に使わない。open の計画の PR は独立レビューをやり直す。ExecPlan 022 の計画の PR は、了承の記録が PR のコメントにあって計画に無いので、人のマージが要る見込み
+
+学び: 判定をわざと壊してテストが落ちるかを確かめても、確かめる側が思い付かない筋は残った。U2 の抜け道は、別の担当が規定の文と判定を突き合わせて見つけた。
 
 ## Context and Orientation
 
