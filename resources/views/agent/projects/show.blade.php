@@ -19,7 +19,7 @@
 
         <x-section heading="契約">
             <p><x-link :href="route('agent.clients.contracts.create', $project)">契約を登録する</x-link></p>
-            <x-table :headings="['期間', 'エンジニア', '当事者の組み合わせ']" empty="契約はまだ登録されていません。">
+            <x-table wide :headings="['期間', 'エンジニア', '当事者の組み合わせ']" empty="契約はまだ登録されていません。">
                 @foreach ($project->contracts as $contract)
                     <tr>
                         <td><x-link :href="route('agent.clients.contracts.show', $contract)">{{ \App\View\ContractDisplay::period($contract) }}</x-link></td>
