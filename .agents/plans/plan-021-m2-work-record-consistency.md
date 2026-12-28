@@ -1,6 +1,6 @@
 # 同じ契約の稼働時間が二重に数えられず、古い画面からの上書きも起きないようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/Controllers/Engineer/`・`app/Models/WorkRecord.php`・`app/View/`・`resources/views/engineer/`・`resources/views/components/`・`public/build/`・`tests/`
 Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config/`・`bootstrap/`・`database/`・`lang/`・`routes/`・`app/Policies/`・`app/Http/Middleware/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Auth/`・`app/Http/Controllers/Client/`・`app/Providers/`・`resources/views/engineer/profile/`・`composer.json`・`composer.lock`・`package.json`・`package-lock.json`
@@ -8,7 +8,7 @@ Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config
 Milestone: M2
 Depends On: 013, 015, 016, 017
 Approved: 2026-12-28 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -102,7 +102,7 @@ AI が決めてよいこと: 検査を置く場所と形、判定の順、誤り
 
 - [x] U1: （2026-12-29 01:03 JST）同じ契約の時間の重なる区間を、足す・閉じる・直すときに拒否し、どの区間と重なるかを示す。検証: `scripts/verify.sh` 全スイート通過（0586f53、dirty: false）。レビュー: 1回目で合格（0586f53。修正必須0件・推奨1件は U2 で扱う）
 - [x] U2: （2026-12-29 01:19 JST）前から残る重なりを報告の画面に示し、直すまで提出を止める。検証: `scripts/verify.sh` 全スイート通過（395a2f8、dirty: false）。レビュー: 1回目で合格（395a2f8。修正必須0件・推奨0件）
-- [ ] U3: 記録を直す画面の再読み込みで、別の画面の変更を上書きしないようにし、全体を狭い画面のブラウザで通す
+- [x] U3: （2026-12-29 01:36 JST）記録を直す画面の再読み込みで、別の画面の変更を上書きしないようにし、全体を狭い画面のブラウザで通す。`main`（c7f1188。018）の取り込みは b4125f3（衝突なし）。検証: `scripts/verify.sh` 全スイート通過（c9b6b83、dirty: false）。レビュー: c9b6b83 はコードとテストの修正必須0件、Firefox の結果の記録もれが修正必須1件で、このコミットで書いて解消（推奨0件）
 
 ## Surprises & Discoveries
 
@@ -136,7 +136,18 @@ AI が決めてよいこと: 検査を置く場所と形、判定の順、誤り
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+2026-12-29 完了。同じ契約の時間の重なる記録は、足す・閉じる・直すときに拒否され、どの記録と重なるかが出る。前から残る重なりのある月は、直すまで提出できず、どの記録かと直す画面へのリンクが出る。記録を直す画面は、Firefox で再読み込みしても、別の画面の修正を上書きしない。
+
+残したこと:
+
+- 直す画面の書きかけの値は、再読み込みで消える。画面を人に見せるときに伝える
+- エージェントの契約の編集には、開いた時点の値を比べる仕組みが無く、古い画面から上書きできる。要るかは後の計画で決める
+- Firefox の挙動を守る自動の検査は無い。CI は、form の属性があることだけを見る
+
+学び:
+
+- 018 が「未確認」として残した上書きは、実際に起きる不具合だった。同じ作りの画面は、見つけたときに横に並べて確かめる
+- 操作が画面用の文を組むと、`app/Actions` と `app/View` が互いに参照する。操作は例外に材料を持たせ、文は View の側が組むと片方向になる
 
 ## Context and Orientation
 
@@ -198,7 +209,18 @@ AI が決めてよいこと: 検査を置く場所と形、判定の順、誤り
 
 ## Artifacts and Notes
 
-（実装中に重要な出力を書く）
+Firefox での上書きの確認（U3。2026-12-29 に実装役が実施）:
+
+- 環境: Playwright 1.65.2 の Firefox 159.0 と Chromium 159。画面幅 390px、開発用の DB。人の手でなくスクリプトで操作した
+- 手順: 9:00〜12:00 の記録の直す画面で、作業開始を 10:00 に書きかける → 別のタブで 9:30 に直す → 元のタブを再読み込みする → 理由だけ入れて送る
+
+| | 再読み込みの後の作業開始の欄 | 隠し欄（開いた時点の値） | 送った結果 |
+|---|---|---|---|
+| 変更前の Firefox | 10:00（書きかけ） | 9:30 の版 | 誤りが出ずに 10:00 になり、別のタブの修正を上書きした |
+| 変更後の Firefox | 9:30（別のタブで直した今の値） | 9:30 の版 | 「どれも変わっていません」で拒否され、9:30 が残った |
+| Chromium（前後とも。別の記録で確認） | 今の値 | 今の値 | 上書きは起きない |
+
+理由の欄の書きかけも、変更前の Firefox では戻り、変更後は空になる。
 
 ## Interfaces and Dependencies
 
