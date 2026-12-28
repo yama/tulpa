@@ -1,6 +1,6 @@
 # エンジニアが年間カレンダーで、月ごとの営業日数・標準稼働時間と記録済みの日を見渡せるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/Controllers/Engineer/`・`app/Models/`・`app/Services/`・`app/View/`・`resources/data/`・`resources/views/engineer/`・`resources/views/components/`・`public/build/`・`routes/web.php`・`tests/`
 Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config/`・`bootstrap/`・`database/`・`lang/`・`app/Policies/`・`app/Http/Middleware/`・`app/Http/Controllers/Auth/`・`app/Providers/`・`composer.json`・`composer.lock`・`package.json`・`package-lock.json`
