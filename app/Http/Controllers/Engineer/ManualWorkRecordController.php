@@ -49,7 +49,7 @@ final class ManualWorkRecordController extends WorkRecordController
         } catch (WorkRecordRuleViolationException $exception) {
             return redirect()->route('engineer.work-records.create')
                 ->withInput()
-                ->withErrors([WorkRecordDisplay::RULE_ERROR => $exception->getMessage()]);
+                ->withErrors([WorkRecordDisplay::RULE_ERROR => WorkRecordDisplay::ruleError($exception, $now)]);
         }
 
         return redirect()->route('engineer.work-records.index', ['month' => WorkRecordDisplay::monthValue($record->work_date)])

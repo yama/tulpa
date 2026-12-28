@@ -50,7 +50,7 @@ final class CloseWorkRecord
 
             WorkRecordRules::assertMonthNotFixed($current->contract_id, $current->work_date);
             WorkRecordRules::assertFinishedSegment($current->work_date, $current->start_time, $endTime, $now);
-            WorkRecordRules::assertNoOverlap($current->contract_id, $current->work_date, $current->start_time, $endTime, $now, $current->id);
+            WorkRecordRules::assertNoOverlap($current->contract_id, $current->work_date, $current->start_time, $endTime, $current->id);
 
             $current->end_time = $endTime;
             $current->save();

@@ -2,12 +2,12 @@
 
 namespace App\Actions;
 
+use App\Exceptions\WorkRecordOverlapException;
 use App\Exceptions\WorkRecordRuleViolationException;
 use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\WorkRecord;
 use App\Models\WorkReport;
-use App\View\WorkRecordDisplay;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -114,9 +114,9 @@ final class WorkRecordRules
      * @param  string|null  $endTime  作業終了（作業開始のボタンで作る区間なら null）
      * @param  int|null  $exceptRecordId  閉じる・直す区間の id（自分自身とは比べない）
      *
-     * @throws WorkRecordRuleViolationException 重なる区間がある（文に、重なる区間の日付と時刻をすべて入れる）
+     * @throws WorkRecordOverlapException 重なる区間がある（重なる区間をすべて渡す）
      */
-    public static function assertNoOverlap(int $contractId, CarbonInterface $workDate, string $startTime, ?string $endTime, CarbonImmutable $now, ?int $exceptRecordId = null): void
+    public static function assertNoOverlap(int $contractId, CarbonInterface $workDate, string $startTime, ?string $endTime, ?int $exceptRecordId = null): void
     {
         $overlapping = WorkRecord::query()
             ->where('contract_id', $contractId)
@@ -125,17 +125,24 @@ final class WorkRecordRules
             ->get(['id', 'work_date', 'start_time', 'end_time'])
             ->filter(fn (WorkRecord $record): bool => $record->id !== $exceptRecordId && $record->overlaps($startTime, $endTime));
 
-        if ($overlapping->isEmpty()) {
-            return;
+        if ($overlapping->isNotEmpty()) {
+            throw new WorkRecordOverlapException($overlapping->toBase()->values());
         }
+    }
 
-        [$today] = self::dayAndMinute($now);
-        $segments = $overlapping->map(fn (WorkRecord $record): string => WorkRecordDisplay::segmentInMonth($record, $today))->implode('、');
-        $advice = $overlapping->contains(fn (WorkRecord $record): bool => $record->isInProgress())
-            ? '作業終了の無い記録には、先に作業終了を入れてください。'
-            : '日付と時刻を確かめてください。';
-
-        throw new WorkRecordRuleViolationException('同じ契約の'.WorkRecordDisplay::day($workDate)." {$segments} の稼働記録と時間が重なります。{$advice}");
+    /**
+     * 1つの契約の区間のうち、同じ日のほかの区間と時間が重なるもの（渡した順のまま）。前から残る重なりを、提出の前に見つけるのに使う
+     *
+     * @param  Collection<int, WorkRecord>  $records
+     * @return Collection<int, WorkRecord>
+     */
+    public static function overlapping(Collection $records): Collection
+    {
+        return $records
+            ->filter(fn (WorkRecord $record): bool => $records->contains(fn (WorkRecord $other): bool => $other->id !== $record->id
+                && $other->work_date->equalTo($record->work_date)
+                && $other->overlaps($record->start_time, $record->end_time)))
+            ->values();
     }
 
     /**

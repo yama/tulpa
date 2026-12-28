@@ -47,7 +47,7 @@ final class AddWorkRecord
     {
         WorkRecordRules::assertFinishedSegment($workDate, $startTime, $endTime, $now);
 
-        return DB::transaction(function () use ($engineer, $contractId, $workDate, $startTime, $endTime, $now): WorkRecord {
+        return DB::transaction(function () use ($engineer, $contractId, $workDate, $startTime, $endTime): WorkRecord {
             $contract = WorkRecordRules::lockAndLoadOwnContract($engineer, $contractId);
 
             if (! $contract->coversDay($workDate)) {
@@ -60,7 +60,7 @@ final class AddWorkRecord
                 throw new WorkRecordRuleViolationException(self::DUPLICATE);
             }
 
-            WorkRecordRules::assertNoOverlap($contract->id, $workDate, $startTime, $endTime, $now);
+            WorkRecordRules::assertNoOverlap($contract->id, $workDate, $startTime, $endTime);
 
             $record = new WorkRecord;
             $record->contract_id = $contract->id;

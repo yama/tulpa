@@ -50,7 +50,7 @@ final class StartWork
     {
         [$day, $time] = WorkRecordRules::dayAndMinute($now);
 
-        return DB::transaction(function () use ($engineer, $contract, $now, $day, $time): WorkRecord {
+        return DB::transaction(function () use ($engineer, $contract, $day, $time): WorkRecord {
             $current = WorkRecordRules::lockAndLoadOwnContract($engineer, $contract->id);
 
             if (! $current->coversDay($day)) {
@@ -66,7 +66,7 @@ final class StartWork
                 throw new WorkRecordRuleViolationException($open->contract_id === $current->id ? self::IN_PROGRESS : self::OTHER_IN_PROGRESS);
             }
 
-            WorkRecordRules::assertNoOverlap($current->id, $day, $time, null, $now);
+            WorkRecordRules::assertNoOverlap($current->id, $day, $time, null);
 
             $record = new WorkRecord;
             $record->contract_id = $current->id;

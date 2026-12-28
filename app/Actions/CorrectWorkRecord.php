@@ -90,7 +90,7 @@ final class CorrectWorkRecord
 
             WorkRecordRules::assertFinishedSegment($new->workDate, $new->startTime, $new->endTime, $now);
             $newContractId = self::newContractId($engineer, $current, $previous, $new);
-            WorkRecordRules::assertNoOverlap($newContractId, $new->workDate, $new->startTime, $new->endTime, $now, $current->id);
+            WorkRecordRules::assertNoOverlap($newContractId, $new->workDate, $new->startTime, $new->endTime, $current->id);
 
             $revision = new WorkRecordRevision;
             $revision->work_record_id = $current->id;

@@ -5,23 +5,29 @@ use App\Actions\CloseWorkRecord;
 use App\Actions\CorrectWorkRecord;
 use App\Actions\EndWork;
 use App\Actions\StartWork;
+use App\Actions\SubmitWorkReport;
 use App\Actions\WorkRecordRules;
 use App\Actions\WorkRecordValues;
 use App\Enums\ContractPartyType;
+use App\Enums\UserRole;
 use App\Enums\WorkReportStatus;
+use App\Exceptions\WorkRecordOverlapException;
 use App\Exceptions\WorkRecordRuleViolationException;
 use App\Models\Client;
+use App\Models\ClientContact;
 use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\Project;
 use App\Models\User;
 use App\Models\WorkRecord;
 use App\Models\WorkReport;
+use App\Models\WorkReportEvent;
 use App\View\Notice;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\NarrowSelect;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\followingRedirects;
@@ -29,7 +35,8 @@ use function Pest\Laravel\get;
 use function Pest\Laravel\travelTo;
 
 // 同じ契約の同じ日に、時間の重なる区間を作れないこと（ExecPlan 021 U1。work-record-and-report-design.md「3.7」、open-questions.md「2.6」）。
-// テストの名前の先頭の [U1-n] は、ExecPlan の受け入れ条件の [U1] の n 行目。
+// 前から残る重なりのある月を提出できないこと（同 U2。同「5.4」）。
+// テストの名前の先頭の [U1-n]・[U2-n] は、ExecPlan の受け入れ条件の [U1]・[U2] の n 行目。
 // 「今」は2027年2月10日（水）10時0分（日本時間）。契約 A と B は、本人の別の案件の agent_engineer で1月1日〜4月30日
 
 uses(RefreshDatabase::class);
@@ -359,7 +366,8 @@ test('[U1-12] 今より後に終わる今日の区間があると作業開始は
     $a = overlapContract(overlapLogin());
     $record = overlapRecord($a, '2027-02-10', '09:00', '10:01');
 
-    overlapPress($a, 'start', overlapMessage('2月10日（水） 9:00〜10:01'));
+    // ボタンに入力欄は無いので、入れた値でなく記録を確かめるよう伝える
+    overlapPress($a, 'start', '同じ契約の2月10日（水） 9:00〜10:01 の稼働記録と時間が重なります。「稼働」の画面で、その記録の時刻を確かめてください。');
     $record->forceFill(['end_time' => '10:00:00'])->save();
     overlapPress($a, 'start');
     expect(overlapSegments($a))->toBe(['02-10 09:00-10:00', '02-10 10:00-']);
@@ -410,7 +418,14 @@ test('[U1-13] 作業開始・手動入力・閉じる・編集は、エンジニ
     });
     $before = overlapRows();
 
-    expect($run)->toThrow(WorkRecordRuleViolationException::class, overlapMessage('2月10日（水） 9:15〜10:30'))
+    $overlapping = [];
+    try {
+        $run();
+    } catch (WorkRecordOverlapException $exception) {
+        $overlapping = $exception->records->map(fn (WorkRecord $record): array => [$record->start_time, $record->end_time])->all();
+    }
+
+    expect($overlapping)->toBe([['09:15:00', '10:30:00']])
         // 書いたのは、置いた区間の1件だけ
         ->and($writes)->toHaveCount(1)
         ->and(overlapRows())->toBe($before);
@@ -453,4 +468,211 @@ test('[U1-14] 重なる入力でも、固まった月・期間外・他人の契
     $reason = WorkRecordRules::fixedReason($report);
     overlapAdd($a, '2027-02-09', '10:00', '11:00', $reason);
     expect($run)->toThrow(WorkRecordRuleViolationException::class, $reason);
+});
+
+test('[U1-14] 作業開始と作業終了だけを入れる操作も、固まった月と重なりが同時に当たれば、固まった月の文で拒否される', function (WorkReportStatus $status) {
+    $a = overlapContract(overlapLogin());
+    overlapRecord($a, '2027-02-10', '09:00', '10:01');
+    $open = overlapRecord($a, '2027-02-09', '09:00', null);
+    overlapRecord($a, '2027-02-09', '10:00', '12:00');
+    $reason = WorkRecordRules::fixedReason(WorkReport::factory()->for($a)->createOne(['target_month' => '2027-02-01', 'status' => $status]));
+
+    overlapPress($a, 'start', $reason);
+    // 固まった月の画面には入力欄が無いので、入れた値が残るかは見ない（overlapClose を使わない）
+    overlapSend('PUT', route('engineer.work-records.close.update', $open), ['end_time' => '11:00'], $reason);
+})->with([WorkReportStatus::Submitted, WorkReportStatus::Confirmed]);
+
+function overlapReportUrl(Contract $contract, string $month = '2027-01'): string
+{
+    return route('engineer.contracts.work-reports.show', [$contract, $month]);
+}
+
+/**
+ * 報告の画面の HTML。どの画面でも、催促・警告の語（016 のテストと同じ）が出ないことを一緒に確かめる
+ */
+function overlapReportHtml(Contract $contract, string $month = '2027-01'): string
+{
+    $html = (string) get(overlapReportUrl($contract, $month))->assertOk()->getContent();
+    foreach (['遅刻', '早退', '残業', '未記録', '未入力', '押し忘れ'] as $word) {
+        expect($html)->not->toContain($word);
+    }
+
+    return $html;
+}
+
+/**
+ * 報告の画面に提出のボタンが無く、理由と、$records の日付・時刻・直す画面へのリンクだけが出ることを確かめる
+ *
+ * @param  array<string, WorkRecord>  $records  画面の表記 => 記録（出る順）
+ */
+function expectOverlapReportBlocked(Contract $contract, string $month, array $records): void
+{
+    $html = overlapReportHtml($contract, $month);
+
+    expect(overlapTexts($html, '//form'))->toBe([])
+        ->and(overlapTexts($html, '//p[.="'.SubmitWorkReport::OVERLAPPING.'"]'))->toHaveCount(1)
+        ->and(overlapTexts($html, '//p[a[.="記録を直す"]]'))->toBe(array_map(fn (string $label): string => $label.' 記録を直す', array_keys($records)))
+        ->and(overlapTexts($html, '//a[.="記録を直す"]/@href'))->toBe(array_values(array_map(fn (WorkRecord $record): string => route('engineer.work-records.edit', $record), $records)));
+}
+
+/**
+ * 報告の画面を開いて提出し、合計の分が $minutes の提出済みの報告になることを確かめる
+ */
+function expectOverlapReportSubmitted(Contract $contract, string $month, int $minutes): void
+{
+    $html = overlapReportHtml($contract, $month);
+    expect(overlapTexts($html, '//form//button'))->toBe(['提出する'])
+        ->and($html)->not->toContain('重な');
+
+    $submitted = (string) followingRedirects()->post(overlapReportUrl($contract, $month), ['opened_records' => overlapTexts($html, '//form//input[@name="opened_records"]/@value')[0] ?? ''])->assertOk()->getContent();
+    $report = WorkReport::query()->where('contract_id', $contract->id)->where('target_month', $month.'-01')->sole();
+    expect(overlapTexts($submitted, '//*[@role="alert"]'))->toBe([])
+        ->and($report->status)->toBe(WorkReportStatus::Submitted)
+        ->and($report->total_minutes)->toBe($minutes);
+}
+
+/**
+ * DB の報告と履歴の全部の列
+ *
+ * @return array{string, string}
+ */
+function overlapReportRows(): array
+{
+    return [
+        DB::table('work_reports')->orderBy('id')->get()->toJson(),
+        DB::table('work_report_events')->orderBy('id')->get()->toJson(),
+    ];
+}
+
+test('[U2-1] 重なりの残る月の報告の画面には、提出のボタンの代わりに理由と重なる2件が出て、直すと提出できて合計が 4時間0分になる', function () {
+    $a = overlapContract(overlapLogin());
+    $first = overlapRecord($a, '2027-01-29', '09:00', '12:00');
+    $second = overlapRecord($a, '2027-01-29', '10:00', '13:00');
+    // 重ならない記録は示さない
+    overlapRecord($a, '2027-01-29', '13:00', '13:00');
+    overlapRecord($a, '2027-01-28', '10:00', '10:00');
+
+    expectOverlapReportBlocked($a, '2027-01', ['1月29日（金） 9:00〜12:00' => $first, '1月29日（金） 10:00〜13:00' => $second]);
+    overlapCorrect($second, ['start_time' => '12:00']);
+    expectOverlapReportSubmitted($a, '2027-01', 240);
+});
+
+test('[U2-2] 重なりのある月に提出を直接送ると、初めの提出も差し戻された月の再提出も拒否され、報告も履歴も変わらない', function (bool $returned) {
+    $a = overlapContract(overlapLogin());
+    $records = ['1月29日（金） 9:00〜12:00' => overlapRecord($a, '2027-01-29', '09:00', '12:00'), '1月29日（金） 10:00〜13:00' => overlapRecord($a, '2027-01-29', '10:00', '13:00')];
+    if ($returned) {
+        WorkReportEvent::factory()->for(WorkReport::factory()->for($a)->createOne(['status' => WorkReportStatus::Returned]))->createOne();
+    }
+    $before = overlapReportRows();
+    $month = CarbonImmutable::parse('2027-01-01');
+    // 画面を開いた時点の値は今と同じにする（拒否の理由が「古い画面」にならないように）
+    $openedKey = SubmitWorkReport::openedKey(SubmitWorkReport::records($a->id, $month), SubmitWorkReport::report($a->id, $month));
+
+    $html = (string) followingRedirects()->post(overlapReportUrl($a), ['opened_records' => $openedKey])->assertOk()->getContent();
+    expect(overlapTexts($html, '//*[@role="alert"]'))->toBe([SubmitWorkReport::OVERLAPPING])
+        ->and(overlapReportRows())->toBe($before);
+    expectOverlapReportBlocked($a, '2027-01', $records);
+})->with(['初めの提出' => [false], '再提出' => [true]]);
+
+test('[U2-3] 作業終了のボタンで残った重なりも提出を止め、9:30〜9:45 を 0 分に直すと合計 1時間0分で提出できる', function () {
+    $a = overlapContract(overlapLogin());
+    $open = overlapRecord($a, '2027-02-10', '09:00', null);
+    $inside = overlapRecord($a, '2027-02-10', '09:30', '09:45');
+    overlapPress($a, 'end');
+
+    expectOverlapReportBlocked($a, '2027-02', ['2月10日（水） 9:00〜10:00' => $open, '2月10日（水） 9:30〜9:45' => $inside]);
+    overlapCorrect($inside, ['end_time' => '09:30']);
+    expectOverlapReportSubmitted($a, '2027-02', 60);
+});
+
+test('[U2-4] 作業終了の無い記録と重なりの両方がある月は、作業終了の無い記録の理由だけが出て、閉じると重なりの理由が出る', function () {
+    $a = overlapContract(overlapLogin());
+    $first = overlapRecord($a, '2027-01-29', '09:00', '12:00');
+    $second = overlapRecord($a, '2027-01-29', '10:00', '13:00');
+    $open = overlapRecord($a, '2027-01-29', '14:00', null);
+
+    $html = overlapReportHtml($a);
+    expect(overlapTexts($html, '//p[.="'.SubmitWorkReport::NOT_ENDED.'"]'))->toHaveCount(1)
+        ->and($html)->not->toContain('重な')
+        ->and(overlapTexts($html, '//a[.="記録を直す"]'))->toBe([]);
+
+    overlapClose($open, '15:00');
+    expectOverlapReportBlocked($a, '2027-01', ['1月29日（金） 9:00〜12:00' => $first, '1月29日（金） 10:00〜13:00' => $second]);
+});
+
+test('[U2-4] 端の時刻が同じ区間・0 分の区間・別の契約の区間・別の日の同じ時刻の区間だけなら、これまでどおり提出できる', function () {
+    $engineer = overlapLogin();
+    $a = overlapContract($engineer);
+    overlapRecord($a, '2027-01-29', '09:00', '12:00');
+    overlapRecord($a, '2027-01-29', '12:00', '13:00');
+    overlapRecord($a, '2027-01-29', '10:00', '10:00');
+    overlapRecord($a, '2027-01-28', '09:00', '12:00');
+    overlapRecord(overlapContract($engineer, '案件B'), '2027-01-29', '09:00', '12:00');
+
+    expectOverlapReportSubmitted($a, '2027-01', 420);
+});
+
+test('[U2-5] 重なりのある提出済みの報告は確認できて、エンジニア・エージェント・クライアント担当者のどの画面にも、重なりに触れる文が出ない', function (UserRole $confirmedBy) {
+    $engineer = overlapLogin();
+    $a = overlapContract($engineer);
+    overlapRecord($a, '2027-01-29', '09:00', '12:00');
+    overlapRecord($a, '2027-01-29', '10:00', '13:00');
+    $report = WorkReport::factory()->for($a)->createOne(['total_minutes' => 360]);
+    WorkReportEvent::factory()->for($report)->createOne();
+    $agent = User::factory()->createOne(['role' => UserRole::Agent]);
+    $contact = User::factory()->clientContact()->createOne();
+    ClientContact::factory()->for($a->project()->sole()->client()->sole())->for($contact)->createOne();
+    [$agentUrl, $clientUrl] = [route('agent.clients.contracts.work-reports.show', [$a, '2027-01']), route('client.work-reports.show', $report)];
+    $assertSilent = function () use ($engineer, $agent, $contact, $a, $agentUrl, $clientUrl): void {
+        foreach ([[$engineer->user()->sole(), overlapReportUrl($a)], [$agent, $agentUrl], [$contact, $clientUrl], [$contact, route('client.dashboard')]] as [$user, $url]) {
+            actingAs($user);
+            expect((string) get($url)->assertOk()->getContent())->not->toContain('重な');
+        }
+    };
+
+    $assertSilent();
+    [$user, $url, $action] = $confirmedBy === UserRole::Agent ? [$agent, $agentUrl, 'agent.clients.work-reports.confirm'] : [$contact, $clientUrl, 'client.work-reports.confirm'];
+    actingAs($user);
+    $openedKey = overlapTexts((string) get($url)->getContent(), '//form//input[@name="opened_report"]/@value')[0] ?? '';
+    $html = (string) followingRedirects()->from($url)->post(route($action, $report), ['opened_report' => $openedKey])->assertOk()->getContent();
+
+    expect(overlapTexts($html, '//*[@role="alert"]'))->toBe([])
+        ->and($report->refresh()->status)->toBe(WorkReportStatus::Confirmed)
+        ->and($report->total_minutes)->toBe(360);
+    $assertSilent();
+})->with([UserRole::Agent, UserRole::ClientContact]);
+
+test('[U2-5] エージェントの画面には、差し戻された月と下書きの月でも、重なりに触れる文が出ない', function (?WorkReportStatus $status) {
+    $a = overlapContract(Engineer::factory()->for(User::factory()->engineerRoleOnly())->createOne());
+    overlapRecord($a, '2027-01-29', '09:00', '12:00');
+    overlapRecord($a, '2027-01-29', '10:00', '13:00');
+    if ($status !== null) {
+        WorkReport::factory()->for($a)->createOne(['status' => $status]);
+    }
+    actingAs(User::factory()->createOne(['role' => UserRole::Agent]));
+
+    expect((string) get(route('agent.clients.contracts.work-reports.show', [$a, '2027-01']))->assertOk()->getContent())->not->toContain('重な');
+})->with(['下書き' => [null], '差戻し' => [WorkReportStatus::Returned]]);
+
+test('[U2-6] 重なりの残る報告の画面は、記録が増えても問い合わせの数が変わらず、全列で読まない。催促・警告の語も出ない', function () {
+    $engineer = overlapLogin();
+    $a = overlapContract($engineer);
+    $counts = [];
+    $count = 0;
+    DB::listen(function () use (&$count): void {
+        $count++;
+    });
+    foreach ([['2027-01-05'], ['2027-01-06', '2027-01-07', '2027-01-08']] as $dates) {
+        foreach ($dates as $date) {
+            overlapRecord($a, $date, '09:00', '12:00');
+            overlapRecord($a, $date, '10:00', '13:00');
+        }
+        // 前の要求で読んだ関連を持ち越さないよう、ユーザーを読み直す
+        actingAs($engineer->user()->sole());
+        $count = 0;
+        $html = NarrowSelect::assertNarrow(fn () => overlapReportHtml($a), ['contracts', 'projects', 'clients', 'work_records', 'work_reports']);
+        $counts[] = $count;
+        expect($html)->toContain(SubmitWorkReport::OVERLAPPING);
+    }
+    expect($counts[1])->toBe($counts[0]);
 });
