@@ -1,6 +1,6 @@
 # 同じ契約の稼働時間が二重に数えられず、古い画面からの上書きも起きないようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/Controllers/Engineer/`・`app/Models/WorkRecord.php`・`app/View/`・`resources/views/engineer/`・`resources/views/components/`・`public/build/`・`tests/`
 Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config/`・`bootstrap/`・`database/`・`lang/`・`routes/`・`app/Policies/`・`app/Http/Middleware/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Auth/`・`app/Http/Controllers/Client/`・`app/Providers/`・`resources/views/engineer/profile/`・`composer.json`・`composer.lock`・`package.json`・`package-lock.json`
