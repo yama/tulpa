@@ -1,12 +1,16 @@
 <?php
 
 use App\Actions\AddWorkRecord;
+use App\Actions\CorrectWorkRecord;
 use App\Actions\StartWork;
+use App\Actions\SubmitWorkReport;
+use App\Actions\WorkRecordValues;
 use App\Enums\ContractPartyType;
 use App\Models\Client;
 use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\Project;
+use App\Models\WorkRecord;
 use App\View\Notice;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DevelopmentClientSeeder;
@@ -27,8 +31,10 @@ use function Pest\Laravel\travelTo;
 // 選ぶ画面と、古い画面から押したときの誤りの表示。規則の細かい場合分けは WorkRecordActionsTest と EngineerHomeScreenTest。
 // 後の2つは、過去の日の手動入力から編集・修正履歴までと、前の日の作業終了の無い区間を閉じるまで（ExecPlan 015 U4。同「3.5」「3.6」「4」。
 // 規則の細かい場合分けは tests/Feature の稼働記録のテスト）。
-// 最後は、記録から稼働報告の提出、提出した月の記録を直す入口が無いことまで（ExecPlan 016 U4。同「5.4」「6.1」。規則の細かい場合分けは
+// その後は、記録から稼働報告の提出、提出した月の記録を直す入口が無いことまで（ExecPlan 016 U4。同「5.4」「6.1」。規則の細かい場合分けは
 // tests/Feature の稼働報告と月末見込みのテスト）。
+// 最後の3つは、時間の重なりの拒否から提出まで、前から残る重なりの一覧、直す画面の再読み込み（ExecPlan 021 U3。同「3.7」「5.4」。規則の細かい
+// 場合分けは WorkRecordOverlapTest）。
 // 時刻を固定してから開発用のデータを入れる（契約の期間が、固定した今日から決まる）。画面を開く前に BrowserMemory::forget() で前の通信の
 // ログイン状態をメモリから捨てる（押すときは BrowserActions::press()）。記録の後もホームのままで見出しが変わらないので、
 // 着いたことは通知・誤り・項目の値で待つ
@@ -371,3 +377,142 @@ test('[016 U4] 開発用のエンジニアが狭い画面で、手動入力し�
         ->assertSee($fixedReason)
         ->assertMissing('main button:text-is("作業開始")');
 })->with(['明るい表示' => [false], '暗い表示' => [true]]);
+
+/**
+ * 開発用のデータの、固定した今日の月に始まるエンジニアの契約
+ */
+function seedWorkRecordJourneyContract(): Contract
+{
+    startWorkReportJourneyDay();
+    seed([DevelopmentUserSeeder::class, DevelopmentEngineerSeeder::class, DevelopmentClientSeeder::class]);
+
+    return Contract::query()->where('contract_party_type', ContractPartyType::AgentEngineer)->whereDate('start_date', CarbonImmutable::today()->startOfMonth())->sole();
+}
+
+/** 画面の入力欄の値（日付・作業開始・作業終了。並び順） */
+const WORK_RECORD_JOURNEY_INPUTS = '[...document.querySelectorAll("main input:not([type=hidden])")].map((input) => input.value)';
+
+test('[021 U3-4] 開発用のエンジニアが狭い画面で、同じ契約に重なる区間を足そうとして拒否の文を見て、時刻を直して足し、記録を直して、稼働報告を提出する', function (bool $dark) {
+    $contract = seedWorkRecordJourneyContract();
+    $project = DevelopmentClientSeeder::PROJECT_TITLE;
+    $year = CarbonImmutable::today()->year;
+    $period = "{$year}年2月1日〜{$year}年10月31日";
+    $contractName = "{$period} {$project}（".DevelopmentClientSeeder::CLIENT_NAME.'）';
+    [$day14, $day15] = [workRecordJourneyDay(14), workRecordJourneyDay(15)];
+
+    $page = loginOnWorkRecordJourney($dark);
+    assertWorkRecordJourneyScreen($page, '/engineer', 'ホーム', [$project, 'まだ記録がありません']);
+    BrowserActions::press($page, 'nav:visible :text-is("稼働")');
+    assertWorkRecordJourneyScreen($page, '/engineer/work-records', '稼働');
+    BrowserActions::press($page, 'main a:text-is("手動入力")');
+    assertWorkRecordJourneyScreen($page, '/engineer/work-records/create', '手動入力');
+    BrowserActions::enter($page, ['work_date' => "{$year}-02-14", 'start_time' => '09:00', 'end_time' => '12:00'], ['contract_id' => (string) $contract->id]);
+    BrowserActions::press($page, 'main button:text-is("記録を足す")');
+    assertWorkRecordJourneyScreen($page, '/engineer/work-records', '稼働', [$project, $period, '3時間0分', '9:00〜12:00、合計 3時間0分'], notice: "稼働記録を足しました（{$day14} 9:00〜12:00）");
+
+    // 重なる区間は拒否され、入れた値が残る。誤りの文が出ても、ボタンは送らずに押せる
+    BrowserActions::press($page, 'main a:text-is("手動入力")');
+    assertWorkRecordJourneyScreen($page, '/engineer/work-records/create', '手動入力');
+    BrowserActions::enter($page, ['work_date' => "{$year}-02-14", 'start_time' => '11:00', 'end_time' => '13:00'], ['contract_id' => (string) $contract->id]);
+    BrowserActions::press($page, 'main button:text-is("記録を足す")');
+    assertWorkRecordJourneyScreen($page, '/engineer/work-records/create', '手動入力', error: "同じ契約の{$day14} 9:00〜12:00 の稼働記録と時間が重なります。日付と時刻を確かめてください。");
+    $page->assertScript(WORK_RECORD_JOURNEY_INPUTS, ["{$year}-02-14", '11:00', '13:00']);
+    assertMainActionOnWorkRecordJourney($page, '記録を足す');
+
+    BrowserActions::enter($page, ['start_time' => '12:00']);
+    BrowserActions::press($page, 'main button:text-is("記録を足す")');
+    assertWorkRecordJourneyScreen($page, '/engineer/work-records', '稼働', [$project, $period, '4時間0分', '9:00〜12:00、12:00〜13:00、合計 4時間0分'], notice: "稼働記録を足しました（{$day14} 12:00〜13:00）");
+    assertMainActionOnWorkRecordJourney($page, '手動入力');
+
+    $record = $contract->workRecords()->where('start_time', '12:00:00')->sole();
+    BrowserActions::press($page, 'main a:text-is("12:00〜13:00")');
+    assertWorkRecordJourneyScreen($page, "/engineer/work-records/{$record->id}", '稼働記録', ["{$year}年{$day14}", '12:00', '13:00', $project, $period]);
+    assertMainActionOnWorkRecordJourney($page, '記録を直す');
+    BrowserActions::press($page, 'main a:text-is("記録を直す")');
+    assertWorkRecordJourneyScreen($page, "/engineer/work-records/{$record->id}/edit", '記録を直す');
+    assertMainActionOnWorkRecordJourney($page, '修正を記録する');
+    BrowserActions::enter($page, ['start_time' => '13:00', 'end_time' => '18:00', 'reason' => '入力の誤り']);
+    BrowserActions::press($page, 'main button:text-is("修正を記録する")');
+    assertWorkRecordJourneyScreen($page, "/engineer/work-records/{$record->id}", '稼働記録', [
+        "{$year}年{$day14}", '13:00', '18:00', $project, $period,
+        "{$year}年{$day15} 9:00", '開発用のエンジニア',
+        "日付 {$year}年{$day14}、契約 {$contractName}、作業開始 12:00、作業終了 13:00",
+        "日付 {$year}年{$day14}、契約 {$contractName}、作業開始 13:00、作業終了 18:00",
+        '入力の誤り',
+    ], notice: '稼働記録を直しました');
+
+    BrowserActions::press($page, 'main a:text-is("稼働へ戻る")');
+    $day = '9:00〜12:00、13:00〜18:00、合計 8時間0分';
+    assertWorkRecordJourneyScreen($page, '/engineer/work-records', '稼働', [$project, $period, '8時間0分', $day]);
+    BrowserActions::press($page, "main a:text-is(\"{$year}年2月の稼働報告\")");
+    $reportPath = "/engineer/contracts/{$contract->id}/work-reports/{$year}-02";
+    assertWorkRecordJourneyScreen($page, $reportPath, "{$year}年2月の稼働報告", [$project, '下書き', '8時間0分', $day]);
+    assertMainActionOnWorkRecordJourney($page, '提出する');
+    BrowserActions::press($page, 'main button:text-is("提出する")');
+    assertWorkRecordJourneyScreen($page, $reportPath, "{$year}年2月の稼働報告", [$project, '提出済み', '8時間0分', "{$year}年{$day15} 9:00", $day], notice: "{$year}年2月の稼働報告を提出しました");
+})->with(['明るい表示' => [false], '暗い表示' => [true]]);
+
+test('[021 U3] 前から重なりの残る月の報告の画面では、狭い画面でも、重なる記録と「記録を直す」が下部のタブに隠れず、そこから直すと提出のボタンが出る', function (bool $dark) {
+    $contract = seedWorkRecordJourneyContract();
+    $project = DevelopmentClientSeeder::PROJECT_TITLE;
+    $year = CarbonImmutable::today()->year;
+    $day14 = workRecordJourneyDay(14);
+    [, $second] = array_map(fn (array $times): WorkRecord => WorkRecord::factory()->for($contract)->createOne([
+        'work_date' => "{$year}-02-14", 'start_time' => $times[0], 'end_time' => $times[1],
+    ]), [['09:00:00', '12:00:00'], ['10:00:00', '13:00:00']]);
+    $reportPath = "/engineer/contracts/{$contract->id}/work-reports/{$year}-02";
+
+    $page = loginOnWorkRecordJourney($dark);
+    assertWorkRecordJourneyScreen($page, '/engineer', 'ホーム', [$project, 'まだ記録がありません']);
+    BrowserActions::press($page, 'nav:visible :text-is("稼働")');
+    BrowserActions::press($page, "main a:text-is(\"{$year}年2月の稼働報告\")");
+    assertWorkRecordJourneyScreen($page, $reportPath, "{$year}年2月の稼働報告", [$project, '下書き', '6時間0分', '9:00〜12:00、10:00〜13:00、合計 6時間0分']);
+    $page->assertSee(SubmitWorkReport::OVERLAPPING)
+        ->assertMissing('main button:text-is("提出する")')
+        // どの記録かの行とリンクが、送らずに見えて押せる（下部のタブにも、ほかの要素にも隠れない）
+        ->assertScript(<<<'JS'
+            (() => {
+                const tabs = document.querySelector('.dock').getBoundingClientRect();
+
+                return scrollY !== 0 || tabs.height === 0 ? 'タブが無いか、送られている' : [...document.querySelectorAll('main a')].filter((a) => a.textContent.trim() === '記録を直す').map((a) => {
+                    const [link, row] = [a.getBoundingClientRect(), a.closest('p').getBoundingClientRect()];
+                    const hit = document.elementFromPoint(link.x + link.width / 2, link.y + link.height / 2);
+
+                    return [a.closest('p').textContent.trim().replace(/\s+/g, ' '), row.top >= 0 && row.bottom <= tabs.top && a.contains(hit)];
+                });
+            })()
+            JS, [["{$day14} 9:00〜12:00 記録を直す", true], ["{$day14} 10:00〜13:00 記録を直す", true]]);
+
+    BrowserActions::press($page, "main a[href$=\"/engineer/work-records/{$second->id}/edit\"]");
+    assertWorkRecordJourneyScreen($page, "/engineer/work-records/{$second->id}/edit", '記録を直す');
+    BrowserActions::enter($page, ['start_time' => '12:00', 'reason' => '入力の誤り']);
+    BrowserActions::press($page, 'main button:text-is("修正を記録する")');
+    $page->assertPathIs("/engineer/work-records/{$second->id}");
+    BrowserActions::press($page, 'main a:text-is("稼働へ戻る")');
+    BrowserActions::press($page, "main a:text-is(\"{$year}年2月の稼働報告\")");
+    assertWorkRecordJourneyScreen($page, $reportPath, "{$year}年2月の稼働報告", [$project, '下書き', '4時間0分', '9:00〜12:00、12:00〜13:00、合計 4時間0分']);
+    assertMainActionOnWorkRecordJourney($page, '提出する');
+})->with(['明るい表示' => [false], '暗い表示' => [true]]);
+
+// Chromium は、autocomplete="off" が無くても読み込み直しで値を戻さない（戻すのは Firefox）。属性そのものは WorkRecordOverlapTest が見る
+test('[021 U3] 直す画面の書きかけの間に別の画面で直され、読み込み直すと、入力欄は今の値になる', function () {
+    $contract = seedWorkRecordJourneyContract();
+    $date = CarbonImmutable::today()->setDay(14);
+    $record = WorkRecord::factory()->for($contract)->createOne(['work_date' => $date->toDateString()]);
+
+    $page = loginOnWorkRecordJourney(dark: false);
+    assertWorkRecordJourneyScreen($page, '/engineer', 'ホーム', [DevelopmentClientSeeder::PROJECT_TITLE, 'まだ記録がありません']);
+    BrowserActions::press($page, 'nav:visible :text-is("稼働")');
+    BrowserActions::press($page, 'main a:text-is("9:00〜12:00")');
+    BrowserActions::press($page, 'main a:text-is("記録を直す")');
+    assertWorkRecordJourneyScreen($page, "/engineer/work-records/{$record->id}/edit", '記録を直す');
+    BrowserActions::enter($page, ['start_time' => '10:00']);
+
+    app(CorrectWorkRecord::class)->handle(Engineer::query()->sole(), $record, CorrectWorkRecord::openedKey($record), new WorkRecordValues($contract->id, $date, '09:30:00', '12:00:00'), '別の画面の修正', CarbonImmutable::now());
+    BrowserMemory::forget();
+    $page->refresh();
+
+    assertWorkRecordJourneyScreen($page, "/engineer/work-records/{$record->id}/edit", '記録を直す');
+    $page->assertScript('performance.getEntriesByType("navigation")[0].type', 'reload')
+        ->assertScript(WORK_RECORD_JOURNEY_INPUTS, [$date->toDateString(), '09:30', '12:00']);
+});

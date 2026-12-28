@@ -53,7 +53,7 @@ final class WorkStartController extends WorkRecordController
             $record = $start->handle($engineer, $contract, $now);
         } catch (WorkRecordRuleViolationException $exception) {
             return redirect()->route('engineer.dashboard')
-                ->withErrors([WorkRecordDisplay::RULE_ERROR => $exception->getMessage()]);
+                ->withErrors([WorkRecordDisplay::RULE_ERROR => WorkRecordDisplay::ruleError($exception, $now, WorkRecordDisplay::CHECK_RECORD)]);
         }
 
         return redirect()->route('engineer.dashboard')

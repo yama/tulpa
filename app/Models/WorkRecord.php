@@ -27,6 +27,9 @@ class WorkRecord extends Model
     /** @use HasFactory<WorkRecordFactory> */
     use HasFactory;
 
+    /** その日の終わり。作業終了の無い区間の終わりとみなす（23:59 の作業開始より後。'H:i:s' の文字列のまま比べる） */
+    private const END_OF_DAY = '24:00:00';
+
     /**
      * 区間を記録した契約
      *
@@ -138,6 +141,20 @@ class WorkRecord extends Model
     public function isInProgress(): bool
     {
         return $this->end_time === null;
+    }
+
+    /**
+     * 作業開始 $startTime・作業終了 $endTime（'H:i:s'。null なら作業終了の無い区間）の区間と、時間が重なるか（work-record-and-report-design.md「3.7」）。
+     * 端の時刻が同じだけの区間と、0 分の区間は重ならない。作業終了の無い区間は、その日の終わりまで続いているとみなす。
+     * 時刻だけを比べるので、同じ契約の同じ日の区間どうしかは、呼ぶ側が絞る
+     */
+    public function overlaps(string $startTime, ?string $endTime): bool
+    {
+        $thisEnd = $this->end_time ?? self::END_OF_DAY;
+        $otherEnd = $endTime ?? self::END_OF_DAY;
+
+        return $this->start_time < $thisEnd && $startTime < $otherEnd
+            && $this->start_time < $otherEnd && $startTime < $thisEnd;
     }
 
     /**

@@ -443,17 +443,20 @@ test('[U1-3] 欄が無い・配列・整数でない契約でも、誤りの文�
         ->and(workMonthSegments())->toBe([]);
 });
 
-test('[U1-4] 同じ区間の2つ目は拒否されて1件のまま。一部だけ重なる区間、ほかの日と契約の同じ時刻、作業終了の無い区間と同じ作業開始は足せる', function () {
+test('[U1-4] 同じ区間の2つ目は拒否されて1件のまま。一部だけ重なる区間と、作業終了の無い区間と同じ作業開始も拒否され（ExecPlan 021 U1）、ほかの日と契約の同じ時刻は足せる', function () {
     $engineer = workMonthLogin();
     $a = workMonthContract($engineer);
     $other = workMonthContract($engineer, '案件C', ['contract_party_type' => ContractPartyType::ClientEngineerDirect]);
-    WorkRecord::factory()->for($a)->inProgress()->createOne(['work_date' => '2027-01-30', 'start_time' => '09:00:00']);
+    $open = workMonthOpenRecord($a, '2027-01-30');
 
+    expectWorkMonthRejected(workMonthInput($a, '2027-01-30', '09:00', '12:00'), ['同じ契約の1月30日（土） 9:00〜（作業終了なし） の稼働記録と時間が重なります。作業終了の無い記録には、先に作業終了を入れてください。']);
+    workMonthClose($open, ['end_time' => '09:00']);
     expectWorkMonthAdded($a, '2027-01-30', '09:00', '12:00');
     expectWorkMonthRejected(workMonthInput($a, '2027-01-30', '09:00', '12:00'), [AddWorkRecord::DUPLICATE]);
 
-    expectWorkMonthAdded($a, '2027-01-30', '09:00', '11:00');
-    expectWorkMonthAdded($a, '2027-01-30', '10:00', '12:00');
+    $overlap = ['同じ契約の1月30日（土） 9:00〜12:00 の稼働記録と時間が重なります。日付と時刻を確かめてください。'];
+    expectWorkMonthRejected(workMonthInput($a, '2027-01-30', '09:00', '11:00'), $overlap);
+    expectWorkMonthRejected(workMonthInput($a, '2027-01-30', '10:00', '12:00'), $overlap);
     expectWorkMonthAdded($a, '2027-01-29', '09:00', '12:00');
     expectWorkMonthAdded($other, '2027-01-30', '09:00', '12:00');
 });
@@ -622,8 +625,8 @@ test('[U1-8] 手動入力は、操作のトランザクションだけを始め�
         ->and($locks)->toHaveCount(1)
         ->and(array_values($locks)[0][0])->toContain('from `engineers`')
         ->and(array_values($locks)[0][1])->toBe([$engineer->id])
-        // 契約、同じ区間の有無、挿入
-        ->and($touches)->toHaveCount(3)
+        // 契約、同じ区間の有無、同じ日の区間（重なりの検査。ExecPlan 021 U1）、挿入
+        ->and($touches)->toHaveCount(4)
         ->and($touches[0] ?? null)->toBeGreaterThan((int) array_key_first($locks));
 });
 
@@ -861,7 +864,9 @@ test('[U2-5] 作業終了を入れる操作は、自分のトランザクショ�
         ->and($sql[1] ?? '')->toStartWith('select')->toContain('from `work_records`')
         ->and($sql[2] ?? '')->toStartWith('select')->toContain('from `contracts`')
         ->and($sql[3] ?? '')->toStartWith('select')->toContain('from `work_reports`')
-        ->and($sql[4] ?? '')->toStartWith('update `work_records`')
+        // 重なりの検査（ExecPlan 021 U1）
+        ->and($sql[4] ?? '')->toStartWith('select')->toContain('from `work_records`')
+        ->and($sql[5] ?? '')->toStartWith('update `work_records`')
         ->and(array_filter($sql, fn (string $query): bool => str_contains($query, 'for update')))->toHaveCount(1);
 });
 
@@ -1118,10 +1123,11 @@ test('[U3-5] 画面を開いた後に別の画面で直された区間へ古い�
 test('[U3-5] 直した後に元の値へ戻った記録と、値の同じ別の記録には、前に開いた画面の値を送っても直せない', function () {
     $b = workMonthContractB(workMonthLogin());
     $record = workMonthEndedRecord($b, '2027-02-09');
-    $same = workMonthEndedRecord($b, '2027-02-09');
     $stale = workMonthEditInput($record, ['start_time' => '08:00', 'reason' => '古い画面']);
     workMonthCorrect($record, workMonthEditInput($record, ['end_time' => '11:00', 'reason' => '1回目']));
     workMonthCorrect($record, workMonthEditInput($record, ['end_time' => '12:00', 'reason' => '元へ戻す']));
+    // 同じ値の記録は操作では作れない（重なる。ExecPlan 021 U1）ので、直した後に直接置く
+    $same = workMonthEndedRecord($b, '2027-02-09');
     $saved = [workMonthSegments(), workMonthRevisions()];
     expect($saved[0])->toBe([[$b->id, '2027-02-09', '09:00:00', '12:00:00'], [$b->id, '2027-02-09', '09:00:00', '12:00:00']])
         ->and($saved[1])->toHaveCount(2);
@@ -1263,8 +1269,10 @@ test('[U3-6] 直す操作は、自分のトランザクションだけを始め�
         ->and($sql[4] ?? '')->toStartWith('select')->toContain('from `work_record_revisions`')
         ->and($sql[5] ?? '')->toStartWith('select')->toContain('from `contracts`')
         ->and($sql[6] ?? '')->toStartWith('select')->toContain('from `work_reports`')
-        ->and($sql[7] ?? '')->toStartWith('insert into `work_record_revisions`')
-        ->and($sql[8] ?? '')->toStartWith('update `work_records`')
+        // 重なりの検査（ExecPlan 021 U1）
+        ->and($sql[7] ?? '')->toStartWith('select')->toContain('from `work_records`')
+        ->and($sql[8] ?? '')->toStartWith('insert into `work_record_revisions`')
+        ->and($sql[9] ?? '')->toStartWith('update `work_records`')
         ->and(array_filter($sql, fn (string $query): bool => str_contains($query, 'for update')))->toHaveCount(1);
 });
 
