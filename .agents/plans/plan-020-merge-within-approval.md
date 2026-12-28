@@ -1,6 +1,6 @@
 # 人が了承した範囲の PR は、制限を緩めるものも計画の PR も AI がマージする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `scripts/merge-pr.sh`・`scripts/tests/test-merge-pr.sh`・`.agents/knowledge/agent-authority.md`・`.agents/PLANS.md`・`.agents/skills/execplan-create/SKILL.md`・`.agents/skills/execplan-run/SKILL.md`・`.claude/agents/reviewer.md`・`.agents/plans/plan-017-m2-work-report-confirmation.md`・`.agents/plans/plan-018-m3-skill-sheet-editing.md`・`tests/Feature/UserRoleTest.php`
 Excluded: `.agents/scripts/`・`.claude/hooks/`・`.claude/settings.json`・`.claude/rules/`・`.claude/scripts/`・`.github/`・`scripts/verify.sh`・`AGENTS.md`・`CLAUDE.md`・`CODEX.md`・`docs/`・`app/`・`bootstrap/`・`config/`・`routes/`・`database/`・`tests/Support/`
