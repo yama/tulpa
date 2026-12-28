@@ -1,7 +1,10 @@
 <?php
 
 use App\Enums\ContractPartyType;
+use App\Models\Client;
 use App\Models\Contract;
+use App\Models\Project;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DevelopmentClientSeeder;
 use Database\Seeders\DevelopmentEngineerSeeder;
@@ -32,11 +35,16 @@ const CONTRACT_TABLE_CELL_LINES = <<<'JS'
         })
     JS;
 
-test('契約の表は、狭い画面でも案件名・クライアント名・氏名を途中で折らず、画面を横に広げない', function (string $email, Closure $path, array $columns) {
+test('契約の表は、狭い画面でも案件名・クライアント名・氏名を途中で折らず、画面を横に広げない', function (string $email, string $path, string $columns) {
     travelTo(CarbonImmutable::create(CarbonImmutable::now('Asia/Tokyo')->year + 1, 2, 15, 9, 0, 0, 'Asia/Tokyo'));
     seed([DevelopmentUserSeeder::class, DevelopmentEngineerSeeder::class, DevelopmentClientSeeder::class]);
     $contract = Contract::query()->where('contract_party_type', ContractPartyType::AgentEngineer)->firstOrFail();
-    $values = ['案件' => $contract->project->title, 'クライアント' => $contract->project->client->name, 'エンジニア' => $contract->engineer->user->name];
+    $project = Project::query()->findOrFail($contract->project_id);
+    $client = Client::query()->findOrFail($project->client_id);
+    $values = ['案件' => $project->title, 'クライアント' => $client->name, 'エンジニア' => User::query()->where('email', DevelopmentEngineerSeeder::ENGINEER_EMAIL)->sole()->name];
+    $path = str_replace(['{engineer}', '{client}', '{project}'], [(string) $contract->engineer_id, (string) $client->id, (string) $project->id], $path);
+
+    $names = array_map(fn (string $column): array => [$values[$column], 1], explode('・', $columns));
 
     BrowserMemory::forget();
     $page = visit('/login')->inLightMode();
@@ -44,20 +52,19 @@ test('契約の表は、狭い画面でも案件名・クライアント名・�
     BrowserActions::enter($page, ['email' => $email, 'password' => DevelopmentUserSeeder::PASSWORD]);
     BrowserActions::press($page, 'ログイン');
     $page->assertPathIsNot('/login');
-    $page->navigate($path($contract));
-    $page->assertPathIs($path($contract))
+    $page->navigate($path);
+    $page->assertPathIs($path)
         ->assertScript('document.readyState', 'complete')
         ->assertScript('getComputedStyle(document.documentElement).getPropertyValue("--color-base-100").trim() !== ""')
         ->assertScript('document.documentElement.scrollWidth <= innerWidth')
         // 開発用のデータの契約は、どの表にも同じ案件・クライアント・エンジニアで並ぶ
-        ->assertScript('(() => { const cells = '.CONTRACT_TABLE_CELL_LINES.'; return cells.length > 0 && cells.length % '.count($columns).' === 0 ? cells.slice(0, '.count($columns).') : cells; })()',
-            array_map(fn (string $column): array => [$values[$column], 1], $columns))
+        ->assertScript('(() => { const cells = '.CONTRACT_TABLE_CELL_LINES.'; return cells.length > 0 && cells.length % '.count($names).' === 0 ? cells.slice(0, '.count($names).') : cells; })()', $names)
         ->assertScript(CONTRACT_TABLE_CELL_LINES.'.every(([, lines]) => lines === 1)');
     PageSmoke::assertClean($page);
     Readability::assertClean($page);
 })->with([
-    'エンジニアの契約の一覧' => [DevelopmentEngineerSeeder::ENGINEER_EMAIL, fn (Contract $contract): string => '/engineer/contracts', ['案件', 'クライアント']],
-    'エージェントのエンジニアの詳細' => ['agent@tulpa.test', fn (Contract $contract): string => "/agent/engineers/{$contract->engineer_id}", ['案件', 'クライアント']],
-    'エージェントのクライアントの詳細' => ['agent@tulpa.test', fn (Contract $contract): string => "/agent/clients/{$contract->project->client_id}", ['案件', 'エンジニア']],
-    'エージェントの案件の詳細' => ['agent@tulpa.test', fn (Contract $contract): string => "/agent/projects/{$contract->project_id}", ['エンジニア']],
+    'エンジニアの契約の一覧' => [DevelopmentEngineerSeeder::ENGINEER_EMAIL, '/engineer/contracts', '案件・クライアント'],
+    'エージェントのエンジニアの詳細' => ['agent@tulpa.test', '/agent/engineers/{engineer}', '案件・クライアント'],
+    'エージェントのクライアントの詳細' => ['agent@tulpa.test', '/agent/clients/{client}', '案件・エンジニア'],
+    'エージェントの案件の詳細' => ['agent@tulpa.test', '/agent/projects/{project}', 'エンジニア'],
 ]);
