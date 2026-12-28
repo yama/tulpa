@@ -11,7 +11,8 @@ use Illuminate\Auth\Access\Response;
  * エンジニアのデータの Policy のほか、クライアント・クライアント担当者・案件・契約の Policy も継承する（名前はエンジニアのデータの由来のまま）。
  *
  * - 1件は、子の Policy が本人のデータと判定したもの（$isOwn）だけを、ロールがエンジニアのときに見せる（「6.4」）
- * - 作成・編集は、許す Policy（クライアント・案件・契約）だけが allowEdit() で書く。削除は書かない（書かない操作は、Laravel がすべて拒否する）
+ * - 作成・編集は、許す Policy だけが書く。オーナーとエージェントに許すもの（クライアント・案件・契約）は allowEdit() を使い、スキルシートは
+ *   エンジニア本人だけに許すので SkillSheetPolicy が自分で判定する。削除は書かない（書かない操作は、Laravel がすべて拒否する）
  */
 abstract class EngineerDataPolicy
 {
