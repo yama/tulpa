@@ -10,6 +10,7 @@
     <x-page heading="稼働">
         <x-form-error :name="WorkRecordDisplay::RULE_ERROR" />
         <p><x-button-link :href="route('engineer.work-records.create')">手動入力</x-button-link></p>
+        <p><x-link :href="route('engineer.work-records.calendar')">年間カレンダー</x-link></p>
         <x-section :heading="WorkRecordDisplay::month($month).'の稼働記録'">
             <p><x-link :href="route('engineer.work-records.index', ['month' => WorkRecordDisplay::monthValue($month->subMonth())])">前の月（{{ WorkRecordDisplay::month($month->subMonth()) }}）</x-link></p>
             <p><x-link :href="route('engineer.work-records.index', ['month' => WorkRecordDisplay::monthValue($month->addMonth())])">次の月（{{ WorkRecordDisplay::month($month->addMonth()) }}）</x-link></p>

@@ -128,6 +128,7 @@ final class RouteAccess
             'GET|HEAD /engineer' => self::roles(UserRole::Engineer),
             'GET|HEAD /engineer/work-records' => self::roles(UserRole::Engineer),
             'GET|HEAD /engineer/work-records/create' => self::roles(UserRole::Engineer),
+            'GET|HEAD /engineer/work-records/calendar' => self::roles(UserRole::Engineer),
             'POST /engineer/work-records' => self::roles(UserRole::Engineer),
             'GET|HEAD /engineer/work-records/{workRecord}/close' => self::roles(UserRole::Engineer),
             'PUT /engineer/work-records/{workRecord}/close' => self::roles(UserRole::Engineer),

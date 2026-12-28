@@ -16,6 +16,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Client\WorkReportConfirmController;
 use App\Http\Controllers\Client\WorkReportController as ClientWorkReportController;
 use App\Http\Controllers\Client\WorkReportReturnController;
+use App\Http\Controllers\Engineer\AnnualCalendarController;
 use App\Http\Controllers\Engineer\ContractController as EngineerContractController;
 use App\Http\Controllers\Engineer\HomeController as EngineerHomeController;
 use App\Http\Controllers\Engineer\ManualWorkRecordController;
@@ -105,6 +106,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/engineer/work-records', WorkRecordMonthController::class)->name('engineer.work-records.index');
         Route::get('/engineer/work-records/create', [ManualWorkRecordController::class, 'create'])->name('engineer.work-records.create');
         Route::post('/engineer/work-records', [ManualWorkRecordController::class, 'store'])->name('engineer.work-records.store');
+        // 年間カレンダー（ExecPlan 019 U1）。year は4桁の年（ほかは 404。無ければ今年）
+        Route::get('/engineer/work-records/calendar', AnnualCalendarController::class)->name('engineer.work-records.calendar');
         // 作業終了の無い区間を、作業終了だけを入れて閉じる（ExecPlan 015 U2）。本人の記録でなければ 404（WorkRecordPolicy::update）
         Route::get('/engineer/work-records/{workRecord}/close', [WorkRecordCloseController::class, 'edit'])->whereNumber('workRecord')->name('engineer.work-records.close.edit');
         Route::put('/engineer/work-records/{workRecord}/close', [WorkRecordCloseController::class, 'update'])->whereNumber('workRecord')->name('engineer.work-records.close.update');
