@@ -66,6 +66,8 @@ class Invitation extends Model
             'expires_at' => 'immutable_datetime',
             // 数を文字列で返す DB の構成でも、画面から送られた版と比べられるようにする
             'version' => 'integer',
+            // 同じく、担当者の id と !== で比べられるようにする
+            'client_contact_id' => 'integer',
         ];
     }
 }

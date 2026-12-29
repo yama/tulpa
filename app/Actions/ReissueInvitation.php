@@ -12,12 +12,12 @@ use App\Services\LinkIssuance;
 use Illuminate\Support\Facades\DB;
 
 /**
- * 招待の登録リンクを作り直す（ExecPlan 023 U2。access-control-and-roles.md「6.7」）。期限は今から数え直し、前のリンクは使えなくなる
+ * 招待の登録リンクを作り直す（ExecPlan 023 U2、024 U2。access-control-and-roles.md「6.7」「6.8」）。どの種類の招待も同じ。期限は今から数え直し、前のリンクは使えなくなる
  *
  * - 登録リンクを出せない設定（LinkIssuance）なら、何も変えない（前に渡したリンクは使えるまま）
  * - 画面に出した時点の版（$version）が今の版と違えば、何も変えずに拒否する。再発行の応答の画面を読み込み直すと同じ送信がもう一度届き、
  *   渡したばかりのリンクが無効になるため（ExecPlan 023 の Decision Log）
- * - 招待の行をロックしてから読む。外側のトランザクションの中から呼ばない（ContractRules）
+ * - 招待の行（担当者の招待なら、担当者の行も）をロックしてから読む。外側のトランザクションの中から呼ばない（ContractRules）
  */
 final class ReissueInvitation
 {
@@ -28,12 +28,14 @@ final class ReissueInvitation
 
     public const LEAD_REGISTERED = 'この招待の見込みエンジニアは既に正式登録されているので、再発行できません。招待が要らなければ、取り消してください。';
 
+    public const CONTACT_REGISTERED = 'この招待の担当者は既に登録されているので、再発行できません。招待が要らなければ、取り消してください。';
+
     public function __construct(private readonly LinkIssuance $links) {}
 
     /**
      * @throws LinkNotIssuableException 登録リンクを出せない設定
      * @throws InvitationGoneException 登録か取り消しが先に済んだ
-     * @throws InvitationRefusedException 既に再発行された、または、招待の後に、同じメールアドレスの User か、招待の見込みを結んだ Engineer ができていた（登録できないリンクを渡さない）
+     * @throws InvitationRefusedException 既に再発行された、または、招待の後に、同じメールアドレスの User か、招待の見込みを結んだ Engineer ができていたか、担当者の行が User に結ばれていた（登録できないリンクを渡さない）
      */
     public function handle(Invitation $found, int $version): IssuedInvitation
     {
@@ -47,6 +49,9 @@ final class ReissueInvitation
             }
             if ($invitation->engineer_lead_id !== null && Engineer::query()->where('engineer_lead_id', $invitation->engineer_lead_id)->exists()) {
                 throw new InvitationRefusedException(self::LEAD_REGISTERED);
+            }
+            if ($invitation->client_contact_id !== null && InvitationRules::isContactRegistered($invitation->client_contact_id)) {
+                throw new InvitationRefusedException(self::CONTACT_REGISTERED);
             }
             if ($invitation->version !== $version) {
                 throw new InvitationRefusedException(self::ALREADY_REISSUED);

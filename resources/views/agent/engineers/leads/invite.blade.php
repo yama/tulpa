@@ -12,7 +12,7 @@
             <form method="POST" action="{{ route('agent.engineers.leads.invitations.store', $lead) }}" novalidate>
                 @csrf
                 <x-stack>
-                    @include('agent.invitations.fields')
+                    @include('agent.invitations.fields', ['person' => $lead])
                 </x-stack>
             </form>
         @endif

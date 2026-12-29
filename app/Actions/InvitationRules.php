@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use LogicException;
 use SensitiveParameter;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * 招待の操作が共通で使う、登録リンクの値と期限の規則（ExecPlan 023・024。access-control-and-roles.md「6.7」）。
@@ -91,11 +92,28 @@ final class InvitationRules
         $invitation = Invitation::query()->where('token_hash', self::hash($token))->first(self::COLUMNS);
         $invitation = self::assertUsable($invitation, $token);
 
-        if ($invitation->client_contact_id !== null && ClientContact::query()->whereKey($invitation->client_contact_id)->whereNotNull('user_id')->exists()) {
+        if ($invitation->client_contact_id !== null && self::isContactRegistered($invitation->client_contact_id)) {
             throw self::contactAlreadyRegistered($invitation);
         }
 
         return $invitation;
+    }
+
+    /**
+     * 担当者の行が User に結ばれているか
+     */
+    public static function isContactRegistered(int $contactId): bool
+    {
+        return ClientContact::query()->whereKey($contactId)->whereNotNull('user_id')->exists();
+    }
+
+    /**
+     * 担当者の行をロックしてから読み直す。担当者の行と招待の両方に関わる操作は、招待より先にこれを呼ぶ
+     * （逆の順の操作があると、互いに待ち合う）
+     */
+    public static function lockContact(int $contactId): ?ClientContact
+    {
+        return ClientContact::query()->whereKey($contactId)->lockForUpdate()->first(['id', 'client_id', 'user_id', 'name', 'email']);
     }
 
     /**
@@ -130,22 +148,51 @@ final class InvitationRules
     }
 
     /**
-     * 画面から指された招待
+     * 画面から指された招待（どの種類も）
      *
      * @throws InvitationGoneException 登録か取り消しが済んだ
      */
-    public static function byUuid(string $uuid): Invitation
+    private static function byUuid(string $uuid): Invitation
     {
         return Invitation::query()->where('uuid', $uuid)->first(self::COLUMNS) ?? throw new InvitationGoneException;
     }
 
     /**
-     * byUuid() で探した招待を、ロックしてから読み直す。トランザクションの中で、最初に呼ぶ
+     * 画面から指された、エンジニアの招待。担当者の招待は、エンジニアの画面からは無いものとして 404 にする
+     *
+     * @throws InvitationGoneException 登録か取り消しが済んだ
+     * @throws NotFoundHttpException 担当者の招待
+     */
+    public static function ofEngineer(string $uuid): Invitation
+    {
+        $invitation = self::byUuid($uuid);
+
+        return $invitation->type === InvitationType::Engineer ? $invitation : throw new NotFoundHttpException;
+    }
+
+    /**
+     * 画面から指された、その担当者の招待。エンジニアの招待と、ほかの担当者の招待は 404 にする
+     *
+     * @throws InvitationGoneException 登録か取り消しが済んだ
+     * @throws NotFoundHttpException その担当者の招待でない
+     */
+    public static function ofContact(string $uuid, ClientContact $contact): Invitation
+    {
+        $invitation = self::byUuid($uuid);
+
+        return $invitation->client_contact_id === $contact->id ? $invitation : throw new NotFoundHttpException;
+    }
+
+    /**
+     * 画面から探した招待を、ロックしてから読み直す。担当者の招待なら、担当者の行を先にロックする。トランザクションの中で、最初に呼ぶ
      *
      * @throws InvitationGoneException 探した後に、登録か取り消しが済んだ
      */
     public static function lockListed(Invitation $found): Invitation
     {
+        if ($found->client_contact_id !== null) {
+            self::lockContact($found->client_contact_id);
+        }
         $invitation = self::lock($found);
 
         return $invitation?->uuid === $found->uuid ? $invitation : throw new InvitationGoneException;

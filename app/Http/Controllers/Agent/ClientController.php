@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Agent;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ClientRequest;
 use App\Models\Client;
+use App\Models\Invitation;
+use App\Services\LinkIssuance;
 use App\View\Notice;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
@@ -41,14 +43,16 @@ final class ClientController extends Controller
         return redirect()->route('agent.clients.show', $client)->with(Notice::SESSION_KEY, 'クライアントを登録しました。');
     }
 
-    public function show(Client $client): View
+    public function show(Client $client, LinkIssuance $links): View
     {
         Gate::authorize('view', $client);
+        Gate::authorize('viewAny', Invitation::class);
 
-        // 担当者は招待と一緒に作る（ClientContactInvitationController）。案件は ExecPlan 011 U3、契約（契約履歴。project-contract-lifecycle.md「7」）は U4。
+        // 担当者は招待と一緒に作り、状態と、招待の操作を出す（ClientContactInvitationController）。案件は ExecPlan 011 U3、契約（契約履歴。project-contract-lifecycle.md「7」）は U4。
         // 出す列だけを取り出す
         $client->load([
-            'contacts' => fn ($query) => $query->select(['id', 'client_id', 'name', 'email'])->orderBy('id'),
+            'contacts' => fn ($query) => $query->select(['id', 'client_id', 'user_id', 'name', 'email'])->orderBy('id'),
+            'contacts.invitation' => fn ($query) => $query->select(['id', 'uuid', 'client_contact_id', 'name', 'expires_at', 'version']),
             'projects' => fn ($query) => $query->select(['id', 'client_id', 'title', 'status'])->orderBy('id'),
             'contracts' => fn ($query) => $query
                 ->select(['contracts.id', 'contracts.project_id', 'contracts.engineer_id', 'contracts.contract_party_type', 'contracts.start_date', 'contracts.end_date'])
@@ -59,7 +63,11 @@ final class ClientController extends Controller
             'contracts.engineer.user' => fn ($query) => $query->select(['id', 'name']),
         ]);
 
-        return view('agent.clients.show', ['client' => $client]);
+        return view('agent.clients.show', [
+            'client' => $client,
+            // 登録リンクを出せない理由。取り消しは、これによらずできる
+            'linkRefusal' => $links->refusal(),
+        ]);
     }
 
     public function edit(Client $client): View

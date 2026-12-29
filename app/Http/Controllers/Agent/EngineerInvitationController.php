@@ -90,7 +90,7 @@ final class EngineerInvitationController extends Controller
     public function destroy(string $invitation, CancelInvitation $cancel): RedirectResponse
     {
         try {
-            $found = InvitationRules::byUuid($invitation);
+            $found = InvitationRules::ofEngineer($invitation);
             Gate::authorize('delete', $found);
             $cancel->handle($found);
         } catch (InvitationGoneException $exception) {

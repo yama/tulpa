@@ -7,18 +7,18 @@ use App\Models\Invitation;
 use LogicException;
 
 /**
- * 登録リンクを出す画面の、招待の種類で変わる値（ExecPlan 024 U1）
+ * 登録リンクを出す画面の、招待の種類で変わる値（ExecPlan 024 U1・U2）
  */
 final class InvitationDisplay
 {
     /**
-     * リンクを見失ったときにすること（案内できる操作が無ければ null）
+     * リンクを見失ったときにすること
      */
-    public static function lostLinkGuide(Invitation $invitation): ?string
+    public static function lostLinkGuide(Invitation $invitation): string
     {
         return match ($invitation->type) {
             InvitationType::Engineer => '見失ったときは、エンジニアの一覧の「招待中」から再発行できます。',
-            InvitationType::ClientContact => null,
+            InvitationType::ClientContact => '見失ったときは、クライアントの詳細の「クライアント担当者」から再発行できます。',
         };
     }
 
