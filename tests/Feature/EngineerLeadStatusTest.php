@@ -282,14 +282,15 @@ test('[U1-6] 開いた時点の状態が送られないか、形が違えば、�
     expect(storedLeadStatus($lead))->toBeNull();
 })->with(['欄が無い' => [[]], '空' => [['opened_status' => '']], '配列' => [['opened_status' => ['undecided']]]]);
 
-test('[U1-6] 入力の誤りで開き直しても、開いた時点の状態は最初のまま送り、間に入った変更を上書きしない', function () {
+test('[U1-6] 入力の誤りで開き直しても、開いた時点の状態は最初のまま送り、間に入った変更を上書きせず、欄は今の状態を選ぶ', function (string $sent) {
     $lead = leadWithStatus();
     leadStatusLogin();
 
-    put(leadStatusUrl($lead), ['opened_status' => 'undecided', 'status' => ''])->assertSessionHasErrors('status');
+    // 選択肢に無い値を送り直しても、欄は先頭の「未判断」でなく、今の状態を選ぶ
+    put(leadStatusUrl($lead), ['opened_status' => 'undecided', 'status' => $sent])->assertSessionHasErrors('status');
     $lead->forceFill(['status' => EngineerLeadStatus::OnHold])->save();
-    expect(leadStatusTexts(leadStatusUrl($lead), '//input[@name="opened_status"]/@value | //main//dt[.="今の状態"]/following-sibling::dd'))->toBe(['保留', 'undecided']);
-});
+    expect(leadStatusTexts(leadStatusUrl($lead), '//input[@name="opened_status"]/@value | //main//dt[.="今の状態"]/following-sibling::dd | //main//option[@selected]'))->toBe(['保留', 'undecided', '保留']);
+})->with(['空' => [''], '知らない値' => ['rejected']]);
 
 test('[U1-6] 操作は、渡された見込みでなく、ロックして読み直した今の行と比べる', function () {
     $stale = leadWithStatus();
