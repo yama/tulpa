@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 // 月次稼働報告。1つの契約の1か月分を1件にする（work-record-and-report-design.md「5.4」）。行は提出のときに作り、行の無い月は下書きとみなす。
-// 稼働報告の操作（SubmitWorkReport・ConfirmWorkReport・ReturnWorkReport）だけで作り変えるので、一括代入できる列を持たない（ExecPlan 016 U1）
+// 稼働報告の操作（SubmitWorkReport・SubmitWorkReportWithFile・ConfirmWorkReport・ReturnWorkReport）だけで作り変えるので、一括代入できる列を持たない（ExecPlan 016 U1）
 /**
  * キャストした値（Larastan はマイグレーションから文字列と読むので、型を明示する）
  *
@@ -51,6 +51,16 @@ class WorkReport extends Model
     public function events(): HasMany
     {
         return $this->hasMany(WorkReportEvent::class);
+    }
+
+    /**
+     * 今の提出の現場指定のファイル（稼働記録の和で出した報告には無い。ExecPlan 022 U1）
+     *
+     * @return BelongsTo<WorkReportFile, $this>
+     */
+    public function file(): BelongsTo
+    {
+        return $this->belongsTo(WorkReportFile::class, 'work_report_file_id');
     }
 
     /**

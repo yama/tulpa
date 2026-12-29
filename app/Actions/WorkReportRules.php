@@ -6,14 +6,16 @@ use App\Enums\WorkReportEventType;
 use App\Enums\WorkReportStatus;
 use App\Exceptions\WorkRecordRuleViolationException;
 use App\Models\Contract;
+use App\Models\Engineer;
 use App\Models\User;
 use App\Models\WorkReport;
 use App\Models\WorkReportEvent;
+use App\Models\WorkReportFile;
 use Carbon\CarbonImmutable;
 use LogicException;
 
 /**
- * 稼働報告の操作（SubmitWorkReport・ConfirmWorkReport・ReturnWorkReport）が共通で使う、報告の読み直し・古い画面の検査・履歴の保存
+ * 稼働報告の操作（SubmitWorkReport・SubmitWorkReportWithFile・ConfirmWorkReport・ReturnWorkReport）が共通で使う、報告の読み直し・古い画面の検査・提出と履歴の保存
  * （ExecPlan 017 U1。work-record-and-report-design.md「5.3」「5.5」）
  *
  * ロックは稼働記録の操作（WorkRecordRules）と同じく、エンジニアの行を先にロックしてから、契約・報告・記録をロックを取らずに読む。
@@ -73,6 +75,29 @@ final class WorkReportRules
     }
 
     /**
+     * 提出を保存する。報告が無ければ作り、差し戻された報告なら合計・提出日時・ファイルを入れ直して提出済みにし、履歴を1件残す
+     *
+     * @param  WorkReport|null  $report  SubmitWorkReport::report() で読んだもの
+     * @param  int<0, max>  $minutes  合計（分）
+     * @param  WorkReportFile|null  $file  提出に使う現場指定のファイル（保存済みの行）。稼働記録の和での提出なら null
+     */
+    public static function saveSubmission(?WorkReport $report, Contract $contract, CarbonImmutable $month, int $minutes, ?WorkReportFile $file, Engineer $engineer, CarbonImmutable $now): WorkReport
+    {
+        $report ??= new WorkReport;
+        $report->contract_id = $contract->id;
+        $report->target_month = ContractRules::attribute($month->startOfMonth());
+        $report->status = WorkReportStatus::Submitted;
+        $report->total_minutes = $minutes;
+        $report->submitted_at = ContractRules::attribute($now->setTimezone(date_default_timezone_get()));
+        $report->work_report_file_id = $file?->id;
+        $report->save();
+
+        self::recordEvent($report, WorkReportEventType::Submitted, $engineer->user_id, null, $now, $file);
+
+        return $report;
+    }
+
+    /**
      * 報告の状態を変えて、履歴を残す
      */
     public static function transition(WorkReport $current, WorkReportStatus $status, WorkReportEventType $type, User $actor, ?string $comment, CarbonImmutable $now): void
@@ -87,8 +112,9 @@ final class WorkReportRules
      * 履歴を1件残す。合計は、そのときの報告の合計
      *
      * @param  int<0, max>  $actorId  行った人のユーザーの id
+     * @param  WorkReportFile|null  $file  その提出に使った現場指定のファイル（差戻しと確認には渡さない）
      */
-    public static function recordEvent(WorkReport $report, WorkReportEventType $type, int $actorId, ?string $comment, CarbonImmutable $now): void
+    public static function recordEvent(WorkReport $report, WorkReportEventType $type, int $actorId, ?string $comment, CarbonImmutable $now, ?WorkReportFile $file = null): void
     {
         $event = new WorkReportEvent;
         $event->work_report_id = $report->id;
@@ -96,6 +122,7 @@ final class WorkReportRules
         $event->acted_by_user_id = $actorId;
         $event->total_minutes = $report->total_minutes;
         $event->comment = $comment;
+        $event->work_report_file_id = $file?->id;
         $event->occurred_at = ContractRules::attribute($now->setTimezone(date_default_timezone_get()));
         $event->save();
     }

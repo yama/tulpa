@@ -13,7 +13,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
 /**
- * 稼働記録の操作（StartWork・EndWork・AddWorkRecord・CloseWorkRecord・CorrectWorkRecord）と、稼働報告の提出（SubmitWorkReport）が共通で使う、時刻の扱い・固まった月の検査・時間の重なりの検査・ロック（ExecPlan 013 U2、015、016、021）
+ * 稼働記録の操作（StartWork・EndWork・AddWorkRecord・CloseWorkRecord・CorrectWorkRecord）と、稼働報告の提出（SubmitWorkReport・SubmitWorkReportWithFile）が共通で使う、時刻の扱い・固まった月の検査・時間の重なりの検査・ロック（ExecPlan 013 U2、015、016、021）
  *
  * - 日付と時刻は、呼ぶ側が受け付けた時点で1回だけ求めた $now から、日本時間（アプリの時間帯）で決める。秒は捨てて分にする
  * - ロックは契約の操作（ContractRules）と同じ順で、エンジニアの行を lockForUpdate() してから、契約と稼働記録を読む。

@@ -1,0 +1,40 @@
+{{--
+    現場指定のファイルと、手で入れた合計で、稼働報告を提出する画面（ExecPlan 022 U1。work-record-and-report-design.md「7」）。
+    稼働記録の合計は、記録があるときだけ、見比べられるように出す（違っていても提出でき、違いには触れない）。
+    提出できない月には、入力欄の代わりに理由を出す。どの記録を直すかは、月の稼働報告の画面が示す。
+    autocomplete を切るのは、読み込み直したブラウザが、前に入れた合計や、画面を開いた時点の値を残さないようにするため
+--}}
+@use('App\Http\Requests\WorkReportFileRequest')
+@use('App\Models\WorkReportFile')
+@use('App\View\WorkRecordDisplay')
+@php($heading = WorkRecordDisplay::month($month).'の稼働報告をファイルで提出')
+<x-layouts::app :title="$heading">
+    <x-page :heading="$heading">
+        <x-form-error :name="WorkRecordDisplay::RULE_ERROR" />
+        <x-card>
+            <x-description-list>
+                <x-description-list.item term="案件">{{ $contract->project->title }}（{{ $contract->project->client->name }}）</x-description-list.item>
+                @if ($records->isNotEmpty())
+                    <x-description-list.item term="稼働記録の合計">{{ WorkRecordDisplay::total($records, WorkRecordDisplay::NOT_ENDED) }}</x-description-list.item>
+                @endif
+            </x-description-list>
+        </x-card>
+        @if ($rejection === null)
+            <form method="POST" action="{{ route('engineer.contracts.work-report-files.store', [$contract, WorkRecordDisplay::monthValue($month)]) }}" enctype="multipart/form-data" autocomplete="off" novalidate>
+                @csrf
+                <input type="hidden" name="{{ WorkReportFileRequest::OPENED_KEY }}" value="{{ $openedKey }}">
+                <x-stack>
+                    <x-file-input name="file" label="現場指定のファイル" hint="PDF（.pdf）か Excel（.xlsx）を1つ。{{ intdiv(WorkReportFile::MAX_KILOBYTES, 1024) }}MB まで。" accept=".pdf,.xlsx" required />
+                    <x-input name="hours" label="報告の合計（時間）" type="number" min="0" required />
+                    <x-input name="minutes" label="報告の合計（分）" type="number" min="0" max="59" required />
+                    <p>提出すると、差し戻されるまで、この契約の{{ WorkRecordDisplay::month($month) }}の記録を足すことも変えることもできません。</p>
+                    <x-button>提出する</x-button>
+                </x-stack>
+            </form>
+        @elseif ($errors->first(WorkRecordDisplay::RULE_ERROR) !== $rejection)
+            <p>{{ $rejection }}</p>
+        @endif
+        <p><x-link :href="route('engineer.contracts.work-reports.show', [$contract, WorkRecordDisplay::monthValue($month)])">この月の稼働報告を見る</x-link></p>
+        <p><x-link :href="route('engineer.contracts.work-report-files.index', $contract)">ほかの月を選ぶ</x-link></p>
+    </x-page>
+</x-layouts::app>

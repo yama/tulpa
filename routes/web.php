@@ -26,6 +26,7 @@ use App\Http\Controllers\Engineer\WorkRecordCloseController;
 use App\Http\Controllers\Engineer\WorkRecordDetailController;
 use App\Http\Controllers\Engineer\WorkRecordMonthController;
 use App\Http\Controllers\Engineer\WorkReportController;
+use App\Http\Controllers\Engineer\WorkReportFileController;
 use App\Http\Controllers\Engineer\WorkStartController;
 use App\Http\Controllers\HomeController;
 use App\Http\Middleware\EnsureUserHasRole;
@@ -122,6 +123,10 @@ Route::middleware('auth')->group(function () {
         // 契約の1か月分の稼働報告を確かめて提出する（ExecPlan 016 U1）。{month} は 2027-01 の形（ほかは 404）。本人の契約でなければ 404（WorkReportPolicy）
         Route::get('/engineer/contracts/{contract}/work-reports/{month}', [WorkReportController::class, 'show'])->whereNumber('contract')->name('engineer.contracts.work-reports.show');
         Route::post('/engineer/contracts/{contract}/work-reports/{month}', [WorkReportController::class, 'store'])->whereNumber('contract')->name('engineer.contracts.work-reports.store');
+        // 現場指定のファイルと、手で入れた合計での提出（ExecPlan 022 U1）。月を選んでから入力する。判定は上の2つと同じ
+        Route::get('/engineer/contracts/{contract}/work-report-files', [WorkReportFileController::class, 'index'])->whereNumber('contract')->name('engineer.contracts.work-report-files.index');
+        Route::get('/engineer/contracts/{contract}/work-report-files/{month}', [WorkReportFileController::class, 'create'])->whereNumber('contract')->name('engineer.contracts.work-report-files.create');
+        Route::post('/engineer/contracts/{contract}/work-report-files/{month}', [WorkReportFileController::class, 'store'])->whereNumber('contract')->name('engineer.contracts.work-report-files.store');
         // 本人のプロフィールと、スキルシートの登録・編集（ExecPlan 018 U1・U2）。スキルシートは1人1件なので URI に id を持たず、ログインしている人から決める
         Route::get('/engineer/profile', [ProfileController::class, 'show'])->name('engineer.profile.index');
         Route::get('/engineer/profile/skill-sheet/create', [ProfileController::class, 'create'])->name('engineer.profile.create');

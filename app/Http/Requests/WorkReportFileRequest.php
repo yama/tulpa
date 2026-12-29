@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Http\Requests;
+
+use App\Actions\SubmitWorkReportWithFile;
+use App\Actions\WorkReportUpload;
+use App\Models\Contract;
+use App\Models\WorkReport;
+use App\Models\WorkReportFile;
+use App\View\WorkRecordDisplay;
+use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Auth\Access\Response;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Gate;
+use LogicException;
+
+/**
+ * 現場指定のファイルと、手で入れた合計で稼働報告を提出する入力（ExecPlan 022 U1。work-record-and-report-design.md「7」）。
+ *
+ * - 月の形（年月でなければ 404）と、提出してよい契約か（WorkReportPolicy::submit）は、欄の検査より先に見る
+ * - 確かめるのは、欄の形・ファイルの大きさと種類・時間と分の範囲。種類は拡張子と中身で決め、申告された種類は見ない（WorkReportUpload）。
+ *   合計の範囲と報告の規則は操作（SubmitWorkReportWithFile）が確かめる
+ */
+final class WorkReportFileRequest extends FormRequest
+{
+    /** 画面を開いた時点の記録と報告（SubmitWorkReport::openedKey()）を送る隠し欄の名前 */
+    public const OPENED_KEY = 'opened_records';
+
+    /** 受け付けない種類のときの文 */
+    public const UNSUPPORTED = '受け付けるのは、PDF（.pdf）と Excel（.xlsx）だけです。Excel のパスワードは外してください。';
+
+    private ?Contract $contract = null;
+
+    private ?WorkReportUpload $upload = null;
+
+    public function authorize(): Response
+    {
+        $this->month();
+
+        return Gate::inspect('submit', [WorkReport::class, $this->contract()]);
+    }
+
+    /**
+     * ルートの月の1日（年月の形でなければ 404）
+     */
+    public function month(): CarbonImmutable
+    {
+        return WorkRecordDisplay::parseMonth($this->route('month')) ?? abort(404);
+    }
+
+    /**
+     * ルートの契約（無ければ 404）。判定に使う列だけを読む
+     */
+    public function contract(): Contract
+    {
+        return $this->contract ??= Contract::query()->whereKey($this->route('contract'))->firstOrFail(['id', 'engineer_id', 'contract_party_type']);
+    }
+
+    /**
+     * @return array<string, list<string|Closure(string, mixed, Closure): void>>
+     */
+    public function rules(): array
+    {
+        return [
+            'file' => ['bail', 'required', 'file', 'max:'.WorkReportFile::MAX_KILOBYTES, function (string $attribute, mixed $value, Closure $fail): void {
+                $this->upload = $value instanceof UploadedFile ? WorkReportUpload::check($value) : null;
+
+                if ($this->upload === null) {
+                    $fail(self::UNSUPPORTED);
+                }
+            }],
+            'hours' => ['bail', 'required', 'integer', 'min:0', 'max:'.SubmitWorkReportWithFile::maxHours($this->month())],
+            'minutes' => ['bail', 'required', 'integer', 'min:0', 'max:59'],
+        ];
+    }
+
+    /**
+     * 種類を確かめたファイル（検査を通った後に呼ぶ）
+     */
+    public function upload(): WorkReportUpload
+    {
+        return $this->upload ?? throw new LogicException('入力の検査を通る前に、ファイルを取り出した');
+    }
+
+    /**
+     * 手で入れた合計（分）
+     */
+    public function totalMinutes(): int
+    {
+        return $this->integer('hours') * 60 + $this->integer('minutes');
+    }
+
+    /**
+     * 画面を開いた時点の記録と報告。欄が無いか文字列でなければ空文字（今の値と必ず違うので、操作が拒否する）
+     */
+    public function openedKey(): string
+    {
+        $value = $this->input(self::OPENED_KEY);
+
+        return is_string($value) ? $value : '';
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        $size = '1つ '.intdiv(WorkReportFile::MAX_KILOBYTES, 1024).'MB までのファイルを1つ選んでください。';
+
+        return [
+            'file.required' => ':attributeを選んでください。',
+            'file.file' => $size,
+            'file.uploaded' => ':attributeを受け取れませんでした。'.$size,
+            'file.max' => ':attributeが大きすぎます。'.$size,
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'file' => '現場指定のファイル',
+            'hours' => '報告の合計（時間）',
+            'minutes' => '報告の合計（分）',
+        ];
+    }
+
+    /**
+     * 欄の誤りのときは、送り元の URL を見ずに入力の画面へ戻す
+     */
+    protected function getRedirectUrl(): string
+    {
+        return route('engineer.contracts.work-report-files.create', [$this->contract(), WorkRecordDisplay::monthValue($this->month())]);
+    }
+}

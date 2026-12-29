@@ -630,12 +630,12 @@ test('[U1-9] 読み込んだ後に契約のエンジニアが替わっていた�
         ->and(clientReportState($report))->toBe($before);
 });
 
-test('[U1-9] 履歴の列は、コメントのほかはすべて必須で、履歴のある報告と行った人は消せず、履歴の列は一括代入できない', function () {
+test('[U1-9] 履歴の列は、コメントと、現場指定のファイル（ExecPlan 022）のほかはすべて必須で、履歴のある報告と行った人は消せず、履歴の列は一括代入できない', function () {
     $event = WorkReportEvent::factory()->createOne()->refresh();
     $columns = array_column(Schema::getColumns('work_report_events'), 'nullable', 'name');
 
     expect(array_keys($columns, false, true))->toEqualCanonicalizing(['id', 'work_report_id', 'type', 'acted_by_user_id', 'total_minutes', 'occurred_at'])
-        ->and(array_keys($columns, true, true))->toBe(['comment'])
+        ->and(array_keys($columns, true, true))->toBe(['comment', 'work_report_file_id'])
         ->and(fn () => DB::table('work_reports')->where('id', $event->work_report_id)->delete())->toThrow(QueryException::class, 'work_report_events')
         ->and(fn () => DB::table('users')->where('id', $event->acted_by_user_id)->delete())->toThrow(QueryException::class, 'work_report_events');
     foreach (array_keys($event->getAttributes()) as $column) {

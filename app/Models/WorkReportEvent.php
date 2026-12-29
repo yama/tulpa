@@ -51,6 +51,16 @@ class WorkReportEvent extends Model
     }
 
     /**
+     * その提出に使った現場指定のファイル（稼働記録の和での提出と、差戻し・確認には無い。ExecPlan 022 U1）
+     *
+     * @return BelongsTo<WorkReportFile, $this>
+     */
+    public function file(): BelongsTo
+    {
+        return $this->belongsTo(WorkReportFile::class, 'work_report_file_id');
+    }
+
+    /**
      * エージェント用の画面に出す履歴を、行った人の氏名と一緒に、新しい順に読む（ExecPlan 017 U3）。クライアント担当者とエンジニアの画面では使わない
      *
      * @param  Builder<self>  $query

@@ -7,6 +7,7 @@ use App\Exceptions\WorkRecordOverlapException;
 use App\Exceptions\WorkRecordRuleViolationException;
 use App\Models\Contract;
 use App\Models\WorkRecord;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use LogicException;
@@ -133,6 +134,16 @@ final class WorkRecordDisplay
     public static function monthValue(CarbonInterface $date): string
     {
         return $date->format('Y-m');
+    }
+
+    /**
+     * monthValue() の形の年月の1日。年月の形でない値（空・配列・null を含む）は null
+     */
+    public static function parseMonth(mixed $value): ?CarbonImmutable
+    {
+        return is_string($value) && preg_match('/\A[1-9]\d{3}-(0[1-9]|1[0-2])\z/', $value) === 1
+            ? CarbonImmutable::parse($value.'-01')
+            : null;
     }
 
     /**

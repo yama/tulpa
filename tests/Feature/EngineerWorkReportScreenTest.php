@@ -587,11 +587,11 @@ test('[016] 報告の画面と契約の詳細は、契約の判定・記録・�
         ->and($levels)->toEqual(['contracts' => $outside + 1, 'work_records' => $outside + 1, 'work_reports' => $outside + 1]);
 })->with(['報告の画面' => ['report'], '契約の詳細' => ['contract']]);
 
-test('[U1-9] work_reports の列は、この計画で書く値だけで、作成と更新の日時のほかはすべて必須', function () {
+test('[U1-9] work_reports の列は、この計画で書く値だけで、作成と更新の日時と、現場指定のファイル（ExecPlan 022）のほかはすべて必須', function () {
     $columns = array_column(Schema::getColumns('work_reports'), 'nullable', 'name');
 
     expect(array_keys($columns, false, true))->toEqualCanonicalizing(['id', 'contract_id', 'target_month', 'status', 'total_minutes', 'submitted_at'])
-        ->and(array_keys($columns, true, true))->toEqualCanonicalizing(['created_at', 'updated_at']);
+        ->and(array_keys($columns, true, true))->toEqualCanonicalizing(['created_at', 'updated_at', 'work_report_file_id']);
 });
 
 test('[U1-9] 報告を後から更新しても提出日時は変わらず、報告のある契約は消せず、報告の列は一括代入できない', function () {
