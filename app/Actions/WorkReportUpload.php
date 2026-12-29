@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\Enums\WorkReportFileType;
+use App\Exceptions\WorkReportFileMacroException;
 use App\Exceptions\WorkReportFileNotStoredException;
 use App\Models\WorkReportFile;
 use Illuminate\Http\UploadedFile;
@@ -23,6 +24,11 @@ final readonly class WorkReportUpload
     /** 表示する名前の文字数の上限（work_report_files.name の長さ） */
     private const NAME_MAX = 255;
 
+    /** マクロの部品の名前（小文字）。VBA の本体と、Excel 4.0 のマクロのシートを入れるディレクトリ */
+    private const VBA_PROJECT = 'xl/vbaproject.bin';
+
+    private const MACRO_SHEETS = 'xl/macrosheets/';
+
     private function __construct(
         private UploadedFile $file,
         public string $name,
@@ -30,14 +36,40 @@ final readonly class WorkReportUpload
     ) {}
 
     /**
-     * 種類を確かめる。受け付けない種類なら null。中身は PHP の fileinfo が見分ける（UploadedFile::getMimeType()）
+     * 種類を確かめる。受け付けない種類なら null。中身は PHP の fileinfo が見分ける（UploadedFile::getMimeType()）。
+     * クライアント担当者にそのまま渡すので、名前を .xlsx に変えたマクロ付きの Excel も見分ける（ExecPlan 025 U3）。中の部品を確かめられない Excel
+     * （壊れた・暗号化した zip）は、マクロが無いと言えないので、受け付けない種類とする
+     *
+     * @throws WorkReportFileMacroException Excel に、マクロの部品がある
      */
     public static function check(UploadedFile $file): ?self
     {
         $name = self::displayName($file->getClientOriginalName());
         $type = WorkReportFileType::detect(pathinfo($name, PATHINFO_EXTENSION), $file->getMimeType());
 
+        if ($type === WorkReportFileType::Xlsx) {
+            $parts = ZipPartNames::read($file->getPathname());
+
+            if ($parts === null) {
+                return null;
+            }
+
+            if (array_filter($parts, self::isMacro(...)) !== []) {
+                throw new WorkReportFileMacroException;
+            }
+        }
+
         return $type === null ? null : new self($file, $name, $type);
+    }
+
+    /**
+     * マクロの部品の名前か。大文字と小文字・区切りの向き・先頭の区切りの違いは、Excel が同じ部品として開きうるので、区別しない
+     */
+    private static function isMacro(string $part): bool
+    {
+        $name = ltrim(strtolower(str_replace('\\', '/', $part)), '/');
+
+        return $name === self::VBA_PROJECT || (str_starts_with($name, self::MACRO_SHEETS) && $name !== self::MACRO_SHEETS);
     }
 
     /**

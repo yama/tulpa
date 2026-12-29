@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\WorkRecord;
 use App\Models\WorkReport;
 use App\Models\WorkReportFile;
+use App\View\WorkReportDisplay;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -276,6 +277,12 @@ test('[U2-4] 初めから稼働記録の和だけで出した月には、提出�
         WorkReport::query()->sole()->forceFill(['status' => $status])->save();
         $assertAbsent();
     }
+});
+
+test('[U2-4] 下書きの報告がファイルを指していたら、差戻しの文を出さずに失敗する（行は提出のときに作るので、起こらない）', function () {
+    $report = WorkReport::factory()->createOne()->forceFill(['status' => WorkReportStatus::Draft, 'work_report_file_id' => WorkReportFile::factory()->createOne()->id]);
+
+    expect(fn () => WorkReportDisplay::clientFileAccess($report))->toThrow(LogicException::class, 'ファイルを指している');
 });
 
 test('[U2-5] エージェントが別のファイルに気づいて差し戻すと、担当者は取り出せなくなる。そのコメントは担当者に出ない', function () {
