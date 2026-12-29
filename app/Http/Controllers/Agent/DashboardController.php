@@ -2,20 +2,38 @@
 
 namespace App\Http\Controllers\Agent;
 
+use App\Actions\RegisterEngineerLead;
 use App\Http\Controllers\Controller;
+use App\Models\EngineerLead;
 use App\Models\WorkReport;
+use App\Services\EngineerRegistrationSettings;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 /**
- * エージェントとオーナーの入口（ExecPlan 017 U3。requirements.md「5.3.1」）。確認待ちの稼働報告を、提出の古い順に出す
+ * エージェントとオーナーの入口（requirements.md「5.3.1」、ui-and-screen-design.md「3.2」）。対応が要るものだけを出す。
+ * 確認待ちの稼働報告を提出の古い順に（ExecPlan 017 U3）、初回連絡が未実施の見込みエンジニアを登録の古い順に LEADS_SHOWN 人まで出し、
+ * 登録フォームの受付が全体の上限で止まっていれば知らせる（ExecPlan 028 U3）
  */
 final class DashboardController extends Controller
 {
-    public function __invoke(): View
+    /** 初回連絡が未実施の人を並べる上限（残りの人数は、全員の数で分かる） */
+    public const LEADS_SHOWN = 20;
+
+    public function __invoke(EngineerRegistrationSettings $registrationSettings): View
     {
         Gate::authorize('viewAny', WorkReport::class);
+        Gate::authorize('viewAny', EngineerLead::class);
 
-        return view('agent.dashboard', ['waiting' => WorkReport::query()->waitingOnAgentDashboard()->get()]);
+        return view('agent.dashboard', [
+            'waiting' => WorkReport::query()->waitingOnAgentDashboard()->get(),
+            'leads' => EngineerLead::query()->awaitingFirstContact()
+                ->with(['assignedAgent' => fn ($query) => $query->select(['id', 'name'])])
+                ->orderBy('created_at')->orderBy('id')
+                ->limit(self::LEADS_SHOWN)
+                ->get(['id', 'name', 'created_at', 'assigned_agent_id']),
+            'leadCount' => EngineerLead::query()->awaitingFirstContact()->count(),
+            'isRegistrationFull' => $registrationSettings->isOpen() && RegisterEngineerLead::hasReachedDailyLimit(),
+        ]);
     }
 }

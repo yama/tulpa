@@ -1,13 +1,22 @@
 {{--
-    エージェントとオーナーの入口（requirements.md「5.3.1」、ui-and-screen-design.md「3.2」）。対応が要るものだけを出す。今は確認待ちの稼働報告を、
-    提出の古い順に出す（ExecPlan 017 U3。初回連絡の項目は M3）。1件も無ければ「今日は対応不要です」だけを出す
+    エージェントとオーナーの入口（requirements.md「5.3.1」、ui-and-screen-design.md「3.2」）。対応が要るものだけを出す。確認待ちの稼働報告を
+    提出の古い順に（ExecPlan 017 U3）、初回連絡が未実施の登録者を登録の古い順に、受付が上限で止まっていればそのことを出す（ExecPlan 028 U3）。
+    どれも無ければ「今日は対応不要です」だけを出す
 --}}
+@use('App\Actions\RegisterEngineerLead')
+@use('App\View\EngineerLeadDisplay')
 @use('App\View\WorkRecordDisplay')
 <x-layouts::app title="ダッシュボード">
     <x-page heading="ダッシュボード">
-        @if ($waiting->isEmpty())
+        @if ($waiting->isEmpty() && $leads->isEmpty() && ! $isRegistrationFull)
             <x-empty-state>今日は対応不要です</x-empty-state>
-        @else
+        @endif
+        @if ($isRegistrationFull)
+            <x-section heading="登録フォームの受付">
+                <p>受付が止まっています。直近の24時間の登録が、上限の{{ RegisterEngineerLead::DAILY_LIMIT }}件に達しました。{{ RegisterEngineerLead::DAILY_LIMIT }}件より少なくなると、また受け付けます。</p>
+            </x-section>
+        @endif
+        @if ($waiting->isNotEmpty())
             <x-section heading="確認待ちの稼働報告">
                 <x-table wide :headings="['対象月', '案件', 'クライアント', 'エンジニア', '合計', '提出日時']">
                     @foreach ($waiting as $report)
@@ -18,6 +27,20 @@
                             <td>{{ $report->contract->engineer->user->name }}</td>
                             <td>{{ WorkRecordDisplay::duration($report->total_minutes) }}</td>
                             <td>{{ WorkRecordDisplay::dateTime($report->submitted_at) }}</td>
+                        </tr>
+                    @endforeach
+                </x-table>
+            </x-section>
+        @endif
+        @if ($leads->isNotEmpty())
+            <x-section heading="初回連絡が未実施の登録者">
+                <p>全部で{{ $leadCount }}人です。{{ $leadCount > $leads->count() ? "登録の古い順に{$leads->count()}人を出しています。" : '' }}<x-link :href="route('agent.engineers.index')">エンジニアの一覧を見る</x-link></p>
+                <x-table wide :headings="['氏名', '登録日時', '担当者']">
+                    @foreach ($leads as $lead)
+                        <tr>
+                            <td><x-link :href="route('agent.engineers.leads.show', $lead)">{{ $lead->name }}</x-link></td>
+                            <td>{{ EngineerLeadDisplay::dateTime($lead->created_at) }}</td>
+                            <td>{{ $lead->assignedAgent->name ?? EngineerLeadDisplay::UNASSIGNED }}</td>
                         </tr>
                     @endforeach
                 </x-table>

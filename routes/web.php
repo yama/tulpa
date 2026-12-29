@@ -8,7 +8,10 @@ use App\Http\Controllers\Agent\ContractTermsController;
 use App\Http\Controllers\Agent\DashboardController;
 use App\Http\Controllers\Agent\EngineerController;
 use App\Http\Controllers\Agent\EngineerInvitationController;
+use App\Http\Controllers\Agent\EngineerLeadAssigneeController;
 use App\Http\Controllers\Agent\EngineerLeadController;
+use App\Http\Controllers\Agent\EngineerLeadDeletionController;
+use App\Http\Controllers\Agent\EngineerLeadFirstContactController;
 use App\Http\Controllers\Agent\EngineerLeadInvitationController;
 use App\Http\Controllers\Agent\InvitationReissueController;
 use App\Http\Controllers\Agent\ProjectController;
@@ -35,6 +38,8 @@ use App\Http\Controllers\Engineer\WorkReportController;
 use App\Http\Controllers\Engineer\WorkReportDownloadController;
 use App\Http\Controllers\Engineer\WorkReportFileController;
 use App\Http\Controllers\Engineer\WorkStartController;
+use App\Http\Controllers\EngineerRegistrationController;
+use App\Http\Controllers\EngineerRegistrationReceivedController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\WebAppManifestController;
 use App\Http\Middleware\EnsureUserHasRole;
@@ -64,6 +69,14 @@ Route::middleware([
         Route::get('/invitations/{token}', [InvitationController::class, 'show'])->name('invitations.show');
         Route::post('/invitations/{token}', [InvitationController::class, 'store'])->name('invitations.store');
     });
+});
+
+// エンジニアの登録フォーム（ExecPlan 028 U2。access-control-and-roles.md「6.10」）。ログインの有無を問わず開け、設定で閉じている間は 404。
+// 入力の誤りで戻った画面に本人の入力が出るので、残させない指定をかける。URL は導入者が公開サイトに貼るので、公開した後に変えない
+Route::middleware($doNotStore)->group(function () {
+    Route::get('/engineer-registration', [EngineerRegistrationController::class, 'create'])->name('engineer-registration.create');
+    Route::post('/engineer-registration', [EngineerRegistrationController::class, 'store'])->name('engineer-registration.store');
+    Route::get('/engineer-registration/received', EngineerRegistrationReceivedController::class)->name('engineer-registration.received');
 });
 
 Route::middleware([
@@ -125,6 +138,14 @@ Route::middleware([
         Route::get('/agent/engineers', [EngineerController::class, 'index'])->name('agent.engineers.index');
         Route::get('/agent/engineers/{engineer}', [EngineerController::class, 'show'])->name('agent.engineers.show');
         Route::get('/agent/engineer-leads/{engineerLead}', [EngineerLeadController::class, 'show'])->name('agent.engineers.leads.show');
+        // 見込みエンジニアの担当者と、初回連絡の記録・修正・取り消し（ExecPlan 028 U3）。どれも見込みの update で判定する
+        Route::put('/agent/engineer-leads/{engineerLead}/assignee', [EngineerLeadAssigneeController::class, 'update'])->name('agent.engineers.leads.assignee.update');
+        Route::get('/agent/engineer-leads/{engineerLead}/first-contact', [EngineerLeadFirstContactController::class, 'edit'])->name('agent.engineers.leads.first-contact.edit');
+        Route::put('/agent/engineer-leads/{engineerLead}/first-contact', [EngineerLeadFirstContactController::class, 'update'])->name('agent.engineers.leads.first-contact.update');
+        Route::delete('/agent/engineer-leads/{engineerLead}/first-contact', [EngineerLeadFirstContactController::class, 'destroy'])->name('agent.engineers.leads.first-contact.destroy');
+        // 見込みエンジニアの削除（ExecPlan 028 U4）。確認の画面を挟む。どちらも見込みの delete で判定する
+        Route::get('/agent/engineer-leads/{engineerLead}/deletion', [EngineerLeadDeletionController::class, 'show'])->name('agent.engineers.leads.deletion.show');
+        Route::delete('/agent/engineer-leads/{engineerLead}/deletion', [EngineerLeadDeletionController::class, 'destroy'])->name('agent.engineers.leads.deletion.destroy');
 
         // エンジニアの招待（ExecPlan 023 U1）。登録リンクを送信への応答の画面に出すので、その URL を開き直しても入力の画面になるよう、同じ URI にする
         Route::get('/agent/engineers/invitations/create', [EngineerInvitationController::class, 'create'])->name('agent.engineers.invitations.create');
