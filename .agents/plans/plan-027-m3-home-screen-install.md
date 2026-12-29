@@ -1,6 +1,6 @@
 # Tulpa をスマホのホーム画面に置き、アプリのように開けるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Http/Controllers/`・`app/View/`・`docs/setup/installation.md`・`lang/`・`public/app-icons/`・`public/build/`・`public/favicon.ico`・`resources/icons/`・`resources/views/components/`・`resources/views/engineer/profile/`・`resources/views/errors/`・`resources/views/layouts/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Auth/`・`app/Http/Controllers/Client/`・`app/Http/Controllers/Engineer/`・`app/Http/Middleware/`・`app/Policies/`・`app/Providers/`・`bootstrap/`・`composer.json`・`composer.lock`・`config/`・`database/`・`docs/architecture/`・`docs/notes/`・`docs/requirements.md`・`package.json`・`package-lock.json`・`public/.htaccess`・`scripts/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Http/
 Milestone: M3
 Depends On: 007, 008, 018
 Approved: 2026-12-29 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -89,7 +89,7 @@ AI が決めてよいこと: アイコンの図柄と色、ファイルの名前
 
 - [x] U1: （2026-12-29 16:09 JST）マニフェストとアイコンを置き、ホーム画面に追加できるようにする。検証: `scripts/verify.sh` 全スイート通過（f88d433、dirty: false）。レビュー: 1回で合格（修正必須0、推奨1。URL の書き換えが要ることを U3 の導入手順に書く）
 - [x] U2: （2026-12-29 16:54 JST）画面を端末に残させず、ログアウトの後の「戻る」で前の人の画面を出さない。検証: `scripts/verify.sh` 全スイート通過（564ead1、dirty: false）。レビュー: 1回で合格（修正必須0、推奨3はこの記録で反映）
-- [ ] U3: エラーの画面から入口へ戻れるようにし、ホーム画面への追加の案内を置く
+- [x] U3: （2026-12-29 20:03 JST）エラーの画面から入口へ戻れるようにし、ホーム画面への追加の案内を置く。検証: `scripts/verify.sh` 全スイート通過（2e461a3 と、`main` を取り込んで仕上げた f8723b5。どちらも dirty: false）。レビュー: 1回で合格（修正必須0、推奨1は f8723b5 で反映）
 
 ## Surprises & Discoveries
 
@@ -97,6 +97,10 @@ AI が決めてよいこと: アイコンの図柄と色、ファイルの名前
   Evidence: U1 で `sail npm run build` の生成物の差分に出た。
 - Observation: `response()->download()` は既定で `public` を付け、`private, no-store` を渡しても `no-store, public` に変える。U2 の指定のグループの中に置けば `no-store, private` に直り、外に置くと直らない。`cache.headers` は、応答が自分で付けた `private` を消さない。
   Evidence: `tests/Feature/NoStoreTest.php` の取り出しの4通り（ccbcb2c）。
+- Observation: ビューの描画が失敗すると（例: `public/build/manifest.json` が無い配置）、Laravel は標準の英語の画面へ落とし、戻るリンクが無い。例外の文やパスは出ない。405 など、画面を作っていない番号も標準の画面のまま。
+  Evidence: U3 の独立レビュー（フレームワークの `renderHttpException` の読み取り）。
+- Observation: 存在しない URL の 404 は `web` のグループを通らず、セッションを始めない。エラーの画面の枠は、DB もセッションの保存先も読まない形にした。
+  Evidence: `tests/Feature/ErrorScreenTest.php`。
 
 ## Decision Log
 
@@ -144,7 +148,17 @@ AI が決めてよいこと: アイコンの図柄と色、ファイルの名前
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+2026-12-29 完了。スマホのホーム画面に Tulpa のアイコンを置ける。ログアウトの後に「戻る」を押しても、前の人の画面は出ない。エラーの画面（404・419・429・500・503）から、最初の画面へ戻れる。追加のしかたは「プロフィール」と導入ガイドにある。受け入れ条件は満たした。PR の CI は、この記録の時点では未確認で、マージの前に確かめる。
+
+残したこと:
+
+- 実際の端末で見ること（`docs/architecture/open-questions.md` 2.13 の「確かめ方」）。iPhone の「戻る」とログインの引き継ぎ、長い入力の途中での切り替え、追加のメニューの名前。HTTPS の検証用の環境が要る
+- 405 などの番号の画面は、標準のまま。困る場面が出たら、同じ枠（`layouts/error`）で足す
+
+学び:
+
+- 1つの計画が画面の残し方を変えると、ほかの計画のテストの前提（「戻る」で前の画面が出る）が変わる。守る検査を残して、前提だけを直す
+- 了承を聞く前に、変える範囲と弱さを本文で見せる。質問の文と選択肢の説明だけでは足りず、聞き直しになった
 
 ## Context and Orientation
 
