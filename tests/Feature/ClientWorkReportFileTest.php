@@ -280,7 +280,7 @@ test('[U1-3] 取り出せる状態は提出済みと確認済みだけで、ど�
     expect($available)->toBe([WorkReportStatus::Submitted, WorkReportStatus::Confirmed]);
 });
 
-test('[U1-4] 404 の本文は、他社の報告・無い報告・差戻しの報告・ファイルの無い報告で同じで、ファイルの名前は出ない', function (bool $json) {
+test('[U1-4] 404 の本文とヘッダーは、他社の報告・無い報告・差戻しの報告・ファイルの無い報告で同じで、ファイルの名前は出ない', function (bool $json) {
     config(['app.debug' => false]);
     $a = clientFileContract();
     $c = clientFileContract('案件C', $a);
@@ -292,6 +292,7 @@ test('[U1-4] 404 の本文は、他社の報告・無い報告・差戻しの報
     actingAs(clientFileP($a));
 
     $bodies = [];
+    $headers = [];
     foreach ([
         '他社' => clientFileReport($other),
         '無い' => clientFileReport($other)->id + 1000,
@@ -301,10 +302,14 @@ test('[U1-4] 404 の本文は、他社の報告・無い報告・差戻しの報
         $url = clientFileUrl($report);
         $response = ($json ? getJson($url) : get($url))->assertNotFound();
         $bodies[$name] = (string) $response->getContent();
+        // 毎回変わるもの（日時と、暗号化したクッキー）は除く
+        $headers[$name] = array_diff_key($response->headers->all(), ['date' => true, 'set-cookie' => true]);
         expect($bodies[$name])->not->toContain('名前の目印')
             ->and($response->headers->get('Content-Disposition'))->toBeNull();
     }
-    expect(array_unique($bodies))->toHaveCount(1)
+    expect(array_unique($headers, SORT_REGULAR))->toHaveCount(1)
+        ->and($headers['無い'])->toHaveKeys(['content-type', 'cache-control'])
+        ->and(array_unique($bodies))->toHaveCount(1)
         ->and($bodies['無い'])->toContain($json ? 'message' : 'ページが無いか、開けないページです。');
 })->with(['画面' => [false], 'JSON' => [true]]);
 

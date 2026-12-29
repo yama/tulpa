@@ -6,6 +6,7 @@ use App\Actions\WorkReportFileDownload;
 use App\Http\Controllers\Controller;
 use App\Models\WorkReport;
 use Illuminate\Support\Facades\Gate;
+use LogicException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -21,8 +22,8 @@ final class WorkReportDownloadController extends Controller
     {
         $report = WorkReport::query()->withClientNames()->addSelect('work_reports.work_report_file_id')->find($workReport);
         abort_if($report === null || Gate::denies('downloadFile', $report), 404);
-        $file = $report->load('file:id,name,path,type,size')->file;
-        abort_if($file === null, 404);
+        // 外部キーがあり、Policy も通ったので、ファイルの行は必ずある
+        $file = $report->load('file:id,name,path,type,size')->file ?? throw new LogicException("稼働報告 {$report->id} のファイルの行が無い");
 
         return WorkReportFileDownload::response($report, $file);
     }

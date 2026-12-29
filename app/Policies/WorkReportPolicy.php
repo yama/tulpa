@@ -3,7 +3,6 @@
 namespace App\Policies;
 
 use App\Enums\UserRole;
-use App\Enums\WorkReportStatus;
 use App\Models\Contract;
 use App\Models\User;
 use App\Models\WorkReport;
@@ -56,18 +55,13 @@ class WorkReportPolicy
 
     /**
      * クライアント担当者が、今の提出の現場指定のファイルを取り出す（work-record-and-report-design.md「7」）。画面に名前とリンクを出すかも、これで決める。
-     * 差戻しの間も、報告は前の提出のファイルを指したままなので、状態を見る。間違ったファイルを見せるのを止める手段は、差戻しだけ
+     * 渡せる状態と、ファイルがあるかは WorkReport::isFileAvailableToClient が決める（エンジニアとエージェントの画面の文も、同じもので決める）
      *
      * @param  WorkReport  $report  WorkReport::withClientNames と work_report_file_id を読んだもの
      */
     public function downloadFile(User $user, WorkReport $report): Response
     {
-        $isAvailable = match ($report->status) {
-            WorkReportStatus::Submitted, WorkReportStatus::Confirmed => true,
-            WorkReportStatus::Draft, WorkReportStatus::Returned => false,
-        };
-
-        return $isAvailable && $report->work_report_file_id !== null
+        return $report->isFileAvailableToClient()
             ? self::onlyOwnCompany($user, $report)
             : Response::denyAsNotFound();
     }
