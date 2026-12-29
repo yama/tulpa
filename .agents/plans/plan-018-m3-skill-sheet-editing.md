@@ -1,6 +1,6 @@
 # エンジニアが自分のスキルシートを登録・編集できるようにする
 
-Status: todo
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/Controllers/Engineer/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/SkillSheetPolicy.php`・`app/Policies/EngineerDataPolicy.php`・`app/View/`・`resources/views/`・`public/build/`・`routes/web.php`・`lang/`・`tests/`
 Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config/`・`bootstrap/`・`database/`・`app/Http/Middleware/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Auth/`・`app/Providers/`・`resources/views/agent/`・`composer.json`・`composer.lock`・`package.json`・`package-lock.json`
@@ -8,7 +8,7 @@ Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config
 Milestone: M3
 Depends On: 009, 011
 Approved: 2026-12-28 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -86,13 +86,20 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Progress
 
-- [ ] U1: エンジニアが「プロフィール」で自分のスキルシートを見て、まだ無ければ登録できる
-- [ ] U2: エンジニアが自分のスキルシートを直せる。別の画面の変更は上書きしない
-- [ ] U3: 登録・編集・エージェントの閲覧を、狭い画面のブラウザで通す
+- [x] U1: （2026-12-28 01:23 JST）エンジニアが「プロフィール」で自分のスキルシートを見て、まだ無ければ登録できる。検証: `scripts/verify.sh` 全スイート通過（17fb780、dirty: false）。レビュー: 1回目で合格（修正必須0件・推奨1件。登録の画面を出し直す条件を絞る件は、同じ画面を広げる U2 で直す）。
+- [x] U2: （2026-12-28 01:56 JST）エンジニアが自分のスキルシートを直せる。別の画面の変更は上書きしない。U1 の推奨1件も直した。検証: `scripts/verify.sh` 全スイート通過（1f2b8b9、dirty: false）。レビュー: 1回目で合格（修正必須0件・推奨1件。ブラウザの入力の復元の件は U3 で直して確かめる）。
+- [x] U3: （2026-12-28 02:43 JST）登録・編集・エージェントの閲覧を、狭い画面のブラウザで通す。U2 の推奨1件も直した。検証: `scripts/verify.sh` 全スイート通過（ec19b25、dirty: false）。レビュー: 1回目で合格（e09e35d。修正必須0件・推奨1件。推奨のテストは ec19b25 で足した）。
 
 ## Surprises & Discoveries
 
-（実装中に書く）
+- Observation: ルート名 `engineer.profile` のままでは、登録の画面で「プロフィール」が現在地にならない。`engineer.profile.index` に変えた。パスと開けるロールは同じ。
+  Evidence: `app/View/Navigation.php` の現在地の判定は、`.index` を除いた接頭辞で決まる。`tests/Feature/NavigationTest.php` に登録の画面の期待を足した。
+- Observation: 書きかけのまま再読み込みすると、ブラウザが入力欄の文だけを戻し、隠し欄は今の内容の値になりうる。そのまま保存すると、別の画面の変更を見せないまま上書きする。実際のブラウザでは未確認。U3 で `autocomplete="off"` を付け、ブラウザテストで確かめる。稼働記録の修正の画面にも同じ形の隠し欄があるが、この計画の範囲の外なので直さない。
+  Evidence: U2 の実装役の申告と単位レビュー。
+- Observation: 空白の無い長い値で、狭い画面が横にはみ出した。共通の部品 `x-description-list` が狭い画面の列を指定しておらず、値の幅まで列が広がっていた。部品を直したので、同じ部品を使うほかの詳細の画面にも効く。
+  Evidence: `tests/Browser/SkillSheetJourneyTest.php` の長い英数字のテスト。
+- Observation: 上の再読み込みの上書きは、Firefox で再現した（Chromium では起きない）。`autocomplete="off"` で起きなくなった。代わりに、書きかけの文は再読み込みで消える。「戻る」では、どちらのブラウザでも保存が拒否される。
+  Evidence: U3 の実装役が両方のブラウザで確かめた。検証の環境は Chromium だけなので、属性は `EngineerProfileScreenTest` が見る。
 
 ## Decision Log
 
@@ -110,10 +117,27 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - Decision: 着手の了承を転記する。
   Rationale: 2026-12-28 に、内容（エンジニア本人がプロフィール画面で自分のスキルシートを登録・編集できるようにするだけ）を示し、強度が重要か厳格かは未定と断って選択肢で聞き、メンテナが「厳格でも了承」を選んだ。条件は、独立レビューの合格と、内容がこの範囲を超えないこと。
   Date/Author: 2026-12-28 AI（メンテナの指示で転記）
+- Decision: 登録済みのエンジニアが登録の画面を開いたら「プロフィール」へ送る。別の画面の登録で拒否された直後だけは、登録済みの内容と、送った文の入った入力欄を並べる。
+  Rationale: 登録は1人1件なので、登録済みの人に空の登録の画面を見せない。拒否された人の入力した文は失わせない（`ui-and-screen-design.md` 3.1）。
+  Date/Author: 2026-12-28 AI（U1 の実装）
+- Decision: スキルシートの編集は、閲覧できるオーナーとエージェントも含めて、本人以外を 404 にする。
+  Rationale: `access-control-and-roles.md`「6.4」の「他人のデータは 404」に従い、本人だけが直せる稼働記録の Policy と揃える。画面のルートでは、ほかのロールは Middleware が先に 403 にする。
+  Date/Author: 2026-12-28 AI（U2 の実装）
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+2026-12-28 完了。エンジニアは「プロフィール」で自分のスキルシートを登録し、直せる。エージェントとオーナーは、エンジニアの詳細で直した内容を読める。別の画面で先に保存された内容は、気づかずに上書きしない。3単位とも、独立レビューは1回目で合格した。
+
+残したこと:
+
+- 稼働記録の修正の画面にも同じ形の隠し欄があり、Firefox の再読み込みで同じ上書きが起きうる（未確認）。別の作業で確かめて直す
+- 仮決め（`open-questions.md` 2.4）を、動く画面で人に確かめてもらう。書きかけの文が再読み込みで消えることも伝える
+- 過去の稼働実績の自動の蓄積（要件 4.5.3）は、どのフェーズで作るかが未定
+
+学び:
+
+- 「画面を開いた時点の内容」を隠し欄で送って比べる作りは、ブラウザが入力欄だけを復元すると破れる。Chromium だけの検証では見つからず、レビューの指摘から Firefox で試して分かった
+- 空白の無い長い値を入れるブラウザテストが、共通の部品の不具合を見つけた。詳細の画面を足すときにも同じ検査が要る
 
 ## Context and Orientation
 

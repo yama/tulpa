@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\UserRole;
 use App\Models\User;
 use Tests\Support\PageHeading;
 
@@ -33,18 +32,12 @@ test('ログインの入力の誤りは、1回ずつ、その入力欄に結び�
     }
 });
 
-// エンジニアのホーム（/engineer）の見出しと <title> は EngineerHomeScreenTest（ExecPlan 013 U3）、
+// 入口と行き先の画面の見出しと <title> は、それぞれの画面のテストが見る。
+// エンジニアのホーム（/engineer）は EngineerHomeScreenTest（ExecPlan 013 U3）、
 // 「稼働」（/engineer/work-records）は EngineerWorkRecordScreenTest（ExecPlan 015 U1）、
+// 「プロフィール」（/engineer/profile）は EngineerProfileScreenTest（ExecPlan 018 U1）、
 // クライアント担当者の入口（/client）は ClientWorkReportScreenTest（ExecPlan 017 U1）、
 // エージェントとオーナーの入口（/agent）は AgentWorkReportScreenTest（ExecPlan 017 U3）
-test('入口と行き先の画面は、見出しと「準備中」を出す', function (UserRole $role, string $path, string $heading) {
-    $html = (string) actingAs(User::factory()->makeOne(['role' => $role]))->get($path)->assertOk()->assertSee('準備中')->getContent();
-
-    PageHeading::assertOne($html, $heading);
-    expect($html)->toContain("<title>{$heading}</title>");
-})->with([
-    [UserRole::Engineer, '/engineer/profile', 'プロフィール'],
-]);
 
 test('403 の画面は、見出しと、自分の入口へ戻るリンクを出す', function () {
     $html = (string) actingAs(User::factory()->engineer()->makeOne())->get('/agent')->assertForbidden()

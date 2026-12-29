@@ -27,6 +27,9 @@ class WorkRecord extends Model
     /** @use HasFactory<WorkRecordFactory> */
     use HasFactory;
 
+    /** その日の終わり。作業終了の無い区間の終わりとみなす（23:59 の作業開始より後。'H:i:s' の文字列のまま比べる） */
+    private const END_OF_DAY = '24:00:00';
+
     /**
      * 区間を記録した契約
      *
@@ -92,6 +95,23 @@ class WorkRecord extends Model
     }
 
     /**
+     * 年間カレンダーで印を付ける日の区間に絞り、日付だけを1日1行で読む（work-record-and-report-design.md「6.3」。ExecPlan 019 U2）。
+     * 本人に見える契約（Contract::visibleToEngineer）の $year 年の区間で、作業終了の無い区間と契約の期間外になった区間も含む。
+     * 0分の区間（誤って足した区間を0分に直したもの。同「3.6」）は除く
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function markedOnAnnualCalendar(Builder $query, Engineer $engineer, int $year): void
+    {
+        $query->select('work_date')
+            ->distinct()
+            ->whereHas('contract', fn (Builder $contracts) => $contracts->visibleToEngineer($engineer))
+            ->whereBetween('work_date', ["{$year}-01-01", "{$year}-12-31"])
+            ->where(fn (Builder $marked) => $marked->inProgress()->orWhereColumn('end_time', '<>', 'start_time'));
+    }
+
+    /**
      * 1件の記録の画面（閉じる・見る・直す）に要る分だけを、契約と一緒に読む（ExecPlan 015 U2・U3）。契約は、WorkRecordPolicy が見る列と、期間・案件名・クライアント名だけ
      * （単価などの条件は読まない）
      *
@@ -121,6 +141,20 @@ class WorkRecord extends Model
     public function isInProgress(): bool
     {
         return $this->end_time === null;
+    }
+
+    /**
+     * 作業開始 $startTime・作業終了 $endTime（'H:i:s'。null なら作業終了の無い区間）の区間と、時間が重なるか（work-record-and-report-design.md「3.7」）。
+     * 端の時刻が同じだけの区間と、0 分の区間は重ならない。作業終了の無い区間は、その日の終わりまで続いているとみなす。
+     * 時刻だけを比べるので、同じ契約の同じ日の区間どうしかは、呼ぶ側が絞る
+     */
+    public function overlaps(string $startTime, ?string $endTime): bool
+    {
+        $thisEnd = $this->end_time ?? self::END_OF_DAY;
+        $otherEnd = $endTime ?? self::END_OF_DAY;
+
+        return $this->start_time < $thisEnd && $startTime < $otherEnd
+            && $this->start_time < $otherEnd && $startTime < $thisEnd;
     }
 
     /**

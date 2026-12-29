@@ -29,7 +29,7 @@ final class Navigation
                 ['label' => 'ホーム', 'route' => 'engineer.dashboard', 'icon' => 'home'],
                 ['label' => '稼働', 'route' => 'engineer.work-records.index', 'icon' => 'clock'],
                 ['label' => '契約', 'route' => 'engineer.contracts.index', 'icon' => 'document'],
-                ['label' => 'プロフィール', 'route' => 'engineer.profile', 'icon' => 'user'],
+                ['label' => 'プロフィール', 'route' => 'engineer.profile.index', 'icon' => 'user'],
             ],
             UserRole::ClientContact => [],
         };
