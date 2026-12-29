@@ -4,8 +4,11 @@ use App\Http\Middleware\EnsureUserHasRole;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -25,7 +28,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureUserHasRole::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
-        );
+        $rendersJson = fn (Request $request): bool => $request->is('api/*') || $request->expectsJson();
+        $exceptions->shouldRenderJsonWhen($rendersJson);
+
+        // JSON の 404 は、どれも同じ文にする。既定では、無い番号はモデルのクラス名の入った文、開いてよくない番号は Not Found になり、
+        // その番号のものがあるかが漏れる（access-control-and-roles.md「6.4」）。Gate の 404 は NotFoundHttpException でないので、状態で見る
+        $exceptions->render(fn (HttpExceptionInterface $exception, Request $request): ?JsonResponse => $exception->getStatusCode() === Response::HTTP_NOT_FOUND
+            && $rendersJson($request) && config('app.debug') !== true
+                ? response()->json(['message' => 'Not Found'], Response::HTTP_NOT_FOUND, $exception->getHeaders(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)
+                : null);
     })->create();
