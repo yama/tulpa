@@ -40,6 +40,8 @@ class WorkReportFile extends Model
     {
         return [
             'type' => WorkReportFileType::class,
+            // DB の設定によっては文字列で届く。取り出しが、置かれた大きさと型まで比べる
+            'size' => 'integer',
         ];
     }
 }

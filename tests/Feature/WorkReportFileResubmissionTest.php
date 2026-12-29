@@ -10,6 +10,7 @@ use App\Enums\ContractPartyType;
 use App\Enums\UserRole;
 use App\Enums\WorkReportStatus;
 use App\Exceptions\WorkRecordRuleViolationException;
+use App\Exceptions\WorkReportFileNotStoredException;
 use App\Http\Requests\WorkReportFileRequest;
 use App\Models\Client;
 use App\Models\ClientContact;
@@ -22,6 +23,7 @@ use App\Models\WorkReport;
 use App\Models\WorkReportFile;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\NarrowSelect;
@@ -444,6 +446,28 @@ test('[U4-6] 古い画面からの送信と、受け付けないファイルで�
         ->and(refileFiles())->toBe([1, 1])
         ->and(get(route('engineer.contracts.work-reports.file', [$a, '2027-01']))->assertOk()->streamedContent())->toBe(refileContent('1.pdf'));
 })->with(['ファイルを選ぶ' => ['2.pdf'], 'ファイルを選ばない' => [null]]);
+
+test('[U4-6] 受け取りに失敗した差し替えと、ほかの名前の欄に付けたファイルは、前のファイルで通さずに拒否し、前の提出のファイルと合計が残る', function (string $field, int $error, string $message) {
+    [$a] = refileWorld();
+    refileSend($a, '1.pdf', '160', '30');
+    refileReturn($a);
+    refileLogin($a);
+    $before = refileState($a);
+    $file = $error === UPLOAD_ERR_OK ? WorkReportUploads::upload('2.pdf', refileContent('2.pdf')) : new UploadedFile('', '2.pdf', null, $error, true);
+
+    $html = (string) followingRedirects()->post(refileFormUrl($a), ['opened_records' => refileKey($a), 'hours' => '100', 'minutes' => '0', $field => $file])->assertOk()->getContent();
+
+    expect(refileErrors($html))->toBe([$message])
+        ->and(refileTexts($html, '//input[@name="hours"]/@value'))->toBe(['100'])
+        ->and(refileState($a))->toBe($before)
+        ->and(refileFiles())->toBe([1, 1])
+        ->and(get(route('engineer.contracts.work-reports.file', [$a, '2027-01']))->assertOk()->streamedContent())->toBe(refileContent('1.pdf'));
+})->with([
+    '大きすぎる' => ['file', UPLOAD_ERR_INI_SIZE, '現場指定のファイルを受け取れませんでした。1つ 5MB までのファイルを1つ選んでください。'],
+    '途中で切れた' => ['file', UPLOAD_ERR_PARTIAL, '現場指定のファイルを受け取れませんでした。1つ 5MB までのファイルを1つ選んでください。'],
+    'サーバーが書けない' => ['file', UPLOAD_ERR_CANT_WRITE, WorkReportFileNotStoredException::MESSAGE],
+    'ほかの名前の欄' => ['other', UPLOAD_ERR_OK, '1つ 5MB までのファイルを1つ選んでください。'],
+]);
 
 test('[U4-7] 月の全部が契約の期間の外になった、記録の無いファイルの報告は、確認が拒否される。差し戻せるが、出し直せず、ホームにも出ない', function () {
     [, $c] = refileWorld();

@@ -92,13 +92,6 @@ final class WorkReportFileRequest extends FormRequest
         return [
             // 差し戻された月では、前の提出がファイルなら、選ばずに送れる（前のファイルをそのまま使う。U4）
             'file' => ['bail', $this->hasPreviousFile() ? 'nullable' : 'required', 'file', 'max:'.app(WorkReportFileLimit::class)->kilobytes, function (string $attribute, mixed $value, Closure $fail): void {
-                // ほかの名前の欄に付けたファイルも数える（何も選ばれていない欄は null で届く）
-                if (count(array_filter(Arr::flatten($this->allFiles()), fn (mixed $file): bool => $file instanceof UploadedFile)) !== 1) {
-                    $fail($this->oneFile());
-
-                    return;
-                }
-
                 $this->upload = $value instanceof UploadedFile ? WorkReportUpload::check($value) : null;
 
                 if ($this->upload === null) {
@@ -161,6 +154,23 @@ final class WorkReportFileRequest extends FormRequest
             'file.uploaded' => $this->serverError() === null ? ':attributeを受け取れませんでした。'.$size : WorkReportFileNotStoredException::MESSAGE,
             'file.max' => ':attributeが大きすぎます。'.$size,
         ];
+    }
+
+    /**
+     * ほかの名前の欄に付けたファイルがあれば拒否する。file を選ばずに送れる月でも、黙って捨てずに伝えるよう、file の規則の外で数える
+     * （何も選ばれていない欄は null で届く）
+     *
+     * @return list<Closure(Validator): void>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $sent = count(array_filter(Arr::flatten($this->allFiles()), fn (mixed $file): bool => $file instanceof UploadedFile));
+
+            if ($sent > ($this->file('file') instanceof UploadedFile ? 1 : 0)) {
+                $validator->errors()->add('file', $this->oneFile());
+            }
+        }];
     }
 
     /**

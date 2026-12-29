@@ -323,6 +323,17 @@ test('[U3-5] 保存した場所にファイルが無いか、大きさが保存�
     '長い' => [DOWNLOAD_CONTENT.'x'],
 ]);
 
+test('[U3-5] DB が数を文字列で返す設定でも、ファイルの大きさは整数で読む', function () {
+    $id = WorkReportFile::factory()->createOne(['size' => 1024])->id;
+    DB::connection()->getPdo()->setAttribute(PDO::ATTR_STRINGIFY_FETCHES, true);
+    try {
+        expect(DB::table('work_report_files')->value('size'))->toBe('1024')
+            ->and(WorkReportFile::query()->findOrFail($id)->size)->toBe(1024);
+    } finally {
+        DB::connection()->getPdo()->setAttribute(PDO::ATTR_STRINGIFY_FETCHES, false);
+    }
+});
+
 test('[U3-6] エージェント用の画面に、報告の合計・稼働記録の合計・ファイルの名前が並び、履歴は提出ごとのファイルを出す。確認すると、手で入れた合計で確定する', function (UserRole $role) {
     [, $a] = downloadWorld();
     $old = downloadSubmit($a, '前.pdf');
