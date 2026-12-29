@@ -1,6 +1,6 @@
 # 登録フォームから入ったエンジニアに、担当者が気づいて初回連絡を記録できるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `.env.example`・`app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/`・`app/Http/Requests/`・`app/Models/EngineerLead.php`・`app/Policies/EngineerLeadPolicy.php`・`app/Services/`・`app/View/`・`config/engineer_registration.php`・`database/factories/`・`database/migrations/`・`database/seeders/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Models/User.php`・`app/Policies/EngineerDataPolicy.php`・`app/Providers/`・`bootstrap/`・`composer.json`・`composer.lock`・`docs/architecture/`・`docs/requirements.md`・`package.json`・`package-lock.json`・`resources/views/client/`・`resources/views/engineer/`・`scripts/`・`tests/Feature/UserRoleTest.php`
@@ -27,14 +27,14 @@ GitHub: 未同期
 
 - `AGENTS.md`、`docs/requirements.md`「3.3」「4.4」「5.3.1」「5.3.3」「6.5.4」「7.2」（フォームの項目、初回連絡、ダッシュボード、個人情報、モデルの属性）
 - `docs/architecture/access-control-and-roles.md`「4」「6.2」「6.4」「6.10」（見てよい人、応答、登録フォームの規則）
-- `docs/architecture/open-questions.md`「2.14」「2.14.1」（仮決め・受け入れる弱さ・判断待ち）
+- `docs/architecture/open-questions.md`「2.14」「7.25」（仮決め・受け入れる弱さ・決定）
 - `docs/architecture/data-model.md`「3.1」「4.3」「7.1」（見込みの責務、Enum の列の CHECK 制約）
 - `docs/architecture/ui-and-screen-design.md`「3.2」「4.2」（ダッシュボードに出す物）
 - `docs/architecture/hosting-and-operations-constraints.md`「2.3」「3.2」「3.4」（外部サービスと常駐なしで成り立たせる）
 - `docs/architecture/mvp-implementation-roadmap.md`「4.3」の M3 の分割案 7・11〜14
 - `docs/notes/legal-guardrails-for-outsourcing.md`「3.1」「3.4」（画面の用語と文）
 - ExecPlan 009・011・017・018・021 の `Outcomes & Retrospective`
-- 並行中の計画（`main` に未マージ）: ExecPlan 022〜027 のうち 023・026・027（同じファイルと規則に触れる所。`Interfaces and Dependencies`）
+- 並行中の計画: 023（実装中）と 026（未着手）。027 は完了して `main` に入った（同じファイルと規則に触れる所。`Interfaces and Dependencies`）
 
 ## Scope Boundary
 
@@ -52,13 +52,8 @@ GitHub: 未同期
 ## Open Questions Check
 
 - 2.14（`仮決め`）: このまま進め、画面ができたら人に確かめてもらう
-- 2.14.1（`未解決`）: 人の判断待ち。着手の了承と一緒に決める。受け入れ条件は、どれも推奨の案 A で書いた
-  1. 利用目的の文と、同意の取り方（B なら U2 の同意の条件を外す。C なら設定の項目が増える）
-  2. 見込みを消せる人（B なら U4 の権限の表が変わる。C なら U4 の削除をやめる）
-  3. 見込みの情報を持つ期間（A なら変わらない。B・C なら単位を足す）
-  4. メールの通知ができるまで、実際の受付に使ってよいか（A・B なら作る物は同じで、`docs/setup/` の案内だけが変わる。C なら計画を作り直す）
-
-決定を転記するとき（了承と同じ PR）: 2.14.1 を `解消済み` にし、`access-control-and-roles.md` 6.10 の「判断待ち」の文を直す。決めた利用目的の文を 6.10 に「利用目的の文」として書き、そこを正本にする（2.14.1 の文の案は、それまでの下書き）。推奨と違う案なら、6.10・2.14・`data-model.md` 3.1・ロードマップの 11〜14 と、上に書いた受け入れ条件も同じ PR で直す。`docs/architecture/` は実装の PR では `Excluded` のため。
+- 7.25（`解消済み`。元は 2.14.1）: 利用目的の文と必須の同意、消せる人（エージェントとオーナー）、持つ期間（手で消すだけ。リリースの前に決める）、実際の受付に使い始める時期（登録を知らせるメールの後）は、2026-12-29 にメンテナが決めた。どれも推奨の案 A で、受け入れ条件は変わらない。利用目的の文の正本は `access-control-and-roles.md`「6.10」
+- 7.26（`解消済み`）と 2.15（`仮決め`）: 本番は HTTPS を必須とする。登録フォームは、もともと本番では `https://` のときだけ開く条件なので変わらない
 
 ## Terminology Check
 
