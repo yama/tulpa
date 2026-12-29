@@ -60,7 +60,8 @@ function numberedRoutes(): array
 }
 
 /**
- * JSON を求めて送る。{…} に $values を入れ、無いものには無い番号を入れる
+ * JSON を求めて送る。{…} に $values を入れる。$values を渡さなければ、どれにも無い番号を入れる。
+ * 渡したのに足りない名前があれば失敗にする（黙って無い番号を入れると、無い番号どうしを比べて必ず一致する）
  *
  * @param  array<string, int|string>  $values
  * @return TestResponse<Response>
@@ -68,6 +69,11 @@ function numberedRoutes(): array
 function askJson(User $user, string $key, array $values = []): TestResponse
 {
     [$methods, $uri] = explode(' ', $key, 2);
+    preg_match_all('/\{(\w+)\}/', $uri, $names);
+    $lacking = array_diff($names[1], ['month'], array_keys($values));
+    if ($values !== [] && $lacking !== []) {
+        throw new LogicException("{$key}: numberedData() に ".implode('・', $lacking).' の番号が無い');
+    }
     $uri = (string) preg_replace_callback('/\{(\w+)\}/', fn (array $match): string => (string) ($values[$match[1]] ?? JSON_NOT_FOUND_MISSING[$match[1]] ?? JSON_NOT_FOUND_MISSING['']), $uri);
 
     // 前の要求で読んだ関連を持ち越さない
