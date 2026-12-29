@@ -43,12 +43,18 @@ class AppServiceProvider extends ServiceProvider
         Livewire::addPersistentMiddleware([EnsureUserHasRole::class]);
 
         // パスワードの条件（ExecPlan 007 U4）。最初のオーナー・招待・再設定で同じものを使う（access-control-and-roles.md「6.6」）。
-        // Password の max は文字数で数えるので、上限はバイト数で見る規則を足す
+        // Password の max は文字数で数えるので、上限はバイト数で見る規則を足す。NUL は bcrypt が受け付けず例外になるので、ここで断る（ExecPlan 023 U1）
         Password::defaults(fn (): Password => Password::min(self::PASSWORD_MIN_CHARACTERS)->rules([
             function (string $attribute, mixed $value, Closure $fail): void {
                 if (is_string($value) && strlen($value) > self::PASSWORD_MAX_BYTES) {
                     /** @var Closure(string): PotentiallyTranslatedString $fail */
                     $fail('validation.password_max_bytes')->translate(['max' => self::PASSWORD_MAX_BYTES]);
+                }
+            },
+            function (string $attribute, mixed $value, Closure $fail): void {
+                if (is_string($value) && str_contains($value, "\0")) {
+                    /** @var Closure(string): PotentiallyTranslatedString $fail */
+                    $fail('validation.password_nul')->translate();
                 }
             },
         ]));

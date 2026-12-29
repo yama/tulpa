@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Http\Controllers\Auth;
+
+use App\Actions\InvitationRules;
+use App\Actions\RegisterInvitedEngineer;
+use App\Exceptions\UnusableInvitationException;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\RegisterInvitedEngineerRequest;
+use App\View\Notice;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Response;
+use SensitiveParameter;
+
+/**
+ * 登録リンクの画面と、招待された本人の登録（ExecPlan 023 U1。access-control-and-roles.md「6.7」）
+ *
+ * - 開いただけでは招待は使われない
+ * - 使えないリンクは、どの操作でも UnusableInvitationException が同じ画面を返す
+ * - 登録の後は自動でログインさせず、ログイン画面へ送る
+ */
+final class InvitationController extends Controller
+{
+    public function show(#[SensitiveParameter] string $token): Response
+    {
+        return response()->view('auth.invitation', [
+            'invitation' => InvitationRules::usable($token),
+            'token' => $token,
+        ], headers: UnusableInvitationException::HEADERS);
+    }
+
+    public function store(RegisterInvitedEngineerRequest $request, RegisterInvitedEngineer $register, #[SensitiveParameter] string $token): RedirectResponse
+    {
+        $register->handle($token, $request->string('name')->value(), $request->string('password')->value());
+
+        return redirect()->route('login')
+            ->with(Notice::SESSION_KEY, '登録が済みました。メールアドレスと、決めたパスワードでログインしてください。');
+    }
+}
