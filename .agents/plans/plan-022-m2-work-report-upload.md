@@ -1,6 +1,6 @@
 # エンジニアが現場指定のファイルと手で入れた合計で稼働報告を出せるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Client/WorkReportController.php`・`app/Http/Controllers/Engineer/`・`app/Http/Requests/`・`app/Models/`・`app/View/`・`database/factories/`・`database/migrations/`・`docs/setup/installation.md`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Http/Controllers/Auth/`・`app/Http/Middleware/`・`app/Policies/`・`app/Providers/`・`bootstrap/`・`composer.json`・`composer.lock`・`config/`・`database/seeders/`・`docs/architecture/`・`docs/notes/`・`docs/requirements.md`・`package.json`・`package-lock.json`・`resources/views/client/`・`scripts/`
@@ -33,7 +33,7 @@ GitHub: 未同期
 - `docs/architecture/open-questions.md`「2.2」「2.3」「2.6」「2.7」「7.5」「7.17」「7.18」
 - `docs/notes/legal-guardrails-for-outsourcing.md`「2.4」「3.3」「4.1」
 - ロードマップ 4.2 の分割案 6 と、詳細化の条件（稼働記録が無い月・作業終了の無い記録が残る月・時間の重なりが残る月の扱い）。どれも設計書「7」で決め、条件はロードマップから消した
-- ExecPlan 014・015・016 の `Outcomes & Retrospective`。017 は完了して `main` に入った（PR #56、a33457b）。021 は計画だけ
+- ExecPlan 014・015・016 の `Outcomes & Retrospective`。017 は完了して `main` に入った（PR #56、a33457b）。018・019・021 も完了して `main` に入った。引き継ぐ学び: 同じ月の画面を2つ開いたときの上書きは、フォームの `autocomplete="off"` と版の照合で防ぐ（018・021）。操作は例外に材料を持たせ、画面の文は View の側が組む（021）。空白の無い長い値を入れるブラウザテストを、値を出す画面に足す（018）
 - Laravel 13 の公式文書（Validation の `mimes`・`extensions`・`File`、File Storage の `download`・`hashName`）と、PHP の公式文書（`upload_max_filesize`・`post_max_size` の既定値と、超えたときの動き）
 
 ## Scope Boundary
@@ -134,6 +134,10 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - Decision: 提出の単位を2つに分け、U1 にも、拡張子と中身の照合・大きさの上限・拒否のときに何も残さないことを入れる。
   Rationale: 1単位では条件が多すぎる。後の単位を待たずに、検査の無いファイルを受ける状態を作らない。
   Date/Author: 2026-12-28 AI（計画の独立レビュー）
+
+- Decision: 着手を了承する。
+  Rationale: 計画の直しの上限に達していて PR #63 では書けなかったので、着手のコミットで写す（元は PR #63 の 2026-12-28T16:14:10Z のコメント）。聞いた文は「計画 022（PR #63）の着手を了承する？」、答えは「了承する（推奨）」。条件は付いていない。見せたコミットは ed4d8bea8660800d7f98a4b9933b02e03f86f875。示した内容: 現場指定の PDF か Excel を1つ添え、合計を手で入れて報告を出せるようにする。強度は重要。変える範囲（稼働報告の処理・画面・ルート、エージェントとエンジニアの画面、DB、導入ガイド）、変えない範囲（Policy・Middleware・認証、設定、依存パッケージ、クライアント担当者の画面）、新しく見えるもの（エージェントとオーナーに、添えたファイルと、稼働記録の合計との比較）、仮決め（5MB まで、`.pdf` と `.xlsx` だけ、改名したマクロ付きは見分けない、差し替える前のファイルは本人に出さない）。示した文に無いもの: クライアント担当者側のコントローラーで「確認できるか」の判定を変えること、言語ファイルとテスト。
+  Date/Author: 2026-12-29 メンテナ（転記: AI）
 
 ## Outcomes & Retrospective
 
