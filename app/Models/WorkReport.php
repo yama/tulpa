@@ -76,7 +76,8 @@ class WorkReport extends Model
 
     /**
      * クライアント担当者の画面に出す分だけを読む（ExecPlan 017 U1。access-control-and-roles.md「4」の補足）。確認・差戻しの受け付けにも使う。契約は、
-     * WorkReportPolicy と操作が見る列だけ（単価などの条件は読まない）、案件は案件名、エンジニアは氏名だけ
+     * WorkReportPolicy と操作が見る列だけ（単価などの条件は読まない）、案件は案件名、エンジニアは氏名だけ。現場指定のファイルは、
+     * 一覧に出さないので読まない（詳細と取り出しが、work_report_file_id を足して読む。ExecPlan 025 U1）
      *
      * @param  Builder<self>  $query
      */

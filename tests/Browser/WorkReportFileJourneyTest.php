@@ -219,21 +219,22 @@ test('[U5] 狭い画面で、エンジニアがファイルと合計で提出し
     ], notice: "{$month}の稼働報告を提出しました");
     assertFileJourneyDownload($engineer, $xlsxName, $xlsx);
 
-    // クライアント担当者が確認する。ファイルと稼働記録の合計は出ない
+    // クライアント担当者が確認する。今のファイルの名前が出て（ExecPlan 025 U1）、稼働記録の合計は出ない
     travelTo(CarbonImmutable::today()->setTime(10, 0));
     $contact = loginOnFileJourney(DevelopmentClientSeeder::CLIENT_CONTACT_EMAIL, $dark);
     assertFileJourneyScreen($contact, '/client', '稼働報告');
     BrowserActions::press($contact, "main a:text-is(\"{$month}\")");
     $clientPath = '/client/work-reports/'.WorkReport::query()->sole()->id;
     $clientItems = fn (string $label): array => [
-        ['案件', $project], ['エンジニア', $engineerName], ['対象月', $month], ['状態', $label], ['月の合計', '158時間0分'], ['提出日時', $at('9:40')],
+        ['案件', $project], ['エンジニア', $engineerName], ['対象月', $month], ['状態', $label], ['月の合計', '158時間0分'],
+        ['現場指定のファイル', "{$xlsxName} 月の合計を確かめるためのファイルです。確定するのは、この画面の月の合計です。"], ['提出日時', $at('9:40')],
     ];
     assertFileJourneyScreen($contact, $clientPath, $heading, $clientItems('確認待ち'));
-    $contact->assertDontSee('ファイル');
+    $contact->assertDontSee($pdfName);
     assertFileJourneyAction($contact, '確認する');
     BrowserActions::press($contact, 'main button:text-is("確認する")');
     assertFileJourneyScreen($contact, $clientPath, $heading, $clientItems('確認済み'), notice: "{$month}の稼働報告を確認しました");
-    $contact->assertDontSee('ファイル');
+    $contact->assertDontSee($pdfName);
 
     // エージェントが、確認済みと、提出ごとの2つのファイルを見る
     BrowserActions::press($agent, 'main a:text-is("契約へ戻る")');

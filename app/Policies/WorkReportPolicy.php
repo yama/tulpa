@@ -3,19 +3,21 @@
 namespace App\Policies;
 
 use App\Enums\UserRole;
+use App\Enums\WorkReportStatus;
 use App\Models\Contract;
 use App\Models\User;
 use App\Models\WorkReport;
 use Illuminate\Auth\Access\Response;
 
 /**
- * 月次稼働報告を見て・提出し・確認してよい範囲（ExecPlan 016 U1、017 U1・U3。access-control-and-roles.md「4」「6.4」）。使う操作だけを書く（書かない操作は、Laravel がすべて拒否する）。
+ * 月次稼働報告を見て・提出し・確認してよい範囲（ExecPlan 016 U1、017 U1・U3、025 U1。access-control-and-roles.md「4」「6.4」）。使う操作だけを書く（書かない操作は、Laravel がすべて拒否する）。
  *
  * - viewAny は、会社を問わない一覧（ダッシュボードの確認待ち）。オーナーとエージェントだけ
  * - view・submit は契約で判定する（提出するまで報告の行が無い。Gate::authorize('view', [WorkReport::class, $contract])）。見るのは、
  *   エンジニア本人と、オーナー・エージェント。提出はエンジニア本人だけ
  * - viewSubmitted・review は報告で判定する（提出された報告だけが対象）。viewSubmitted はクライアント担当者の画面だけが使い、
  *   確認・差戻しは、クライアント担当者と、オーナー・エージェント
+ * - downloadFile は、クライアント担当者に現場指定のファイルを渡してよいか。viewSubmitted より狭い（差戻しの間は、画面は開けるがファイルは渡さない）
  * オーナーとエージェントに許すのは、エンジニアが当事者の組み合わせのすべての契約（agent_client には記録も報告も付かないので 404）
  */
 class WorkReportPolicy
@@ -50,6 +52,24 @@ class WorkReportPolicy
     public function viewSubmitted(User $user, WorkReport $report): Response
     {
         return self::onlyOwnCompany($user, $report);
+    }
+
+    /**
+     * クライアント担当者が、今の提出の現場指定のファイルを取り出す（work-record-and-report-design.md「7」）。画面に名前とリンクを出すかも、これで決める。
+     * 差戻しの間も、報告は前の提出のファイルを指したままなので、状態を見る。間違ったファイルを見せるのを止める手段は、差戻しだけ
+     *
+     * @param  WorkReport  $report  WorkReport::withClientNames と work_report_file_id を読んだもの
+     */
+    public function downloadFile(User $user, WorkReport $report): Response
+    {
+        $isAvailable = match ($report->status) {
+            WorkReportStatus::Submitted, WorkReportStatus::Confirmed => true,
+            WorkReportStatus::Draft, WorkReportStatus::Returned => false,
+        };
+
+        return $isAvailable && $report->work_report_file_id !== null
+            ? self::onlyOwnCompany($user, $report)
+            : Response::denyAsNotFound();
     }
 
     /**

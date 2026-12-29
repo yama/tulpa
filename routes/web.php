@@ -20,6 +20,7 @@ use App\Http\Controllers\Auth\InvitationController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Client\WorkReportConfirmController;
 use App\Http\Controllers\Client\WorkReportController as ClientWorkReportController;
+use App\Http\Controllers\Client\WorkReportDownloadController as ClientWorkReportDownloadController;
 use App\Http\Controllers\Client\WorkReportReturnController;
 use App\Http\Controllers\Engineer\AnnualCalendarController;
 use App\Http\Controllers\Engineer\ContractController as EngineerContractController;
@@ -182,6 +183,8 @@ Route::middleware([
         // 自社の案件の稼働報告の一覧・詳細と、確認・差戻し（ExecPlan 017 U1）。他社の報告は 404（WorkReportPolicy）
         Route::get('/client', [ClientWorkReportController::class, 'index'])->name('client.dashboard');
         Route::get('/client/work-reports/{workReport}', [ClientWorkReportController::class, 'show'])->whereNumber('workReport')->name('client.work-reports.show');
+        // 今の提出の現場指定のファイルの取り出し（ExecPlan 025 U1）。提出済みか確認済みの間だけ。どのファイルかは受け取らない
+        Route::get('/client/work-reports/{workReport}/file', ClientWorkReportDownloadController::class)->whereNumber('workReport')->name('client.work-reports.file');
         Route::post('/client/work-reports/{workReport}/confirm', WorkReportConfirmController::class)->whereNumber('workReport')->name('client.work-reports.confirm');
         Route::post('/client/work-reports/{workReport}/return', WorkReportReturnController::class)->whereNumber('workReport')->name('client.work-reports.return');
     });

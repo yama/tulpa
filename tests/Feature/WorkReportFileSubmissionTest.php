@@ -598,23 +598,29 @@ test('[U1-14] 記録の無いファイルの報告でも、確認済みの月に
         ->and($end('2027-01-31')->end_date->toDateString())->toBe('2027-01-31');
 });
 
-test('[U1-15] クライアント担当者の一覧と詳細に、合計は出て、ファイルの名前・ファイルがあること・稼働記録の合計は出ない', function () {
+// 詳細の画面のファイルの項目は、ExecPlan 025 U1 で足した
+test('[U1-15] クライアント担当者の一覧と詳細に、合計は出て、稼働記録の合計は出ない。ファイルの名前と取り出しのリンクは詳細に出て、一覧には、名前もファイルがあることも出ない', function () {
     [, $a, $c] = fileReportWorld();
     foreach ([$a, $c] as $contract) {
         fileReportSend($contract, input: ['hours' => '160', 'minutes' => '30', 'file' => WorkReportUploads::upload('名前の目印.pdf', WorkReportUploads::pdf())]);
     }
     actingAs(fileReportClientContact($a));
 
-    $pages = [fileReportHtml(route('client.dashboard'))];
+    $list = fileReportHtml(route('client.dashboard'));
+    $pages = [$list];
     foreach (WorkReport::query()->get() as $report) {
-        $pages[] = fileReportHtml(route('client.work-reports.show', $report));
+        $pages[] = $detail = fileReportHtml(route('client.work-reports.show', $report));
+        expect(fileReportTexts($detail, '//a[@href="'.route('client.work-reports.file', $report).'"]'))->toBe(['名前の目印.pdf']);
     }
     expect($pages)->toHaveCount(3);
     foreach ($pages as $html) {
         expect($html)->toContain('160時間30分');
-        foreach (['名前の目印', 'ファイル', '.pdf', 'PDF', WorkReportFile::DIRECTORY, '11時間30分', '690', '稼働記録の合計'] as $hidden) {
+        foreach ([WorkReportFile::DIRECTORY, '11時間30分', '690', '稼働記録の合計'] as $hidden) {
             expect($html)->not->toContain($hidden);
         }
+    }
+    foreach (['名前の目印', 'ファイル', '.pdf', 'PDF'] as $hidden) {
+        expect($list)->not->toContain($hidden);
     }
 });
 

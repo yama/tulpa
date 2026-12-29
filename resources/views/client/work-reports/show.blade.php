@@ -1,6 +1,8 @@
 {{--
     クライアント担当者が稼働報告1件を見て、確認するか、コメントを付けて差し戻す画面（ExecPlan 017 U1。work-record-and-report-design.md「5.5」「6.2」）。
-    日ごとの記録と契約の条件は出さない。期間外の記録があって確認できないときも、どの記録かは出さない。
+    現場指定のファイルは、取り出せるとき（canDownloadFile）だけ名前とリンクを出す。前の提出がファイルの差戻しの間（isFileWithheld）は、取り出せない
+    ことだけを出し、名前は出さない。稼働記録の和の報告では、ファイルに触れない（ExecPlan 025 U1。同「7」）。
+    日ごとの記録・稼働記録の合計・契約の条件は出さない。期間外の記録があって確認できないときも、どの記録かは出さない。
     コメントは自社の担当者が書いたものだけで、書いた人の氏名は出さない（access-control-and-roles.md「4」の補足）
 --}}
 @use('App\Actions\ConfirmWorkReport')
@@ -19,6 +21,14 @@
                 <x-description-list.item term="対象月">{{ WorkRecordDisplay::month($report->target_month) }}</x-description-list.item>
                 <x-description-list.item term="状態">{{ WorkReportDisplay::clientStatusLabel($report) }}</x-description-list.item>
                 <x-description-list.item term="月の合計">{{ WorkRecordDisplay::duration($report->total_minutes) }}</x-description-list.item>
+                @if ($canDownloadFile)
+                    <x-description-list.item term="現場指定のファイル">
+                        <p><x-link :href="route('client.work-reports.file', $report)">{{ $report->file->name }}</x-link></p>
+                        <p>月の合計を確かめるためのファイルです。確定するのは、この画面の月の合計です。</p>
+                    </x-description-list.item>
+                @elseif ($isFileWithheld)
+                    <x-description-list.item term="現場指定のファイル">稼働報告が出し直されるまで、取り出せません。</x-description-list.item>
+                @endif
                 <x-description-list.item term="提出日時">{{ WorkRecordDisplay::dateTime($report->submitted_at) }}</x-description-list.item>
             </x-description-list>
         </x-card>
