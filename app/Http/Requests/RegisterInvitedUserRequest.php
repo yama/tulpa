@@ -8,13 +8,13 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rules\Password;
 
 /**
- * 登録リンクから送る入力（ExecPlan 023 U1。access-control-and-roles.md「6.6」「6.7」）
+ * 登録リンクから送る入力。どの種類の招待も同じ（ExecPlan 023 U1。access-control-and-roles.md「6.6」「6.7」）
  *
  * - 使えないリンクかを、入力の検査の前に確かめる（使えないリンクの応答が、入力の誤りの有無で変わらないように）
- * - 受け取るのは氏名とパスワードだけ。ほかの値（role・email など）は送られても使わない
+ * - 受け取るのは氏名とパスワードだけ。ほかの値（role・email・client_id など）は送られても使わない
  * - パスワードは直前の入力に残らない（Laravel の例外の処理が password と password_confirmation を flash しない）
  */
-final class RegisterInvitedEngineerRequest extends FormRequest
+final class RegisterInvitedUserRequest extends FormRequest
 {
     /**
      * @throws UnusableInvitationException 使えないリンク

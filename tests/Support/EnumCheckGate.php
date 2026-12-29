@@ -20,13 +20,14 @@ use RuntimeException;
  * - 突き合わせ: 期待の式を使い捨ての表に同じ接続で張り、DB 自身が保存した文（MySQL と MariaDB で書式が違う）を読み、
  *   実 DB の制約の文と比べる。値の並びだけの違いで落ちないよう、文の中の文字列リテラルを外した骨組みと、
  *   リテラルの値の並べ替えた一覧とを比べる（重複した値も食い違いにする）
- * - 実 DB の CHECK 制約のすべてを見て、期待に無いものは落とす（許可リスト）
+ * - 実 DB の CHECK 制約のすべてを見て、期待に無いものは落とす（許可リスト）。Enum 以外の CHECK は OTHER_CHECKS に式を持ち、同じに比べる
  *
  * 食い違いの種類（ExecPlan 014 の Plan of Work U2 の 1〜5）は、文の先頭の「[種類N]」で示す。
  * Laravel の DB を使うので、Feature のテストからだけ使う（Arch のテストからは使わない）。
  *
  * @phpstan-type EnumColumn array{table: string, column: string, enum: string, values: list<string>, constraint: string}
  * @phpstan-type CheckConstraint array{table: string, name: string, clause: string, enforced: bool}
+ * @phpstan-type OtherCheck array{table: string, name: string, clause: string}
  */
 final class EnumCheckGate
 {
@@ -40,6 +41,22 @@ final class EnumCheckGate
     public const PROBE_TABLE = 'enum_check_gate_probes';
 
     public const PROBE_CONSTRAINT = 'enum_check_gate_probes_expected_check';
+
+    /**
+     * Enum 以外の CHECK 制約（名前は <表>_<中身>_check）。式と、式を読むための使い捨ての表の列（文字列と整数）を持つ
+     *
+     * @var list<array{table: string, name: string, strings: list<string>, integers: list<string>, expression: string}>
+     */
+    public const OTHER_CHECKS = [
+        // 招待の種類と、招待する相手の列の組（ExecPlan 024 U1）
+        [
+            'table' => 'invitations',
+            'name' => 'invitations_target_check',
+            'strings' => ['type'],
+            'integers' => ['client_contact_id', 'engineer_lead_id'],
+            'expression' => "(CAST(type AS BINARY) = 'client_contact') = (client_contact_id IS NOT NULL) AND (client_contact_id IS NULL OR engineer_lead_id IS NULL)",
+        ],
+    ];
 
     /** 表と列の名前として受け付ける形（SQL に埋め込むため） */
     private const IDENTIFIER_PATTERN = '/\A[a-z0-9_]+\z/';
@@ -63,12 +80,17 @@ final class EnumCheckGate
         $inspected = self::inspectModels(self::appModels());
         // 実 DB の制約は、期待を作る使い捨ての表を張る前に読む
         $actual = self::readConstraints();
+        $others = array_map(fn (array $check): array => [
+            'table' => $check['table'],
+            'name' => $check['name'],
+            'clause' => self::storedClause($check['strings'], $check['integers'], $check['expression']),
+        ], self::OTHER_CHECKS);
 
         return [
             'columns' => $inspected['columns'],
             'problems' => [
                 ...$inspected['problems'],
-                ...self::compare($inspected['columns'], $actual, self::probeClause(...)),
+                ...self::compare($inspected['columns'], $actual, self::probeClause(...), $others),
             ],
         ];
     }
@@ -203,9 +225,10 @@ final class EnumCheckGate
      * @param  list<EnumColumn>  $columns
      * @param  list<CheckConstraint>  $actual
      * @param  callable(string, list<string>): string  $expectedClause  列と値から、DB が保存する期待の制約の文を作る
+     * @param  list<OtherCheck>  $others  Enum 以外の期待の制約（文は DB が保存する形）
      * @return list<string>
      */
-    public static function compare(array $columns, array $actual, callable $expectedClause): array
+    public static function compare(array $columns, array $actual, callable $expectedClause, array $others = []): array
     {
         $problems = [];
         $matched = [];
@@ -235,6 +258,20 @@ final class EnumCheckGate
             $expected = $expectedClause($column['column'], $column['values']);
             if (! self::sameClause($expected, $constraint['clause'], $column['values'])) {
                 $problems[] = self::problem(2, "{$where}: 制約 {$column['constraint']} の中身が期待と違う。読んだ文: {$constraint['clause']} 期待の文: {$expected}");
+            }
+        }
+
+        foreach ($others as $other) {
+            $found = array_find_key($actual, fn (array $constraint): bool => $constraint['table'] === $other['table'] && $constraint['name'] === $other['name']);
+            if ($found === null) {
+                $problems[] = self::problem(1, "{$other['table']}: 制約 {$other['name']} が無い（期待の文: {$other['clause']}）");
+
+                continue;
+            }
+
+            $matched[$found] = true;
+            if (! $actual[$found]['enforced'] || $actual[$found]['clause'] !== $other['clause']) {
+                $problems[] = self::problem(2, "{$other['table']}: 制約 {$other['name']} の中身が期待と違うか、強制されていない。読んだ文: {$actual[$found]['clause']} 期待の文: {$other['clause']}");
             }
         }
 
@@ -323,12 +360,28 @@ final class EnumCheckGate
             }
         }
 
+        return self::storedClause([$column], [], self::expression($column, $values));
+    }
+
+    /**
+     * 式を使い捨ての表に張り、DB が保存した文を返す。表は必ず消す
+     *
+     * @param  list<string>  $strings  文字列の列
+     * @param  list<string>  $integers  整数の列
+     */
+    private static function storedClause(array $strings, array $integers, string $expression): string
+    {
         Schema::dropIfExists(self::PROBE_TABLE);
         try {
-            Schema::create(self::PROBE_TABLE, function (Blueprint $table) use ($column) {
-                $table->string($column)->nullable();
+            Schema::create(self::PROBE_TABLE, function (Blueprint $table) use ($strings, $integers) {
+                foreach ($strings as $column) {
+                    $table->string($column)->nullable();
+                }
+                foreach ($integers as $column) {
+                    $table->unsignedBigInteger($column)->nullable();
+                }
             });
-            DB::statement('ALTER TABLE '.self::PROBE_TABLE.' ADD CONSTRAINT '.self::PROBE_CONSTRAINT.' CHECK ('.self::expression($column, $values).')');
+            DB::statement('ALTER TABLE '.self::PROBE_TABLE.' ADD CONSTRAINT '.self::PROBE_CONSTRAINT.' CHECK ('.$expression.')');
 
             $probes = array_values(array_filter(
                 self::readConstraints([self::PROBE_TABLE]),

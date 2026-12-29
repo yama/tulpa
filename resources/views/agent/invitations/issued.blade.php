@@ -1,5 +1,5 @@
 {{--
-    発行か再発行した登録リンク（ExecPlan 023 U1・U2。access-control-and-roles.md「6.7」）。送信への応答として、1回だけ出す。
+    発行か再発行した登録リンク（ExecPlan 023 U1・U2、024 U1。access-control-and-roles.md「6.7」「6.8」）。どの種類の招待も使う。送信への応答として、1回だけ出す。
     リンクを写す操作を狭い画面で送らずに押せるよう、上に置く。リンクの URL は、本番では APP_URL から作る（App\Services\LinkIssuance）
 --}}
 @inject('links', 'App\Services\LinkIssuance')
@@ -8,7 +8,7 @@
         <x-card>
             <x-stack>
                 <x-copyable label="登録リンク" button="リンクを写す">{{ $links->url('invitations.show', ['token' => $issued->token]) }}</x-copyable>
-                <p>このリンクは、この画面でしか見られません。画面を閉じる前に写して、普段の連絡手段で本人に送ってください。見失ったときは、エンジニアの一覧の「招待中」から再発行できます。</p>
+                <p>このリンクは、この画面でしか見られません。画面を閉じる前に写して、普段の連絡手段で本人に送ってください。{{ \App\View\InvitationDisplay::lostLinkGuide($issued->invitation) }}</p>
                 @if ($issued->invitation->version > 1)
                     <p>前に渡したリンクは、もう使えません。</p>
                 @endif
@@ -22,6 +22,6 @@
                 <x-description-list.item term="リンクの期限">{{ $issued->invitation->expires_at->format('Y-m-d H:i') }}</x-description-list.item>
             </x-description-list>
         </x-card>
-        <p><x-link :href="route('agent.engineers.index')">エンジニアの一覧へ戻る</x-link></p>
+        <p><x-link :href="\App\View\InvitationDisplay::backUrl($issued->invitation)">{{ \App\View\InvitationDisplay::backLabel($issued->invitation) }}</x-link></p>
     </x-page>
 </x-layouts::app>
