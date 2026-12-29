@@ -1,6 +1,6 @@
 # Tulpa をスマホのホーム画面に置き、アプリのように開けるようにする
 
-Status: todo
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Http/Controllers/`・`app/View/`・`docs/setup/installation.md`・`lang/`・`public/app-icons/`・`public/build/`・`public/favicon.ico`・`resources/icons/`・`resources/views/components/`・`resources/views/engineer/profile/`・`resources/views/errors/`・`resources/views/layouts/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Auth/`・`app/Http/Controllers/Client/`・`app/Http/Controllers/Engineer/`・`app/Http/Middleware/`・`app/Policies/`・`app/Providers/`・`bootstrap/`・`composer.json`・`composer.lock`・`config/`・`database/`・`docs/architecture/`・`docs/notes/`・`docs/requirements.md`・`package.json`・`package-lock.json`・`public/.htaccess`・`scripts/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Http/
 Milestone: M3
 Depends On: 007, 008, 018
 Approved: 2026-12-29 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -87,13 +87,20 @@ AI が決めてよいこと: アイコンの図柄と色、ファイルの名前
 
 ## Progress
 
-- [ ] U1: マニフェストとアイコンを置き、ホーム画面に追加できるようにする
-- [ ] U2: 画面を端末に残させず、ログアウトの後の「戻る」で前の人の画面を出さない
-- [ ] U3: エラーの画面から入口へ戻れるようにし、ホーム画面への追加の案内を置く
+- [x] U1: （2026-12-29 16:09 JST）マニフェストとアイコンを置き、ホーム画面に追加できるようにする。検証: `scripts/verify.sh` 全スイート通過（f88d433、dirty: false）。レビュー: 1回で合格（修正必須0、推奨1。URL の書き換えが要ることを U3 の導入手順に書く）
+- [x] U2: （2026-12-29 16:54 JST）画面を端末に残させず、ログアウトの後の「戻る」で前の人の画面を出さない。検証: `scripts/verify.sh` 全スイート通過（564ead1、dirty: false）。レビュー: 1回で合格（修正必須0、推奨3はこの記録で反映）
+- [x] U3: （2026-12-29 20:03 JST）エラーの画面から入口へ戻れるようにし、ホーム画面への追加の案内を置く。検証: `scripts/verify.sh` 全スイート通過（2e461a3 と、`main` を取り込んで仕上げた f8723b5。どちらも dirty: false）。レビュー: 1回で合格（修正必須0、推奨1は f8723b5 で反映）
 
 ## Surprises & Discoveries
 
-（実装中に書く）
+- Observation: ビューに `absolute` という語（名前付き引数の `absolute: false`）を書くと、Tailwind の走査が拾い、使わない `.absolute` が生成物に入る。`route('manifest', [], false)` と書いて避けた。
+  Evidence: U1 で `sail npm run build` の生成物の差分に出た。
+- Observation: `response()->download()` は既定で `public` を付け、`private, no-store` を渡しても `no-store, public` に変える。U2 の指定のグループの中に置けば `no-store, private` に直り、外に置くと直らない。`cache.headers` は、応答が自分で付けた `private` を消さない。
+  Evidence: `tests/Feature/NoStoreTest.php` の取り出しの4通り（ccbcb2c）。
+- Observation: ビューの描画が失敗すると（例: `public/build/manifest.json` が無い配置）、Laravel は標準の英語の画面へ落とし、戻るリンクが無い。例外の文やパスは出ない。405 など、画面を作っていない番号も標準の画面のまま。
+  Evidence: U3 の独立レビュー（フレームワークの `renderHttpException` の読み取り）。
+- Observation: 存在しない URL の 404 は `web` のグループを通らず、セッションを始めない。エラーの画面の枠は、DB もセッションの保存先も読まない形にした。
+  Evidence: `tests/Feature/ErrorScreenTest.php`。
 
 ## Decision Log
 
@@ -128,9 +135,30 @@ AI が決めてよいこと: アイコンの図柄と色、ファイルの名前
   Rationale: 2026-12-29 に選択肢で「計画 027（スマホのホーム画面への追加、PR #67、強度は重要）の着手を了承する？ ログインや権限は変えない。「戻る」で書きかけが消えることがある、圏外では開けない、iPhone は実機で未確認、という弱さがある。」と聞き、メンテナが「了承する（推奨）」を選んだ。その選択肢の説明は「要件 6.1 の表は「オフラインは将来」に合わせて直し、ログインの長さは今の無操作120分のまま実機で見て決める」。見せたコミットは 8a75ffcc5bcc52e2cc9a2f0fde3cd79fecdd202e。了承に条件は付いていない。質問の前に示したもの: 強度、できること、変える範囲（レイアウト・エラーの画面・プロフィール画面・アイコン・導入手順・誰でも開けるルート1本）、変えない範囲（ログイン・ロール・既存の画面の権限・DB・設定・依存）、弱さ。`Scope`・`Excluded` は要約で示し、パスの一覧そのものは示していない。`open-questions.md` 2.13 の「人の判断が要る点」の2つは、上の選択肢の説明のとおり、どちらも案1に決まった。2.13 の解消と言い回しの直し、要件 6.1 の表の直しは、この PR に入れず、後で別の PR で行う。
   Date/Author: 2026-12-29 AI（統括役から伝えられた回答を転記）
 
+- Decision: 着手の了承の記録を訂正し、確かめ直した了承を転記する。
+  Rationale: 上の了承の記録に「質問の前に示したもの: 強度、できること、変える範囲、変えない範囲、弱さ」とあるのは誤り。最初の質問の前に統括役は本文を出しておらず、示したのは質問の文と選択肢の説明だけだった。気づいた後、同じ 2026-12-29 に本文で内容を示して確かめ直した。聞いた文は「計画 027（スマホのホーム画面への追加、重要、8a75ffc）。上に出した変える範囲・変えない範囲・弱さを見たうえで、着手の了承はそのままでよい？ 実装はもう始めている。」、答えは「了承のままでよい（推奨）」。見せたコミットは 8a75ffcc5bcc52e2cc9a2f0fde3cd79fecdd202e。条件は付いていない。本文で示したもの: 変える範囲（全画面の共通の枠、エラーの画面、プロフィール画面の案内、アイコン、導入手順、誰でも開けるルート1本）、変えない範囲（ログイン、ロール、既存の画面の権限、DB、設定、依存パッケージ）、弱さ（「戻る」で少し待ち、書きかけが消えることがある。長い入力の途中で別のアプリへ切り替えても消えることがある。圏外では開けない。iPhone は実機で未確認で、追加の後にもう一度ログインが要ることがある）。
+  Date/Author: 2026-12-29 メンテナ（転記: AI）
+- Decision: マニフェストの URL は `/manifest.webmanifest`。`id`・`theme_color`・`background_color` は書かない。
+  Rationale: `id` は相対で書くとサイトのルートを基準に解かれ、省けば `start_url` と同じになる。色は、明暗の両方に合う1色が無い。
+  Alternatives: 静的なファイルに見えない URL（拡張子が無いと、何を返すルートか分かりにくい。同梱の `.htaccess` は実在しないファイルを Laravel へ渡すので届く）。
+  Date/Author: 2026-12-29 AI（U1）
+- Decision: 018 の既存のブラウザテストの「「戻る」でブラウザが前の画面を出す」という前提を、「サーバから読み直す」に変える。
+  Rationale: 「戻る」で前の画面を出さないことが、この計画の目的そのもの。別の画面の保存を上書きしない検査（拒否の文、今の内容と送った内容の並び、DB が変わらないこと、もう一度の保存）は全部残し、古い画面からの送信は、読み直しの後に別の画面でもう一度保存して作る。版の照合を外すと、直した後のテストが落ちることを確かめた（564ead1）。
+  Date/Author: 2026-12-29 AI（U2）
+
 ## Outcomes & Retrospective
 
-（完了時に書く）
+2026-12-29 完了。スマホのホーム画面に Tulpa のアイコンを置ける。ログアウトの後に「戻る」を押しても、前の人の画面は出ない。エラーの画面（404・419・429・500・503）から、最初の画面へ戻れる。追加のしかたは「プロフィール」と導入ガイドにある。受け入れ条件は満たした。PR の CI は、この記録の時点では未確認で、マージの前に確かめる。
+
+残したこと:
+
+- 実際の端末で見ること（`docs/architecture/open-questions.md` 2.13 の「確かめ方」）。iPhone の「戻る」とログインの引き継ぎ、長い入力の途中での切り替え、追加のメニューの名前。HTTPS の検証用の環境が要る
+- 405 などの番号の画面は、標準のまま。困る場面が出たら、同じ枠（`layouts/error`）で足す
+
+学び:
+
+- 1つの計画が画面の残し方を変えると、ほかの計画のテストの前提（「戻る」で前の画面が出る）が変わる。守る検査を残して、前提だけを直す
+- 了承を聞く前に、変える範囲と弱さを本文で見せる。質問の文と選択肢の説明だけでは足りず、聞き直しになった
 
 ## Context and Orientation
 
@@ -203,12 +231,13 @@ PNG は、開発環境に既にある Playwright の Chromium で SVG を描い�
 - iOS が、`no-store` の画面を「戻る」で出さないか
 - iOS で、Safari のログインがホーム画面の側に引き継がれるか。案内は「要ることがある」と書く
 - 長い入力の途中で別のアプリへ切り替えて戻ったときに、入力が残るか
-- ブラウザテストの Chromium が「戻る」用の保持を切っているか。切っていれば、U2 のブラウザテストが確かめるのは通常のキャッシュの分だけ
+
+Playwright は Chromium を `--disable-back-forward-cache` で起動する（U2 で確認）。ブラウザテストが確かめるのは通常のキャッシュの分だけで、「戻る」用の保持は実際の端末で見る。
 
 ## Interfaces and Dependencies
 
 依存パッケージは足さない。ほかの計画と約束する形:
 
 - マニフェストの URL と `start_url` は、一度公開したら変えない。端末が別のアプリと見なすことがある
-- 画面を足す計画は、`routes/web.php` の既にある2つのグループの中に置く。残させない指定は、GET で 200 を返す画面に付く。POST の応答や、エラーの状態（4xx・5xx）で個人情報の画面を返すなら、その計画が自分で付ける
+- 画面を足す計画は、`routes/web.php` の既にある2つのグループの中に置く。残させない指定は、GET で 200 を返す画面に付く。POST の応答や、エラーの状態（4xx・5xx）で個人情報の画面を返すなら、その計画が自分で付ける。公開のルート（登録リンク、登録フォームなど）は、U2 の足し忘れの検査の対象外なので、個人情報を出すなら、その計画が自分で付けて自分で検査する
 - プッシュ通知の計画が Service Worker を足すときも、画面と業務のデータはキャッシュしない（`ui-and-screen-design.md`「5.4」）
