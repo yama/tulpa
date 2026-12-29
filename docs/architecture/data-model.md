@@ -71,6 +71,7 @@ MVP では `Client` を CRM の母体として肥大化させず、企業基本�
 - `WorkRecord`: 稼働記録。作業開始から作業終了までの 1 区間を 1 件とし、日の合計は区間の和（[work-record-and-report-design.md](./workflows/work-record-and-report-design.md) の 3.1）
 - `WorkReport`: 月次の提出単位
 - `WorkRecordRevision`: 稼働記録の修正履歴
+- `WorkReportFile`: 稼働報告に添えた現場指定のファイルの情報。表示する名前・保存した場所・種類・大きさを持ち、中身は DB に入れない。どの提出に使ったかを辿れる
 - `WorkReportEvent`: 稼働報告の提出・差戻し・確認の履歴。日時・行った人・そのときの合計・差戻しのコメントを持つ
 
 `Contract` は契約書ファイルそのものではなく、単価、精算幅、期間、当事者組み合わせを含む業務データです。`WorkRecord` と `WorkReport` は契約条件の履歴を参照しながら動くため、契約から切り離した集計テーブルとして扱いません。
