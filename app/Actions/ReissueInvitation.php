@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Exceptions\InvitationGoneException;
 use App\Exceptions\InvitationRefusedException;
+use App\Models\Engineer;
 use App\Models\Invitation;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -22,9 +23,11 @@ final class ReissueInvitation
 
     public const REGISTERED = 'この招待のメールアドレスは既に登録されているので、再発行できません。招待が要らなければ、取り消してください。';
 
+    public const LEAD_REGISTERED = 'この招待の見込みエンジニアは既に正式登録されているので、再発行できません。招待が要らなければ、取り消してください。';
+
     /**
      * @throws InvitationGoneException 登録か取り消しが先に済んだ
-     * @throws InvitationRefusedException 既に再発行された、または、招待の後に同じメールアドレスの User ができていた
+     * @throws InvitationRefusedException 既に再発行された、または、招待の後に、同じメールアドレスの User か、招待の見込みを結んだ Engineer ができていた（登録できないリンクを渡さない）
      */
     public function handle(Invitation $found, int $version): IssuedInvitation
     {
@@ -33,6 +36,9 @@ final class ReissueInvitation
 
             if (User::query()->where('email', $invitation->email)->exists()) {
                 throw new InvitationRefusedException(self::REGISTERED);
+            }
+            if ($invitation->engineer_lead_id !== null && Engineer::query()->where('engineer_lead_id', $invitation->engineer_lead_id)->exists()) {
+                throw new InvitationRefusedException(self::LEAD_REGISTERED);
             }
             if ($invitation->version !== $version) {
                 throw new InvitationRefusedException(self::ALREADY_REISSUED);

@@ -6,6 +6,7 @@ use App\Actions\RegisterInvitedEngineer;
 use App\Actions\ReissueInvitation;
 use App\Enums\UserRole;
 use App\Models\Engineer;
+use App\Models\EngineerLead;
 use App\Models\Invitation;
 use App\Models\User;
 use App\View\OneTimeForm;
@@ -368,6 +369,32 @@ test('招待の後に同じメールアドレスの User ができていたら�
     expect(listedRows())->toBe([])
         ->and($user->refresh()->getAttributes())->toBe($before);
 })->with(['今の版' => '1', '古い版' => '0']);
+
+test('招待の後に、招待の見込みが別の Engineer に結ばれていたら、再発行は正式登録済みという理由で断って招待を変えず、取り消しはできて、その Engineer は変わらない', function (string $version) {
+    $lead = EngineerLead::factory()->createOne();
+    $invitation = listedInvitation(['engineer_lead_id' => $lead->id]);
+    $agent = listedAgent();
+    $engineer = Engineer::factory()->createOne(['engineer_lead_id' => $lead->id])->refresh();
+    $before = $engineer->getAttributes();
+    $rows = listedRows();
+
+    assertListedRefused($agent->post(listedReissuePath($invitation), ['version' => $version]), $agent, ReissueInvitation::LEAD_REGISTERED);
+    expect(listedRows())->toBe($rows);
+
+    $agent->post(listedCancelPath($invitation), ['_method' => 'DELETE'])->assertRedirect(LISTED_INDEX);
+    $agent->get(LISTED_INDEX)->assertSee('招待を取り消しました。');
+    expect(listedRows())->toBe([])
+        ->and($engineer->refresh()->getAttributes())->toBe($before);
+})->with(['今の版' => '1', '古い版' => '0']);
+
+test('見込みに結んだ招待も結んでいない招待も、ほかの見込みやエンジニアの登録の有無によらず再発行できる', function (bool $hasLead) {
+    $invitation = listedInvitation(['engineer_lead_id' => $hasLead ? EngineerLead::factory()->createOne()->id : null]);
+    Engineer::factory()->createOne(['engineer_lead_id' => EngineerLead::factory()->createOne()->id]);
+    Engineer::factory()->createOne(['engineer_lead_id' => null]);
+
+    listedLink(listedAgent()->post(listedReissuePath($invitation), ['version' => '1']));
+    expect(Invitation::query()->sole()->version)->toBe(2);
+})->with(['結んだ招待' => true, '結んでいない招待' => false]);
 
 test('再発行と取り消しは、招待の行を主キーでロックしてから読み、書く', function (bool $reissues) {
     $invitation = listedInvitation();
