@@ -97,6 +97,7 @@ final class RouteAccess
             'POST /login' => self::guestOnly(),
             'POST /logout' => self::authenticated(),
             'GET|HEAD /up' => self::public('ヘルスチェック（Laravel）。死活監視が未ログインで開く。業務のデータを出さない'),
+            'GET|HEAD /manifest.webmanifest' => self::public('ホーム画面に追加するためのアプリの情報（マニフェスト）。ブラウザがクッキー無しで取りに来る。導入先ごとに変わる値は APP_NAME だけ'),
 
             'GET|HEAD /agent' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/clients' => self::roles(UserRole::Agent, UserRole::Owner),

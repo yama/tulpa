@@ -28,10 +28,15 @@ use App\Http\Controllers\Engineer\WorkRecordMonthController;
 use App\Http\Controllers\Engineer\WorkReportController;
 use App\Http\Controllers\Engineer\WorkStartController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\WebAppManifestController;
 use App\Http\Middleware\EnsureUserHasRole;
 use Illuminate\Support\Facades\Route;
 
 // ルートを足したら、tests/Support/RouteAccess.php の表に「誰が開けるか」の行を同じ変更で足す（表と違うとテストが落ちる）
+
+// ホーム画面に追加するためのアプリの情報（ExecPlan 027 U1）。誰でも開ける。ブラウザがクッキー無しで取りに来るので、web のグループを外して
+// 空のセッションを作らない。URL は公開した後に変えない
+Route::get('/manifest.webmanifest', WebAppManifestController::class)->withoutMiddleware('web')->name('manifest');
 
 // ログイン（ExecPlan 007 U3）。ログイン済みなら guest が home へ送る（bootstrap/app.php の redirectUsersTo）
 Route::middleware('guest')->group(function () {
