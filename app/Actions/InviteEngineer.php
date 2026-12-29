@@ -11,6 +11,8 @@ use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\Invitation;
 use App\Services\LinkIssuance;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 
 /**
@@ -33,11 +35,15 @@ final class InviteEngineer
 
     public const LEAD_INVITED = 'この見込みエンジニアは、既に招待しています。新しい登録リンクが要るときは、エンジニアの一覧の「招待中」から再発行してください。';
 
+    /** 外部キーの指す行が無いときの番号（MySQL・MariaDB） */
+    private const MISSING_PARENT_ROW = 1452;
+
     public function __construct(private readonly LinkIssuance $links) {}
 
     /**
      * @throws LinkNotIssuableException 登録リンクを出せない設定
      * @throws EngineerLeadNotInvitableException 正式登録済みか招待中の見込み
+     * @throws ModelNotFoundException 確かめた後に見込みが消された（ExecPlan 028 U4）
      * @throws InvitationRefusedException 登録済みか招待中のメールアドレス
      * @throws EngineerLeadExistsException 見込みを渡さず、同じメールアドレスの見込みがいる
      */
@@ -62,6 +68,13 @@ final class InviteEngineer
             throw $lead !== null && self::isInvited($lead)
                 ? new EngineerLeadNotInvitableException(self::LEAD_INVITED)
                 : InvitationEmail::interrupted($email);
+        } catch (QueryException $exception) {
+            if (($exception->errorInfo[1] ?? null) !== self::MISSING_PARENT_ROW) {
+                throw $exception;
+            }
+
+            // 元の例外の文には氏名とメールアドレスが入るので、つながない
+            throw (new ModelNotFoundException)->setModel(EngineerLead::class);
         }
 
         return new IssuedInvitation($invitation, $token);

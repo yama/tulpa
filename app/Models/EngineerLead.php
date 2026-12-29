@@ -2,14 +2,28 @@
 
 namespace App\Models;
 
+use App\Enums\FirstContactMethod;
+use App\Enums\UserRole;
 use Database\Factories\EngineerLeadFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
-// 見込みエンジニア（登録フォームから入った、正式登録の前の人）
-#[Fillable(['name', 'email', 'profile_text', 'skills'])]
+// 見込みエンジニア（登録フォームから入った、正式登録の前の人）。同意の日時と示した文はサーバーが決め、担当者と初回連絡は
+// エージェントとオーナーの操作だけが変えるので、一括代入の対象にしない（ExecPlan 028）
+/**
+ * キャストした値（Larastan はマイグレーションから文字列と読むので、型を明示する）
+ *
+ * @property Carbon|null $consented_at
+ * @property Carbon|null $first_contacted_at 空なら、初回連絡が未実施
+ * @property FirstContactMethod|null $first_contact_method
+ */
+#[Fillable(['name', 'email', 'residence', 'years_of_experience', 'skills', 'desired_work_style', 'profile_text'])]
 class EngineerLead extends Model
 {
     /** @use HasFactory<EngineerLeadFactory> */
@@ -33,5 +47,49 @@ class EngineerLead extends Model
     public function invitation(): HasOne
     {
         return $this->hasOne(Invitation::class);
+    }
+
+    /**
+     * 担当者（初回連絡を受け持つ、エージェントかオーナー）
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function assignedAgent(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_agent_id');
+    }
+
+    /**
+     * 担当者にできるロール（access-control-and-roles.md「6.10」）
+     *
+     * @return list<UserRole>
+     */
+    public static function assignableRoles(): array
+    {
+        return [UserRole::Agent, UserRole::Owner];
+    }
+
+    /**
+     * 初回連絡が未実施の人だけにする。正式登録済みの人は除く（ui-and-screen-design.md「3.2」）
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function awaitingFirstContact(Builder $query): void
+    {
+        $query->whereNull('first_contacted_at')->whereDoesntHave('engineer');
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'years_of_experience' => 'integer',
+            'consented_at' => 'datetime',
+            'first_contacted_at' => 'datetime',
+            'first_contact_method' => FirstContactMethod::class,
+        ];
     }
 }

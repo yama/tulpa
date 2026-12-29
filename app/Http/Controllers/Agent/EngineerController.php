@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\Invitation;
+use App\Services\EngineerLeadDuplicates;
+use App\Services\EngineerRegistrationSettings;
 use App\Services\LinkIssuance;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
@@ -21,7 +23,7 @@ use Illuminate\View\View;
  */
 final class EngineerController extends Controller
 {
-    public function index(LinkIssuance $links): View
+    public function index(EngineerRegistrationSettings $registrationSettings, EngineerLeadDuplicates $duplicates, LinkIssuance $links): View
     {
         Gate::authorize('viewAny', Engineer::class);
         Gate::authorize('viewAny', EngineerLead::class);
@@ -44,7 +46,9 @@ final class EngineerController extends Controller
             'leads' => EngineerLead::query()
                 ->whereDoesntHave('engineer')
                 ->orderBy('id')
-                ->get(['id', 'name', 'email']),
+                ->get(['id', 'name', 'email', 'created_at']),
+            'duplicateLeadIds' => $duplicates->unregisteredLeadIds(),
+            'registrationSettings' => $registrationSettings,
         ]);
     }
 
