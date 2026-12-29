@@ -72,7 +72,7 @@ function deactivatedFileLogin(string $ip = '10.0.0.1'): SessionClient
 }
 
 /**
- * 応答の、状態・移り先・本文・ヘッダー（要求ごとに変わるクッキーを除く）
+ * 応答の、状態・移り先・本文・ヘッダー（要求ごとに変わるクッキーと日時を除く。日時は実際の時計から付き、travelTo では止まらない）
  *
  * @param  TestResponse<Response>  $response
  * @return array{int, string|null, string, array<string, mixed>}
@@ -80,7 +80,7 @@ function deactivatedFileLogin(string $ip = '10.0.0.1'): SessionClient
 function deactivatedFileAnswer(TestResponse $response): array
 {
     $headers = $response->headers->all();
-    unset($headers['set-cookie']);
+    unset($headers['set-cookie'], $headers['date']);
 
     return [$response->getStatusCode(), $response->headers->get('Location'), (string) $response->baseResponse->getContent(), $headers];
 }
