@@ -133,3 +133,43 @@ test('ファイルでの提出の誤りで戻る前に別の契約や月の画�
     '入力の検査' => [false, '報告の合計（分）は 59 以下で入力してください。'],
     '操作の拒否' => [true, '画面を開いた後に、この月の稼働記録が変わっています。今の内容を確かめて、もう一度提出してください。'],
 ]);
+
+// ---- clients
+
+test('クライアントと案件の誤りで戻る前に別のクライアントや案件の画面を開いても、前の入力と誤りの文は出ず、元の画面には残る', function (Closure $arrange) {
+    /** @var Closure(): array{string, string, string, array<string, string>, string, list<string>} $arrange */
+    actingAs(User::factory()->agent()->createOne());
+    OldInputScreens::assertKeptOnlyOn(...$arrange());
+})->with([
+    'クライアントの登録' => [fn (): array => oldInputClient(null)],
+    'クライアントの編集' => [fn (): array => oldInputClient(Client::factory()->createOne())],
+    '案件の登録' => [fn (): array => oldInputProject(false)],
+    '案件の編集' => [fn (): array => oldInputProject(true)],
+]);
+
+/**
+ * @return array{string, string, string, array<string, string>, string, list<string>}
+ */
+function oldInputClient(?Client $client): array
+{
+    $other = Client::factory()->createOne();
+    $input = ['name' => '', 'address' => '前の住所', 'notes' => '前のメモ'];
+
+    return $client === null
+        ? ['/agent/clients/create', 'POST', '/agent/clients', $input, 'クライアント名を入力してください。', ["/agent/clients/{$other->id}/edit"]]
+        : ["/agent/clients/{$client->id}/edit", 'PUT', "/agent/clients/{$client->id}", $input, 'クライアント名を入力してください。', ["/agent/clients/{$other->id}/edit", '/agent/clients/create']];
+}
+
+/**
+ * @return array{string, string, string, array<string, string>, string, list<string>}
+ */
+function oldInputProject(bool $isEdit): array
+{
+    [$project, $other] = Project::factory()->count(2)->create();
+    $input = ['title' => '', 'description' => '前の概要', 'skills' => '', 'rate_min' => '1', 'rate_max' => '2', 'location' => '前の勤務地', 'utilization_rate' => '', 'status' => ''];
+    [$screen, $method, $action] = $isEdit
+        ? ["/agent/projects/{$project->id}/edit", 'PUT', "/agent/projects/{$project->id}"]
+        : ["/agent/clients/{$project->client_id}/projects/create", 'POST', "/agent/clients/{$project->client_id}/projects"];
+
+    return [$screen, $method, $action, $input, '案件名を入力してください。', ["/agent/projects/{$other->id}/edit", "/agent/clients/{$other->client_id}/projects/create"]];
+}
