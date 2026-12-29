@@ -34,6 +34,23 @@ final class InvitationEmail
     }
 
     /**
+     * assertAvailable() の後に、同じメールアドレスの招待と登録がどちらも済んでいたら断る（消えた招待には、一意制約が働かない）。
+     * 招待を保存した後、トランザクションの最後に呼ぶ
+     *
+     * - 保存した後なら、同じメールアドレスの登録は済んでいる（登録は、招待の行をロックしたまま User を作って招待を消すので、保存がそれを待つ）
+     * - ロックする読み取りで、今の値を読む。ロックしないと、トランザクションの最初の読み取りの時点の値を見て、見落とす
+     * - User がいなければ範囲のロックになり、ほかの登録を待たせる。この後に別のロックを取らないこと（待ち合うとデッドロックになる）
+     *
+     * @throws InvitationRefusedException 登録済みのメールアドレス
+     */
+    public static function assertStillUnregistered(string $email): void
+    {
+        if (User::query()->where('email', $email)->sharedLock()->first(['id']) !== null) {
+            throw new InvitationRefusedException(InviteEngineer::REGISTERED);
+        }
+    }
+
+    /**
      * 確かめた後に、同じメールアドレスの招待が割り込み、招待の表の一意制約が保存を止めたときの例外。保存のトランザクションが終わってから呼ぶ
      */
     public static function interrupted(string $email): InvitationRefusedException

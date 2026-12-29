@@ -14,12 +14,17 @@ use LogicException;
  */
 final class ActivateClientContact
 {
-    public function handle(ClientContact $found): void
+    /**
+     * @return ClientContact ロックしてから読んだ行（渡された行は、読んだ後に登録が済んでいることがある）
+     */
+    public function handle(ClientContact $found): ClientContact
     {
-        DB::transaction(function () use ($found): void {
+        return DB::transaction(function () use ($found): ClientContact {
             $contact = InvitationRules::lockContact($found->id) ?? throw new LogicException("担当者 {$found->id} の行が無い");
             $contact->is_active = true;
             $contact->save();
+
+            return $contact;
         });
     }
 }

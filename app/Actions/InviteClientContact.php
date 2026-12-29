@@ -19,7 +19,8 @@ use Illuminate\Support\Facades\DB;
  * - 登録リンクを出せない設定（LinkIssuance）なら、作らない
  * - 登録済みと招待中のメールアドレス（どの種類の招待も）と、その会社に既にいる担当者のメールアドレスには作らない
  * - 同じ会社の担当者かは、会社の行をロックしてから読む（client_contacts.email に一意制約が無いので、同時の招待で同じ人の行が並ばないように）
- * - 確かめた後に同じメールアドレスの招待が割り込んだら、招待の表の一意制約が止める。担当者の行も残らない
+ * - 確かめた後に同じメールアドレスの招待が割り込んだら、招待の表の一意制約が止める。その招待の登録まで済んでいたら、最後の確かめが止める。
+ *   どちらも、担当者の行も残らない
  */
 final class InviteClientContact
 {
@@ -63,6 +64,7 @@ final class InviteClientContact
 
         $invitation->clientContact()->associate($contact);
         $invitation->save();
+        InvitationEmail::assertStillUnregistered($invitation->email);
     }
 
     /**

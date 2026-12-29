@@ -32,9 +32,9 @@ final class ClientContactDeactivationController extends Controller
     public function destroy(ClientContact $clientContact, ActivateClientContact $activate): RedirectResponse
     {
         Gate::authorize('update', $clientContact);
-        $activate->handle($clientContact);
+        $contact = $activate->handle($clientContact);
 
-        return self::backToClient($clientContact, $clientContact->user_id === null
+        return self::backToClient($contact, $contact->user_id === null
             ? '担当者を有効に戻しました。登録してもらうには、招待してください。'
             : '担当者を有効に戻しました。前と同じパスワードでログインできます。');
     }

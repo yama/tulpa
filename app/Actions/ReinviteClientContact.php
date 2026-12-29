@@ -19,7 +19,7 @@ use LogicException;
  *
  * - 登録リンクを出せない設定（LinkIssuance）なら、何も変えない
  * - 登録済み・無効・招待中の担当者は招待しない。画面に出したときと変わっていることがあるので、担当者の行をロックしてから読み直す
- * - メールアドレスの確かめと、会社の行をロックする理由は InviteClientContact と同じ。ロックは会社 → 担当者の行の順に取り、招待は最後に作る。
+ * - メールアドレスの確かめと、会社の行をロックする理由は InviteClientContact と同じ。ロックは会社 → 担当者の行の順に取り、招待はその後に作る。
  *   外側のトランザクションの中から呼ばない（ContractRules）
  */
 final class ReinviteClientContact
@@ -86,5 +86,6 @@ final class ReinviteClientContact
 
         $invitation->clientContact()->associate($contact);
         $invitation->save();
+        InvitationEmail::assertStillUnregistered($invitation->email);
     }
 }

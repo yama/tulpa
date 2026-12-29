@@ -3,6 +3,7 @@
 use App\Actions\CancelInvitation;
 use App\Actions\InvitationRules;
 use App\Actions\InviteClientContact;
+use App\Actions\InviteEngineer;
 use App\Actions\RegisterInvitedClientContact;
 use App\Actions\ReinviteClientContact;
 use App\Actions\ReissueInvitation;
@@ -293,7 +294,28 @@ test('未招待の P の招待で、確かめた後・ロックの前に別の�
     '登録' => ['登録', ReinviteClientContact::REGISTERED],
 ]);
 
-test('未招待の P の招待は、会社・担当者の順に主キーでロックしてから確かめ、担当者の行、招待の順に書く', function () {
+test('未招待の P の招待で、登録済みかを確かめた後に、直した先のメールアドレスの招待と登録がどちらも済んだら、断って、担当者の氏名とメールアドレスも元のまま残す', function () {
+    $contact = heldContact(invited: false);
+    $agent = heldAgent();
+    $key = InviteForm::key($agent->get(heldInvitePath($contact)));
+    $done = false;
+    DB::listen(function (QueryExecuted $query) use (&$done): void {
+        // エージェントのログインのメールアドレスの読み取りには割り込まない
+        if (! $done && str_contains($query->sql, 'from `users` where `email` = ?') && $query->bindings === ['jiro@example.com']) {
+            $done = true;
+            User::factory()->clientContact()->createOne(['email' => 'jiro@example.com']);
+        }
+    });
+
+    $agent->post(heldInvitePath($contact), [...HELD_JIRO, ...$key])->assertRedirect(heldInvitePath($contact));
+
+    $agent->get(heldInvitePath($contact))->assertSee(InviteEngineer::REGISTERED);
+    expect($done)->toBeTrue()
+        ->and(Invitation::query()->count())->toBe(0)
+        ->and($contact->refresh()->only(['name', 'email', 'user_id']))->toBe(['name' => '鈴木 一郎', 'email' => 'ichiro@example.com', 'user_id' => null]);
+});
+
+test('未招待の P の招待は、会社・担当者の順に主キーでロックしてから確かめ、担当者の行、招待の順に書き、最後に、登録済みでないかをロックする読み取りで確かめ直す', function () {
     $contact = heldContact(invited: false);
     actingAs(User::factory()->agent()->createOne());
     $key = InviteForm::key(get(heldInvitePath($contact)));
@@ -315,7 +337,8 @@ test('未招待の P の招待は、会社・担当者の順に主キーでロ�
         ->and($queries[1][1] ?? null)->toBe([$contact->id])
         ->and($writes)->toHaveCount(2)
         ->and($writes[0] ?? '')->toStartWith('update `client_contacts`')
-        ->and($writes[1] ?? '')->toStartWith('insert into `invitations`');
+        ->and($writes[1] ?? '')->toStartWith('insert into `invitations`')
+        ->and($sql[count($sql) - 1] ?? '')->toContain('from `users`')->toContain('lock in share mode');
 });
 
 test('登録済み・招待中・同じ会社のほかの担当者のメールアドレスでは、理由を出して招待の画面へ戻し、担当者の行も招待も変わらない', function (string $existing, string $message) {

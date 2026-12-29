@@ -455,7 +455,27 @@ test('割り込んだ招待が、断る文を選ぶ前に消えていれば、�
     expect(InvitationEmail::interrupted('ichiro@example.com')->getMessage())->toBe(InvitationEmail::CHANGED);
 });
 
-test('招待は、会社の行をロックしてから、同じ会社の担当者かを確かめ、担当者の行と招待を作る', function () {
+test('登録済みかを確かめた後に、同じメールアドレスの招待と登録がどちらも済んでも、登録できないリンクを出さずに断り、担当者の行も招待も残らない', function () {
+    $client = Client::factory()->createOne();
+    contactInviteLogin();
+    $done = false;
+    // 招待の行はもう無いので、一意制約では止まらない
+    DB::listen(function (QueryExecuted $query) use (&$done): void {
+        if (! $done && str_contains($query->sql, 'from `users` where `email` = ?')) {
+            $done = true;
+            User::factory()->clientContact()->createOne(['email' => 'ICHIRO@example.com']);
+        }
+    });
+
+    contactInvitePost($client)->assertRedirect(contactInvitePath($client));
+    get(contactInvitePath($client))->assertSee(InviteEngineer::REGISTERED);
+
+    expect($done)->toBeTrue()
+        ->and(Invitation::query()->count())->toBe(0)
+        ->and(ClientContact::query()->count())->toBe(0);
+});
+
+test('招待は、会社の行をロックしてから、同じ会社の担当者かを確かめ、担当者の行と招待を作り、最後に、登録済みでないかをロックする読み取りで確かめ直す', function () {
     $client = Client::factory()->createOne();
     contactInviteLogin();
     $key = InviteForm::key(get(contactInvitePath($client)));
@@ -469,11 +489,12 @@ test('招待は、会社の行をロックしてから、同じ会社の担当�
 
     post(contactInvitePath($client), [...CONTACT_INPUT, ...$key])->assertOk();
 
-    expect($sql)->toHaveCount(4)
+    expect($sql)->toHaveCount(5)
         ->and($sql[0] ?? '')->toContain('from `clients`')->toContain('for update')
         ->and($sql[1] ?? '')->toContain('from `client_contacts`')
         ->and($sql[2] ?? '')->toContain('insert into `client_contacts`')
-        ->and($sql[3] ?? '')->toContain('insert into `invitations`');
+        ->and($sql[3] ?? '')->toContain('insert into `invitations`')
+        ->and($sql[4] ?? '')->toContain('from `users`')->toContain('lock in share mode');
 });
 
 test('招待の途中で失敗したら、担当者の行も残らず、ログとトレースにリンクの元の値が無い', function () {

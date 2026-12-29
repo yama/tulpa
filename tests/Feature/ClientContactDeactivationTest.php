@@ -528,6 +528,16 @@ test('無効にする・有効に戻す操作を2回送っても、500 になら
     }
 });
 
+test('有効に戻すロックの前に登録が済むと、登録済みの人への案内を出す', function () {
+    $contact = stoppedInvited();
+    actingAs(User::factory()->agent()->createOne());
+    stoppedInterrupt(fn () => ClientContact::query()->findOrFail($contact->id)->user()->associate(User::factory()->clientContact()->createOne())->save());
+
+    delete(stoppedPath($contact))->assertRedirect(stoppedPage($contact))
+        ->assertSessionHas(Notice::SESSION_KEY, '担当者を有効に戻しました。前と同じパスワードでログインできます。');
+    expect($contact->refresh()->user_id)->not->toBeNull();
+});
+
 test('登録のロックの前に無効化が済むと、使えないリンクの画面になり、User を作らない', function () {
     $contact = stoppedInvited();
     $inserts = 0;
