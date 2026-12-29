@@ -52,6 +52,8 @@ final class WorkReportController extends Controller
             ];
         });
 
+        $isMonthOutOfPeriod = ConfirmWorkReport::isMonthOutOfPeriod($model, $target);
+
         return view('agent.work-reports.show', [
             'contract' => $model,
             'month' => $target,
@@ -60,7 +62,8 @@ final class WorkReportController extends Controller
             'report' => $report,
             'events' => $events,
             'outOfPeriod' => $outOfPeriod,
-            'canConfirm' => $report !== null && ConfirmWorkReport::isConfirmable($report->status) && $outOfPeriod->isEmpty(),
+            'isMonthOutOfPeriod' => $report !== null && $isMonthOutOfPeriod,
+            'canConfirm' => $report !== null && ConfirmWorkReport::isConfirmable($report->status) && ! $isMonthOutOfPeriod && $outOfPeriod->isEmpty(),
             'canReturn' => $report !== null && ReturnWorkReport::isReturnable($role, $report->status),
             'isConfirmed' => $report?->status === WorkReportStatus::Confirmed,
             'openedKey' => $report === null ? '' : ReviewWorkReportRequest::openedKeyToSend($request, $report),

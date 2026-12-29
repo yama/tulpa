@@ -56,6 +56,7 @@ final class WorkReportController extends WorkRecordController
 
         $today = CarbonImmutable::today();
         $rejection = SubmitWorkReport::rejection($report, $records);
+        $fileRejection = SubmitWorkReportWithFile::rejection($model, $target, $report, $records, $today);
 
         return view('engineer.work-reports.show', [
             'contract' => $model,
@@ -66,9 +67,11 @@ final class WorkReportController extends WorkRecordController
             'returnComment' => $returnComment,
             'outOfPeriod' => $outOfPeriod,
             'rejection' => $rejection,
+            // 前の提出がファイルの月では、記録の無いことは出し直せない理由にならないので、ファイルで出せない理由を出す（出せるなら出さない）
+            'shownRejection' => $rejection === SubmitWorkReport::NO_RECORDS && $report?->file !== null ? $fileRejection : $rejection,
             // 重なりが提出できない理由のときだけ、どの記録かを示す（固まった月には示さない）
             'overlapping' => $rejection === SubmitWorkReport::OVERLAPPING ? WorkRecordRules::overlapping($records) : new Collection,
-            'canSubmitWithFile' => SubmitWorkReportWithFile::rejection($model, $target, $report, $records, $today) === null,
+            'canSubmitWithFile' => $fileRejection === null,
             'openedKey' => SubmitWorkReport::openedKey($records, $report),
         ]);
     }

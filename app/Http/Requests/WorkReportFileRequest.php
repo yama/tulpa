@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Actions\SubmitWorkReport;
 use App\Actions\SubmitWorkReportWithFile;
 use App\Actions\WorkReportFileLimit;
 use App\Actions\WorkReportUpload;
@@ -89,7 +90,8 @@ final class WorkReportFileRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'file' => ['bail', 'required', 'file', 'max:'.app(WorkReportFileLimit::class)->kilobytes, function (string $attribute, mixed $value, Closure $fail): void {
+            // 差し戻された月では、前の提出がファイルなら、選ばずに送れる（前のファイルをそのまま使う。U4）
+            'file' => ['bail', $this->hasPreviousFile() ? 'nullable' : 'required', 'file', 'max:'.app(WorkReportFileLimit::class)->kilobytes, function (string $attribute, mixed $value, Closure $fail): void {
                 // ほかの名前の欄に付けたファイルも数える（何も選ばれていない欄は null で届く）
                 if (count(array_filter(Arr::flatten($this->allFiles()), fn (mixed $file): bool => $file instanceof UploadedFile)) !== 1) {
                     $fail($this->oneFile());
@@ -109,11 +111,23 @@ final class WorkReportFileRequest extends FormRequest
     }
 
     /**
-     * 種類を確かめたファイル（検査を通った後に呼ぶ）
+     * 種類を確かめたファイル（検査を通った後に呼ぶ）。選ばずに送ったときは null
      */
-    public function upload(): WorkReportUpload
+    public function upload(): ?WorkReportUpload
     {
-        return $this->upload ?? throw new LogicException('入力の検査を通る前に、ファイルを取り出した');
+        if ($this->upload === null && $this->file('file') !== null) {
+            throw new LogicException('入力の検査を通る前に、ファイルを取り出した');
+        }
+
+        return $this->upload;
+    }
+
+    /**
+     * 今の報告がファイルを指しているか。提出済みか、古い画面かは、操作がロックの中で確かめる
+     */
+    private function hasPreviousFile(): bool
+    {
+        return SubmitWorkReport::report($this->contract()->id, $this->month())?->work_report_file_id !== null;
     }
 
     /**
@@ -142,7 +156,7 @@ final class WorkReportFileRequest extends FormRequest
         $size = $this->oneFile();
 
         return [
-            'file.required' => ':attributeを選んでください。',
+            'file.required' => SubmitWorkReportWithFile::NO_FILE,
             'file.file' => $size,
             'file.uploaded' => $this->serverError() === null ? ':attributeを受け取れませんでした。'.$size : WorkReportFileNotStoredException::MESSAGE,
             'file.max' => ':attributeが大きすぎます。'.$size,

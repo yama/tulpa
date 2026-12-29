@@ -3,7 +3,7 @@
     提出前の月も見せる。日ごとの区間・合計・状態・履歴（日時・行った人・合計・コメント）と、契約の期間外の記録を出す。記録を変える操作と、
     エンジニア本人の画面へのリンクは置かない。確認済みを差戻しに戻せるのは、この画面だけ。
     現場指定のファイルで出した月には、報告の合計と稼働記録の合計を並べ、ファイルを取り出せるようにする。差し替える前のファイルは、履歴の提出ごとに出す
-    （ExecPlan 022 U3。同「7」）。
+    （ExecPlan 022 U3。同「7」）。月の全部が契約の期間の外になった報告には、確認できない理由を出す（同 U4）。
     操作は、記録が増えても狭い画面で送らずに押せるよう、記録の上に置く
 --}}
 @use('App\Http\Requests\ClientRequest')
@@ -29,6 +29,9 @@
                 @endif
             </x-description-list>
         </x-card>
+        @if ($isMonthOutOfPeriod)
+            <p>この契約の期間は {{ ContractDisplay::period($contract) }} です。{{ WorkRecordDisplay::month($month) }}は全部の日が期間外なので、この稼働報告は確認できません。</p>
+        @endif
         @if ($outOfPeriod->isNotEmpty())
             <x-section heading="契約の期間外の稼働記録">
                 <p>この契約の期間は {{ ContractDisplay::period($contract) }} です。次の記録は期間外です。期間外の記録が含まれている稼働報告は、確認できません。</p>

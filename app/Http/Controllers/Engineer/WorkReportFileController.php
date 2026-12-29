@@ -22,6 +22,8 @@ use LogicException;
  * 契約の月を選び、現場指定のファイルと手で入れた合計で、稼働報告を提出する画面（ExecPlan 022 U1。work-record-and-report-design.md「7」）。
  * 稼働記録の和で提出する画面（WorkReportController）と分け、この様式を使わない人の画面に入力欄を増やさない。
  *
+ * 差し戻された月で、前の提出がファイルなら、前の合計を入れておき、ファイルを選ばなければ前のものを使う（同 U4）。
+ *
  * 他人の契約・本人の agent_client の契約・無い契約は 404（WorkReportPolicy::submit）。年月の形でない月も 404。
  * 報告は操作（SubmitWorkReportWithFile）だけで作り、外側のトランザクションで包まない。今の時刻は受け付けた時点で1回だけ求める
  */
@@ -53,8 +55,9 @@ final class WorkReportFileController extends WorkRecordController
         [$model, $records, $report] = DB::transaction(function () use ($contract, $target): array {
             $model = self::reportContract($contract, 'submit');
 
-            return [$model, SubmitWorkReport::records($model->id, $target), SubmitWorkReport::report($model->id, $target)];
+            return [$model, SubmitWorkReport::records($model->id, $target), SubmitWorkReport::report($model->id, $target)?->load('file:id,name')];
         });
+        $rejection = SubmitWorkReportWithFile::rejection($model, $target, $report, $records, CarbonImmutable::today());
         // 欄の誤りで開き直したときは、最初に開いた時点の値のまま送る（今の値に替えると、間に入った変更に気づかずに提出できてしまう）
         $opened = $request->old(WorkReportFileRequest::OPENED_KEY);
 
@@ -62,7 +65,9 @@ final class WorkReportFileController extends WorkRecordController
             'contract' => $model,
             'month' => $target,
             'records' => $records,
-            'rejection' => SubmitWorkReportWithFile::rejection($model, $target, $report, $records, CarbonImmutable::today()),
+            'rejection' => $rejection,
+            // 差し戻された月で、前の提出がファイルのとき（直して出し直す元の値）
+            'previous' => $rejection === null && $report?->file !== null ? $report : null,
             'limit' => $limit->label(),
             'openedKey' => is_string($opened) ? $opened : SubmitWorkReport::openedKey($records, $report),
         ]);
