@@ -8,6 +8,8 @@ use App\Models\Invitation;
 use App\Models\User;
 use App\Services\LinkIssuance;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Middleware\TrustProxies;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -17,9 +19,10 @@ use function Pest\Laravel\actingAs;
 use function Pest\Laravel\delete;
 use function Pest\Laravel\get;
 use function Pest\Laravel\post;
+use function Pest\Laravel\withHeaders;
 use function Pest\Laravel\withSession;
 
-// 本番の APP_URL が https:// で始まらないとき、登録リンクを出さない（open-questions.md「2.15」「7.26」）。
+// 本番の APP_URL が https:// で始まらないとき、登録リンクを出さない。出すときの URL は、本番では APP_URL から作る（open-questions.md「2.15」「7.26」）。
 // 招待・再発行・取り消しそのものの規則は EngineerInvitationTest・EngineerLeadInvitationTest・InvitationReissueCancelTest
 
 uses(RefreshDatabase::class);
@@ -214,3 +217,74 @@ test('既に渡したリンクは、出せない設定でも開けて、登録�
     expect(User::query()->where('email', 'saburo@example.com')->exists())->toBeTrue()
         ->and(issuanceRows())->toBe([]);
 });
+
+dataset('登録リンクを出す操作', ['一覧からの招待', '見込みからの招待', '再発行']);
+
+/**
+ * $origin で開いた画面から、登録リンクを出す操作を送る
+ *
+ * @return TestResponse<Response>
+ */
+function issuanceIssue(string $operation, string $origin): TestResponse
+{
+    if ($operation === '再発行') {
+        $invitation = issuanceInvitation();
+
+        return post($origin.ISSUANCE_INDEX."/invitations/{$invitation->uuid}/reissue", ['version' => $invitation->version, '_token' => ISSUANCE_CSRF]);
+    }
+
+    $path = $origin.match ($operation) {
+        '一覧からの招待' => ISSUANCE_CREATE,
+        '見込みからの招待' => '/agent/engineer-leads/'.EngineerLead::factory()->createOne()->id.'/invitations/create',
+        default => throw new InvalidArgumentException("知らない操作: {$operation}"),
+    };
+
+    return post($path, [...ISSUANCE_INPUT, ...InviteForm::key(get($path)->assertOk())]);
+}
+
+/**
+ * 応答の画面に出た登録リンクが1つで、$root の下にあり、開くと招待に届く値を持つ
+ *
+ * @param  TestResponse<Response>  $response
+ */
+function assertIssuanceLinkUnder(string $root, TestResponse $response): void
+{
+    preg_match_all('~>(https?://[^<\s]*/invitations/[^<\s]+)</p>~', (string) $response->assertOk()->getContent(), $matches);
+
+    expect($matches[1])->toHaveCount(1)
+        ->and($matches[1][0] ?? '')->toMatch('~^'.preg_quote($root, '~').'/invitations/[A-Za-z0-9]{40}$~')
+        ->and(Invitation::query()->sole()->token_hash)->toBe(hash('sha256', substr($matches[1][0] ?? '', -40)));
+}
+
+test('本番の登録リンクは、要求のスキーム・Host・X-Forwarded-Host によらず、APP_URL から作る', function (string $operation, string $appUrl, string $root) {
+    actingAs(User::factory()->agent()->createOne());
+    issuanceEnvironment('production', $appUrl);
+    // 手前のプロキシを信頼する構成でも（信頼しないと、X-Forwarded-* はもともと読まれない）
+    TrustProxies::at('*');
+    withHeaders(['X-Forwarded-Host' => 'forwarded.example.net', 'X-Forwarded-Proto' => 'http']);
+
+    assertIssuanceLinkUnder($root, issuanceIssue($operation, 'http://other.example.net:8080'));
+})->with('登録リンクを出す操作')->with([
+    'そのまま' => ['https://tulpa.example.com', 'https://tulpa.example.com'],
+    '末尾の /' => ['https://tulpa.example.com/', 'https://tulpa.example.com'],
+    'サブディレクトリ' => ['https://example.com/tulpa', 'https://example.com/tulpa'],
+    'サブディレクトリと末尾の /' => ['https://example.com/tulpa/', 'https://example.com/tulpa'],
+]);
+
+test('本番でない登録リンクは、APP_URL でなく、開いている URL から作る', function (string $operation) {
+    actingAs(User::factory()->agent()->createOne());
+    issuanceEnvironment('local', 'http://localhost');
+
+    assertIssuanceLinkUnder('http://192.168.0.10:8080', issuanceIssue($operation, 'http://192.168.0.10:8080'));
+})->with('登録リンクを出す操作');
+
+test('サブディレクトリで動いていても、リンクのサブディレクトリは重ならない', function (string $environment, string $root) {
+    issuanceEnvironment($environment, 'https://example.com/tulpa');
+    $server = ['SCRIPT_NAME' => '/tulpa/index.php', 'SCRIPT_FILENAME' => public_path('index.php')];
+    url()->setRequest(Request::create('http://other.example.net/tulpa/agent/engineers', server: $server));
+
+    expect(app(LinkIssuance::class)->url('invitations.show', ['token' => ISSUANCE_TOKEN]))->toBe($root.'/invitations/'.ISSUANCE_TOKEN);
+})->with([
+    '本番' => ['production', 'https://example.com/tulpa'],
+    '本番でない' => ['local', 'http://other.example.net/tulpa'],
+]);

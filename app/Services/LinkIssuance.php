@@ -4,9 +4,11 @@ namespace App\Services;
 
 use App\Exceptions\LinkNotIssuableException;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Contracts\Routing\UrlGenerator;
+use SensitiveParameter;
 
 /**
- * 開いた人がパスワードを決めるリンク（登録リンクなど）を、出してよいか（open-questions.md「2.15」「7.26」）。
+ * 開いた人がパスワードを決めるリンク（登録リンクなど）を、出してよいかと、渡す URL（open-questions.md「2.15」「7.26」）。
  *
  * 本番では、APP_URL が https:// で始まるときだけ出す。暗号化しない通信では、リンクとパスワードが途中で読まれうるため。
  * 見るのは設定だけで、要求のスキームと Host は見ない（送る側が変えられるため）。大文字の HTTPS:// など、書き方の違うものは出さない側に倒す。
@@ -19,14 +21,14 @@ final class LinkIssuance
 
     private const SECURE_PREFIX = 'https://';
 
-    public function __construct(private readonly Application $app) {}
+    public function __construct(private readonly Application $app, private readonly UrlGenerator $urls) {}
 
     /**
      * 出せない理由と直し方。出せるなら null（画面は、操作の前にこれを見せる）
      */
     public function refusal(): ?string
     {
-        if (! $this->app->environment('production') || str_starts_with(config()->string('app.url'), self::SECURE_PREFIX)) {
+        if (! $this->isProduction() || str_starts_with(config()->string('app.url'), self::SECURE_PREFIX)) {
             return null;
         }
 
@@ -45,5 +47,27 @@ final class LinkIssuance
         if ($refusal !== null) {
             throw new LinkNotIssuableException($refusal);
         }
+    }
+
+    /**
+     * 人に渡すリンクの URL。出してよいかは確かめない（先に refusal か assertIssuable を使う）。
+     *
+     * 本番では APP_URL から作る。開いている URL から作ると、要求のスキームや Host しだいで、http:// や別のホストのリンクになるため。
+     * 本番以外では、開いている URL から作る（Sail のポートや、実機から開いた URL のまま使えるように）
+     *
+     * @param  array<string, string>  $parameters
+     */
+    public function url(string $route, #[SensitiveParameter] array $parameters): string
+    {
+        if (! $this->isProduction()) {
+            return $this->urls->route($route, $parameters);
+        }
+
+        return rtrim(config()->string('app.url'), '/').$this->urls->route($route, $parameters, absolute: false);
+    }
+
+    private function isProduction(): bool
+    {
+        return $this->app->environment('production');
     }
 }
