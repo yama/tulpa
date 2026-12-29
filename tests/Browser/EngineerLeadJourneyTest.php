@@ -69,7 +69,7 @@ test('[028 U5] 狭い画面で、未ログインの人が登録し、エージ�
         'name' => '山田 花子', 'email' => 'hanako@example.com', 'residence' => '東京都', 'years_of_experience' => '8',
         'skills' => 'PHP、Laravel', 'desired_work_style' => '週4日・リモート', 'profile_text' => '3月から参加できます',
     ]);
-    $page->check('consent');
+    $page->assertVisible('[name="consent"]')->check('consent');
     BrowserActions::press($page, 'main button:text-is("登録する")');
     assertLeadJourneyScreen($page, '/engineer-registration/received', '登録を受け付けました', [], tabs: false);
     $lead = EngineerLead::query()->sole();

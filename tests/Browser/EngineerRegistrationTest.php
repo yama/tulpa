@@ -37,7 +37,7 @@ test('狭い画面で、入力の誤りで戻った後に直して登録でき�
     Readability::assertClean($page);
 
     BrowserActions::enter($page, ['years_of_experience' => '8']);
-    $page->check('consent');
+    $page->assertVisible('[name="consent"]')->check('consent');
     BrowserActions::press($page, 'main button[type=submit]');
     $page->assertPathIs('/engineer-registration/received')->assertSee('登録を受け付けました')->assertScript(REGISTRATION_FITS);
     PageSmoke::assertClean($page);
