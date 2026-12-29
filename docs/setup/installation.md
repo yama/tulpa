@@ -48,7 +48,7 @@ php artisan tulpa:create-owner
 
 Tulpa は、スマホのホーム画面に追加すると、アドレス欄の無いアプリとして開く（ExecPlan 027）。利用者向けの手順は、エンジニアの「プロフィール」に出る。導入する人が確かめることは次のとおり。
 
-- HTTPS で開けるようにする。HTTPS でないと、ブラウザがアプリとして追加しない
+- 上の「本番の環境変数」のとおり HTTPS で公開してあること。Android の Chrome は、HTTPS でないとアプリとして追加しない
 - 実在しないファイルの URL を `public/index.php` へ渡す書き換えを有効にする。アプリの情報（`/manifest.webmanifest`）は、ファイルでなく Laravel が返す。Apache では同梱の `public/.htaccess` が行う（`mod_rewrite` が要る）
 - アイコンの下に出る名前は `.env` の `APP_NAME` で決まる。利用者が追加を始める前に決める
 - iPhone では、名前やアイコンを変えても、追加し直すまで前のままのことがある
