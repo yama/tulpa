@@ -46,7 +46,7 @@ final class WorkReportController extends Controller
     {
         $role = self::user($request)->role;
 
-        // 報告・期間外の記録の有無・コメントを同じ時点で読む。間に差戻しや再提出が入っても、違う時点の値を並べない
+        // 報告・契約の期間に合わないか・コメントを同じ時点で読む。間に差戻しや再提出が入っても、違う時点の値を並べない
         // （REPEATABLE READ の、トランザクションの最初の読み取りの時点にそろう）
         [$report, $isOutOfPeriod, $comments] = DB::transaction(function () use ($workReport): array {
             $report = WorkReport::query()->withLatestEventId()->withClientNames()->findOrFail($workReport);
@@ -57,7 +57,7 @@ final class WorkReportController extends Controller
 
             return [
                 $report,
-                ConfirmWorkReport::isConfirmable($report->status) && ConfirmWorkReport::recordsOutOfPeriod($contract, $report->target_month)->isNotEmpty(),
+                ConfirmWorkReport::isConfirmable($report->status) && ConfirmWorkReport::isOutOfPeriod($contract, $report->target_month),
                 WorkReportEvent::query()->whereBelongsTo($report)->commentsForClient($project->client_id)->get(),
             ];
         });

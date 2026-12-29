@@ -2,13 +2,17 @@
     エージェントとオーナーが、契約の1か月分の稼働記録と稼働報告を見て、確認するか差し戻す画面（ExecPlan 017 U3。work-record-and-report-design.md「5.5」）。
     提出前の月も見せる。日ごとの区間・合計・状態・履歴（日時・行った人・合計・コメント）と、契約の期間外の記録を出す。記録を変える操作と、
     エンジニア本人の画面へのリンクは置かない。確認済みを差戻しに戻せるのは、この画面だけ。
+    現場指定のファイルで出した月には、報告の合計と稼働記録の合計を並べ、ファイルを取り出せるようにする。差し替える前のファイルは、履歴の提出ごとに出す
+    （ExecPlan 022 U3。同「7」）。月の全部が契約の期間の外になった報告には、確認できない理由を出す（同 U4）。
     操作は、記録が増えても狭い画面で送らずに押せるよう、記録の上に置く
 --}}
 @use('App\Http\Requests\ClientRequest')
 @use('App\Http\Requests\ReviewWorkReportRequest')
+@use('App\Models\WorkReportFile')
 @use('App\View\ContractDisplay')
 @use('App\View\WorkRecordDisplay')
 @use('App\View\WorkReportDisplay')
+@php($fileUrl = fn (WorkReportFile $file): string => route('agent.clients.contracts.work-reports.files.show', [$contract, WorkRecordDisplay::monthValue($month), $file]))
 @php($heading = WorkRecordDisplay::month($month).'の稼働報告')
 <x-layouts::app :title="$heading">
     <x-page :heading="$heading">
@@ -19,12 +23,15 @@
                 <x-description-list.item term="クライアント">{{ $contract->project->client->name }}</x-description-list.item>
                 <x-description-list.item term="エンジニア">{{ $contract->engineer->user->name }}</x-description-list.item>
                 <x-description-list.item term="状態">{{ WorkReportDisplay::statusLabel($report) }}</x-description-list.item>
-                <x-description-list.item term="月の合計">{{ WorkReportDisplay::total($report, $records) }}</x-description-list.item>
+                <x-work-report-totals :report="$report" :records="$records" :file-url="$report?->file === null ? null : $fileUrl($report->file)" />
                 @if ($report !== null)
                     <x-description-list.item term="提出日時">{{ WorkRecordDisplay::dateTime($report->submitted_at) }}</x-description-list.item>
                 @endif
             </x-description-list>
         </x-card>
+        @if ($isMonthOutOfPeriod)
+            <p>この契約の期間は {{ ContractDisplay::period($contract) }} です。{{ WorkRecordDisplay::month($month) }}は全部の日が期間外なので、この稼働報告は確認できません。</p>
+        @endif
         @if ($outOfPeriod->isNotEmpty())
             <x-section heading="契約の期間外の稼働記録">
                 <p>この契約の期間は {{ ContractDisplay::period($contract) }} です。次の記録は期間外です。期間外の記録が含まれている稼働報告は、確認できません。</p>
@@ -76,6 +83,9 @@
                             <x-description-list.item term="日時">{{ WorkRecordDisplay::dateTime($event->occurred_at) }}</x-description-list.item>
                             <x-description-list.item term="行った人">{{ $event->actedBy->name }}</x-description-list.item>
                             <x-description-list.item term="合計">{{ WorkRecordDisplay::duration($event->total_minutes) }}</x-description-list.item>
+                            @if ($event->file !== null)
+                                <x-description-list.item term="現場指定のファイル"><x-link :href="$fileUrl($event->file)">{{ $event->file->name }}</x-link></x-description-list.item>
+                            @endif
                             @if ($event->comment !== null)
                                 <x-description-list.item term="コメント" multiline>{{ $event->comment }}</x-description-list.item>
                             @endif

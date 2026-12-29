@@ -24,16 +24,17 @@ use LogicException;
  * 判定の順（どれかに当たれば、何も変えずに WorkRecordRuleViolationException を投げる）:
  * 1. 提出済みでない
  * 2. 画面を開いた時点の報告（WorkReportRules::openedKey()）と違う
- * 3. 契約の期間外の記録がある（WorkReportOutOfPeriodException。確定した月に掛かる契約は変えられなくなるので、先に直す）
+ * 3. 月の全部が契約の期間の外か、契約の期間外の記録がある（WorkReportOutOfPeriodException。確定した月に掛かる契約は変えられなくなるので、先に直す）
  *
  * ロックの扱いは WorkReportRules
  */
 final class ConfirmWorkReport
 {
     /**
-     * 契約の期間外の記録があるときの文。どの記録かは入れない（WorkReportOutOfPeriodException）
+     * 契約の期間に合わないときの文。月の全部が期間の外でも、期間外の記録があるだけでも同じにする。分けると、現場指定のファイルで出した報告に
+     * 稼働記録があるかが、クライアント担当者に伝わる（work-record-and-report-design.md「7」）。どの記録かも入れない（WorkReportOutOfPeriodException）
      */
-    public const OUT_OF_PERIOD = 'この稼働報告には契約の期間外の稼働記録が含まれているので、確認できません。差し戻すと、エンジニアが記録を見直せます。';
+    public const OUT_OF_PERIOD = 'この稼働報告は、対象月か稼働記録が契約の期間の外にあるので、確認できません。差し戻すと、エンジニアが見直せます。';
 
     /**
      * @param  WorkReport  $report  契約を読んだもの（読み直すので、渡された値は古くてもよい）
@@ -53,13 +54,10 @@ final class ConfirmWorkReport
 
             WorkReportRules::assertOpened($current, $openedKey);
 
-            $outOfPeriod = self::recordsOutOfPeriod(
-                $current->contract ?? throw new LogicException("稼働報告 {$current->id} の契約が無い"),
-                $current->target_month,
-            );
+            $contract = $current->contract ?? throw new LogicException("稼働報告 {$current->id} の契約が無い");
 
-            if ($outOfPeriod->isNotEmpty()) {
-                throw new WorkReportOutOfPeriodException(self::OUT_OF_PERIOD, $outOfPeriod);
+            if (self::isOutOfPeriod($contract, $current->target_month)) {
+                throw new WorkReportOutOfPeriodException(self::OUT_OF_PERIOD, self::recordsOutOfPeriod($contract, $current->target_month));
             }
 
             WorkReportRules::transition($current, WorkReportStatus::Confirmed, WorkReportEventType::Confirmed, $actor, null, $now);
@@ -72,6 +70,29 @@ final class ConfirmWorkReport
     public static function isConfirmable(WorkReportStatus $status): bool
     {
         return $status === WorkReportStatus::Submitted;
+    }
+
+    /**
+     * 契約の期間に合わず、確認できない月か（月の全部が期間の外か、期間外の記録がある）。画面と操作が同じもので決める
+     *
+     * @param  Contract  $contract  期間を読んだもの
+     */
+    public static function isOutOfPeriod(Contract $contract, CarbonInterface $month): bool
+    {
+        return self::isMonthOutOfPeriod($contract, $month) || self::recordsOutOfPeriod($contract, $month)->isNotEmpty();
+    }
+
+    /**
+     * 月の全部が契約の期間の外か（途中終了などで外れた月）。稼働記録の無い、現場指定のファイルの報告は、記録では見つからない（ExecPlan 022 U4）
+     *
+     * @param  Contract  $contract  期間を読んだもの
+     */
+    public static function isMonthOutOfPeriod(Contract $contract, CarbonInterface $month): bool
+    {
+        $day = ContractRules::date($month);
+
+        return $day->endOfMonth()->toDateString() < $contract->start_date->toDateString()
+            || $day->startOfMonth()->toDateString() > $contract->end_date->toDateString();
     }
 
     /**

@@ -53,13 +53,15 @@ final class WorkReportDisplay
     }
 
     /**
-     * 月の合計の表記。固まった月は提出で残した合計、ほかは今の記録の和
+     * 月の合計の表記。固まった月と、前の提出が現場指定のファイルの差し戻された月は、提出で残した合計（記録の和に替えると、記録の無い月が 0 分に
+     * 見える。work-record-and-report-design.md「7」）。ほかは今の記録の和
      *
+     * @param  WorkReport|null  $report  work_report_file_id を読んだもの
      * @param  Collection<int, WorkRecord>  $records  その月の記録
      */
     public static function total(?WorkReport $report, Collection $records): string
     {
-        return $report !== null && $report->status->isFixed()
+        return $report !== null && ($report->status->isFixed() || $report->work_report_file_id !== null)
             ? WorkRecordDisplay::duration($report->total_minutes)
             : WorkRecordDisplay::total($records, WorkRecordDisplay::NOT_ENDED);
     }
@@ -97,7 +99,7 @@ final class WorkReportDisplay
     {
         return $contract->load([
             'workRecords' => fn ($query) => $query->select(['id', 'contract_id', 'work_date', 'start_time', 'end_time']),
-            'workReports' => fn ($query) => $query->select(['id', 'contract_id', 'target_month', 'status', 'total_minutes']),
+            'workReports' => fn ($query) => $query->select(['id', 'contract_id', 'target_month', 'status', 'total_minutes', 'work_report_file_id']),
         ]);
     }
 

@@ -6,6 +6,7 @@
     "Payment Required": "支払いが必要です",
     "Forbidden": "このページは開けません",
     "Not Found": "ページが見つかりません",
+    "Payload Too Large": "送った内容が大きすぎます",
     "Page Expired": "ページの有効期限が切れました",
     "Too Many Requests": "アクセスが多すぎます",
     "Server Error": "サーバーのエラー",

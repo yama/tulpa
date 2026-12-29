@@ -1,0 +1,113 @@
+<?php
+
+namespace Tests\Support;
+
+use App\Models\WorkReportFile;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+
+/**
+ * 現場指定のファイルのテストで送るファイル（ExecPlan 022）。中身はテストの中で組み、実際の現場の様式も、PHP の zip の拡張機能も使わない。
+ *
+ * UploadedFile::fake() は使わない。種類を名前から答えるので、中身を見る検査（App\Actions\WorkReportUpload）が、確かめないまま通ってしまう
+ */
+final class WorkReportUploads
+{
+    /** .xlsx の部品の並び。種類を書いた部品（[Content_Types].xml）が先頭か末尾か */
+    public const TYPES_FIRST = 'first';
+
+    public const TYPES_LAST = 'last';
+
+    /**
+     * $claimedType と申告して送るファイル
+     */
+    public static function upload(string $name, string $content, string $claimedType = 'application/octet-stream'): UploadedFile
+    {
+        $path = tempnam(sys_get_temp_dir(), 'work-report-');
+        if ($path === false || file_put_contents($path, $content) !== strlen($content)) {
+            throw new RuntimeException('一時ファイルを作れない');
+        }
+        register_shutdown_function(fn (): bool => ! is_file($path) || unlink($path));
+
+        return new UploadedFile($path, $name, $claimedType, null, true);
+    }
+
+    /**
+     * PDF の中身。$bytes を渡すと、その大きさまで埋める
+     */
+    public static function pdf(int $bytes = 0): string
+    {
+        return str_pad("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n", $bytes, "\n");
+    }
+
+    /**
+     * Excel（.xlsx）の中身。シートの中身は空
+     *
+     * @param  self::TYPES_*  $types  種類を書いた部品の場所
+     */
+    public static function xlsx(string $types = self::TYPES_FIRST): string
+    {
+        $contentTypes = ['[Content_Types].xml' => '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'];
+        $parts = [
+            '_rels/.rels' => '<Relationships/>',
+            'docProps/app.xml' => '<Properties/>',
+            'xl/workbook.xml' => '<workbook/>',
+            'xl/worksheets/sheet1.xml' => '<worksheet/>',
+        ];
+
+        return self::zip($types === self::TYPES_FIRST ? [...$contentTypes, ...$parts] : [...$parts, ...$contentTypes]);
+    }
+
+    /**
+     * Word（.docx）の中身
+     */
+    public static function docx(): string
+    {
+        return self::zip([
+            '[Content_Types].xml' => '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+            '_rels/.rels' => '<Relationships/>',
+            'word/document.xml' => '<document/>',
+        ]);
+    }
+
+    /**
+     * OLE の入れ物。パスワード付きの Excel と、古い形式の Excel（.xls）は、この形になる。最初の512バイトに、版・区画の大きさ・表の場所が並ぶ
+     */
+    public static function ole(): string
+    {
+        $header = "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1".str_repeat("\0", 16)
+            .pack('vvvvv', 0x3E, 3, 0xFFFE, 9, 6).str_repeat("\0", 10)
+            .pack('VVVVVVVV', 1, 1, 0, 4096, 0xFFFFFFFE, 0, 0xFFFFFFFE, 0);
+
+        return str_pad(str_pad($header, 512, "\xFF"), 1536, "\0");
+    }
+
+    /**
+     * 部品を渡した順に並べた、圧縮しない zip
+     *
+     * @param  array<string, string>  $parts  部品の名前 => 中身
+     */
+    public static function zip(array $parts): string
+    {
+        $body = '';
+        $directory = '';
+        foreach ($parts as $name => $content) {
+            // 版・印・圧縮の方法・時刻・日付・検査の値・圧縮後と前の大きさ・名前の長さ・追加の欄の長さ
+            $header = pack('vvvvvVVVvv', 20, 0, 0, 0, 0x5A21, crc32($content), strlen($content), strlen($content), strlen($name), 0);
+            $directory .= "PK\x01\x02".pack('v', 20).$header.pack('vvvVV', 0, 0, 0, 0, strlen($body)).$name;
+            $body .= "PK\x03\x04".$header.$name.$content;
+        }
+
+        return $body.$directory."PK\x05\x06".pack('vvvvVVv', 0, 0, count($parts), count($parts), strlen($directory), strlen($body), 0);
+    }
+
+    /**
+     * ファイルのディスクのルートを、ファイルの下（ディレクトリを作れない場所）にし、次に使うときに作り直させる
+     */
+    public static function breakDisk(): void
+    {
+        config(['filesystems.disks.'.WorkReportFile::DISK.'.root' => base_path('composer.json').'/private']);
+        Storage::forgetDisk(WorkReportFile::DISK);
+    }
+}
