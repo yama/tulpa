@@ -237,8 +237,8 @@ test('[U7-1][U7-3] 一覧は、エンジニアを id の順に稼働とともに
     Contract::factory()->for($direct)->createOne(['contract_party_type' => 'client_engineer_direct', 'start_date' => '2027-01-01', 'end_date' => '2027-12-31']);
     Contract::factory()->for($direct)->createOne(['contract_party_type' => 'agent_engineer', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
 
-    $unlinked = EngineerLead::factory()->createOne(['name' => '見込み <b>一郎</b>', 'email' => 'lead1@example.com']);
-    $unlinked2 = EngineerLead::factory()->createOne(['name' => '見込み 二郎', 'email' => 'lead2@example.com']);
+    $unlinked = EngineerLead::factory()->createOne(['name' => '見込み <b>一郎</b>', 'email' => 'lead1@example.com', 'created_at' => '2027-01-05 10:00:00']);
+    $unlinked2 = EngineerLead::factory()->createOne(['name' => '見込み 二郎', 'email' => 'lead2@example.com', 'created_at' => '2027-01-06 09:05:00']);
     $linked = EngineerLead::factory()->createOne(['name' => '登録済み 三郎', 'email' => 'lead3@example.com']);
     Engineer::factory()->for($linked, 'engineerLead')->for(User::factory()->engineerRoleOnly()->state(['name' => '4人目 登録済み', 'email' => 'fourth@example.com']))->createOne();
     engineerScreenTravel('2027-06-15 12:00:00');
@@ -256,8 +256,8 @@ test('[U7-1][U7-3] 一覧は、エンジニアを id の順に稼働とともに
             ['4人目 登録済み', 'fourth@example.com', '未稼働'],
         ],
         [
-            ['見込み <b>一郎</b>', 'lead1@example.com'],
-            ['見込み 二郎', 'lead2@example.com'],
+            ['見込み <b>一郎</b>', 'lead1@example.com', '2027-01-05 10:00'],
+            ['見込み 二郎', 'lead2@example.com', '2027-01-06 09:05'],
         ],
     ])
         ->and($html)->not->toContain('<b>')

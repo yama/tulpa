@@ -8,8 +8,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-// 見込みエンジニア（登録フォームから入った、正式登録の前の人）
-#[Fillable(['name', 'email', 'profile_text', 'skills'])]
+// 見込みエンジニア（登録フォームから入った、正式登録の前の人）。同意の日時と示した文はサーバーが決めるので、一括代入の対象にしない（ExecPlan 028）
+#[Fillable(['name', 'email', 'residence', 'years_of_experience', 'skills', 'desired_work_style', 'profile_text'])]
 class EngineerLead extends Model
 {
     /** @use HasFactory<EngineerLeadFactory> */
@@ -23,5 +23,16 @@ class EngineerLead extends Model
     public function engineer(): HasOne
     {
         return $this->hasOne(Engineer::class);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'years_of_experience' => 'integer',
+            'consented_at' => 'datetime',
+        ];
     }
 }

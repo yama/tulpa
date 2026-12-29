@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Agent;
 use App\Http\Controllers\Controller;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
+use App\Services\EngineerRegistrationSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -18,7 +19,7 @@ use Illuminate\View\View;
  */
 final class EngineerController extends Controller
 {
-    public function index(): View
+    public function index(EngineerRegistrationSettings $registrationSettings): View
     {
         Gate::authorize('viewAny', Engineer::class);
         Gate::authorize('viewAny', EngineerLead::class);
@@ -36,7 +37,8 @@ final class EngineerController extends Controller
             'leads' => EngineerLead::query()
                 ->whereDoesntHave('engineer')
                 ->orderBy('id')
-                ->get(['id', 'name', 'email']),
+                ->get(['id', 'name', 'email', 'created_at']),
+            'registrationSettings' => $registrationSettings,
         ]);
     }
 

@@ -101,13 +101,13 @@ test('参照されている行を消そうとすると、外部キーの制約�
     'スキルシートのある Engineer' => [Engineer::class],
 ]);
 
-test('3つのテーブルの列と、必須か任意かが、ExecPlan 009 の表と過不足なく一致する', function (string $table, array $required, array $optional) {
+test('3つのテーブルの列と、必須か任意かが、ExecPlan 009 の表（engineer_leads は ExecPlan 028 で足した列を含む）と過不足なく一致する', function (string $table, array $required, array $optional) {
     $columns = array_column(Schema::getColumns($table), 'nullable', 'name');
 
     expect(array_keys($columns, false, true))->toEqualCanonicalizing(['id', ...$required])
         ->and(array_keys($columns, true, true))->toEqualCanonicalizing([...$optional, 'created_at', 'updated_at']);
 })->with([
-    ['engineer_leads', ['name', 'email'], ['profile_text', 'skills']],
+    ['engineer_leads', ['name', 'email'], ['residence', 'years_of_experience', 'profile_text', 'skills', 'desired_work_style', 'consented_at', 'consent_text']],
     ['engineers', ['user_id'], ['engineer_lead_id']],
     ['skill_sheets', ['engineer_id', 'skills'], ['ai_skills', 'experience']],
 ]);
