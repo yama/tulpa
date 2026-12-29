@@ -237,6 +237,22 @@ test('[U3-4] もう本文を消してある面談メモは、確認の画面も�
         ->and(storedInterviewNotes())->toBe($stored);
 });
 
+test('[U3-4] 本文を消す操作は、渡された面談メモでなく、ロックして読み直した今の行で、消してあるかを見る', function () {
+    $stale = interviewNoteBy($sato = interviewNoteUser(), interviewNoteLead());
+    (new EraseInterviewNote)->handle($sato, $stale);
+    $stored = storedInterviewNotes();
+    $takahashi = interviewNoteUser('高橋', UserRole::Owner);
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = $query->sql;
+    });
+
+    expect(fn () => (new EraseInterviewNote)->handle($takahashi, $stale))->toThrow(InterviewNoteAlreadyErasedException::class)
+        ->and($queries)->toHaveCount(1)
+        ->and($queries[0])->toContain('from `interview_notes`')->toEndWith('for update')
+        ->and(storedInterviewNotes())->toBe($stored);
+});
+
 test('[U3-5] 面談メモの画面と操作は、エンジニア（本人も）とクライアント担当者には id の有無によらず 403、未ログインは /login へ送り、変えない', function () {
     $lead = interviewNoteLead();
     Engineer::factory()->for($lead)->create();
