@@ -38,6 +38,8 @@ final class RegisterEngineerLead
     public function __construct(private readonly EngineerRegistrationSettings $settings) {}
 
     /**
+     * トランザクションの外から呼ぶ。中から呼ぶと、保存が確定する前にロックが外れ、上限を超えうる
+     *
      * @param  array{name: string, email: string, residence: ?string, years_of_experience: ?int, skills: string, desired_work_style: ?string, profile_text: ?string}  $content
      *
      * @throws RegistrationRefusedException 件数の上限か混雑で受け付けない
@@ -47,7 +49,8 @@ final class RegisterEngineerLead
     {
         // RateLimiter はキーの記号を変換して縮めるので、英数字だけのハッシュにして渡す（LoginRequest::throttleKey() と同じ）
         $addressKey = 'engineer-registration|'.hash('sha256', $ip);
-        // tooManyAttempts() は、1時間を過ぎていると回数を消す。ロックの外で消すと、ほかの送信が数えた分まで消しうるので、ここでは読むだけにする
+        // ロックの外なので、1時間を過ぎていると回数を消す tooManyAttempts() は使わない。それでも file のキャッシュは、期限の切れたキーを読むと
+        // 消すので、同時に数えられた分が消え、同じ IP の上限を少し超えることはある（open-questions.md「2.14」）
         if (RateLimiter::attempts($addressKey) >= self::ADDRESS_LIMIT && RateLimiter::availableIn($addressKey) > 0) {
             throw new RegistrationRefusedException(RegistrationRefusal::AddressLimit);
         }
@@ -91,7 +94,7 @@ final class RegisterEngineerLead
      *
      * @param  array{name: string, email: string, residence: ?string, years_of_experience: ?int, skills: string, desired_work_style: ?string, profile_text: ?string}  $content
      */
-    private function register(array $content, string $addressKey): void
+    private function register(array $content, #[SensitiveParameter] string $addressKey): void
     {
         if (RateLimiter::tooManyAttempts($addressKey, self::ADDRESS_LIMIT)) {
             throw new RegistrationRefusedException(RegistrationRefusal::AddressLimit);

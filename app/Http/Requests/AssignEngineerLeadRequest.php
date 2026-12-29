@@ -4,9 +4,8 @@ namespace App\Http\Requests;
 
 use App\Models\EngineerLead;
 use App\Models\User;
-use App\View\OldInputScreen;
+use App\View\ReturnsToOwnScreen;
 use Illuminate\Auth\Access\Response;
-use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
@@ -20,6 +19,8 @@ use LogicException;
  */
 final class AssignEngineerLeadRequest extends FormRequest
 {
+    use ReturnsToOwnScreen;
+
     private const MESSAGE = '担当者は、エージェントかオーナーから選んでください。';
 
     public function authorize(): Response
@@ -55,13 +56,6 @@ final class AssignEngineerLeadRequest extends FormRequest
     public function messages(): array
     {
         return array_fill_keys(['assigned_agent_id.present', 'assigned_agent_id.integer', 'assigned_agent_id.exists'], self::MESSAGE);
-    }
-
-    protected function failedValidation(Validator $validator): void
-    {
-        OldInputScreen::remember($this, $this->getRedirectUrl());
-
-        parent::failedValidation($validator);
     }
 
     protected function getRedirectUrl(): string

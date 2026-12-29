@@ -4,9 +4,8 @@ namespace App\Http\Requests;
 
 use App\Actions\SaveFirstContact;
 use App\Models\EngineerLead;
-use App\View\OldInputScreen;
+use App\View\ReturnsToOwnScreen;
 use Illuminate\Auth\Access\Response;
-use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -17,6 +16,8 @@ use LogicException;
  */
 class FirstContactRequest extends FormRequest
 {
+    use ReturnsToOwnScreen;
+
     /** 画面を開いた時点の記録（SaveFirstContact::openedKey()）を送る隠し欄の名前 */
     public const OPENED_KEY = 'opened_contact';
 
@@ -59,13 +60,6 @@ class FirstContactRequest extends FormRequest
     public function rules(): array
     {
         return [];
-    }
-
-    protected function failedValidation(Validator $validator): void
-    {
-        OldInputScreen::remember($this, $this->getRedirectUrl());
-
-        parent::failedValidation($validator);
     }
 
     protected function getRedirectUrl(): string
