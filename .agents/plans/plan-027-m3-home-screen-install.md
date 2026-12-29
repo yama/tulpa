@@ -1,6 +1,6 @@
 # Tulpa をスマホのホーム画面に置き、アプリのように開けるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Http/Controllers/`・`app/View/`・`docs/setup/installation.md`・`lang/`・`public/app-icons/`・`public/build/`・`public/favicon.ico`・`resources/icons/`・`resources/views/components/`・`resources/views/engineer/profile/`・`resources/views/errors/`・`resources/views/layouts/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Auth/`・`app/Http/Controllers/Client/`・`app/Http/Controllers/Engineer/`・`app/Http/Middleware/`・`app/Policies/`・`app/Providers/`・`bootstrap/`・`composer.json`・`composer.lock`・`config/`・`database/`・`docs/architecture/`・`docs/notes/`・`docs/requirements.md`・`package.json`・`package-lock.json`・`public/.htaccess`・`scripts/`・`tests/Feature/UserRoleTest.php`
