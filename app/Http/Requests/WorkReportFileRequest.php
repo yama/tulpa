@@ -5,16 +5,19 @@ namespace App\Http\Requests;
 use App\Actions\SubmitWorkReportWithFile;
 use App\Actions\WorkReportFileLimit;
 use App\Actions\WorkReportUpload;
+use App\Exceptions\WorkReportFileNotStoredException;
 use App\Models\Contract;
 use App\Models\WorkReport;
 use App\View\WorkRecordDisplay;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Auth\Access\Response;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use LogicException;
 
 /**
@@ -31,6 +34,9 @@ final class WorkReportFileRequest extends FormRequest
 
     /** 受け付けない種類のときの文 */
     public const UNSUPPORTED = '受け付けるのは、PDF（.pdf）と Excel（.xlsx）だけです。Excel のパスワードは外してください。Excel（.xlsx）なのに受け付けられないときは、Excel で開いて保存し直すか、PDF にしてください。';
+
+    /** PHP がファイルを受け取れなかった理由のうち、サーバーの側のもの（一時ディレクトリが無い・書けない・拡張機能が止めた） */
+    private const SERVER_ERRORS = [UPLOAD_ERR_NO_TMP_DIR, UPLOAD_ERR_CANT_WRITE, UPLOAD_ERR_EXTENSION];
 
     private ?Contract $contract = null;
 
@@ -84,8 +90,8 @@ final class WorkReportFileRequest extends FormRequest
     {
         return [
             'file' => ['bail', 'required', 'file', 'max:'.app(WorkReportFileLimit::class)->kilobytes, function (string $attribute, mixed $value, Closure $fail): void {
-                // ほかの名前の欄に付けたファイルも数える
-                if (count(Arr::flatten($this->allFiles())) !== 1) {
+                // ほかの名前の欄に付けたファイルも数える（何も選ばれていない欄は null で届く）
+                if (count(array_filter(Arr::flatten($this->allFiles()), fn (mixed $file): bool => $file instanceof UploadedFile)) !== 1) {
                     $fail($this->oneFile());
 
                     return;
@@ -138,9 +144,33 @@ final class WorkReportFileRequest extends FormRequest
         return [
             'file.required' => ':attributeを選んでください。',
             'file.file' => $size,
-            'file.uploaded' => ':attributeを受け取れませんでした。'.$size,
+            'file.uploaded' => $this->serverError() === null ? ':attributeを受け取れませんでした。'.$size : WorkReportFileNotStoredException::MESSAGE,
             'file.max' => ':attributeが大きすぎます。'.$size,
         ];
+    }
+
+    /**
+     * サーバーの側の理由で受け取れなかったときは、理由の番号（PHP の UPLOAD_ERR_*）だけをログに残す（送られた名前は個人の情報を含みうるので残さない）
+     */
+    protected function failedValidation(Validator $validator): void
+    {
+        $error = $this->serverError();
+
+        if ($error !== null) {
+            Log::error('現場指定のファイルを PHP が受け取れなかった', ['upload_error' => $error]);
+        }
+
+        parent::failedValidation($validator);
+    }
+
+    /**
+     * ファイルを受け取れなかった、サーバーの側の理由の番号（無ければ null）
+     */
+    private function serverError(): ?int
+    {
+        $file = $this->file('file');
+
+        return $file instanceof UploadedFile && in_array($file->getError(), self::SERVER_ERRORS, true) ? $file->getError() : null;
     }
 
     /**

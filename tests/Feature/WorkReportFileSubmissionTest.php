@@ -31,6 +31,7 @@ use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
@@ -44,6 +45,7 @@ use Tests\Support\PageHeading;
 use Tests\Support\WorkReportUploads;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\call;
 use function Pest\Laravel\followingRedirects;
 use function Pest\Laravel\get;
 use function Pest\Laravel\post;
@@ -774,6 +776,40 @@ test('[U2-2] 2つ以上のファイルを送ると拒否する', function (strin
     'ほかの名前の欄にも' => ['other'],
 ]);
 
+test('[U2-2] 何も選ばれていない別のファイルの欄は、ファイルに数えない', function (bool $asNull) {
+    [, , $c] = fileReportWorld();
+    $input = fileReportInput($c);
+    $file = $input['file'];
+    unset($input['file']);
+    // ブラウザが送る空の欄は、Laravel が要求を作るときに取り除く。取り除かれずに null で残っても、数えない
+    if ($asNull) {
+        Event::listen(RouteMatched::class, fn (RouteMatched $event) => $event->request->files->set('other', ['x' => null]));
+    }
+    $empty = ['name' => '', 'type' => '', 'tmp_name' => '', 'error' => UPLOAD_ERR_NO_FILE, 'size' => 0];
+
+    call('POST', fileReportUrl($c), $input, [], ['file' => $file, 'other' => $empty])->assertSessionHasNoErrors();
+    expect(fileReportCounts())->toBe([1, 1, 1, 1]);
+})->with(['ブラウザが送る形' => [false], 'null で残った形' => [true]]);
+
+test('[U2-2] サーバーの側の理由で PHP が受け取れなかったファイルは、大きさでなく保存できなかったことを伝え、理由の番号だけをログに残す', function (int $error, bool $server) {
+    [, , $c] = fileReportWorld();
+    $logs = [];
+    Log::listen(function (MessageLogged $log) use (&$logs): void {
+        $logs[] = $log->context;
+    });
+
+    assertFileReportReturned(fileReportSend($c, input: ['file' => new UploadedFile('', '報告.pdf', null, $error, true)]), [
+        $server ? WorkReportFileNotStoredException::MESSAGE : '現場指定のファイルを受け取れませんでした。1つ 5MB までのファイルを1つ選んでください。',
+    ]);
+    expect($logs)->toBe($server ? [['upload_error' => $error]] : []);
+})->with([
+    '一時ディレクトリが無い' => [UPLOAD_ERR_NO_TMP_DIR, true],
+    '書けない' => [UPLOAD_ERR_CANT_WRITE, true],
+    '拡張機能が止めた' => [UPLOAD_ERR_EXTENSION, true],
+    '大きすぎる' => [UPLOAD_ERR_INI_SIZE, false],
+    '途中で切れた' => [UPLOAD_ERR_PARTIAL, false],
+]);
+
 test('[U2-2] 実際に送れる上限は、5MB・upload_max_filesize・post_max_size からほかの項目の分を引いた値のうち、いちばん小さいもの', function (string $upload, string $post, int $kilobytes, string $label) {
     $limit = new WorkReportFileLimit($upload, $post);
 
@@ -843,7 +879,7 @@ test('[U2-3] post_max_size を超える長さを申告した送信は、413 で�
     PageHeading::assertOne($html, '送った内容が大きすぎます');
     expect(fileReportTexts($html, '//p'))->toBe([
         'ファイルが大きすぎて、受け取れませんでした。何も保存していません。',
-        'ブラウザの「戻る」で前の画面へ戻り、1つ 5MB までのファイルを選び直してください。稼働報告の合計など、ほかの欄も入れ直してください。',
+        '最初の画面から、もう一度開いてください。1つ 5MB までのファイルを選び直し、稼働報告の合計など、ほかの欄も入れ直してください。',
         '最初の画面へ戻る',
     ])->and($html)->not->toContain('POST data')
         ->and(fileReportCounts())->toBe([0, 0, 0, 0]);

@@ -10,8 +10,11 @@ use RuntimeException;
  */
 final class WorkReportFileNotStoredException extends RuntimeException
 {
+    /** 画面に出す文。PHP がファイルを受け取る途中で、サーバーの側の理由で失敗したときにも使う（WorkReportFileRequest） */
+    public const MESSAGE = 'ファイルを保存できなかったので、稼働報告は提出していません。もう一度送っても同じなら、エージェントに伝えてください。';
+
     public function __construct()
     {
-        parent::__construct('ファイルを保存できなかったので、稼働報告は提出していません。もう一度送っても同じなら、エージェントに伝えてください。');
+        parent::__construct(self::MESSAGE);
     }
 }
