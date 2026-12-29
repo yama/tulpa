@@ -6,6 +6,7 @@ use App\Actions\InvitationRules;
 use App\Actions\ReissueInvitation;
 use App\Exceptions\InvitationGoneException;
 use App\Exceptions\InvitationRefusedException;
+use App\Exceptions\LinkNotIssuableException;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,6 +35,9 @@ final class InvitationReissueController extends Controller
             $found = InvitationRules::byUuid($invitation);
             Gate::authorize('update', $found);
             $issued = $reissue->handle($found, $version === false ? 0 : $version);
+        } catch (LinkNotIssuableException) {
+            // 理由は、移った先の一覧の「招待中」に出る
+            return redirect()->route('agent.engineers.index');
         } catch (InvitationGoneException|InvitationRefusedException $exception) {
             return redirect()->route('agent.engineers.index')->withErrors([EngineerInvitationController::ACTION_ERROR => $exception->getMessage()]);
         }

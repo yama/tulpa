@@ -8,10 +8,12 @@ use App\Actions\InviteEngineer;
 use App\Exceptions\EngineerLeadExistsException;
 use App\Exceptions\InvitationGoneException;
 use App\Exceptions\InvitationRefusedException;
+use App\Exceptions\LinkNotIssuableException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\InviteEngineerRequest;
 use App\Models\EngineerLead;
 use App\Models\Invitation;
+use App\Services\LinkIssuance;
 use App\View\Notice;
 use App\View\OneTimeForm;
 use Illuminate\Http\RedirectResponse;
@@ -27,6 +29,7 @@ use Illuminate\Validation\ValidationException;
  *   セッションを DB に置く構成では DB に残る（ExecPlan 023 の Decision Log）
  * - 応答の画面を読み込み直すと同じ送信がもう一度届くので、送信は画面を開くたびに1回だけ受け付ける（OneTimeForm）。招待の有無では
  *   見分けられない（取り消した後だと、取り消したはずの招待がもう一度できる）
+ * - 登録リンクを出せない設定では、入力欄の代わりに理由を出す（LinkIssuance）
  * - 見込みエンジニアからの招待は EngineerLeadInvitationController
  */
 final class EngineerInvitationController extends Controller
@@ -45,7 +48,7 @@ final class EngineerInvitationController extends Controller
     /** 招待が残っていても、取り消されていても、登録が済んでいても合う文にする */
     public const RESENT = 'この送信は既に受け付けたか、画面が古くなっているので、招待は作っていません。前に作った登録リンクが要るときは、エンジニアの一覧の「招待中」を確かめてください。もう一度招待するなら、入力し直してください。';
 
-    public function create(Request $request): Response
+    public function create(Request $request, LinkIssuance $links): Response
     {
         Gate::authorize('create', Invitation::class);
 
@@ -53,6 +56,7 @@ final class EngineerInvitationController extends Controller
         return response()->view('agent.engineers.invitations.create', [
             // 直前の送信を、同じメールアドレスの見込みがいて断ったときの、その見込み
             'leads' => EngineerLead::query()->whereKey($request->session()->get(self::LEAD_IDS, []))->orderBy('id')->get(['id', 'name', 'created_at']),
+            'linkRefusal' => $links->refusal(),
             'formKey' => OneTimeForm::open($request->session()),
         ], headers: ['Cache-Control' => 'no-store']);
     }
@@ -67,6 +71,9 @@ final class EngineerInvitationController extends Controller
 
         try {
             $issued = $invite->handle($request->string('name')->value(), $request->string('email')->value());
+        } catch (LinkNotIssuableException) {
+            // 理由は、移った先の画面に出る
+            return redirect()->route('agent.engineers.invitations.create');
         } catch (EngineerLeadExistsException $exception) {
             return redirect()->route('agent.engineers.invitations.create')->withInput($request->safe(['name', 'email']))
                 ->withErrors([self::LEAD_ERROR => $exception->getMessage()])->with(self::LEAD_IDS, $exception->leadIds);

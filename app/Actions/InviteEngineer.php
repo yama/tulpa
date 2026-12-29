@@ -6,14 +6,17 @@ use App\Enums\InvitationType;
 use App\Exceptions\EngineerLeadExistsException;
 use App\Exceptions\EngineerLeadNotInvitableException;
 use App\Exceptions\InvitationRefusedException;
+use App\Exceptions\LinkNotIssuableException;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\Invitation;
+use App\Services\LinkIssuance;
 use Illuminate\Database\UniqueConstraintViolationException;
 
 /**
  * エンジニアを招待し、登録リンクを発行する（ExecPlan 023 U1・U3。access-control-and-roles.md「6.7」）
  *
+ * - 登録リンクを出せない設定（LinkIssuance）なら、作らない
  * - 登録済みと招待中のメールアドレスには作らない（InvitationEmail）
  * - 見込みエンジニア（$lead）を渡すと、その見込みに結ぶ招待になる。正式登録済みと招待中の見込みには作らない。見込みの行は変えない
  * - 見込みを渡さない招待で、同じメールアドレスの未登録の見込みがいれば断る（同じ人が見込みとエンジニアに分かれて残らないように）
@@ -30,13 +33,17 @@ final class InviteEngineer
 
     public const LEAD_INVITED = 'この見込みエンジニアは、既に招待しています。新しい登録リンクが要るときは、エンジニアの一覧の「招待中」から再発行してください。';
 
+    public function __construct(private readonly LinkIssuance $links) {}
+
     /**
+     * @throws LinkNotIssuableException 登録リンクを出せない設定
      * @throws EngineerLeadNotInvitableException 正式登録済みか招待中の見込み
      * @throws InvitationRefusedException 登録済みか招待中のメールアドレス
      * @throws EngineerLeadExistsException 見込みを渡さず、同じメールアドレスの見込みがいる
      */
     public function handle(string $name, string $email, ?EngineerLead $lead = null): IssuedInvitation
     {
+        $this->links->assertIssuable();
         if ($lead !== null) {
             self::assertLeadInvitable($lead);
         }
