@@ -7,11 +7,13 @@ use App\Http\Controllers\Agent\ContractEarlyEndController;
 use App\Http\Controllers\Agent\ContractTermsController;
 use App\Http\Controllers\Agent\DashboardController;
 use App\Http\Controllers\Agent\EngineerController;
+use App\Http\Controllers\Agent\EngineerInvitationController;
 use App\Http\Controllers\Agent\EngineerLeadController;
 use App\Http\Controllers\Agent\ProjectController;
 use App\Http\Controllers\Agent\WorkReportConfirmController as AgentWorkReportConfirmController;
 use App\Http\Controllers\Agent\WorkReportController as AgentWorkReportController;
 use App\Http\Controllers\Agent\WorkReportReturnController as AgentWorkReportReturnController;
+use App\Http\Controllers\Auth\InvitationController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Client\WorkReportConfirmController;
 use App\Http\Controllers\Client\WorkReportController as ClientWorkReportController;
@@ -37,6 +39,13 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
+
+    // 登録リンク（ExecPlan 023 U1）。{token} は招待に結び付けず、使えない値の応答をどれも同じにする（UnusableInvitationException）。
+    // 開くことと送ることを合わせて、同じ IP から1分に30回まで（access-control-and-roles.md「6.7」）
+    Route::middleware('throttle:30,1,invitations')->group(function () {
+        Route::get('/invitations/{token}', [InvitationController::class, 'show'])->name('invitations.show');
+        Route::post('/invitations/{token}', [InvitationController::class, 'store'])->name('invitations.store');
+    });
 });
 
 Route::middleware('auth')->group(function () {
@@ -89,10 +98,14 @@ Route::middleware('auth')->group(function () {
         Route::post('/agent/work-reports/{workReport}/return', AgentWorkReportReturnController::class)->whereNumber('workReport')->name('agent.clients.work-reports.return');
 
         // エンジニアと見込みエンジニア（ExecPlan 011 U7）。見込みエンジニアの一覧はエンジニアの一覧に並べ、詳細の名前は
-        // ナビゲーションの「エンジニア」に付くよう agent.engineers. で始める。作成・編集は作らない（M3）
+        // ナビゲーションの「エンジニア」に付くよう agent.engineers. で始める。エンジニアは招待で作り（下）、編集は作らない
         Route::get('/agent/engineers', [EngineerController::class, 'index'])->name('agent.engineers.index');
         Route::get('/agent/engineers/{engineer}', [EngineerController::class, 'show'])->name('agent.engineers.show');
         Route::get('/agent/engineer-leads/{engineerLead}', [EngineerLeadController::class, 'show'])->name('agent.engineers.leads.show');
+
+        // エンジニアの招待（ExecPlan 023 U1）。登録リンクを送信への応答の画面に出すので、その URL を開き直しても入力の画面になるよう、同じ URI にする
+        Route::get('/agent/engineers/invitations/create', [EngineerInvitationController::class, 'create'])->name('agent.engineers.invitations.create');
+        Route::post('/agent/engineers/invitations/create', [EngineerInvitationController::class, 'store'])->name('agent.engineers.invitations.store');
     });
 
     Route::middleware(EnsureUserHasRole::any(UserRole::Engineer))->group(function () {

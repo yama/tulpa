@@ -263,6 +263,7 @@ test('[U7-1][U7-3] 一覧は、エンジニアを id の順に稼働とともに
         ->and($html)->not->toContain('<b>')
         ->and($html)->not->toContain('登録済み 三郎')
         ->and(engineerScreenLinks($html))->toBe([
+            route('agent.engineers.invitations.create'),
             route('agent.engineers.show', $active),
             route('agent.engineers.show', $clientOnly),
             route('agent.engineers.show', $direct),

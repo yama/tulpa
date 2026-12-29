@@ -13,7 +13,7 @@ use Illuminate\View\View;
  * エンジニアの一覧と詳細（ExecPlan 011 U7。requirements.md「5.3.3」のエンジニア中心のビュー）。
  *
  * 一覧には、エンジニア（稼働中か）と、まだエンジニアに結ばれていない見込みエンジニアを並べる（ExecPlan 011 の Decision Log）。
- * ルートのロールの制限（オーナーとエージェント）に加えて、どの画面も Policy を通す。作成・編集は作らない（M3）。
+ * ルートのロールの制限（オーナーとエージェント）に加えて、どの画面も Policy を通す。エンジニアは招待で作り（EngineerInvitationController）、編集は作らない。
  * 検索・並べ替え・ページ送りは作らない（ロードマップ「4.1」）
  */
 final class EngineerController extends Controller

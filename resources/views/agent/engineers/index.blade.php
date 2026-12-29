@@ -5,6 +5,7 @@
 --}}
 <x-layouts::app title="エンジニア">
     <x-page heading="エンジニア">
+        <p><x-link :href="route('agent.engineers.invitations.create')">エンジニアを招待する</x-link></p>
         <x-section heading="エンジニア">
             <x-table :headings="['氏名', 'メールアドレス', '稼働']" empty="エンジニアはまだ登録されていません。">
                 @foreach ($engineers as $engineer)

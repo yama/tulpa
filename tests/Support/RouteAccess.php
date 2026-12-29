@@ -95,6 +95,8 @@ final class RouteAccess
             'GET|HEAD /' => self::authenticated(),
             'GET|HEAD /login' => self::guestOnly(),
             'POST /login' => self::guestOnly(),
+            'GET|HEAD /invitations/{token}' => self::guestOnly(),
+            'POST /invitations/{token}' => self::guestOnly(),
             'POST /logout' => self::authenticated(),
             'GET|HEAD /up' => self::public('ヘルスチェック（Laravel）。死活監視が未ログインで開く。業務のデータを出さない'),
 
@@ -124,6 +126,8 @@ final class RouteAccess
             'POST /agent/work-reports/{workReport}/return' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/engineers' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/engineers/{engineer}' => self::roles(UserRole::Agent, UserRole::Owner),
+            'GET|HEAD /agent/engineers/invitations/create' => self::roles(UserRole::Agent, UserRole::Owner),
+            'POST /agent/engineers/invitations/create' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/engineer-leads/{engineerLead}' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /engineer' => self::roles(UserRole::Engineer),
             'GET|HEAD /engineer/work-records' => self::roles(UserRole::Engineer),
