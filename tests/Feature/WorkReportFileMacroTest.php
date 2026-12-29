@@ -132,6 +132,23 @@ test('[U3-1] マクロの部品がある Excel は、名前が .xlsx でも拒�
     '先頭に区切り' => ['/xl/vbaProject.bin'],
 ])->with(['無圧縮' => [false], '圧縮' => [true]])->with(['種類が先頭' => [false], '種類が末尾' => [true]]);
 
+test('[U3-1] ZIP64 の形式や、コメントの付いた zip でも、マクロの部品があれば、マクロの文で拒否する', function (string $part, bool $isZip64, string $comment) {
+    $content = WorkReportUploads::xlsx(extra: [$part => 'x']);
+    $content = $isZip64 ? macroZip64($content) : $content;
+    // 終わりの記録の最後の2バイトが、コメントの長さ
+    $content = substr($content, 0, -2).pack('v', strlen($comment)).$comment;
+    expect(WorkReportUploads::upload('報告.xlsx', $content)->getMimeType())->toBe(MACRO_XLSX_MIME);
+
+    $html = macroSubmit(macroContract(), '報告.xlsx', $content);
+
+    expect(macroTexts($html, '//*[@role="alert"]'))->toBe([WorkReportFileMacroException::MESSAGE])
+        ->and(macroCounts())->toBe([0, 0, 0, 0]);
+})->with(['VBA' => ['xl/vbaProject.bin'], 'Excel 4.0 のマクロのシート' => ['xl/macrosheets/sheet1.xml']])->with([
+    'ZIP64' => [true, ''],
+    'コメント付き' => [false, '稼働報告'],
+    'ZIP64 でコメント付き' => [true, '稼働報告'],
+]);
+
 test('[U3-1] 差し戻された月の差し替えでも拒否し、前の提出のファイルと合計が残る', function () {
     $contract = macroContract();
     macroSubmit($contract, '前.pdf', WorkReportUploads::pdf());
