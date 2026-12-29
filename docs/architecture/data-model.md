@@ -40,6 +40,7 @@ Tulpa の中心は `Client` と `Project` です。営業活動、契約、稼�
 - `Engineer` はエンジニア本人の業務プロフィール
 - `ClientContact` はクライアント企業の担当者
 - `EngineerLead` は正式登録前の見込みエンジニア
+- `Invitation` は、まだ `User` の無い人への登録の招待。期限が切れても一覧と再発行のために残し、登録が済むか取り消すと消す（[access-control-and-roles.md](./access-control-and-roles.md) の 6.7）
 
 `EngineerLead` と `Engineer` を分ける理由は、登録フォーム由来の未確定データと、正式運用データを混在させないためです。初回接点管理の履歴も `EngineerLead` 側に寄せます。
 
@@ -72,6 +73,7 @@ MVP では `Client` を CRM の母体として肥大化させず、企業基本�
 - `WorkRecord`: 稼働記録。作業開始から作業終了までの 1 区間を 1 件とし、日の合計は区間の和（[work-record-and-report-design.md](./workflows/work-record-and-report-design.md) の 3.1）
 - `WorkReport`: 月次の提出単位
 - `WorkRecordRevision`: 稼働記録の修正履歴
+- `WorkReportFile`: 稼働報告に添えた現場指定のファイルの情報。表示する名前・保存した場所・種類・大きさを持ち、中身は DB に入れない。どの提出に使ったかを辿れる
 - `WorkReportEvent`: 稼働報告の提出・差戻し・確認の履歴。日時・行った人・そのときの合計・差戻しのコメントを持つ
 
 `Contract` は契約書ファイルそのものではなく、単価、精算幅、期間、当事者組み合わせを含む業務データです。`WorkRecord` と `WorkReport` は契約条件の履歴を参照しながら動くため、契約から切り離した集計テーブルとして扱いません。

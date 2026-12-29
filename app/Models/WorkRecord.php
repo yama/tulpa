@@ -95,6 +95,23 @@ class WorkRecord extends Model
     }
 
     /**
+     * 年間カレンダーで印を付ける日の区間に絞り、日付だけを1日1行で読む（work-record-and-report-design.md「6.3」。ExecPlan 019 U2）。
+     * 本人に見える契約（Contract::visibleToEngineer）の $year 年の区間で、作業終了の無い区間と契約の期間外になった区間も含む。
+     * 0分の区間（誤って足した区間を0分に直したもの。同「3.6」）は除く
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function markedOnAnnualCalendar(Builder $query, Engineer $engineer, int $year): void
+    {
+        $query->select('work_date')
+            ->distinct()
+            ->whereHas('contract', fn (Builder $contracts) => $contracts->visibleToEngineer($engineer))
+            ->whereBetween('work_date', ["{$year}-01-01", "{$year}-12-31"])
+            ->where(fn (Builder $marked) => $marked->inProgress()->orWhereColumn('end_time', '<>', 'start_time'));
+    }
+
+    /**
      * 1件の記録の画面（閉じる・見る・直す）に要る分だけを、契約と一緒に読む（ExecPlan 015 U2・U3）。契約は、WorkRecordPolicy が見る列と、期間・案件名・クライアント名だけ
      * （単価などの条件は読まない）
      *

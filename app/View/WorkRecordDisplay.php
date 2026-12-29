@@ -34,6 +34,9 @@ final class WorkRecordDisplay
     /** 曜日の文字（CarbonInterface::dayOfWeek の順） */
     private const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
+    /** 月曜から始まる曜日の文字（年間カレンダーの列の見出し。週の区切りは byWeek と同じ） */
+    public const WEEKDAYS_FROM_MONDAY = ['月', '火', '水', '木', '金', '土', '日'];
+
     /**
      * 時刻の表記（例: 9:00）。$time は WorkRecord の 'H:i:s' の時刻
      */

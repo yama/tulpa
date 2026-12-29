@@ -5,7 +5,7 @@
 --}}
 <x-layouts::app title="契約">
     <x-page heading="契約">
-        <x-table :headings="['期間', '案件', 'クライアント', '当事者の組み合わせ']" empty="契約はまだありません。">
+        <x-table wide :headings="['期間', '案件', 'クライアント', '当事者の組み合わせ']" empty="契約はまだありません。">
             @foreach ($contracts as $contract)
                 <tr>
                     <td><x-link :href="route('engineer.contracts.show', $contract)">{{ \App\View\ContractDisplay::period($contract) }}</x-link></td>
