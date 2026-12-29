@@ -63,6 +63,20 @@ final class WorkReportFileRequest extends FormRequest
     }
 
     /**
+     * 時間と分の、半角の数字だけの値から先頭の 0 を除く（「00」「05」と入れる人がいて、integer の規則は先頭の 0 を通さない）。ほかの形は変えず、規則が拒否する
+     */
+    protected function prepareForValidation(): void
+    {
+        foreach (['hours', 'minutes'] as $field) {
+            $value = $this->input($field);
+
+            if (is_string($value) && preg_match('/\A0+[0-9]+\z/', $value) === 1) {
+                $this->merge([$field => ltrim(substr($value, 0, -1), '0').substr($value, -1)]);
+            }
+        }
+    }
+
+    /**
      * @return array<string, list<string|Closure(string, mixed, Closure): void>>
      */
     public function rules(): array
