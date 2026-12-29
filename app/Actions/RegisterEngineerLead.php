@@ -75,7 +75,7 @@ final class RegisterEngineerLead
      */
     public static function mutexName(): string
     {
-        return 'engineer-registration|'.sha1(DB::connection()->getDatabaseName());
+        return 'engineer-registration|'.substr(hash('sha256', DB::connection()->getDatabaseName()), 0, 40);
     }
 
     /**
