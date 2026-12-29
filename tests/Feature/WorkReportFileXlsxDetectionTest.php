@@ -60,6 +60,13 @@ test('Excel のブックでない zip は、名前が .xlsx でも受け付け�
     'ブックの本体と、Word の本体が両方ある' => fn (): string => detectionZip(['[Content_Types].xml', '_rels/.rels', ...DETECTION_SHEETS, 'word/document.xml']),
     'ブックの本体と、PowerPoint の本体が両方ある' => fn (): string => detectionZip(['[Content_Types].xml', '_rels/.rels', ...DETECTION_SHEETS, 'ppt/presentation.xml']),
     'zip の前に別の中身がある' => fn (): string => '<html></html>'.detectionZip(['[Content_Types].xml', ...DETECTION_SHEETS]),
+    'zip の前に別の中身があり、目次の場所はずれに合わせてある' => function (): string {
+        $zip = detectionZip(['[Content_Types].xml', ...DETECTION_SHEETS]);
+        // 終わりの記録（22バイト）の、目次の場所（後ろから6バイト目までの4バイト）
+        $offset = unpack('V', $zip, strlen($zip) - 6)[1] ?? 0;
+
+        return '<html></html>'.substr($zip, 0, -6).pack('V', (is_int($offset) ? $offset : 0) + strlen('<html></html>')).substr($zip, -2);
+    },
     '目次が切れている' => fn (): string => substr(detectionZip(['[Content_Types].xml', ...DETECTION_SHEETS]), 0, -30),
 ]);
 
