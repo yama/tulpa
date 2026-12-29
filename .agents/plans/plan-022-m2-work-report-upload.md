@@ -89,7 +89,7 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Progress
 
-- [ ] U1: エンジニアが、現場指定のファイルと手で入れた合計で、月の稼働報告を提出できる
+- [x] U1: （2026-12-29 20:10 JST）エンジニアが、現場指定のファイルと手で入れた合計で、月の稼働報告を提出できる。検証: `scripts/verify.sh` 全スイート通過（3282e27、dirty: false）。レビュー: 2回目で合格（1回目は e4d1a98 で修正必須1件〔`Scope` の外の `Controller.php` を変えていた〕、2fde9c9 で戻した。推奨の「00分・05分を受け付ける」は 3282e27）
 - [ ] U2: 紛らわしい種類・大きすぎる送信・保存の失敗のどれでも、報告とファイルが食い違わず、直し方が分かる
 - [ ] U3: エンジニア本人・エージェント・オーナーが、提出されたファイルを取り出し、2つの合計を見比べられる
 - [ ] U4: 差し戻された月を、合計だけ直す・ファイルを差し替える・稼働記録の和に切り替えるのどれでも出し直せる
@@ -97,7 +97,14 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Surprises & Discoveries
 
-（実装中に書く）
+- Observation: PHP の fileinfo だけで、本物の `.xlsx` の普通の並びを見分けられる。止める条件（見分けられない）には当たらない。ただし両側に外れがある（`Artifacts and Notes`）。本物でも、珍しい並びは拒否される。`xl/` というフォルダがあるだけの zip は Excel として通る。022 では、渡る相手が本人・エージェント・オーナーだけで、サーバーでは開かないので許す。クライアント担当者に見せる ExecPlan 025 は、着手のときに中の部品を読む検査が要るかを決める。
+  Evidence: U1 の実装役と独立レビューが、Sail の PHP 8.3.38 で測った（e4d1a98）。
+- Observation: `UploadedFile::fake()` は種類を名前から答えるので、中身の検査が空振りする。テストは、実物のバイト列を作る `tests/Support/WorkReportUploads.php` を使う。
+  Evidence: U1 の実装役の報告。
+- Observation: `pest-plugin-browser` のサーバーは、ファイルを含む送信（multipart）を読まない。U5 のブラウザテストは、テストの中だけで multipart を読ませる仕掛けを `tests/` に置く。
+  Evidence: パッケージのコードの `@TODO` と、`attach()` の失敗（U1）。
+- Observation: Laravel の `integer` の規則は先頭の 0 を通さず、`type="number"` は「00」をそのまま送る。半角の数字だけの値は、先頭の 0 を除いてから検査する。
+  Evidence: U1 の1回目の独立レビュー（e4d1a98）、直しは 3282e27。
 
 ## Decision Log
 
@@ -229,7 +236,21 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Artifacts and Notes
 
-（実装中に重要な出力を書く。U1 で確かめる、PHP の fileinfo が `.xlsx` を見分けた結果もここに残す）
+PHP の fileinfo が zip の中の並びごとに出した種類（U1。Sail の PHP 8.3.38、libmagic 5.43）:
+
+| 中の並び | 判定 |
+|---|---|
+| Excel 本体の並び（`[Content_Types].xml`・`_rels/.rels`・`xl/…`） | Excel |
+| 先頭が `docProps/` か `xl/`、種類を書いた部品が途中か末尾、無圧縮 | Excel |
+| `[Content_Types].xml`・`_rels/.rels`・`docProps/app.xml`・`docProps/core.xml`・`xl/…` | Excel |
+| 上に `docProps/custom.xml` を足し、`xl/` が6番目になるもの | 拒否（本物でも） |
+| 先頭が `customXml/` | 拒否（本物でも） |
+| `xl/` より前の2番目の部品が約6000バイトを超えるもの | 拒否（本物でも） |
+| `.docx`、ただの zip、OLE の入れ物 | 拒否 |
+| `xl/` のフォルダがあるだけの zip、`xl/vbaProject.bin` を含むもの | Excel（通る） |
+| PDF（先頭に改行や BOM、後ろに HTML があるものを含む） | PDF |
+
+本物が拒否される場面があるので、`open-questions.md` 2.7 の「確かめ方」（手元の実際の様式が出せるか）で、人に試してもらう。
 
 ## Interfaces and Dependencies
 
