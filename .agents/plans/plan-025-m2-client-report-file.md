@@ -1,6 +1,6 @@
 # クライアント担当者が、稼働報告に添えた現場指定のファイルを取り出せるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Client/`・`app/Http/Controllers/Engineer/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/WorkReportPolicy.php`・`app/View/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Enums/`・`app/Http/Controllers/Auth/`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Providers/`・`bootstrap/`・`composer.json`・`composer.lock`・`config/`・`database/`・`docs/`・`package.json`・`package-lock.json`・`scripts/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Enums
 Milestone: M2
 Depends On: 017, 022
 Approved: 2026-12-29 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -103,7 +103,7 @@ AI が決めてよいこと: 判定・応答・部品の分け方と名前、URI
 - [x] U1: （2026-12-30 02:36 JST）クライアント担当者が、自社の提出済み・確認済みの報告の、今のファイルを取り出せる。検証: `scripts/verify.sh` 全スイート通過（16f3ae3、dirty: false。1回目はブラウザの置き場所の所有者が原因で失敗し、コードを変えずに通し直した）。関係するテストは MariaDB 10.6 でも通過。レビュー: 1回で合格（修正必須0、推奨2。推奨は U2 で直す）
 - [x] U2: （2026-12-30 03:36 JST）エンジニアは提出の前に、エージェントは確かめるときに、ファイルが担当者にも渡ると分かる。検証: `scripts/verify.sh` 全スイート通過（266f173、dirty: false）。レビュー: 1回で合格（修正必須0、推奨2。状態ごとの文の出し分けの1件は U3 で直す。文の置き場所は `Decision Log` に残した）
 - [x] U3: （2026-12-30 05:41 JST）名前を `.xlsx` に変えたマクロ付きの Excel を、提出のときに拒否する。検証: `scripts/verify.sh` 全スイート通過（66d4027、dirty: false）。レビュー: 2回目で合格（1回目は、実物での確認の記録と、見分け方を変えたことの記録が無く不合格。コードの欠陥は0件）
-- [ ] U4: 提出・取り出し・差戻し・差し替え・確認を、狭い画面のブラウザで通す
+- [x] U4: （2026-12-30 06:34 JST）提出・取り出し・差戻し・差し替え・確認を、狭い画面のブラウザで通す。検証: `scripts/verify.sh` 全スイート通過（37be1d6、dirty: false。`main` の取り込み fa5a92b を含む）。レビュー: 1回で合格（修正必須0、推奨0）
 
 ## Surprises & Discoveries
 
@@ -169,7 +169,19 @@ AI が決めてよいこと: 判定・応答・部品の分け方と名前、URI
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+2026-12-30 完了。クライアント担当者が、自社の稼働報告の画面から、現場指定のファイルを取り出し、月の合計と見比べて、確認か差戻しができる。エンジニアには、提出の前に、ファイルがそのまま渡ると伝わる。差し戻すと取り出せなくなり、差し替えた後は新しいファイルだけが渡る。受け入れ条件は、PR の CI を除いて満たした。CI は、この記録の時点では未確認で、マージの前に確かめる。
+
+残したこと:
+
+- 手元の実際の様式が受け付けられるかは、人が画面で確かめる（内容は架空のもので）。Excel で新しく保存したファイルと、Google スプレッドシートの書き出しも確かめていない
+- 正しい `.xlsx` でも、独自のプロパティを持つものなどは、022 の種類の判定で拒否されることがある。別の作業で直す
+- 無効にした担当者が取り出せないことのテストは、担当者を無効にする ExecPlan 024 と合わせるとき、後に `main` へ入る側で足す
+- ファイルの保存の期間は、リリースの前に人が決める（`docs/architecture/open-questions.md` 2.7）
+
+学び:
+
+- 利用者のファイルを読む検査は、自分で作った見本だけでは足りない。公開されている実物の見本で、正しいものを拒否しないかまで数える
+- 計画に書いた見分け方を実装で変えたら、その単位の中で `Decision Log` と設計書を直す。後に回して、U3 のレビューで止まった
 
 ## Context and Orientation
 
