@@ -5,6 +5,7 @@ use App\Actions\EndContractEarly;
 use App\Actions\ReturnWorkReport;
 use App\Actions\SubmitWorkReport;
 use App\Actions\SubmitWorkReportWithFile;
+use App\Actions\WorkReportFileLimit;
 use App\Actions\WorkReportRules;
 use App\Enums\ContractPartyType;
 use App\Enums\UserRole;
@@ -45,6 +46,8 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     Storage::fake(WorkReportFile::DISK);
+    // 上限は PHP の設定で変わる（初めの値は 2M）。動かす場所によらず Tulpa の上限（5MB）で見るため、十分に大きい設定を渡す
+    app()->instance(WorkReportFileLimit::class, new WorkReportFileLimit('100M', '100M'));
     travelTo(CarbonImmutable::parse('2027-02-10 10:00:00', 'Asia/Tokyo'));
 });
 

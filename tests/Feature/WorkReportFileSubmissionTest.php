@@ -64,6 +64,8 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     Storage::fake(WorkReportFile::DISK);
+    // 上限は PHP の設定で変わる（初めの値は 2M）。動かす場所によらず Tulpa の上限（5MB）で見るため、十分に大きい設定を渡す
+    app()->instance(WorkReportFileLimit::class, new WorkReportFileLimit('100M', '100M'));
     fileReportTravel('2027-02-10 10:00:00');
 });
 
