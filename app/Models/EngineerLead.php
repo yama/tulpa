@@ -7,8 +7,14 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
 // 見込みエンジニア（登録フォームから入った、正式登録の前の人）。同意の日時と示した文はサーバーが決めるので、一括代入の対象にしない（ExecPlan 028）
+/**
+ * キャストした値（Larastan はマイグレーションから文字列と読むので、型を明示する）
+ *
+ * @property Carbon|null $consented_at
+ */
 #[Fillable(['name', 'email', 'residence', 'years_of_experience', 'skills', 'desired_work_style', 'profile_text'])]
 class EngineerLead extends Model
 {

@@ -27,6 +27,8 @@ use App\Http\Controllers\Engineer\WorkRecordDetailController;
 use App\Http\Controllers\Engineer\WorkRecordMonthController;
 use App\Http\Controllers\Engineer\WorkReportController;
 use App\Http\Controllers\Engineer\WorkStartController;
+use App\Http\Controllers\EngineerRegistrationController;
+use App\Http\Controllers\EngineerRegistrationReceivedController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\WebAppManifestController;
 use App\Http\Middleware\EnsureUserHasRole;
@@ -49,6 +51,14 @@ Route::middleware([
 ])->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
+});
+
+// エンジニアの登録フォーム（ExecPlan 028 U2。access-control-and-roles.md「6.10」）。ログインの有無を問わず開け、設定で閉じている間は 404。
+// 入力の誤りで戻った画面に本人の入力が出るので、残させない指定をかける。URL は導入者が公開サイトに貼るので、公開した後に変えない
+Route::middleware($doNotStore)->group(function () {
+    Route::get('/engineer-registration', [EngineerRegistrationController::class, 'create'])->name('engineer-registration.create');
+    Route::post('/engineer-registration', [EngineerRegistrationController::class, 'store'])->name('engineer-registration.store');
+    Route::get('/engineer-registration/received', EngineerRegistrationReceivedController::class)->name('engineer-registration.received');
 });
 
 Route::middleware([

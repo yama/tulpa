@@ -5,11 +5,22 @@ namespace App\Services;
 use Illuminate\Support\Str;
 
 /**
- * エンジニアの登録フォームの設定の状態（ExecPlan 028 U1。access-control-and-roles.md「6.10」）。
- * config/engineer_registration.php と APP_URL を読み、開けない理由を返す
+ * エンジニアの登録フォームの設定の状態（ExecPlan 028。access-control-and-roles.md「6.10」）。
+ * config/engineer_registration.php と APP_URL を読み、開いているか・開けない理由・利用目的の文・フォームの URL を返す
  */
 final class EngineerRegistrationSettings
 {
+    /** 利用目的の文。正本は access-control-and-roles.md「6.10」の「利用目的の文」で、変えるときは先にそちらを決める */
+    private const PURPOSE = '入力された情報は、（会社名）が、案件の紹介、面談の日程の連絡、エンジニアとしての登録の手続きのために使います。くわしくはプライバシーポリシー（URL）を見てください。問い合わせ先:（問い合わせ先）';
+
+    /**
+     * フォームを公開しているか
+     */
+    public function isOpen(): bool
+    {
+        return ! $this->isSwitchedOff() && $this->problems() === [];
+    }
+
     /**
      * 導入者がフォームを閉じているか（切り替えが無い・空・false）。閉じる意図の値でないもの（誤記など）は problems() が返す
      */
@@ -55,6 +66,53 @@ final class EngineerRegistrationSettings
         }
 
         return $problems;
+    }
+
+    public function companyName(): string
+    {
+        return $this->text('company_name');
+    }
+
+    public function privacyPolicyUrl(): string
+    {
+        return $this->text('privacy_policy_url');
+    }
+
+    public function contact(): string
+    {
+        return $this->text('contact');
+    }
+
+    /**
+     * 画面に示し、見込みエンジニアにも残す利用目的の文
+     */
+    public function purposeText(): string
+    {
+        // strtr は、置き換えた後の値を読み直さない（会社名に「（URL）」とあっても、そのまま出る）
+        return strtr(self::PURPOSE, [
+            '（会社名）' => $this->companyName(),
+            '（URL）' => "（{$this->privacyPolicyUrl()}）",
+            '（問い合わせ先）' => $this->contact(),
+        ]);
+    }
+
+    /**
+     * 画面に示した文を表す文字列。画面を開いた後に文が変わったかを、送信のときに見る
+     */
+    public function purposeKey(): string
+    {
+        return hash('sha256', $this->purposeText());
+    }
+
+    /**
+     * 登録フォームの画面の URL。本番では APP_URL から作り、必ず https:// にする（HTTP で開かれても、値を平文で送らせない。要求の
+     * Host と X-Forwarded-Host にも左右されない）。本番以外では、開いている URL のまま
+     */
+    public function url(string $route): string
+    {
+        return app()->isProduction()
+            ? rtrim(config()->string('app.url'), '/').route($route, absolute: false)
+            : route($route);
     }
 
     /**

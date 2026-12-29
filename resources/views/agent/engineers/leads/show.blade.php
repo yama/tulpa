@@ -13,7 +13,7 @@
                 <x-description-list.item term="経験年数">{{ EngineerLeadDisplay::yearsOfExperience($lead->years_of_experience) }}</x-description-list.item>
                 <x-description-list.item term="スキル" multiline>{{ $lead->skills ?? '未登録' }}</x-description-list.item>
                 <x-description-list.item term="希望する働き方" multiline>{{ $lead->desired_work_style ?? '未登録' }}</x-description-list.item>
-                <x-description-list.item term="プロフィール" multiline>{{ $lead->profile_text ?? '未登録' }}</x-description-list.item>
+                <x-description-list.item term="自由記述メモ" multiline>{{ $lead->profile_text ?? '未登録' }}</x-description-list.item>
                 <x-description-list.item term="同意の日時">{{ EngineerLeadDisplay::dateTime($lead->consented_at) }}</x-description-list.item>
                 <x-description-list.item term="同意のときに示した文">{{ $lead->consent_text ?? EngineerLeadDisplay::NOT_RECORDED }}</x-description-list.item>
             </x-description-list>

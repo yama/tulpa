@@ -364,7 +364,7 @@ test('[U7-2] スキルシートの任意の欄が空なら「未登録」と出�
     get(route('agent.engineers.show', $engineer))->assertOk()->assertSeeInOrder(['スキル', 'Go', 'AIスキル', '未登録', '経験', '未登録']);
 });
 
-test('[U7-2] 見込みエンジニアの詳細に、氏名・メールアドレス・スキル・プロフィールが、エスケープされて出る', function (UserRole $role) {
+test('[U7-2] 見込みエンジニアの詳細に、氏名・メールアドレス・スキル・自由記述メモが、エスケープされて出る', function (UserRole $role) {
     $lead = EngineerLead::factory()->createOne([
         'name' => '見込み <b>"一郎"</b>',
         'email' => 'lead@example.com',
@@ -374,7 +374,7 @@ test('[U7-2] 見込みエンジニアの詳細に、氏名・メールアドレ�
     actingAs(engineerScreenViewer($role));
 
     $response = get(route('agent.engineers.leads.show', $lead))->assertOk()
-        ->assertSeeInOrder(['氏名', e('見込み <b>"一郎"</b>'), 'メールアドレス', 'lead@example.com', 'スキル', "TypeScript\nReact", 'プロフィール', e("1行目の紹介 & <b>強調</b>\n2行目の紹介")], false);
+        ->assertSeeInOrder(['氏名', e('見込み <b>"一郎"</b>'), 'メールアドレス', 'lead@example.com', 'スキル', "TypeScript\nReact", '自由記述メモ', e("1行目の紹介 & <b>強調</b>\n2行目の紹介")], false);
     $html = (string) $response->getContent();
 
     PageHeading::assertOne($html, '見込み <b>"一郎"</b>');
@@ -383,11 +383,11 @@ test('[U7-2] 見込みエンジニアの詳細に、氏名・メールアドレ�
         ->and(engineerScreenLinks($html))->toBe([route('agent.engineers.index')]);
 })->with(ENGINEER_SCREEN_ROLES);
 
-test('[U7-2] 見込みエンジニアのスキルとプロフィールが空なら「未登録」と出る', function () {
+test('[U7-2] 見込みエンジニアのスキルと自由記述メモが空なら「未登録」と出る', function () {
     $lead = EngineerLead::factory()->createOne(['skills' => null, 'profile_text' => null]);
     actingAs(engineerScreenViewer());
 
-    get(route('agent.engineers.leads.show', $lead))->assertOk()->assertSeeInOrder(['スキル', '未登録', 'プロフィール', '未登録']);
+    get(route('agent.engineers.leads.show', $lead))->assertOk()->assertSeeInOrder(['スキル', '未登録', '自由記述メモ', '未登録']);
 });
 
 test('エンジニアに結ばれた見込みエンジニアの詳細も開ける（エンジニアの詳細のリンクの行き先）', function () {
