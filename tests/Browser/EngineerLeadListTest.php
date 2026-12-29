@@ -27,11 +27,11 @@ test('登録フォームの設定の足りない所と、空白の無い長い�
     }
 });
 
-test('空白の無い長い氏名でも、ダッシュボード・詳細・初回連絡の記録・状態の変更は、狭い画面で横にはみ出さない', function () {
-    $lead = EngineerLead::factory()->createOne(['name' => str_repeat('a', 180), 'email' => str_repeat('b', 60).'@example.com']);
+test('空白の無い長い氏名と候補日時でも、ダッシュボード・詳細・初回連絡の記録・状態の変更・面談の日時・次のアクション期日は、狭い画面で横にはみ出さない', function () {
+    $lead = EngineerLead::factory()->createOne(['name' => str_repeat('a', 180), 'email' => str_repeat('b', 60).'@example.com', 'interview_candidates' => str_repeat('c', 500), 'next_action_on' => '2027-01-08']);
     actingAs(User::factory()->agent()->createOne());
 
-    foreach (['/agent' => '初回連絡が未実施の登録者', "/agent/engineer-leads/{$lead->id}" => '担当者を保存する', "/agent/engineer-leads/{$lead->id}/first-contact" => '連絡した日時', "/agent/engineer-leads/{$lead->id}/state" => '今の状態'] as $path => $text) {
+    foreach (['/agent' => '初回連絡が未実施の登録者', "/agent/engineer-leads/{$lead->id}" => '担当者を保存する', "/agent/engineer-leads/{$lead->id}/first-contact" => '連絡した日時', "/agent/engineer-leads/{$lead->id}/state" => '今の状態', "/agent/engineer-leads/{$lead->id}/interview" => '面談の候補日時', "/agent/engineer-leads/{$lead->id}/next-action" => '今の期日'] as $path => $text) {
         $page = visit($path);
         $page->resize(375, 800);
         $page->assertSee($text)->assertScript('document.documentElement.scrollWidth <= innerWidth');

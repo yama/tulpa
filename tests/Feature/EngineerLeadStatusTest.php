@@ -125,14 +125,14 @@ test('[U1-1] 見送りにすると、詳細と一覧に出て、ダッシュボ�
     $withLead = ['全部で2人です。エンジニアの一覧を見る', '山田 花子', '別の人'];
 
     expect(shownLeadStatus($lead))->toBe(['未判断'])
-        ->and($listed())->toBe(['山田 花子', '未判断', 'hanako@example.com', '2027-01-05 10:00'])
+        ->and($listed())->toBe(['山田 花子', '未判断', '', 'hanako@example.com', '2027-01-05 10:00'])
         ->and(leadStatusDashboard())->toBe($withLead)
         ->and(leadStatusTexts($detail, '//section[h2="状態"]//a/@href'))->toBe([leadStatusUrl($lead)]);
 
     changeLeadStatus($lead, 'not_pursued');
     get($detail)->assertSee('状態を保存しました。');
     expect(shownLeadStatus($lead))->toBe(['見送り'])
-        ->and($listed())->toBe(['山田 花子', '見送り', 'hanako@example.com', '2027-01-05 10:00'])
+        ->and($listed())->toBe(['山田 花子', '見送り', '', 'hanako@example.com', '2027-01-05 10:00'])
         ->and(leadStatusDashboard())->toBe(['全部で1人です。エンジニアの一覧を見る', '別の人']);
 
     changeLeadStatus($lead, 'follow_up');

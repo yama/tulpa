@@ -45,7 +45,7 @@ final class EngineerController extends Controller
             'leads' => EngineerLead::query()
                 ->whereDoesntHave('engineer')
                 ->orderBy('id')
-                ->get(['id', 'name', 'email', 'created_at', 'status']),
+                ->get(['id', 'name', 'email', 'created_at', 'status', 'next_action_on']),
             'duplicateLeadIds' => $duplicates->unregisteredLeadIds(),
             'registrationSettings' => $registrationSettings,
         ]);

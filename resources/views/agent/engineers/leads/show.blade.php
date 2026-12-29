@@ -2,7 +2,7 @@
     見込みエンジニアの詳細（ExecPlan 011 U7。requirements.md「5.3.3」の登録フォーム経由の新規登録者）。登録フォームの入力内容と、
     同意の記録は読むだけ（ExecPlan 028 U1）。入力された URL はリンクにしない。登録内容の編集は作らない（access-control-and-roles.md「6.10」）
     担当者と初回連絡（ExecPlan 028 U3）、正式登録（招待への入口か、招待できないときは今の状態。ExecPlan 023 U3）は、登録内容と見出しで分ける
-    状態と、それを変える画面への入口も、見出しで分けて出す（ExecPlan 029 U1）
+    状態と、それを変える画面への入口も、見出しで分けて出す（ExecPlan 029 U1）。初回面談の日時と、次のアクション期日も同じ（同 U2）。期日は日付だけを出す
     重複の候補と、消す画面への入口か消せない理由も出す（ExecPlan 028 U4）
 --}}
 @use('App\View\EngineerLeadDisplay')
@@ -11,6 +11,8 @@
         <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadInvitationController::ERROR" />
         <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadFirstContactController::ERROR" />
         <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadStatusController::ERROR" />
+        <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadInterviewController::ERROR" />
+        <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadNextActionController::ERROR" />
         <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadDeletionController::ERROR" />
         @include('agent.engineers.leads.duplicates')
         <x-section heading="担当者">
@@ -42,6 +44,29 @@
                 </x-description-list>
             </x-card>
             <p><x-link :href="route('agent.engineers.leads.state.edit', $lead)">状態を変える</x-link></p>
+        </x-section>
+        <x-section :heading="EngineerLeadDisplay::INTERVIEW">
+            <x-card>
+                <x-description-list>
+                    <x-description-list.item term="面談の候補日時" multiline>{{ $lead->interview_candidates ?? EngineerLeadDisplay::NOT_RECORDED }}</x-description-list.item>
+                    <x-description-list.item term="面談の確定日時">{{ EngineerLeadDisplay::dateTime($lead->interview_scheduled_at) }}</x-description-list.item>
+                </x-description-list>
+            </x-card>
+            <p><x-link :href="route('agent.engineers.leads.interview.edit', $lead)">面談の日時を記録する</x-link></p>
+        </x-section>
+        <x-section :heading="EngineerLeadDisplay::NEXT_ACTION">
+            <x-card>
+                <x-description-list>
+                    <x-description-list.item term="今の期日">{{ EngineerLeadDisplay::date($lead->next_action_on) }}</x-description-list.item>
+                </x-description-list>
+            </x-card>
+            @if ($engineer === null)
+                <p><x-link :href="route('agent.engineers.leads.next-action.edit', $lead)">期日を入れる・変える</x-link></p>
+            @elseif ($lead->next_action_on !== null)
+                <p>正式登録済みなので、期日を変えることはできません。<x-link :href="route('agent.engineers.leads.next-action.edit', $lead)">期日を空にする画面へ進む</x-link></p>
+            @else
+                <p>正式登録済みなので、期日は入れられません。</p>
+            @endif
         </x-section>
         <x-section heading="正式登録">
             @if ($engineer !== null)

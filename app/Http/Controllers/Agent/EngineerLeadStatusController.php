@@ -30,7 +30,7 @@ final class EngineerLeadStatusController extends Controller
 
         return view('agent.engineers.leads.state', [
             'lead' => $engineerLead,
-            'openedKey' => SaveEngineerLeadStatusRequest::openedKeyToSend($request, $engineerLead),
+            'openedKey' => SaveEngineerLeadStatusRequest::openedKeyToSend($request, SaveEngineerLeadStatus::key($engineerLead->status)),
         ]);
     }
 
