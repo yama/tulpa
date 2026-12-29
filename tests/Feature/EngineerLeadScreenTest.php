@@ -39,7 +39,7 @@ function leadDetails(string $html): array
  *
  * @return list<string>
  */
-function leadLinks(string $html): array
+function leadScreenLinks(string $html): array
 {
     $document = new DOMDocument;
     $document->loadHTML('<?xml encoding="UTF-8">'.$html, LIBXML_NOERROR);
@@ -140,7 +140,7 @@ test('[U1-4] タグと引用符を含む値と、URL を含むメモは、詳細
         expect($details[$term])->toBe($raw);
     }
     expect($html)->not->toContain('<b>')
-        ->and(leadLinks($html))->toBe([route('agent.engineers.index')]);
+        ->and(leadScreenLinks($html))->toBe([route('agent.engineers.leads.invitations.create', $lead), route('agent.engineers.index')]);
 });
 
 // 環境変数の値（null はキーが無い）と、一覧に出る文。環境変数から読むのは、config が値を読み替えると落ちるようにするため

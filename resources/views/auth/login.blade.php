@@ -3,6 +3,9 @@
     「ログインしたままにする」は持たない（ExecPlan 007 の Decision Log）
 --}}
 <x-layouts::guest :title="'ログイン - '.config('app.name')" :heading="config('app.name')">
+    @if (($notice = \App\View\Notice::message()) !== null)
+        <x-notice>{{ $notice }}</x-notice>
+    @endif
     <form method="POST" action="{{ route('login.store') }}" novalidate>
         @csrf
         <x-stack>

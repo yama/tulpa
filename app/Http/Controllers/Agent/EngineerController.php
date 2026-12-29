@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Agent;
 use App\Http\Controllers\Controller;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
+use App\Models\Invitation;
 use App\Services\EngineerRegistrationSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
@@ -13,8 +14,8 @@ use Illuminate\View\View;
 /**
  * エンジニアの一覧と詳細（ExecPlan 011 U7。requirements.md「5.3.3」のエンジニア中心のビュー）。
  *
- * 一覧には、エンジニア（稼働中か）と、まだエンジニアに結ばれていない見込みエンジニアを並べる（ExecPlan 011 の Decision Log）。
- * ルートのロールの制限（オーナーとエージェント）に加えて、どの画面も Policy を通す。作成・編集は作らない（M3）。
+ * 一覧には、招待中の人と、エンジニア（稼働中か）と、まだエンジニアに結ばれていない見込みエンジニアを並べる（ExecPlan 011 の Decision Log）。
+ * ルートのロールの制限（オーナーとエージェント）に加えて、どの画面も Policy を通す。エンジニアは招待で作り（EngineerInvitationController）、編集は作らない。
  * 検索・並べ替え・ページ送りは作らない（ロードマップ「4.1」）
  */
 final class EngineerController extends Controller
@@ -23,11 +24,14 @@ final class EngineerController extends Controller
     {
         Gate::authorize('viewAny', Engineer::class);
         Gate::authorize('viewAny', EngineerLead::class);
+        Gate::authorize('viewAny', Invitation::class);
 
         // 稼働中かは、日本時間の今日で決める（project-contract-lifecycle.md「4.3」）。出す列だけを取り出す
         $today = CarbonImmutable::today();
 
         return view('agent.engineers.index', [
+            // 登録も取り消しもされていない招待。期限切れも、再発行か取り消しまで残す（open-questions.md「2.8」）
+            'invitations' => Invitation::query()->orderBy('id')->get(['id', 'uuid', 'name', 'email', 'expires_at', 'version']),
             'engineers' => Engineer::query()
                 ->select(['engineers.id', 'engineers.user_id'])
                 ->with(['user' => fn ($query) => $query->select(['id', 'name', 'email'])])

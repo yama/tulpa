@@ -32,6 +32,16 @@ class EngineerLead extends Model
     }
 
     /**
+     * この見込みからの招待（登録も取り消しもされていないもの）
+     *
+     * @return HasOne<Invitation, $this>
+     */
+    public function invitation(): HasOne
+    {
+        return $this->hasOne(Invitation::class);
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

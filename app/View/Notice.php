@@ -3,7 +3,7 @@
 namespace App\View;
 
 /**
- * 操作の結果の通知（保存の後の移り先に出す文。ExecPlan 011 U2）。<x-page> が出し、<x-notice> で描く。
+ * 操作の結果の通知（保存の後の移り先に出す文。ExecPlan 011 U2）。<x-page> とログイン画面が出し、<x-notice> で描く。
  *
  * ARIA のロールの名前をビュー（resources/views/）に直に書かない。Tailwind の走査はビューの単語を拾うので、
  * daisyUI の同じ名前の部品（固定の色 --color-black を使う）が生成物の CSS に入り、色の検査（ViewStyle）に反する
