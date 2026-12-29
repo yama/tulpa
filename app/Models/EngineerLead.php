@@ -24,4 +24,14 @@ class EngineerLead extends Model
     {
         return $this->hasOne(Engineer::class);
     }
+
+    /**
+     * この見込みからの招待（登録も取り消しもされていないもの）
+     *
+     * @return HasOne<Invitation, $this>
+     */
+    public function invitation(): HasOne
+    {
+        return $this->hasOne(Invitation::class);
+    }
 }

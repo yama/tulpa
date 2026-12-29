@@ -99,6 +99,7 @@ test('入力が条件に合わなければ、終了コードが非ゼロで、�
     '11文字のパスワード' => ['owner@example.com', str_repeat('a', 11), str_repeat('a', 11), 'パスワードは 12 文字以上で入力してください。'],
     '12文字以上で72バイトを超える（ひらがな25文字）' => ['owner@example.com', str_repeat('あ', 25), str_repeat('あ', 25), 'パスワードは 72 バイト以内で入力してください'],
     '72バイトを1バイト超える（半角73文字）' => ['owner@example.com', str_repeat('a', 73), str_repeat('a', 73), 'パスワードは 72 バイト以内で入力してください'],
+    'NUL を含むパスワード' => ['owner@example.com', "correct-horse\0battery", "correct-horse\0battery", 'パスワードに、使えない制御文字（NUL）が入っています。'],
     '2回の入力の不一致' => ['owner@example.com', OWNER_PASSWORD, OWNER_PASSWORD.'x', 'パスワードが確認の入力と一致しません。'],
     '確認の入力が前後の空白だけ違う（空白を削らない）' => ['owner@example.com', OWNER_PASSWORD, OWNER_PASSWORD.' ', 'パスワードが確認の入力と一致しません。'],
     '形の違うメールアドレス' => ['owner@', OWNER_PASSWORD, OWNER_PASSWORD, 'メールアドレスの形が正しくありません。'],
@@ -199,13 +200,7 @@ test('コマンドの事前の確認の後にオーナーができていれば�
     expect(User::query()->count())->toBe(1);
 });
 
-test('検査の誤り以外の例外で止まると、終了コードが非ゼロでユーザーが増えず、例外のトレース・ログ・表示にパスワードが残らない', function (string $case) {
-    // パスワードはデータセットで渡さない（テストの関数の引数としてトレースに載り、確かめたいものと混ざる）
-    [$password, $failWhileCreating] = match ($case) {
-        'creating' => [OWNER_PASSWORD, true],
-        'nul' => ["correct-horse\0battery", false],
-        default => throw new RuntimeException("知らない場合: {$case}"),
-    };
+test('検査の誤り以外の例外で止まると、終了コードが非ゼロでユーザーが増えず、例外のトレース・ログ・表示にパスワードが残らない', function () {
     // PHP の既定（引数をトレースに残し、文字列は先頭15バイトまで）にする。Sail の php.ini は引数を残さない設定なので、
     // そのままでは確かめられない（共有ホスティングは既定のままのことがある）
     $ignoreArgs = ini_set('zend.exception_ignore_args', '0');
@@ -222,13 +217,11 @@ test('検査の誤り以外の例外で止まると、終了コードが非ゼ�
             $traces[] = $exception->getTraceAsString();
         }
     });
-    if ($failWhileCreating) {
-        Event::listen('eloquent.creating: '.User::class, function (): never {
-            throw new RuntimeException('作成の途中の失敗（テスト）');
-        });
-    }
+    Event::listen('eloquent.creating: '.User::class, function (): never {
+        throw new RuntimeException('作成の途中の失敗（テスト）');
+    });
     // 本物の実行と同じく、コンソールのカーネルが例外を報告し、表示し、終了コードを返す
-    $output = new AnsweringOutput(['オーナー', 'owner@example.com', $password, $password]);
+    $output = new AnsweringOutput(['オーナー', 'owner@example.com', OWNER_PASSWORD, OWNER_PASSWORD]);
 
     try {
         expect(ini_get('zend.exception_ignore_args'))->toBe('0')
@@ -241,9 +234,9 @@ test('検査の誤り以外の例外で止まると、終了コードが非ゼ�
     $log = is_file($logPath) ? (string) file_get_contents($logPath) : '';
     @unlink($logPath);
     $trace = implode("\n", $traces);
-    // トレースは文字列の先頭15バイトを残し、NUL などは \0 のように書き換える。どちらのパスワードにもある先頭13文字で探す
+    // トレースは文字列の先頭15バイトを残すので、パスワードの先頭13文字で探す
     $prefix = 'correct-horse';
-    expect($password)->toStartWith($prefix);
+    expect(OWNER_PASSWORD)->toStartWith($prefix);
 
     // 引数がトレースに残る設定で動いたこと（メールアドレスは先頭15バイトが残る）と、パスワードの引数が伏せられたことを見る
     expect($exitCode)->not->toBe(0);
@@ -256,10 +249,7 @@ test('検査の誤り以外の例外で止まると、終了コードが非ゼ�
     expect($log)->not->toContain($prefix);
     expect($output->output())->not->toContain($prefix);
     expect(User::query()->count())->toBe(0);
-})->with([
-    '作成の途中の失敗' => ['creating'],
-    'NUL を含むパスワード（bcrypt が断る）' => ['nul'],
-]);
+});
 
 test('bcrypt のハッシュの形のパスワードでも、ハッシュにして保存し、そのパスワードでログインできる', function (int $cost) {
     $password = password_hash('another-password', PASSWORD_BCRYPT, ['cost' => $cost]);
@@ -286,4 +276,6 @@ test('Password::defaults() は 12 文字以上・72 バイト以下を通し、�
     '72バイト（ひらがな24文字）' => [str_repeat('あ', 24), true],
     '73バイト（ひらがな24文字と半角1文字）' => [str_repeat('あ', 24).'a', false],
     '11文字の全角（33バイト）' => [str_repeat('あ', 11), false],
+    'NUL を含む12文字以上' => ["abcdefgh\0ijkl", false],
+    'NUL でない制御文字を含む12文字以上（bcrypt が受け付ける）' => ["abcdefgh\x01ijkl", true],
 ]);

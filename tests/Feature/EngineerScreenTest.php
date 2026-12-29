@@ -263,6 +263,7 @@ test('[U7-1][U7-3] 一覧は、エンジニアを id の順に稼働とともに
         ->and($html)->not->toContain('<b>')
         ->and($html)->not->toContain('登録済み 三郎')
         ->and(engineerScreenLinks($html))->toBe([
+            route('agent.engineers.invitations.create'),
             route('agent.engineers.show', $active),
             route('agent.engineers.show', $clientOnly),
             route('agent.engineers.show', $direct),
@@ -380,7 +381,7 @@ test('[U7-2] 見込みエンジニアの詳細に、氏名・メールアドレ�
     PageHeading::assertOne($html, '見込み <b>"一郎"</b>');
     expect($html)->not->toContain('<b>')
         ->and($html)->toContain('<title>'.e('見込み <b>"一郎"</b>').'</title>')
-        ->and(engineerScreenLinks($html))->toBe([route('agent.engineers.index')]);
+        ->and(engineerScreenLinks($html))->toBe([route('agent.engineers.leads.invitations.create', $lead), route('agent.engineers.index')]);
 })->with(ENGINEER_SCREEN_ROLES);
 
 test('[U7-2] 見込みエンジニアのスキルとプロフィールが空なら「未登録」と出る', function () {
