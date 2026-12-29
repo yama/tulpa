@@ -23,6 +23,7 @@
 - `.env` の `APP_ENV` は `production`、`APP_DEBUG` は `false` にする
   - `APP_DEBUG=true` のままだと、エラーのときに詳しいエラーの画面が出て、送った入力（ログインのパスワードを含む）が画面に出ることがある
   - `APP_ENV` が `production` でないと、開発向けの動き（訳の書き漏れを例外にするなど）が本番で働く
+- 本番は HTTPS で公開する（必須）。`APP_URL` は `https://` で始まる URL にし、`http://` で開いた人を `https://` へ転送するよう Web サーバーを設定する。HTTPS でないと、ログインのパスワードが通信の途中で読まれうる
 - `php artisan db:seed` は実行しない。Seeder は開発とテスト用のユーザーを作るためのもの
 
 ### 最初のオーナーを作る
