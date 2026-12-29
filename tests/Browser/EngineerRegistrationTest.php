@@ -8,7 +8,7 @@ use Tests\Support\Readability;
 use Tests\Support\RegistrationForm;
 
 // エンジニアの登録フォームの、ブラウザでしか分からない所（ExecPlan 028 U2）: 送信中のボタン、人には見えない欄、狭い画面。
-// 応答の中身は tests/Feature/EngineerRegistrationTest.php。登録から初回連絡までの通しは U5 で足す
+// 応答の中身は tests/Feature/EngineerRegistrationTest.php。登録から初回連絡までの通しは EngineerLeadJourneyTest
 
 uses(RefreshDatabase::class);
 

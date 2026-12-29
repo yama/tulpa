@@ -8,7 +8,7 @@ use Tests\Support\Readability;
 
 use function Pest\Laravel\actingAs;
 
-// 見込みエンジニアの一覧・詳細・初回連絡の画面とダッシュボードが、狭い画面で横にはみ出さないこと（ExecPlan 028 U1・U3）。登録から初回連絡までの通しは U5 で足す
+// 見込みエンジニアの一覧・詳細・初回連絡の画面とダッシュボードが、狭い画面で横にはみ出さないこと（ExecPlan 028 U1・U3）。登録から初回連絡までの通しは EngineerLeadJourneyTest
 
 uses(RefreshDatabase::class);
 
@@ -40,12 +40,12 @@ test('空白の無い長い氏名でも、ダッシュボード・詳細・初�
     }
 });
 
-test('空白の無い長い氏名の重複の候補があっても、一覧・詳細・削除の確認は、狭い画面で横にはみ出さない', function () {
-    $leads = EngineerLead::factory()->count(2)->create(['name' => str_repeat('a', 180), 'email' => str_repeat('b', 60).'@example.com']);
+test('[028 U5] 空白の無い長い氏名・メールアドレス・メモの重複の候補があっても、ダッシュボード・一覧・詳細・削除の確認は、狭い画面で横にはみ出さない', function () {
+    $leads = EngineerLead::factory()->count(2)->create(['name' => str_repeat('a', 180), 'email' => str_repeat('b', 180).'@example.com', 'profile_text' => str_repeat('c', 500)]);
     $path = '/agent/engineer-leads/'.$leads->firstOrFail()->id;
     actingAs(User::factory()->agent()->createOne());
 
-    foreach (['/agent/engineers' => '重複の候補あり', $path => 'この登録を消す画面へ進む', "{$path}/deletion" => 'この登録を消す'] as $url => $text) {
+    foreach (['/agent' => '初回連絡が未実施の登録者', '/agent/engineers' => '重複の候補あり', $path => 'この登録を消す画面へ進む', "{$path}/deletion" => 'この登録を消す'] as $url => $text) {
         $page = visit($url);
         $page->resize(375, 800);
         $page->assertSee($text)->assertScript('document.documentElement.scrollWidth <= innerWidth');

@@ -73,6 +73,7 @@ ENGINEER_REGISTRATION_CONTACT=contact@example.com
 - 会社名・プライバシーポリシーの URL・問い合わせ先は、フォームに示す利用目的の文に入り、誰でも読める。文そのものは変えられない。別の目的にも使うなら、このフォームは使えない
 - 開いているか、どの設定が足りないかは、エージェントとオーナーの「エンジニア」の画面に出る。開いていれば URL（`/engineer-registration`）も出るので、公開サイトからリンクで開く。ページの中への埋め込みはできない
 - 閉じるときは `ENGINEER_REGISTRATION_ENABLED=false` にする。登録済みの人は、閉じた後も画面で読める
+- エージェントかオーナーが登録を消すと、消した人の id と登録の id がログ（`storage/logs`）に警告として残る。ほかには残らない。`.env` の `LOG_LEVEL` を `error` 以上にすると、この記録も残らない
 
 `ENGINEER_REGISTRATION_ENABLED` の値の読み方:
 
