@@ -7,8 +7,8 @@ Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Actio
 レビュー強度: 厳格 — パスワードを変えられる入口を未ログインの人に開き、ログイン中の全画面にかかる確認も足すため（`.agents/PLANS.md`「レビュー強度」の厳格の1）
 Milestone: M3
 Depends On: 007, 023, 024
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-29 yamamoto
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -181,6 +181,9 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - Decision: オーナーの画面の送信に、対象の人へ代わりに出した最後の記録を版として付け、今と違えば出さない。
   Rationale: 023 の再発行と同じ守り。メールで頼んだ分は含めず、本人が頼んだ直後でもオーナーが出せる。
   Date/Author: 2026-12-29 AI
+- Decision: 着手の再了承を転記する（条件なし）。
+  Rationale: 2026-12-29、見せたコミットは `29a7d4dd7d260c321eba3f72c0e94a3137b0d8d6`。「計画 026（…厳格、29a7d4d）の着手を、上の本文の内容で改めて了承する？ http:// の本番では画面とメールから再設定リンクを出さず、サーバーの端末からだけ注意つきで出せる。」→「了承する（推奨）」。本文で示したもの: 上の文の中身、再読み込みの守り、仮決め2つ（`localhost`・知らせのメール）、弱さ（端末のリンクは読まれうる・知らせも出した人も残らない・設定の URL しか見ない・閉じると出し直し）、範囲と前の弱さは同じこと。
+  Date/Author: 2026-12-29 メンテナ（転記: AI）
 
 ## Outcomes & Retrospective
 
