@@ -18,7 +18,7 @@ final class InviteEngineer
 {
     public const REGISTERED = 'このメールアドレスは既に登録されています。';
 
-    public const INVITED = 'このメールアドレスの人は、既に招待しています。';
+    public const INVITED = 'このメールアドレスの人は、既に招待しています。新しい登録リンクが要るときは、エンジニアの一覧の「招待中」から再発行してください。';
 
     /**
      * @throws InvitationRefusedException 登録済みか招待中のメールアドレス
@@ -34,8 +34,10 @@ final class InviteEngineer
 
         $token = InvitationRules::newToken();
         $invitation = new Invitation(['name' => $name, 'email' => $email]);
+        $invitation->uuid = InvitationRules::newUuid();
         $invitation->token_hash = InvitationRules::hash($token);
         $invitation->expires_at = InvitationRules::newExpiry();
+        $invitation->version = 1;
 
         try {
             $invitation->save();

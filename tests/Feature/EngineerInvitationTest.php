@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\InviteForm;
 use Tests\Support\NarrowSelect;
 use Tests\Support\PageHeading;
 use Tests\Support\PolicyProbe;
@@ -48,6 +49,17 @@ function inviteLogin(UserRole $role = UserRole::Agent): User
 }
 
 /**
+ * 招待の画面を開き、そこから送る（送信は、画面を開くたびに1回だけ受け付ける）
+ *
+ * @param  array<string, mixed>  $input
+ * @return TestResponse<Response>
+ */
+function invitePost(array $input): TestResponse
+{
+    return post(INVITE_PATH, [...$input, ...InviteForm::key(get(INVITE_PATH)->assertOk())]);
+}
+
+/**
  * 発行の画面に出た登録リンク（1つだけ）
  *
  * @param  TestResponse<Response>  $response
@@ -72,7 +84,7 @@ function issuedToken(string $url): string
  */
 function assertInviteRefused(array $input, string $field, string $message): void
 {
-    post(INVITE_PATH, $input)->assertRedirect(INVITE_PATH);
+    invitePost($input)->assertRedirect(INVITE_PATH);
     $html = (string) get(INVITE_PATH)->assertOk()->getContent();
 
     expect($html)->toMatch('/<p id="error-'.$field.'" role="alert"[^>]*>'.preg_quote($message, '/').'</')
@@ -85,7 +97,7 @@ test('エンジニアの一覧から招待の画面へ進み、送ると、応�
 
     get('/agent/engineers')->assertOk()->assertSee('href="'.url(INVITE_PATH).'"', false);
     PageHeading::assertOne((string) get(INVITE_PATH)->assertOk()->getContent(), 'エンジニアの招待');
-    $response = post(INVITE_PATH, INVITE_INPUT)->assertOk()
+    $response = invitePost(INVITE_INPUT)->assertOk()
         ->assertSee('山田 花子')
         ->assertSee('hanako@example.com')
         ->assertSee('2027-01-12 10:00')
@@ -105,7 +117,7 @@ test('エンジニアの一覧から招待の画面へ進み、送ると、応�
 test('写すボタンは、ブラウザが許す環境でだけ出し、リンクそのものは JavaScript が無くても文字で出る', function () {
     inviteLogin();
 
-    $html = (string) post(INVITE_PATH, INVITE_INPUT)->assertOk()->getContent();
+    $html = (string) invitePost(INVITE_INPUT)->assertOk()->getContent();
 
     expect($html)->toMatch('~<template x-if="navigator\.clipboard">\s*<button~')
         ->toMatch('~<p x-ref="text" class="[^"]*\bbreak-all\b[^"]*\bselect-all\b[^"]*">http~');
@@ -181,7 +193,7 @@ test('氏名とメールアドレスの形が合わなければ、理由を日�
 test('前後に空白を付けた新しいメールアドレスは、空白を除いて招待できる', function () {
     inviteLogin();
 
-    post(INVITE_PATH, ['name' => '山田 花子', 'email' => ' hanako@example.com '])->assertOk();
+    invitePost(['name' => '山田 花子', 'email' => ' hanako@example.com '])->assertOk();
 
     expect(Invitation::query()->sole()->email)->toBe('hanako@example.com');
 });
@@ -207,7 +219,7 @@ test('送った値の期限・ハッシュ・見込み・ロールは使わな�
     $lead = EngineerLead::factory()->createOne();
     inviteLogin();
 
-    $response = post(INVITE_PATH, [
+    $response = invitePost([
         ...INVITE_INPUT, 'expires_at' => '2099-01-01 00:00:00', 'token_hash' => str_repeat('0', 64), 'engineer_lead_id' => $lead->id, 'version' => 9, 'role' => 'owner',
     ])->assertOk();
 
@@ -222,7 +234,7 @@ test('2件の招待のリンクの値は互いに違い、使う文字の種類�
     inviteLogin();
 
     $tokens = array_map(
-        fn (string $email): string => issuedToken(issuedUrl(post(INVITE_PATH, ['name' => '山田 花子', 'email' => $email])->assertOk())),
+        fn (string $email): string => issuedToken(issuedUrl(invitePost(['name' => '山田 花子', 'email' => $email])->assertOk())),
         ['first@example.com', 'second@example.com'],
     );
 
@@ -239,10 +251,10 @@ test('発行の後、招待の表のどの列にも、発行した人のセッ�
     $agent = User::factory()->agent()->createOne();
     $client = new SessionClient;
     $client->post('/login', ['email' => $agent->email, 'password' => 'password'])->assertRedirect('/');
-    $client->get(INVITE_PATH)->assertOk();
+    $key = InviteForm::key($client->get(INVITE_PATH)->assertOk());
 
-    [$response, $log] = TraceLog::capture(function () use ($client): TestResponse {
-        $response = $client->post(INVITE_PATH, INVITE_INPUT);
+    [$response, $log] = TraceLog::capture(function () use ($client, $key): TestResponse {
+        $response = $client->post(INVITE_PATH, [...INVITE_INPUT, ...$key]);
         // ログを捕まえていることを、同じ間に書いた行で確かめる
         logger()->info('捕まえた');
 
@@ -281,7 +293,7 @@ test('発行の途中で例外が起きても、ログとトレースにリン�
     });
 
     try {
-        [$response, $log] = TraceLog::capture(fn (): TestResponse => post(INVITE_PATH, INVITE_INPUT));
+        [$response, $log] = TraceLog::capture(fn (): TestResponse => invitePost(INVITE_INPUT));
     } finally {
         Str::createRandomStringsNormally();
     }
@@ -297,7 +309,7 @@ test('発行の途中で例外が起きても、ログとトレースにリン�
 test('<b> と " を含む氏名が、発行の画面で文字として出る', function () {
     inviteLogin();
 
-    post(INVITE_PATH, [...INVITE_INPUT, 'name' => '<b>花子</b> "引用"'])->assertOk()
+    invitePost([...INVITE_INPUT, 'name' => '<b>花子</b> "引用"'])->assertOk()
         ->assertSee('<b>花子</b> "引用"')
         ->assertDontSee('<b>', false);
 });
@@ -305,7 +317,7 @@ test('<b> と " を含む氏名が、発行の画面で文字として出る', f
 test('招待の画面と送信は、users と招待の表を全列で読まない', function () {
     inviteLogin();
 
-    NarrowSelect::assertNarrow(fn () => post(INVITE_PATH, INVITE_INPUT)->assertOk(), ['users', 'invitations']);
+    NarrowSelect::assertNarrow(fn () => invitePost(INVITE_INPUT)->assertOk(), ['users', 'invitations']);
 });
 
 test('招待に結んだ見込みエンジニアの行は消せない', function () {

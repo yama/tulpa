@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\InviteForm;
 use Tests\Support\NarrowSelect;
 use Tests\Support\PageHeading;
 use Tests\Support\SessionClient;
@@ -91,7 +92,8 @@ test('正常系の通し: 発行されたリンクを未ログインで開き、
     $agent = User::factory()->agent()->createOne();
     $agentClient = new SessionClient('10.0.0.1');
     $agentClient->post('/login', ['email' => $agent->email, 'password' => 'password']);
-    $issued = (string) $agentClient->post('/agent/engineers/invitations/create', ['name' => '山田 花子', 'email' => 'hanako@example.com'])
+    $key = InviteForm::key($agentClient->get('/agent/engineers/invitations/create'));
+    $issued = (string) $agentClient->post('/agent/engineers/invitations/create', ['name' => '山田 花子', 'email' => 'hanako@example.com', ...$key])
         ->assertOk()->assertSee('2027-01-12 10:00')->getContent();
     expect(preg_match('~http[^<\s"]*(/invitations/[^<\s"]+)~', $issued, $matches))->toBe(1);
     $path = $matches[1] ?? '';
@@ -306,7 +308,7 @@ test('登録は、招待の行をロックしてから、User と Engineer を�
     $sql = array_column($queries, 0);
     expect($sql)->toHaveCount(4)
         ->and($sql[0] ?? '')->toContain('from `invitations`')->toContain('for update')
-        ->and($queries[0][1] ?? null)->toBe([$invitation->token_hash])
+        ->and($queries[0][1] ?? null)->toBe([$invitation->id])
         ->and($sql[1] ?? '')->toContain('insert into `users`')
         ->and($sql[2] ?? '')->toContain('insert into `engineers`')
         ->and($sql[3] ?? '')->toContain('delete from `invitations`');

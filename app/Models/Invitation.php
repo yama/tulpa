@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 // エンジニアの招待（access-control-and-roles.md「6.7」）。登録も取り消しもされていないものだけが行として残る。
-// token_hash・expires_at・version・engineer_lead_id は一括代入の対象にしない（リクエストの値で決めない）
+// uuid・token_hash・expires_at・version・engineer_lead_id は一括代入の対象にしない（リクエストの値で決めない）
 /**
  * @property CarbonImmutable $expires_at
  */

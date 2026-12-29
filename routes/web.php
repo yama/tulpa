@@ -9,6 +9,7 @@ use App\Http\Controllers\Agent\DashboardController;
 use App\Http\Controllers\Agent\EngineerController;
 use App\Http\Controllers\Agent\EngineerInvitationController;
 use App\Http\Controllers\Agent\EngineerLeadController;
+use App\Http\Controllers\Agent\InvitationReissueController;
 use App\Http\Controllers\Agent\ProjectController;
 use App\Http\Controllers\Agent\WorkReportConfirmController as AgentWorkReportConfirmController;
 use App\Http\Controllers\Agent\WorkReportController as AgentWorkReportController;
@@ -106,6 +107,10 @@ Route::middleware('auth')->group(function () {
         // エンジニアの招待（ExecPlan 023 U1）。登録リンクを送信への応答の画面に出すので、その URL を開き直しても入力の画面になるよう、同じ URI にする
         Route::get('/agent/engineers/invitations/create', [EngineerInvitationController::class, 'create'])->name('agent.engineers.invitations.create');
         Route::post('/agent/engineers/invitations/create', [EngineerInvitationController::class, 'store'])->name('agent.engineers.invitations.store');
+        // 再発行と取り消し（ExecPlan 023 U2）。{invitation} は uuid で、モデルに結び付けない（もう無い招待は 404 でなく、一覧へ戻して伝える）
+        Route::get('/agent/engineers/invitations/{invitation}/reissue', [InvitationReissueController::class, 'show'])->whereUuid('invitation')->name('agent.engineers.invitations.reissue.show');
+        Route::post('/agent/engineers/invitations/{invitation}/reissue', [InvitationReissueController::class, 'store'])->whereUuid('invitation')->name('agent.engineers.invitations.reissue.store');
+        Route::delete('/agent/engineers/invitations/{invitation}', [EngineerInvitationController::class, 'destroy'])->whereUuid('invitation')->name('agent.engineers.invitations.destroy');
     });
 
     Route::middleware(EnsureUserHasRole::any(UserRole::Engineer))->group(function () {

@@ -17,6 +17,7 @@ use SensitiveParameter;
  *
  * - 受け取るのは氏名とパスワードだけ。ロールは招待の種類（エンジニア）、メールアドレスは招待の値で決まる
  * - 招待の行をロックしてから読む。同じリンクの2つ目は、1つ目が行を消した後に読むので、使えないリンクになる。
+ *   ロックを待つ間に再発行か取り消しが済んだときも同じ。
  *   外側のトランザクションの中から呼ばない（読み取りの時点がロックの前に決まらないように。ContractRules）
  * - 途中で失敗したら、User も招待の消し込みも残らない
  * - パスワードはハッシュにしてから User に渡す（平文を渡すと、トレースの引数に残る。CreateFirstOwner と同じ）
@@ -28,11 +29,13 @@ final class RegisterInvitedEngineer
      */
     public function handle(#[SensitiveParameter] string $token, string $name, #[SensitiveParameter] string $password): void
     {
+        $found = InvitationRules::usable($token);
+
         // 時間のかかるハッシュは、ロックの前に済ませる
         $passwordHash = Hash::make($password);
 
-        DB::transaction(function () use ($token, $name, $passwordHash): void {
-            $invitation = InvitationRules::lockUsable($token);
+        DB::transaction(function () use ($found, $token, $name, $passwordHash): void {
+            $invitation = InvitationRules::lockUsable($found, $token);
 
             $user = new User(['name' => $name, 'email' => $invitation->email, 'password' => $passwordHash]);
             $user->role = UserRole::Engineer;

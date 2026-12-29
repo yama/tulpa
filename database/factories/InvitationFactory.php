@@ -19,6 +19,7 @@ class InvitationFactory extends Factory
     public function definition(): array
     {
         return [
+            'uuid' => InvitationRules::newUuid(),
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'token_hash' => InvitationRules::hash(InvitationRules::newToken()),

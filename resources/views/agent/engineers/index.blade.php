@@ -2,10 +2,23 @@
     エンジニアの一覧（ExecPlan 011 U7。requirements.md「5.3.3」）。エンジニアは稼働中か未稼働かを出す（稼働中は、日本時間の今日を期間に含む
     agent_engineer か client_engineer_direct の契約があること。project-contract-lifecycle.md「4.3」）。
     見込みエンジニアは、まだエンジニアに結ばれていない人だけを出す（ExecPlan 011 の Decision Log）。並べ替え・検索・ページ送りは作らない
+    招待中の人は、狭い画面でもボタンが横に隠れないよう、表でなくカードで並べる（ExecPlan 023 U2）
 --}}
 <x-layouts::app title="エンジニア">
     <x-page heading="エンジニア">
         <p><x-link :href="route('agent.engineers.invitations.create')">エンジニアを招待する</x-link></p>
+        <x-form-error :name="\App\Http\Controllers\Agent\EngineerInvitationController::ACTION_ERROR" />
+
+        <x-section heading="招待中">
+            @if ($invitations->isEmpty())
+                <x-empty-state>招待中の人はいません。</x-empty-state>
+            @else
+                <p>登録リンクを見失ったときや期限が切れたときは、再発行できます。再発行するか取り消すと、前のリンクは使えなくなります。</p>
+                @foreach ($invitations as $invitation)
+                    @include('agent.engineers.invitations.listed')
+                @endforeach
+            @endif
+        </x-section>
         <x-section heading="エンジニア">
             <x-table :headings="['氏名', 'メールアドレス', '稼働']" empty="エンジニアはまだ登録されていません。">
                 @foreach ($engineers as $engineer)
