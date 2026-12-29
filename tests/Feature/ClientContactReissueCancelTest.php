@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\CancelInvitation;
+use App\Actions\InvitationRules;
 use App\Actions\InviteClientContact;
 use App\Actions\RegisterInvitedClientContact;
 use App\Actions\ReinviteClientContact;
@@ -349,19 +350,20 @@ test('入力の誤りは、その担当者の招待の画面へ戻して、理�
     expect(heldRows())->toBe($before);
 });
 
-test('未招待の P の招待の途中で失敗したら、担当者の行も元のまま残り、ログにリンクの元の値・氏名・メールアドレスが無い', function () {
+test('未招待の P の招待の途中で失敗したら、担当者の行も元のまま残り、ログとトレースにリンクの元の値が無い', function () {
     $contact = heldContact(invited: false);
     actingAs(User::factory()->agent()->createOne());
     $key = InviteForm::key(get(heldInvitePath($contact)));
     $before = heldRows();
-    $token = null;
-    Str::createRandomStringsUsing(function (int $length) use (&$token): string {
-        $value = substr(bin2hex(random_bytes(max(1, $length))), 0, $length);
-        $token ??= $length === 40 ? $value : null;
-
-        return $value;
+    $random = [];
+    Str::createRandomStringsUsing(function (int $length) use (&$random): string {
+        return $random[] = substr(bin2hex(random_bytes(max(1, $length))), 0, $length);
     });
-    Event::listen('eloquent.creating: '.Invitation::class, fn (): never => throw new RuntimeException('招待の途中の失敗（テスト）'));
+    $hash = null;
+    Event::listen('eloquent.creating: '.Invitation::class, function (Invitation $invitation) use (&$hash): never {
+        $hash = $invitation->token_hash;
+        throw new RuntimeException('作成の途中の失敗（テスト）');
+    });
 
     try {
         [$response, $log] = TraceLog::capture(fn (): TestResponse => post(heldInvitePath($contact), [...HELD_JIRO, ...$key]));
@@ -370,10 +372,36 @@ test('未招待の P の招待の途中で失敗したら、担当者の行も�
     }
 
     $response->assertServerError();
-    expect($token)->toBeString()
-        ->and($log)->toContain('招待の途中の失敗（テスト）')
-        ->and($log)->not->toContain(substr((string) $token, 0, 12))
+    // 乱数はセッションの ID などにも使われるので、招待のハッシュと合うものを元の値とする
+    $token = array_values(array_filter($random, fn (string $value): bool => InvitationRules::hash($value) === $hash));
+    expect($token)->toHaveCount(1)
+        ->and($log)->toContain('ReinviteClientContact->handle(')
+        ->and($log)->not->toContain(substr($token[0] ?? '', 0, 12))
         ->and(heldRows())->toBe($before);
+});
+
+test('未招待の P の招待の後、招待と担当者の表にも、招待した人のセッションにも、アプリのログにも、リンクの元の値が無い', function () {
+    $contact = heldContact(invited: false);
+    $agent = heldAgent();
+    $key = InviteForm::key($agent->get(heldInvitePath($contact)));
+
+    [$response, $log] = TraceLog::capture(function () use ($agent, $contact, $key): TestResponse {
+        $response = $agent->post(heldInvitePath($contact), [...HELD_JIRO, ...$key]);
+        // ログを捕まえていることを、同じ間に書いた行で確かめる
+        logger()->info('捕まえた');
+
+        return $response;
+    });
+    $token = Str::afterLast(heldLink($response), '/');
+    $session = $agent->storedSession();
+
+    expect(Invitation::query()->sole()->token_hash)->toBe(InvitationRules::hash($token))
+        ->and($log)->toContain('捕まえた')
+        ->and($log)->not->toContain($token)
+        ->and(heldRows())->toContain('jiro@example.com')
+        ->and(heldRows())->not->toContain($token)
+        ->and($session)->toContain('_token')
+        ->and($session)->not->toContain($token);
 });
 
 test('招待の後に同じメールアドレスの User ができていたら、登録は使えないリンクの画面になり、再発行は拒否され、取り消しはできる', function () {
@@ -412,16 +440,17 @@ test('招待が残ったまま担当者の行が User に結ばれていたら�
         ->and($contact->refresh()->getAttributes())->toBe($row);
 })->with(['今の版' => '1', '古い版' => '0']);
 
-test('担当者の招待をエンジニアの再発行・取り消しに、エンジニアの招待とほかの担当者の招待を担当者の再発行・取り消しに渡すと 404 で、どの招待も変わらない', function (bool $sameId) {
+test('担当者の招待をエンジニアの再発行・取り消しに、エンジニアの招待とほかの担当者（同じ会社・別の会社）の招待を担当者の再発行・取り消しに渡すと 404 で、どの招待も変わらない', function (bool $sameId) {
     $contact = heldContact();
     $other = ClientContact::factory()->createOne(['client_id' => $contact->client_id]);
     $ofOther = Invitation::factory()->forContact($other)->createOne();
+    $ofOtherClient = Invitation::factory()->forContact(ClientContact::factory()->createOne())->createOne();
     $ofEngineer = Invitation::factory()->createOne();
     actingAs(User::factory()->agent()->createOne());
     $before = heldRows();
 
     $paths = $sameId
-        ? [heldCancelPath($contact, $ofOther), heldCancelPath($contact, $ofEngineer)]
+        ? [heldCancelPath($contact, $ofOther), heldCancelPath($contact, $ofOtherClient), heldCancelPath($contact, $ofEngineer)]
         : ['/agent/engineers/invitations/'.heldInvitation($contact)->uuid];
     foreach ($paths as $path) {
         post("{$path}/reissue", ['version' => 1])->assertNotFound();
