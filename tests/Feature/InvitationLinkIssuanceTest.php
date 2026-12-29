@@ -2,7 +2,9 @@
 
 use App\Actions\InviteEngineer;
 use App\Actions\ReissueInvitation;
+use App\Enums\UserRole;
 use App\Exceptions\LinkNotIssuableException;
+use App\Http\Middleware\EnsureUserHasRole;
 use App\Models\EngineerLead;
 use App\Models\Invitation;
 use App\Models\User;
@@ -20,6 +22,7 @@ use function Pest\Laravel\delete;
 use function Pest\Laravel\get;
 use function Pest\Laravel\post;
 use function Pest\Laravel\withHeaders;
+use function Pest\Laravel\withoutMiddleware;
 use function Pest\Laravel\withSession;
 
 // 本番の APP_URL が https:// で始まらないとき、登録リンクを出さない。出すときの URL は、本番では APP_URL から作る（open-questions.md「2.15」「7.26」）。
@@ -206,6 +209,53 @@ test('画面を通さず操作を呼んでも、出せない設定では招待�
     '見込みからの招待' => [fn () => app(InviteEngineer::class)->handle('山田 花子', 'hanako@example.com', EngineerLead::factory()->createOne())],
     '再発行' => [fn (Invitation $invitation) => app(ReissueInvitation::class)->handle($invitation, $invitation->version)],
 ]);
+
+test('出せない設定でも、エンジニアとクライアント担当者には、理由を見せずに 403', function (UserRole $role, bool $policyOnly) {
+    $lead = EngineerLead::factory()->createOne();
+    $invitation = issuanceInvitation();
+    $before = issuanceRows();
+    actingAs(User::factory()->createOne(['role' => $role]));
+    issuanceInsecureProduction();
+    if ($policyOnly) {
+        // ルートのロールの制限が先に止めるので、外して、画面と操作の側の順番も見る。見込みからの招待の画面は、Policy だけだと 404（EngineerDataPolicy）
+        withoutMiddleware(EnsureUserHasRole::class);
+    }
+
+    $leadPath = "/agent/engineer-leads/{$lead->id}/invitations/create";
+    $responses = [
+        '一覧' => get(ISSUANCE_INDEX),
+        '一覧からの招待の画面' => get(ISSUANCE_CREATE),
+        '一覧からの招待' => post(ISSUANCE_CREATE, ISSUANCE_INPUT),
+        '見込みからの招待の画面' => get($leadPath),
+        '見込みからの招待' => post($leadPath, ISSUANCE_INPUT),
+        '再発行' => post(ISSUANCE_INDEX."/invitations/{$invitation->uuid}/reissue", ['version' => $invitation->version, '_token' => ISSUANCE_CSRF]),
+    ];
+
+    foreach ($responses as $name => $response) {
+        expect($response->getStatusCode())->toBe($policyOnly && $name === '見込みからの招待の画面' ? 404 : 403, $name)
+            ->and(str_contains((string) $response->getContent(), LinkIssuance::REFUSAL))->toBeFalse($name);
+    }
+    expect(issuanceRows())->toBe($before);
+})->with([
+    'エンジニア' => [UserRole::Engineer],
+    'クライアント担当者' => [UserRole::ClientContact],
+])->with([
+    'ルートの制限と Policy' => [false],
+    'Policy だけ' => [true],
+]);
+
+test('出せない設定の一覧と招待の画面も、ブラウザに残させない', function () {
+    actingAs(User::factory()->agent()->createOne());
+    $lead = EngineerLead::factory()->createOne();
+    issuanceInvitation();
+    issuanceInsecureProduction();
+
+    foreach ([ISSUANCE_INDEX, ISSUANCE_CREATE, "/agent/engineer-leads/{$lead->id}/invitations/create"] as $path) {
+        $page = get($path);
+        assertIssuanceReason($page);
+        expect($page->headers->get('Cache-Control'))->toContain('no-store');
+    }
+});
 
 test('既に渡したリンクは、出せない設定でも開けて、登録できる', function () {
     issuanceInvitation();
