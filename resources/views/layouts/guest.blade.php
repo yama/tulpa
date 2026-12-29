@@ -1,4 +1,4 @@
-{{-- ログインと 403 のレイアウト。見出しと中身を1枚のカードに入れ、画面の中央に置く --}}
+{{-- ログインと 403 のレイアウト（ほかのエラーの画面は、これを使う error）。見出しと中身を1枚のカードに入れ、画面の中央に置く --}}
 @props(['title', 'heading'])
 <x-layouts::base :title="$title">
     <main class="flex min-h-screen items-center justify-center p-6">

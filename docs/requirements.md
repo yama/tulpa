@@ -145,7 +145,7 @@ Tulpaが提供する効率化・自動化は、それ自体が目的ではない
 **オーナー**
 
 - エージェントアカウントの作成・管理
-- システム設定（Slack連携、メール設定等）
+- システム設定（Slack連携、メール設定等）。メールの設定は、MVP では `.env` だけで変える
 - 全データの閲覧・エクスポート
 
 **エージェント**
@@ -707,7 +707,7 @@ PHP 8.3+ / Laravel 13・Livewire 4（Alpine.js 同梱）・Tailwind CSS・daisyU
 | AI連携 | Claude API | マッチング・サマリー生成（オプション） |
 | Slack連携 | Slack Web API | 通知・メッセージ連携（オプション） |
 | メール送信 | Laravel Mail | 通知・招待メール |
-| PWA | Service Worker + Web App Manifest | スマホからホーム画面追加・オフライン対応 |
+| PWA | Web App Manifest（Service Worker はプッシュ通知で使う） | スマホのホーム画面への追加。オフライン対応は将来（6.2） |
 
 ### 6.1.1 開発環境と品質保証
 

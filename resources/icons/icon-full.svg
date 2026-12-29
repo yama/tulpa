@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- 余白まで塗る。角は端末が丸める（iOS）か、丸や四角に切り抜く（Android） -->
+  <rect width="512" height="512" fill="#3f2bb8"/>
+  <!-- 左右から案件（中央の円）を囲む2つの弧。外側の半径は 170 で、切り抜きの安全域（中心から半径 204.8）に収まる -->
+  <g fill="none" stroke-width="60" stroke-linecap="round">
+    <path d="M 208 124.4 A 140 140 0 0 0 208 387.6" stroke="#ffffff"/>
+    <path d="M 304 124.4 A 140 140 0 0 1 304 387.6" stroke="#b9b2ff"/>
+  </g>
+  <circle cx="256" cy="256" r="58" fill="#ffffff"/>
+</svg>
