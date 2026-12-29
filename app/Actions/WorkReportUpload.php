@@ -24,8 +24,14 @@ final readonly class WorkReportUpload
     /** 表示する名前の文字数の上限（work_report_files.name の長さ） */
     private const NAME_MAX = 255;
 
-    /** マクロの部品の名前（小文字）。VBA の本体と、Excel 4.0 のマクロのシートを入れるディレクトリ */
-    private const VBA_PROJECT = 'xl/vbaproject.bin';
+    /** Excel のブックの本体。Excel のほか、LibreOffice などの .xlsx もこの名前 */
+    private const WORKBOOK = 'xl/workbook.xml';
+
+    /** ほかの種類の文書の本体（バイナリ形式の Excel・Word・PowerPoint） */
+    private const OTHER_BODIES = ['xl/workbook.bin', 'word/document.xml', 'ppt/presentation.xml'];
+
+    /** マクロの部品。VBA の本体と、Excel 4.0 のマクロのシートを入れるディレクトリ */
+    private const VBA_PROJECT = 'xl/vbaProject.bin';
 
     private const MACRO_SHEETS = 'xl/macrosheets/';
 
@@ -36,40 +42,44 @@ final readonly class WorkReportUpload
     ) {}
 
     /**
-     * 種類を確かめる。受け付けない種類なら null。中身は PHP の fileinfo が見分ける（UploadedFile::getMimeType()）。
-     * クライアント担当者にそのまま渡すので、名前を .xlsx に変えたマクロ付きの Excel も見分ける（ExecPlan 025 U3）。中の部品を確かめられない Excel
-     * （壊れた・暗号化した zip）は、マクロが無いと言えないので、受け付けない種類とする
+     * 種類を確かめる。受け付けない種類か、拡張子と中身が食い違えば null。PDF の中身は PHP の fileinfo が見分ける（UploadedFile::getMimeType()）
      *
      * @throws WorkReportFileMacroException Excel に、マクロの部品がある
      */
     public static function check(UploadedFile $file): ?self
     {
         $name = self::displayName($file->getClientOriginalName());
-        $type = WorkReportFileType::detect(pathinfo($name, PATHINFO_EXTENSION), $file->getMimeType());
+        $type = WorkReportFileType::tryFrom(strtolower(pathinfo($name, PATHINFO_EXTENSION)));
+        $isMatched = match ($type) {
+            WorkReportFileType::Pdf => $file->getMimeType() === $type->mimeType(),
+            WorkReportFileType::Xlsx => self::isWorkbook($file),
+            null => false,
+        };
 
-        if ($type === WorkReportFileType::Xlsx) {
-            $parts = ZipPartNames::read($file->getPathname());
-
-            if ($parts === null) {
-                return null;
-            }
-
-            if (array_filter($parts, self::isMacro(...)) !== []) {
-                throw new WorkReportFileMacroException;
-            }
-        }
-
-        return $type === null ? null : new self($file, $name, $type);
+        return $type !== null && $isMatched ? new self($file, $name, $type) : null;
     }
 
     /**
-     * マクロの部品の名前か。大文字と小文字・区切りの向き・先頭の区切りの違いは、Excel が同じ部品として開きうるので、区別しない
+     * 中身が Excel のブックか。中の部品の名前で見分ける（fileinfo は、正しい Excel を見分けられないことがある。OfficePackage）。
+     * クライアント担当者にそのまま渡すので、名前を .xlsx に変えたマクロ付きの Excel も見分ける（ExecPlan 025 U3）。中の部品を確かめられない Excel
+     * （壊れた・暗号化した zip）は、マクロが無いと言えないので、ブックとしない。ほかの種類の本体もあるものは、どちらが開くかが部品の名前だけでは
+     * 決まらないので、ブックとしない
+     *
+     * @throws WorkReportFileMacroException マクロの部品がある
      */
-    private static function isMacro(string $part): bool
+    private static function isWorkbook(UploadedFile $file): bool
     {
-        $name = ltrim(strtolower(str_replace('\\', '/', $part)), '/');
+        $package = OfficePackage::read($file->getPathname());
 
-        return $name === self::VBA_PROJECT || (str_starts_with($name, self::MACRO_SHEETS) && $name !== self::MACRO_SHEETS);
+        if ($package === null || ! $package->has(self::WORKBOOK) || array_filter(self::OTHER_BODIES, $package->has(...)) !== []) {
+            return false;
+        }
+
+        if ($package->has(self::VBA_PROJECT) || $package->hasInside(self::MACRO_SHEETS)) {
+            throw new WorkReportFileMacroException;
+        }
+
+        return true;
     }
 
     /**
