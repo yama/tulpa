@@ -439,6 +439,33 @@ test('再発行・取り消しのロックの前に、登録・再発行・取�
     '取り消しの前に取り消し' => ['取り消し', '取り消し', LISTED_GONE],
 ]);
 
+test('画面の招待を探した後、ロックの前に、同じ id の別の招待に差し替わっていたら、再発行も取り消しも、その招待を書かずに断る', function (bool $reissues) {
+    $invitation = listedInvitation();
+    $agent = listedAgent();
+    $sql = [];
+    DB::listen(function (QueryExecuted $query) use (&$sql): void {
+        $sql[] = $query->sql;
+    });
+    listedInterrupt(function () use ($invitation, &$sql): void {
+        DB::table('invitations')->delete();
+        Invitation::factory()->createOne(['id' => $invitation->id, 'email' => 'hanako@example.com']);
+        $sql = ['割り込みの後'];
+    });
+
+    $response = $reissues
+        ? $agent->post(listedReissuePath($invitation), ['version' => '1'])
+        : $agent->post(listedCancelPath($invitation), ['_method' => 'DELETE']);
+
+    assertListedRefused($response, $agent, LISTED_GONE);
+    // 割り込みは操作のトランザクションの中で起きて一緒に巻き戻るので、行でなく、書こうとしなかったことを見る
+    expect($sql[0] ?? '')->toBe('割り込みの後')
+        ->and(preg_grep('/^(update|delete from) `invitations`/', $sql))->toBe([]);
+})->with(['再発行' => true, '取り消し' => false]);
+
+test('版は、DB が数を文字列で返す構成でも、数として比べられる', function () {
+    expect((new Invitation)->setRawAttributes(['version' => '3'])->version)->toBe(3);
+});
+
 test('再発行と取り消しは、エンジニアとクライアント担当者には、招待が有っても無くても 403、未ログインはログイン画面へ送り、招待は変わらない', function () {
     $invitation = listedInvitation();
     $rows = listedRows();

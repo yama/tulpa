@@ -9,6 +9,7 @@ use App\Http\Controllers\Agent\DashboardController;
 use App\Http\Controllers\Agent\EngineerController;
 use App\Http\Controllers\Agent\EngineerInvitationController;
 use App\Http\Controllers\Agent\EngineerLeadController;
+use App\Http\Controllers\Agent\EngineerLeadInvitationController;
 use App\Http\Controllers\Agent\InvitationReissueController;
 use App\Http\Controllers\Agent\ProjectController;
 use App\Http\Controllers\Agent\WorkReportConfirmController as AgentWorkReportConfirmController;
@@ -111,6 +112,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/agent/engineers/invitations/{invitation}/reissue', [InvitationReissueController::class, 'show'])->whereUuid('invitation')->name('agent.engineers.invitations.reissue.show');
         Route::post('/agent/engineers/invitations/{invitation}/reissue', [InvitationReissueController::class, 'store'])->whereUuid('invitation')->name('agent.engineers.invitations.reissue.store');
         Route::delete('/agent/engineers/invitations/{invitation}', [EngineerInvitationController::class, 'destroy'])->whereUuid('invitation')->name('agent.engineers.invitations.destroy');
+        // 見込みエンジニアからの招待（ExecPlan 023 U3）。どの見込みかは URL で決める
+        Route::get('/agent/engineer-leads/{engineerLead}/invitations/create', [EngineerLeadInvitationController::class, 'create'])->name('agent.engineers.leads.invitations.create');
+        Route::post('/agent/engineer-leads/{engineerLead}/invitations/create', [EngineerLeadInvitationController::class, 'store'])->name('agent.engineers.leads.invitations.store');
     });
 
     Route::middleware(EnsureUserHasRole::any(UserRole::Engineer))->group(function () {

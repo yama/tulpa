@@ -132,6 +132,8 @@ final class RouteAccess
             'POST /agent/engineers/invitations/{invitation}/reissue' => self::roles(UserRole::Agent, UserRole::Owner),
             'DELETE /agent/engineers/invitations/{invitation}' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/engineer-leads/{engineerLead}' => self::roles(UserRole::Agent, UserRole::Owner),
+            'GET|HEAD /agent/engineer-leads/{engineerLead}/invitations/create' => self::roles(UserRole::Agent, UserRole::Owner),
+            'POST /agent/engineer-leads/{engineerLead}/invitations/create' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /engineer' => self::roles(UserRole::Engineer),
             'GET|HEAD /engineer/work-records' => self::roles(UserRole::Engineer),
             'GET|HEAD /engineer/work-records/create' => self::roles(UserRole::Engineer),

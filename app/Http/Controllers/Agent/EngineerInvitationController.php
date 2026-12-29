@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Agent;
 use App\Actions\CancelInvitation;
 use App\Actions\InvitationRules;
 use App\Actions\InviteEngineer;
+use App\Exceptions\EngineerLeadExistsException;
 use App\Exceptions\InvitationGoneException;
 use App\Exceptions\InvitationRefusedException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\InviteEngineerRequest;
+use App\Models\EngineerLead;
 use App\Models\Invitation;
 use App\View\Notice;
 use App\View\OneTimeForm;
@@ -25,6 +27,7 @@ use Illuminate\Validation\ValidationException;
  *   セッションを DB に置く構成では DB に残る（ExecPlan 023 の Decision Log）
  * - 応答の画面を読み込み直すと同じ送信がもう一度届くので、送信は画面を開くたびに1回だけ受け付ける（OneTimeForm）。招待の有無では
  *   見分けられない（取り消した後だと、取り消したはずの招待がもう一度できる）
+ * - 見込みエンジニアからの招待は EngineerLeadInvitationController
  */
 final class EngineerInvitationController extends Controller
 {
@@ -34,8 +37,13 @@ final class EngineerInvitationController extends Controller
     /** 一覧から選んだ招待を、再発行も取り消しもできなかったときの誤りの名前。一覧の画面に出す */
     public const ACTION_ERROR = 'invitation';
 
+    /** 同じメールアドレスの見込みがいて断ったときの誤りの名前と、その見込みの id を次の画面へ渡すキー */
+    public const LEAD_ERROR = 'lead';
+
+    private const LEAD_IDS = 'invitation_lead_ids';
+
     /** 招待が残っていても、取り消されていても、登録が済んでいても合う文にする */
-    private const RESENT = 'この送信は既に受け付けたか、画面が古くなっているので、招待は作っていません。前に作った登録リンクが要るときは、エンジニアの一覧の「招待中」を確かめてください。もう一度招待するなら、入力し直してください。';
+    public const RESENT = 'この送信は既に受け付けたか、画面が古くなっているので、招待は作っていません。前に作った登録リンクが要るときは、エンジニアの一覧の「招待中」を確かめてください。もう一度招待するなら、入力し直してください。';
 
     public function create(Request $request): Response
     {
@@ -43,6 +51,8 @@ final class EngineerInvitationController extends Controller
 
         // 「戻る」で、使い終えた印の入った画面が出ないよう、残させない
         return response()->view('agent.engineers.invitations.create', [
+            // 直前の送信を、同じメールアドレスの見込みがいて断ったときの、その見込み
+            'leads' => EngineerLead::query()->whereKey($request->session()->get(self::LEAD_IDS, []))->orderBy('id')->get(['id', 'name', 'created_at']),
             'formKey' => OneTimeForm::open($request->session()),
         ], headers: ['Cache-Control' => 'no-store']);
     }
@@ -57,6 +67,9 @@ final class EngineerInvitationController extends Controller
 
         try {
             $issued = $invite->handle($request->string('name')->value(), $request->string('email')->value());
+        } catch (EngineerLeadExistsException $exception) {
+            return redirect()->route('agent.engineers.invitations.create')->withInput($request->safe(['name', 'email']))
+                ->withErrors([self::LEAD_ERROR => $exception->getMessage()])->with(self::LEAD_IDS, $exception->leadIds);
         } catch (InvitationRefusedException $exception) {
             throw ValidationException::withMessages(['email' => $exception->getMessage()])
                 ->redirectTo(route('agent.engineers.invitations.create'));

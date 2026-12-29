@@ -27,7 +27,7 @@ final class InvitationRules
     /** リンクの値の長さ。英数字（62種類）なので約238ビットになる */
     private const TOKEN_LENGTH = 40;
 
-    private const COLUMNS = ['id', 'uuid', 'name', 'email', 'token_hash', 'expires_at', 'version'];
+    private const COLUMNS = ['id', 'uuid', 'name', 'email', 'engineer_lead_id', 'token_hash', 'expires_at', 'version'];
 
     /**
      * 新しいリンクの値（暗号用の乱数）

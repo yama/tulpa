@@ -49,6 +49,8 @@ class Invitation extends Model
     {
         return [
             'expires_at' => 'immutable_datetime',
+            // 数を文字列で返す DB の構成でも、画面から送られた版と比べられるようにする
+            'version' => 'integer',
         ];
     }
 }
