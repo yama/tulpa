@@ -1,6 +1,6 @@
 # クライアント担当者が、稼働報告に添えた現場指定のファイルを取り出せるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Client/`・`app/Http/Controllers/Engineer/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/WorkReportPolicy.php`・`app/View/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Enums/`・`app/Http/Controllers/Auth/`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Providers/`・`bootstrap/`・`composer.json`・`composer.lock`・`config/`・`database/`・`docs/`・`package.json`・`package-lock.json`・`scripts/`・`tests/Feature/UserRoleTest.php`
@@ -32,7 +32,7 @@ GitHub: 未同期
 - `docs/architecture/open-questions.md`「2.6」「2.7」「2.11」「7.18」
 - `docs/notes/legal-guardrails-for-outsourcing.md`「2.4」「3.2」「3.3」「4.1」
 - ロードマップ 4.2 の分割案 7 と、詳細化の4つの条件。すべて「2.11」と設計書「7」で決め、条件はロードマップから消した
-- ExecPlan 022（計画だけ。未実装）、021（2026-12-29 に `main` に入った）、015・016・017 の `Outcomes & Retrospective`（権限はロール × 操作の表で一度にテストする学びを使う）
+- ExecPlan 022（2026-12-30 に `main` に入った）、021（2026-12-29 に `main` に入った）、015・016・017 の `Outcomes & Retrospective`（権限はロール × 操作の表で一度にテストする学びを使う）
 
 ## Scope Boundary
 
@@ -111,6 +111,14 @@ AI が決めてよいこと: 判定・応答・部品の分け方と名前、URI
 
 ## Decision Log
 
+- Decision: ファイルで出した後に、稼働記録の和で出し直した月は、エンジニアの画面には担当者の取り出しについて何も出さない。エージェント用の画面では、履歴に残る前の版のファイルに、担当者が取り出せないことを出す。
+  Rationale: エンジニアの画面には、その月のファイルがもう出ない。エージェントの画面には履歴のファイルが残るので、担当者にも見えていると読み違えうる。
+  Alternatives: エンジニアの画面にも「担当者は取り出せない」と出す（ファイルの無い画面で、何のことか分からない）。
+  Date/Author: 2026-12-30 AI（着手時）
+- Decision: `.xlsx` の中の検査は、U3 のマクロの部品だけにする。中に `.html` などの余分な部品を持つ zip が、名前と先頭の並びを `.xlsx` に似せていれば、022 と同じく受け付ける。
+  Rationale: 了承した範囲は、マクロの見分けまで。取り出しは必ず保存として渡し、ブラウザの中で開かないので、余分な部品はそのままでは動かない。
+  Alternatives: 部品の一覧を許可した名前と照合する（様式を作ったソフトの違いで、本物を拒否しやすい）。
+  Date/Author: 2026-12-30 AI（着手時）
 - Decision: 業務ルールは設計書「7」、見せる範囲は `access-control-and-roles.md`「4」に書き、理由・別案・判断待ちは `open-questions.md` 2.11 に置く。
   Rationale: 仮決めは、どれもメンテナ決定の範囲の中か、それより狭い側。広げるもの・取り戻せないものは判断待ちにした。
   Date/Author: 2026-12-29 AI（計画作成時）
@@ -226,4 +234,4 @@ AI が決めてよいこと: 判定・応答・部品の分け方と名前、URI
 依存パッケージも、表の列も足さない。ほかの計画と約束する形:
 
 - 022: 報告から今の提出のファイルを辿る形、取り出しの応答、種類の検査に載せる。022 が `main` に入ってから着手する
-- M3 の分割案 2（クライアント担当者の招待と無効化）: 無効にした担当者を、この取り出しからも締め出す。担当者用のほかのルートと同じグループに置くので、そこで足す制限がそのまま掛かる
+- ExecPlan 024（クライアント担当者の招待と無効化。並行して実装中）: 無効にした担当者を、この取り出しからも締め出す。担当者用のほかのルートと同じグループに置くので、そこで足す制限がそのまま掛かる
