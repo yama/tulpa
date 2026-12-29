@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsureUserHasRole;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Auth\Middleware\RedirectIfAuthenticated;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Http\Middleware\SetCacheHeaders;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use Livewire\Livewire;
@@ -253,6 +254,38 @@ final class RouteAccess
             if (! in_array($required, $persistent, true)) {
                 $violations[] = "Livewire の persistent middleware に {$required} が無い（Livewire の更新の通信で素通りする）";
             }
+        }
+
+        return $violations;
+    }
+
+    /**
+     * 画面をブラウザに残させない指定（SetCacheHeaders の no_store と private）がかかっていない、表の GET のルートの一覧（無ければ空。
+     * ExecPlan 027 U2。ui-and-screen-design.md「5.4」）。公開の行は対象外。表に無いルートは violations() が報告する
+     *
+     * @param  array<string, self>|null  $table  省略すると table()
+     * @return list<string>
+     */
+    public static function storableViolations(?Router $router = null, ?array $table = null): array
+    {
+        $router ??= app('router');
+        $table ??= self::table();
+        $violations = [];
+
+        foreach ($router->getRoutes()->getRoutes() as $route) {
+            $key = self::key($route);
+            $expected = $table[$key] ?? null;
+            if ($expected === null || $expected->kind === self::PUBLIC || ! in_array('GET', $route->methods(), true)) {
+                continue;
+            }
+
+            $middleware = array_values(array_filter($router->gatherRouteMiddleware($route), 'is_string'));
+            foreach (self::parameters($middleware, SetCacheHeaders::class) as $options) {
+                if (array_diff(['no_store', 'private'], explode(';', $options)) === []) {
+                    continue 2;
+                }
+            }
+            $violations[] = "{$key}: ブラウザに残させない指定（cache.headers の no_store と private）がかかっていない（routes/web.php の guest か auth のグループの中に置く）";
         }
 
         return $violations;
