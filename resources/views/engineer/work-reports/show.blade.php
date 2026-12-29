@@ -2,6 +2,7 @@
     契約の1か月分の稼働報告の画面（ExecPlan 016 U1。work-record-and-report-design.md「3.5」「5.4」）。状態・合計と、日ごと・週ごとの記録を出し、
     提出できる月には提出のボタンを、できない月には理由を出す。契約の条件（単価など）は出さず、催促もしない。
     差し戻された月には、最新の差戻しの日時とコメント（書いた人の氏名は出さない）と、契約の期間外の記録も出す（ExecPlan 017 U2。同「5.5」）。
+    同じ日に時間の重なる記録が残る月には、どの記録かを、直す画面へのリンクと一緒に出す（ExecPlan 021 U2。同「3.7」）。
     提出のボタンは、記録が増えても狭い画面で送らずに押せるよう、記録の上に置く
 --}}
 @use('App\View\ContractDisplay')
@@ -43,6 +44,12 @@
                     <p>
                         {{ WorkRecordDisplay::day($record->work_date) }} {{ WorkRecordDisplay::segmentInMonth($record, $today) }}
                         <x-link :href="route('engineer.work-records.close.edit', $record)">作業終了を入れる</x-link>
+                    </p>
+                @endforeach
+                @foreach ($overlapping as $record)
+                    <p>
+                        {{ WorkRecordDisplay::day($record->work_date) }} {{ WorkRecordDisplay::segment($record) }}
+                        <x-link :href="route('engineer.work-records.edit', $record)">記録を直す</x-link>
                     </p>
                 @endforeach
             </x-stack>

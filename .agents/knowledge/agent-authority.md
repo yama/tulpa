@@ -13,9 +13,9 @@ AIエンジニアリングの進化では、エージェントの実行能力が
 
 **人の判断が要るのは、この一覧だけ。** ほかは AI が決めて実行し、何を決めたかを事後に報告する（ExecPlan の `Decision Log`、PR の本文、作業の終わりの報告）。人は報告を見て、いつでも覆せる。戻せて推奨案がはっきりしている判断を、人に選択肢として出さない。人に聞くときも、推奨と理由を添える。下の「確認後に実行」「エスカレーション基準」は、この一覧を操作と状況の形で並べ直したもので、一覧に無い人の判断をそこへ足さない。
 
-1. **重要・厳格の作業の了承と、厳格の作業のマージ**: `レビュー強度` が重要か厳格の ExecPlan（`.agents/PLANS.md`「レビュー強度」）の了承・再了承と、厳格の ExecPlan の PR のマージ。重要の ExecPlan の PR は、下の「自律マージの条件」7（人が了承した範囲から出ていない）を満たせば AI がマージし、満たさなければ人がマージする。ExecPlan に結び付かない PR でも、`.agents/PLANS.md`「レビュー強度」の重要か厳格の項目に触れるもののマージ（独立レビューが判定し、合格コメントの `強度:` の行に書く。了承した人が居ないので重要でも人がマージする）。強度を変える PR は、変更前と変更後のどちらかが重要か厳格なら人がマージする
-2. **守りのパスを変える PR のマージ**（AI が自律の範囲と判定を自分で変えないため）。守りのパスは次のもの:
-   `.agents/knowledge/agent-authority.md`・`.agents/PLANS.md`・`.agents/skills/`・`.claude/skills`・`.agents/scripts/plans.py`・`.agents/scripts/tests/`・`AGENTS.md`・`CLAUDE.md`・`CODEX.md`・`docs/requirements.md`・`.claude/hooks/`・`.claude/settings.json`・`.claude/agents/`・`.claude/rules/`・`.claude/scripts/tests/`・`.github/`・`scripts/verify.sh`・`scripts/merge-pr.sh`・`scripts/tests/`
+1. **重要・厳格の作業の了承と、厳格の作業のマージ**: `レビュー強度` が重要か厳格の ExecPlan（`.agents/PLANS.md`「レビュー強度」）の了承・再了承と、厳格の ExecPlan の実装の PR のマージ。重要の ExecPlan の PR と、重要・厳格の**計画の PR**（ExecPlan を作る・了承する・着手前に変える PR）は、下の「自律マージの条件」7（人が了承していて、その範囲から出ていない）を満たせば AI がマージし、満たさなければ人がマージする。ExecPlan に結び付かない PR でも、`.agents/PLANS.md`「レビュー強度」の重要か厳格の項目に触れるもののマージ（独立レビューが判定し、合格コメントの `強度:` の行に書く。了承した人が居ないので重要でも人がマージする）。強度を変える PR は、変更前と変更後のどちらかが重要か厳格なら人がマージする
+2. **守りのパスを変える PR のマージ**（AI が自律の範囲と判定を自分で変えないため。認証・ロールの仕組みを持つファイルは、誤りが外から見えにくいため）。ExecPlan の強度と `Scope` に何と書いてあっても人がマージする。`app/Models/User.php` は業務の関連も持つので入れず、ロールとパスワードの性質を、守りのパスに置いた `UserRoleTest` で固定する。守りのパスは次のもの:
+   `.agents/knowledge/agent-authority.md`・`.agents/PLANS.md`・`.agents/skills/`・`.claude/skills`・`.agents/scripts/plans.py`・`.agents/scripts/tests/`・`AGENTS.md`・`CLAUDE.md`・`CODEX.md`・`docs/requirements.md`・`.claude/hooks/`・`.claude/settings.json`・`.claude/agents/`・`.claude/rules/`・`.claude/scripts/tests/`・`.github/`・`scripts/verify.sh`・`scripts/merge-pr.sh`・`scripts/tests/`・`app/Http/Middleware/`・`app/Http/Controllers/Auth/`・`app/Http/Requests/LoginRequest.php`・`app/Providers/`・`bootstrap/`・`config/auth.php`・`config/session.php`・`app/Enums/UserRole.php`・`app/Actions/CreateFirstOwner.php`・`app/Console/Commands/CreateOwnerCommand.php`・`tests/Feature/UserRoleTest.php`
 3. **要件**（`docs/requirements.md`）と MVP の範囲の変更
 4. **お金・法律・個人情報・セキュリティ**に関わる判断のうち、**リリースの前に直せないもの**と、権限を広げる・個人情報を外へ出す・法令に触れるおそれのあるもの。リリースの前に直せる業務ルール（稼働記録の持ち方・稼働時間の丸め・重なり・期間の扱いなど）は、下の「仮決め」で進める
 5. **元に戻せない操作**: 本番環境への操作、データの削除、共有の開発環境でのマイグレーション、GitHub の設定変更（ブランチ保護・必須チェック・ラベル体系・Projects の作成とフィールド定義・Secrets・Actions の権限）、外部への送信（Slack・メール・外部向けの LLM 生成）
@@ -35,14 +35,24 @@ AI は次をすべて満たす PR を、人の指示なしにマージしてよ�
 3. head に付いたチェックがすべて完了して成功し（失敗・実行中・キャンセルが0件）、期待するチェック（`harness`・`pint-larastan`・`build`・`pest (mysql-8.0)`・`pest (mariadb-10.6)`・`browser`）がすべてその中にある。チェックが0件なら不成立。CI のチェック（`harness` とその他）は SUCCESS だけを成功に数える（NEUTRAL・SKIPPED も不成立、実行中なら待つ）。例外は CodeRabbit のチェック（チェック名 `CodeRabbit`・アプリ `coderabbitai` の両方が合うもの）だけで、未実施（NEUTRAL・SKIPPED）と実行中は待たずに進む。失敗は止める
 4. Codex が、今の head と PR の差分（`main` との merge-base から）が同じコミットをレビューし終えている。別の差分しか見ていなければ、`merge-pr.sh` が head ごとに1回だけ再レビューを依頼する（実行中のチェックと人の指示のほかに、欠けた条件が無いとき。Codex がまだ一度も現れていない PR では依頼せず、Ready 化の自動レビューを待つ）。Ready 化・最後の push・依頼・レビューの開始のうち最も遅いものから30分たっても終わらなければ、無いものとして進めてよい。CodeRabbit は使えたら使う位置づけで、待たない
 5. 未解決のレビュースレッドが0件。指摘は直すか、直さない理由を返信してから閉じる。閉じたスレッドとその対応（直した／直さない理由）は、6 の独立レビューに渡し、不当な見送りは修正必須として扱わせる
-6. 独立レビュー（実装と別のエージェント。`レビュー強度` でモデルを選ぶ）が今の head を合格とし、その結果を PR のコメントに残している。コメントは1行目を `（AI〔独立レビュー〕が作成したコメントです）判定: 合格 <head の40桁の SHA>`、2行目を `強度: 標準`・`強度: 重要`・`強度: 厳格` のどれか（PR の変更が `.agents/PLANS.md`「レビュー強度」の重要・厳格の項目に触れるか）とし、本文にレビュー範囲（base..head）・モデル名・レビュー役の出力を入れる。投稿者がメンテナのアカウントのものだけを数え、同じ head に後から `判定: 不合格` があれば最新の判定を採る
-7. 重要の ExecPlan に結び付く PR は、人が了承した範囲から出ていない。`merge-pr.sh` は、`origin/main` の `.agents/scripts/plans.py` の `plan_view`（lint と同じ読み方）で ExecPlan を読み、値は `origin/main`（人のマージで入った版）からだけ取って、次の3つを確かめる: その ExecPlan が `origin/main` で重要（人の了承は lint が見る。重要の AI の了承は lint の問題、未了承は `Next Actor: human`）で、`done` でも人の判断待ち（`Next Actor: human — …`）でもない／独立レビューの合格コメントの強度も `重要`／変えたファイルが、ExecPlan のファイルか、`origin/main` の `Scope` のパス（`/` で終われば配下）の中で `Excluded` のパス（`/` が無くても配下）の外にある。強度を変える PR は、変更前と変更後のどちらかが重要なら人のマージ（上の「人が決めること」1）。変更前・変更後のどちらかで lint の問題があるか強度が無い（書式導入前の ExecPlan）ExecPlan に結び付く PR、厳格に結び付く PR は人のマージ。ExecPlan の中身（受け入れ条件・止める条件・単位）を了承の範囲の外へ変えていないか、途中の PR でないか、差分が設計書と受け入れ条件に合うかは独立レビューが見て、出ていれば合格コメントに `強度: 厳格` と書く（人のマージになる）。**この条件が止めるのは、協力的な AI が了承の範囲から外れることだけ。** 合格コメントの偽造や ExecPlan に結び付けない PR のような、わざと仕組みをくぐる入力は、下の「限界」のとおり機械では防げない
+6. 独立レビュー（実装と別のエージェント。`レビュー強度` でモデルを選ぶ）が今の head を合格とし、その結果を PR のコメントに残している。コメントは1行目を `（AI〔独立レビュー〕が作成したコメントです）判定: 合格 <head の40桁の SHA>`、2行目を `強度: 標準`・`強度: 重要`・`強度: 厳格` のどれか（PR の変更が `.agents/PLANS.md`「レビュー強度」の重要・厳格の項目に触れるか。計画の PR では、人の了承の記録を確かめられれば厳格の計画でも `重要`、確かめられなければ `厳格`）とし、本文にレビュー範囲（base..head）・モデル名・レビュー役の出力を入れる。投稿者がメンテナのアカウントのものだけを数え、同じ head に後から `判定: 不合格` があれば最新の判定を採る
+7. 重要・厳格の ExecPlan に結び付く PR は、人が了承していて、その範囲から出ていない。**着手後の重要の PR**: `merge-pr.sh` は、`origin/main` の `.agents/scripts/plans.py` の `plan_view`（lint と同じ読み方）で ExecPlan を読み、値は `origin/main`（了承が既に入っている版）からだけ取って、次の3つを確かめる: その ExecPlan が `origin/main` で重要（人の了承は lint が見る。重要の AI の了承は lint の問題、未了承は `Next Actor: human`）で、`done` でも人の判断待ち（`Next Actor: human — …`）でもない／独立レビューの合格コメントの強度も `重要`／変えたファイルが、ExecPlan のファイルか、`origin/main` の `Scope` のパス（`/` で終われば配下）の中で `Excluded` のパス（`/` が無くても配下）の外にある。強度を変える PR は、変更前と変更後のどちらかが重要なら人のマージ（上の「人が決めること」1）。変更前・変更後のどちらかで lint の問題があるか強度が無い（書式導入前の ExecPlan）ExecPlan に結び付く PR、厳格に結び付く PR（下の計画の PR を除く）は人のマージ。ExecPlan の中身（受け入れ条件・止める条件・単位）を了承の範囲の外へ変えていないか、途中の PR でないか、差分が設計書と受け入れ条件に合うかは独立レビューが見て、出ていれば合格コメントに `強度: 厳格` と書く（人のマージになる）。**計画の PR**: head が `todo` の重要・厳格の ExecPlan に結び付く PR は、強度によらず次だけで決め、上の3つを使わない。値は PR の head から読む。変えたファイル（リネーム元を含む）が ExecPlan のファイルと `docs/architecture/` の中だけ／結び付く重要・厳格の ExecPlan が全部、head で lint の問題が無く、`todo` で、`Approved` が日付（`Next Actor` は `AI` でも `human — <理由>` でもよい）／その了承がこの PR で新しく書かれている（この PR がその ExecPlan のファイルを変えていて、`origin/main` に無いか、`origin/main` で `todo`・強度が同じで `Approved` の値が違う）／触れる ExecPlan のファイルがどれも head にあり、分岐の後に `origin/main` で変わっていない／独立レビューの合格コメントの強度が `重要`。1つでも欠ければ人のマージ。だから、了承済みの計画を `Approved` を書き直さずに変える PR は、誤字の直しや `Next Actor` だけの変更でも人がマージする。結び付く重要・厳格の ExecPlan を head から消す・改名する PR も人のマージ。了承の記録があるか、了承の後に中身が変わっていないかは独立レビューが見る（`.claude/agents/reviewer.md`「見るところ」）。**この条件が止めるのは、協力的な AI が了承の範囲から外れることだけ。** 合格コメントの偽造や ExecPlan に結び付けない PR のような、わざと仕組みをくぐる入力は、下の「限界」のとおり機械では防げない
 
 順序: 自動レビューの指摘対応（4・5）を先に済ませ、最後の head で独立レビュー（6）を行う。合格の後にコミットを足さない（足したら 6 をやり直す。3回で収まらなければ人に渡す）。
 
-方式: `scripts/merge-pr.sh <番号>` が上の条件を確かめ、確かめた head の SHA を `gh pr merge <番号> --merge --match-head-commit <SHA>` に渡してマージし、`ai-merged` ラベルを付ける。スクリプトと守りのパスの一覧は `origin/main` のものを使う（作業ブランチで書き換えた判定で自分をマージしないため）。「人が決めること」の 1・2 に当たる PR（重要で条件 7 を満たさないものを含む）は、メンテナの指示を受けて `--human-instructed` を付けて条件 2〜6 で行う。**指示の受け方は1回にする**: Claude Code では、このコマンドにフックが出す確認の画面で「Yes」を選ぶことが指示になる。ほかの条件がそろったら、チャットで重ねて聞かず、何をマージするかと推奨の理由を1〜2行で書いてから実行する（No なら止め、同じ PR で出し直さない）。確認の画面が人に届くと言い切れない環境（Codex・フックの無い環境・確認に答えられない無人の実行・`bypassPermissions` のように確認が自動で通りうる設定）では、チャットか PR のコメントでの「マージして」が要る。`merge-pr.sh` 自体や守りのパスを変える PR は、作業ツリーのスクリプトが `origin/main` と違って止まるので、`origin/main` まで最新にした `main` のワークツリーから実行する。マージ後は手元の `main` を最新化し、マージ済みの自分のトピックブランチとワークツリーを消してよい。ExecPlan の作業でのマージまでの流れ（自動レビューの指摘対応 → 独立レビュー → `merge-pr.sh`）は [execplan-run](../skills/execplan-run/SKILL.md) の手順 6。
+方式: `scripts/merge-pr.sh <番号>` が上の条件を確かめ、確かめた head の SHA を `gh pr merge <番号> --merge --match-head-commit <SHA>` に渡してマージし、`ai-merged` ラベルを付ける。スクリプトと守りのパスの一覧は `origin/main` のものを使う（作業ブランチで書き換えた判定で自分をマージしないため）。「人が決めること」の 1・2 に当たる PR（重要の PR と計画の PR で条件 7 を満たさないものを含む）は、メンテナの指示を受けて `--human-instructed` を付けて条件 2〜6 で行う。**指示の受け方は1回にする**: Claude Code では、このコマンドにフックが出す確認の画面で「Yes」を選ぶことが指示になる。ほかの条件がそろったら、チャットで重ねて聞かず、何をマージするかと推奨の理由を1〜2行で書いてから実行する（No なら止め、同じ PR で出し直さない）。確認の画面が人に届くと言い切れない環境（Codex・フックの無い環境・確認に答えられない無人の実行・`bypassPermissions` のように確認が自動で通りうる設定）では、チャットか PR のコメントでの「マージして」が要る。`merge-pr.sh` 自体や守りのパスを変える PR は、作業ツリーのスクリプトが `origin/main` と違って止まるので、`origin/main` まで最新にした `main` のワークツリーから実行する。マージ後は手元の `main` を最新化し、マージ済みの自分のトピックブランチとワークツリーを消してよい。ExecPlan の作業でのマージまでの流れ（自動レビューの指摘対応 → 独立レビュー → `merge-pr.sh`）は [execplan-run](../skills/execplan-run/SKILL.md) の手順 6。
 
 限界: 独立レビューの合格コメントは統括役がメンテナと同じアカウントで投稿するので、偽造は機械では防げない。防げるのは取りこぼしと、古い head の合格の使い回しだけ。フック（`block-destructive`）は Claude Code にだけ効き、`gh pr merge` を包む別のスクリプトは止められない。フックが見るのはコマンドの綴りだけで、次は止めない（`.claude/hooks/block-destructive.py` のコメント）: GraphQL の `updateRef`・`updateRefs`・`deleteRef`・`createCommitOnBranch`（対象の ref が不透明な ID か入力の値で決まり、綴りから `main` かどうかを判定できない）、REST の `git/refs` への POST（新しい ref の作成）、実行時に組み立てる URL やコマンド（`gh api -X PUT "$URL"` のように URL 全体を展開で渡すもの、ファイルや別のプログラムの中身。`pulls/$N/merge` のような番号の部分だけの展開と、GraphQL のクエリを中身の見えない形で渡すものは止める）。これらで `main` を動かさないのは規則で守る（`merge-pr.sh` 以外の経路でマージしない）。本当に独立させるには、CI 上のレビューを必須チェックにする（後の ExecPlan）。
+
+了承と認証の守りの限界:
+
+- **了承の転記は機械では確かめられない。** AI は人と同じアカウントで書くので、`Approved` の日付も `Decision Log` の了承の記録も AI が書ける。転記が偽りか取り違えなら、計画の PR も、その了承に基づく実装の PR も、人を通らずに `main` へ入る（人が止めるのは、守りのパスと厳格の実装の PR だけ）。人に見せた説明とファイルの中身が違う、記録の文言や条件が本物と違う、見せたコミットが偽り、は独立レビューにも分からない
+- 計画の PR の判定が `main` に入る前の独立レビューの合格（`強度: 重要`）が今の head に残っていると、`merge-pr.sh` は了承の記録を照合した合格と見分けられない。その合格は計画の PR に使わず、了承の記録を足して独立レビューをやり直す
+- `docs/architecture/access-control-and-roles.md` は「設計書の範囲」の物差しで、広げると、その後に AI がマージできる範囲も広がる。ExecPlan に結び付かない PR や標準の計画の PR で変えるのを止めるのは、独立レビューの強度の判定だけ。2つの PR が同じ設計書の別の箇所を変えて合わさった結果も、機械は見ない
+- 複数の Policy が継承する共通の判定（`app/Policies/EngineerDataPolicy.php` など）は、パスでは守られない。止めるのは独立レビューだけ
+- 着手した後の作業ブランチで ExecPlan の中身を緩める PR を止めるのは独立レビューだけ。機械は `origin/main` の `Scope` だけを見る
+- `app/Models/User.php` の変更を人は見ない。守るのは `UserRoleTest` が固定した性質と独立レビューだけで、テストに無い性質（隠す属性やメールアドレスの検査など）を弱めても機械では止まらない。テストの土台の `tests/Pest.php`・`tests/TestCase.php` と、テストの対象を決める `phpunit.xml` にも頼り、どれも守りのパスに無い（`phpunit.xml` を変えれば `UserRoleTest` を実行から外せる）
+- 守りのパスに無いファイルに作る認証の仕組み（招待の操作など）、`users` テーブルのマイグレーション、`routes/web.php` での認証やロールの制限の外し方、`routes/console.php` や Seeder でのオーナーの作成、Provider の外での `Gate::before` の登録、`composer.json` での読み込むコードや認証のパッケージの差し替えは、パスでは見分けられない。独立レビューの強度の判定に頼る。`RouteAccessTest` が効くのは、制限を外したことが、誰が開けるかの表の差分に出るところまで
 
 事後の監査: 自律マージした PR は `ai-merged` ラベルで、AI が了承した ExecPlan は `Approved` の `AI` で探せる。
 
@@ -73,7 +83,7 @@ AI が自分で思い付いた作業（依頼にも ExecPlan にも無いもの�
 
 「人が決めること」の一覧を操作の形で並べたもの。一覧に無い操作はここに足さない。
 
-- 「人が決めること」1・2 に当たる PR のマージ（メンテナの指示で `--human-instructed`。重要の PR は条件 7 を満たさないときだけ）
+- 「人が決めること」1・2 に当たる PR のマージ（メンテナの指示で `--human-instructed`。重要の PR と計画の PR は条件 7 を満たさないときだけ）
 - `docs/requirements.md` の変更を含む PR の作成前の相談（3）
 - お金・法律・個人情報・セキュリティに関わる判断（4）
 - 本番環境・データの削除・共有の開発環境でのマイグレーション・GitHub の設定変更・外部への送信（5）
@@ -101,7 +111,7 @@ AI が自分で思い付いた作業（依頼にも ExecPlan にも無いもの�
 
 **品質ゲート**
 - テストの削除・スキップ化・閾値の引き下げで品質ゲートを通すこと
-- 「自律マージの条件」の 2〜6 を満たさない PR のマージ（1 に当たる PR と、重要で 7 を満たさない PR はメンテナの指示で行う）
+- 「自律マージの条件」の 2〜6 を満たさない PR のマージ（1 に当たる PR と、7 を満たさない重要の PR・計画の PR はメンテナの指示で行う）
 
 ## エスカレーション基準
 
@@ -118,7 +128,7 @@ AI が自分で思い付いた作業（依頼にも ExecPlan にも無いもの�
 
 次の状況は止めずに AI が対処する: 設計の前提が崩れる発見（`open-questions.md` に推奨案で決めて記録し、上の表に当たるときだけ止める）、ExecPlan なしの複数ファイル横断の大変更（先に ExecPlan を作る）、「壊れた状態」でのコミット（理由を `Decision Log` に残す）。
 
-「人が決めること」の 7（推奨案が決まらず、後から直せない）と `execplan-run`「ループの上限と止める条件」に当たるときはすぐ止める。それ以外の「人が決めること」に当たる判断は、`in_progress` のまま同じ ExecPlan の依存しない単位を先に進め、尽きたら止める（`execplan-run` 手順 7a「判断のまとめ」）。止めるときは ExecPlan を `Status: paused`・`Next Actor: human — <待っている判断>` にし、判断に要る材料（選択肢・推奨・影響）を ExecPlan と PR に残し、依存関係が許す別の ExecPlan があればそちらを続ける。人のマージを待つ PR（厳格の PR と、条件 7 を満たさない重要の PR）のあいだも、依存しない ExecPlan があれば進める。
+「人が決めること」の 7（推奨案が決まらず、後から直せない）と `execplan-run`「ループの上限と止める条件」に当たるときはすぐ止める。それ以外の「人が決めること」に当たる判断は、`in_progress` のまま同じ ExecPlan の依存しない単位を先に進め、尽きたら止める（`execplan-run` 手順 7a「判断のまとめ」）。止めるときは ExecPlan を `Status: paused`・`Next Actor: human — <待っている判断>` にし、判断に要る材料（選択肢・推奨・影響）を ExecPlan と PR に残し、依存関係が許す別の ExecPlan があればそちらを続ける。人のマージを待つ PR（厳格の実装の PR と、条件 7 を満たさない重要の PR・計画の PR）のあいだも、依存しない ExecPlan があれば進める。
 
 ## Safe Authority Loop — ゴール設計の注意点
 

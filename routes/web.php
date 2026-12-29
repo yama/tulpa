@@ -16,9 +16,11 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Client\WorkReportConfirmController;
 use App\Http\Controllers\Client\WorkReportController as ClientWorkReportController;
 use App\Http\Controllers\Client\WorkReportReturnController;
+use App\Http\Controllers\Engineer\AnnualCalendarController;
 use App\Http\Controllers\Engineer\ContractController as EngineerContractController;
 use App\Http\Controllers\Engineer\HomeController as EngineerHomeController;
 use App\Http\Controllers\Engineer\ManualWorkRecordController;
+use App\Http\Controllers\Engineer\ProfileController;
 use App\Http\Controllers\Engineer\WorkEndController;
 use App\Http\Controllers\Engineer\WorkRecordCloseController;
 use App\Http\Controllers\Engineer\WorkRecordDetailController;
@@ -44,7 +46,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
     // ロールごとの入口と、ナビゲーション（App\View\Navigation）の行き先。オーナーはエージェント用を使う（UserRole::homeRouteName()）。
-    // placeholder は中身をまだ作っていない画面。見出しは項目名と揃える
     Route::middleware(EnsureUserHasRole::any(UserRole::Agent, UserRole::Owner))->group(function () {
         // 確認待ちの稼働報告を出す（ExecPlan 017 U3）
         Route::get('/agent', DashboardController::class)->name('agent.dashboard');
@@ -105,6 +106,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/engineer/work-records', WorkRecordMonthController::class)->name('engineer.work-records.index');
         Route::get('/engineer/work-records/create', [ManualWorkRecordController::class, 'create'])->name('engineer.work-records.create');
         Route::post('/engineer/work-records', [ManualWorkRecordController::class, 'store'])->name('engineer.work-records.store');
+        // 年間カレンダー（ExecPlan 019 U1）。year は4桁の年（ほかは 404。無ければ今年）
+        Route::get('/engineer/work-records/calendar', AnnualCalendarController::class)->name('engineer.work-records.calendar');
         // 作業終了の無い区間を、作業終了だけを入れて閉じる（ExecPlan 015 U2）。本人の記録でなければ 404（WorkRecordPolicy::update）
         Route::get('/engineer/work-records/{workRecord}/close', [WorkRecordCloseController::class, 'edit'])->whereNumber('workRecord')->name('engineer.work-records.close.edit');
         Route::put('/engineer/work-records/{workRecord}/close', [WorkRecordCloseController::class, 'update'])->whereNumber('workRecord')->name('engineer.work-records.close.update');
@@ -119,7 +122,12 @@ Route::middleware('auth')->group(function () {
         // 契約の1か月分の稼働報告を確かめて提出する（ExecPlan 016 U1）。{month} は 2027-01 の形（ほかは 404）。本人の契約でなければ 404（WorkReportPolicy）
         Route::get('/engineer/contracts/{contract}/work-reports/{month}', [WorkReportController::class, 'show'])->whereNumber('contract')->name('engineer.contracts.work-reports.show');
         Route::post('/engineer/contracts/{contract}/work-reports/{month}', [WorkReportController::class, 'store'])->whereNumber('contract')->name('engineer.contracts.work-reports.store');
-        Route::view('/engineer/profile', 'placeholder', ['heading' => 'プロフィール'])->name('engineer.profile');
+        // 本人のプロフィールと、スキルシートの登録・編集（ExecPlan 018 U1・U2）。スキルシートは1人1件なので URI に id を持たず、ログインしている人から決める
+        Route::get('/engineer/profile', [ProfileController::class, 'show'])->name('engineer.profile.index');
+        Route::get('/engineer/profile/skill-sheet/create', [ProfileController::class, 'create'])->name('engineer.profile.create');
+        Route::post('/engineer/profile/skill-sheet', [ProfileController::class, 'store'])->name('engineer.profile.store');
+        Route::get('/engineer/profile/skill-sheet/edit', [ProfileController::class, 'edit'])->name('engineer.profile.edit');
+        Route::put('/engineer/profile/skill-sheet', [ProfileController::class, 'update'])->name('engineer.profile.update');
     });
 
     Route::middleware(EnsureUserHasRole::any(UserRole::ClientContact))->group(function () {

@@ -40,8 +40,11 @@ Tulpa の中心は `Client` と `Project` です。営業活動、契約、稼�
 - `Engineer` はエンジニア本人の業務プロフィール
 - `ClientContact` はクライアント企業の担当者
 - `EngineerLead` は正式登録前の見込みエンジニア
+- `Invitation` は、まだ `User` の無い人への登録の招待。期限が切れても一覧と再発行のために残し、登録が済むか取り消すと消す（[access-control-and-roles.md](./access-control-and-roles.md) の 6.7）
 
 `EngineerLead` と `Engineer` を分ける理由は、登録フォーム由来の未確定データと、正式運用データを混在させないためです。初回接点管理の履歴も `EngineerLead` 側に寄せます。
+
+`EngineerLead` は、本人が送った内容（同意の日時と、そのとき示した利用目的の文を含む）と、担当者が付ける管理の値（担当者・初回連絡の日時と手段）を持ちます。1回の送信が1行で、同じメールアドレスの行をまとめません（[access-control-and-roles.md](./access-control-and-roles.md) の 6.10）。
 
 正式登録時の引き継ぎは、少なくとも次を対象にします。
 

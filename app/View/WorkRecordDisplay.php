@@ -3,6 +3,8 @@
 namespace App\View;
 
 use App\Actions\WorkRecordRules;
+use App\Exceptions\WorkRecordOverlapException;
+use App\Exceptions\WorkRecordRuleViolationException;
 use App\Models\Contract;
 use App\Models\WorkRecord;
 use Carbon\CarbonInterface;
@@ -17,6 +19,12 @@ final class WorkRecordDisplay
     /** 操作が稼働記録の規則に反して拒否したときの誤りの文のキー（欄に結び付かない誤り） */
     public const RULE_ERROR = 'work_record';
 
+    /** 重なる区間を示した後に添える文。日付か時刻を入れる画面で使う */
+    private const CHECK_INPUT = '日付と時刻を確かめてください。';
+
+    /** 同じく、入力欄の無い作業開始のボタンで使う文 */
+    public const CHECK_RECORD = '「稼働」の画面で、その記録の時刻を確かめてください。';
+
     /** 今日の作業終了の無い区間の表記 */
     private const IN_PROGRESS = '作業中';
 
@@ -25,6 +33,9 @@ final class WorkRecordDisplay
 
     /** 曜日の文字（CarbonInterface::dayOfWeek の順） */
     private const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
+
+    /** 月曜から始まる曜日の文字（年間カレンダーの列の見出し。週の区切りは byWeek と同じ） */
+    public const WEEKDAYS_FROM_MONDAY = ['月', '火', '水', '木', '金', '土', '日'];
 
     /**
      * 時刻の表記（例: 9:00）。$time は WorkRecord の 'H:i:s' の時刻
@@ -51,6 +62,29 @@ final class WorkRecordDisplay
         return $record->isInProgress() && $record->work_date->toDateString() < $today->toDateString()
             ? self::time($record->start_time).'〜（作業終了なし）'
             : self::segment($record);
+    }
+
+    /**
+     * 稼働記録の操作が拒否したときの誤りの文。時間の重なりなら、重なる区間の日付と時刻をすべて示し（work-record-and-report-design.md「3.7」）、
+     * ほかは例外の文のまま
+     *
+     * @param  string  $advice  重なる区間がどれも終わっているときに添える文（作業終了の無い区間があれば、先に作業終了を入れるよう伝える）
+     */
+    public static function ruleError(WorkRecordRuleViolationException $exception, CarbonInterface $today, string $advice = self::CHECK_INPUT): string
+    {
+        if (! $exception instanceof WorkRecordOverlapException) {
+            return $exception->getMessage();
+        }
+
+        $records = $exception->records;
+        $day = self::day($records->firstOrFail()->work_date);
+        $segments = $records->map(fn (WorkRecord $record): string => self::segmentInMonth($record, $today))->implode('、');
+
+        if ($records->contains(fn (WorkRecord $record): bool => $record->isInProgress())) {
+            $advice = '作業終了の無い記録には、先に作業終了を入れてください。';
+        }
+
+        return "同じ契約の{$day} {$segments} の稼働記録と時間が重なります。{$advice}";
     }
 
     /**
