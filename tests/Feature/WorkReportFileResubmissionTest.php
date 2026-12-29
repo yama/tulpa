@@ -472,6 +472,24 @@ test('[U4-6] 受け取りに失敗した差し替えと、ほかの名前の欄�
     'ほかの名前の欄' => ['other', UPLOAD_ERR_OK, '1つ 5MB までのファイルを1つ選んでください。'],
 ]);
 
+test('[U4-6] 差し替えのファイルを保存する場所を用意できなければ、入力の画面へ戻って伝え、前の提出のファイルと合計が残る', function () {
+    [$a] = refileWorld();
+    refileSend($a, '1.pdf', '160', '30');
+    refileReturn($a);
+    refileLogin($a);
+    $before = refileState($a);
+    $disk = Storage::disk(WorkReportFile::DISK);
+    WorkReportUploads::breakDisk();
+
+    $html = (string) followingRedirects()->post(refileFormUrl($a), ['opened_records' => refileKey($a), 'hours' => '100', 'minutes' => '0', 'file' => WorkReportUploads::upload('2.pdf', refileContent('2.pdf'))])->assertOk()->getContent();
+    Storage::set(WorkReportFile::DISK, $disk);
+
+    expect(refileErrors($html))->toBe([WorkReportFileNotStoredException::MESSAGE])
+        ->and(refileTexts($html, '//input[@name="hours"]/@value'))->toBe(['100'])
+        ->and(refileState($a))->toBe($before)
+        ->and(refileFiles())->toBe([1, 1]);
+});
+
 test('[U4-7] 月の全部が契約の期間の外になった、記録の無いファイルの報告は、確認が拒否される。差し戻せるが、出し直せず、ホームにも出ない', function () {
     [, $c] = refileWorld();
     refileSend($c, '1.pdf', '40', '0', '2027-02');

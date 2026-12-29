@@ -39,6 +39,9 @@ final class WorkReportFileRequest extends FormRequest
     /** PHP がファイルを受け取れなかった理由のうち、サーバーの側のもの（一時ディレクトリが無い・書けない・拡張機能が止めた） */
     private const SERVER_ERRORS = [UPLOAD_ERR_NO_TMP_DIR, UPLOAD_ERR_CANT_WRITE, UPLOAD_ERR_EXTENSION];
 
+    /** 時間と分の形（半角の数字だけ）。integer の規則は +1 や -0 を通すので、先に見る */
+    private const DIGITS = 'regex:/\A[0-9]+\z/';
+
     private ?Contract $contract = null;
 
     private ?WorkReportUpload $upload = null;
@@ -98,8 +101,8 @@ final class WorkReportFileRequest extends FormRequest
                     $fail(self::UNSUPPORTED);
                 }
             }],
-            'hours' => ['bail', 'required', 'integer', 'min:0', 'max:'.SubmitWorkReportWithFile::maxHours($this->month())],
-            'minutes' => ['bail', 'required', 'integer', 'min:0', 'max:59'],
+            'hours' => ['bail', 'required', self::DIGITS, 'integer', 'max:'.SubmitWorkReportWithFile::maxHours($this->month())],
+            'minutes' => ['bail', 'required', self::DIGITS, 'integer', 'max:59'],
         ];
     }
 
@@ -153,6 +156,8 @@ final class WorkReportFileRequest extends FormRequest
             'file.file' => $size,
             'file.uploaded' => $this->serverError() === null ? ':attributeを受け取れませんでした。'.$size : WorkReportFileNotStoredException::MESSAGE,
             'file.max' => ':attributeが大きすぎます。'.$size,
+            'hours.regex' => ':attributeは半角の数字だけで入力してください。',
+            'minutes.regex' => ':attributeは半角の数字だけで入力してください。',
         ];
     }
 

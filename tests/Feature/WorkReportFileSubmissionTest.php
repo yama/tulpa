@@ -38,6 +38,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use League\Flysystem\UnableToCreateDirectory;
 use League\Flysystem\UnableToRetrieveMetadata;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\NarrowSelect;
@@ -449,6 +450,18 @@ test('[U1-7] 範囲の外の合計と、時間と分の形でない合計は拒�
     '空白だけ' => ['2027-01', '152', ' '],
     '整数に収まらない' => ['2027-01', '9223372036854775807', '0'],
 ]);
+
+test('[U1-7] 時間と分は、半角の数字だけを受け付け、ほかの形は誤りの文を1つだけ出して拒否する', function (string $field, string $label, string $value) {
+    [, , $c] = fileReportWorld();
+
+    $html = fileReportSend($c, input: ['hours' => '1', 'minutes' => '1', $field => $value]);
+
+    expect(fileReportErrors($html))->toBe(["{$label}は半角の数字だけで入力してください。"])
+        // 入れた値は欄に残る（空白の並びは、比べるときに1つにまとまる）
+        ->and(fileReportTexts($html, "//input[@name='{$field}']/@value"))->toBe([(string) preg_replace('/\s+/u', ' ', $value)])
+        ->and(fileReportCounts())->toBe([0, 0, 0, 0]);
+})->with(['時間' => ['hours', '報告の合計（時間）'], '分' => ['minutes', '報告の合計（分）']])
+    ->with(['正の符号' => '+1', '負の 0' => '-0', '正の 0' => '+0', '負の数' => '-1', '小数' => '1.0', '全角' => '１０', '間の空白' => '1 0', '間の全角の空白' => '1　0', '間の改行' => "1\n0"]);
 
 test('[U1-7] 合計の上限を超えたときの文は、その月の上限を伝える', function () {
     [, , $c] = fileReportWorld();
@@ -942,6 +955,26 @@ test('[U2-5] 置き場所のディレクトリを作れないときも、入力�
     expect(fileReportStored())->toBe([WorkReportFile::DIRECTORY]);
 });
 
+test('[U2-5] 置き場所のルートを作れず、ディスクを用意できないときも、入力の画面へ戻って伝え、合計が残り、ログには場所と大きさだけを残す', function () {
+    [, , $c] = fileReportWorld();
+    WorkReportUploads::breakDisk();
+    $logs = [];
+    Log::listen(function (MessageLogged $log) use (&$logs): void {
+        $logs[] = [$log->message, array_keys($log->context), $log->context['path'] ?? null];
+    });
+
+    $html = fileReportSend($c, input: ['hours' => '152', 'minutes' => '30']);
+
+    expect(fileReportErrors($html))->toBe([WorkReportFileNotStoredException::MESSAGE])
+        ->and(fileReportTexts($html, '//input[@name="hours" or @name="minutes"]/@value'))->toBe(['152', '30'])
+        ->and(fileReportCountsWithoutDisk())->toBe([0, 0, 0])
+        ->and($logs)->toBe([
+            ['現場指定のファイルを保存できなかった', ['path', 'size', 'stored_size'], $path = $logs[0][2] ?? ''],
+            ['提出できなかった稼働報告のファイルを消せなかった', ['path'], $path],
+        ])
+        ->and($path)->toStartWith(WorkReportFile::DIRECTORY.'/');
+});
+
 test('[U2-5] 行を書き終えた後の確定で失敗したら、確定していることがあるのでファイルを消さず、元の失敗を隠さずに、場所だけをログに残す', function () {
     [, , $c] = fileReportWorld();
     // テストのトランザクションの中では COMMIT が走らないので、確定の直後に呼ばれる処理で失敗させる（操作から見れば、同じ所で例外が出る）
@@ -967,7 +1000,7 @@ function fileReportCountsWithoutDisk(): array
     return [DB::table('work_reports')->count(), DB::table('work_report_events')->count(), DB::table('work_report_files')->count()];
 }
 
-test('[U2-5] 保存した後に履歴を書けなければ、報告は残らず、保存したファイルも消える。消せなければ、元の失敗を隠さずに場所をログに残す', function (bool $deletes) {
+test('[U2-5] 保存した後に履歴を書けなければ、報告は残らず、保存したファイルも消える。消せなければ、元の失敗を隠さずに場所をログに残す', function (bool $deletes, bool $throws = false) {
     [, , $c] = fileReportWorld();
     $input = fileReportInput($c);
     if (! $deletes) {
@@ -978,7 +1011,7 @@ test('[U2-5] 保存した後に履歴を書けなければ、報告は残らず�
             $deleted = $path;
 
             return true;
-        }))->andReturn(false);
+        }))->andReturnUsing(fn (): bool => $throws ? throw UnableToCreateDirectory::atLocation('x') : false);
         Storage::set(WorkReportFile::DISK, $disk);
         Log::shouldReceive('error')->once()->with(Mockery::type('string'), Mockery::on(function (array $context) use (&$deleted): bool {
             return $context === ['path' => $deleted];
@@ -996,7 +1029,7 @@ test('[U2-5] 保存した後に履歴を書けなければ、報告は残らず�
     if ($deletes) {
         expect(fileReportStored())->toBe([]);
     }
-})->with(['消せる' => [true], '消せない' => [false]]);
+})->with(['消せる' => [true], '消せない' => [false], '消すときに例外が出る' => [false, true]]);
 
 test('長すぎる名前と、制御文字・改行・文字の向きを変える記号・壊れた文字を含む名前でも提出でき、拡張子は残る', function (string $name, string $shown) {
     [, , $c] = fileReportWorld();

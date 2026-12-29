@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use League\Flysystem\FilesystemException;
+use Throwable;
 
 /**
  * 送られた現場指定のファイルのうち、拡張子と中身の両方で種類を確かめたもの（ExecPlan 022。hosting-and-operations-constraints.md「3.3」）。
@@ -68,11 +69,18 @@ final readonly class WorkReportUpload
     }
 
     /**
-     * 保存したファイルを消す。消せなければ、場所をログに残す（どこからも指されず、公開もされない）
+     * 保存したファイルを消す。消せなければ、場所をログに残す（どこからも指されず、公開もされない）。
+     * 別の失敗の後始末で呼ぶので、消すときの例外は投げず、元の失敗を隠さない
      */
     public static function discard(WorkReportFile $stored): void
     {
-        if (! Storage::disk(WorkReportFile::DISK)->delete($stored->path)) {
+        try {
+            $deleted = Storage::disk(WorkReportFile::DISK)->delete($stored->path);
+        } catch (Throwable) {
+            $deleted = false;
+        }
+
+        if (! $deleted) {
             Log::error('提出できなかった稼働報告のファイルを消せなかった', ['path' => $stored->path]);
         }
     }
@@ -82,12 +90,12 @@ final readonly class WorkReportUpload
      */
     private function write(string $path): ?int
     {
-        $disk = Storage::disk(WorkReportFile::DISK);
-
         try {
+            $disk = Storage::disk(WorkReportFile::DISK);
+
             return $disk->putFileAs(dirname($path), $this->file, basename($path)) === false ? null : $disk->size($path);
         } catch (FilesystemException) {
-            // ディレクトリを作れないときと、置いたものを測れないときは、戻り値でなく例外になる
+            // ルート（ディスクを用意するとき）やその下のディレクトリを作れないときと、置いたものを測れないときは、戻り値でなく例外になる
             return null;
         }
     }

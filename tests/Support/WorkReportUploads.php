@@ -2,7 +2,9 @@
 
 namespace Tests\Support;
 
+use App\Models\WorkReportFile;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
 /**
@@ -98,5 +100,14 @@ final class WorkReportUploads
         }
 
         return $body.$directory."PK\x05\x06".pack('vvvvVVv', 0, 0, count($parts), count($parts), strlen($directory), strlen($body), 0);
+    }
+
+    /**
+     * ファイルのディスクのルートを、ファイルの下（ディレクトリを作れない場所）にし、次に使うときに作り直させる
+     */
+    public static function breakDisk(): void
+    {
+        config(['filesystems.disks.'.WorkReportFile::DISK.'.root' => base_path('composer.json').'/private']);
+        Storage::forgetDisk(WorkReportFile::DISK);
     }
 }
