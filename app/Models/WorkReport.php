@@ -64,6 +64,18 @@ class WorkReport extends Model
     }
 
     /**
+     * 今の提出の現場指定のファイルを、自社のクライアント担当者に渡せるか（ExecPlan 025 U1。work-record-and-report-design.md「7」）。work_report_file_id を読んでおく。
+     * 差戻しの間も、報告は前の提出のファイルを指したままなので、状態を見る。間違ったファイルを見せるのを止める手段は、差戻しだけ
+     */
+    public function isFileAvailableToClient(): bool
+    {
+        return $this->work_report_file_id !== null && match ($this->status) {
+            WorkReportStatus::Submitted, WorkReportStatus::Confirmed => true,
+            WorkReportStatus::Draft, WorkReportStatus::Returned => false,
+        };
+    }
+
+    /**
      * 確認・差戻しに要る値を、最後の履歴の id（WorkReportRules::openedKey が使う）と一緒に読む（ExecPlan 017 U1）
      *
      * @param  Builder<self>  $query
@@ -76,7 +88,8 @@ class WorkReport extends Model
 
     /**
      * クライアント担当者の画面に出す分だけを読む（ExecPlan 017 U1。access-control-and-roles.md「4」の補足）。確認・差戻しの受け付けにも使う。契約は、
-     * WorkReportPolicy と操作が見る列だけ（単価などの条件は読まない）、案件は案件名、エンジニアは氏名だけ
+     * WorkReportPolicy と操作が見る列だけ（単価などの条件は読まない）、案件は案件名、エンジニアは氏名だけ。現場指定のファイルは、
+     * 一覧に出さないので読まない（詳細と取り出しが、work_report_file_id を足して読む。ExecPlan 025 U1）
      *
      * @param  Builder<self>  $query
      */

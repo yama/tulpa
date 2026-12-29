@@ -6,6 +6,7 @@ use App\Actions\SubmitWorkReport;
 use App\Actions\SubmitWorkReportWithFile;
 use App\Actions\WorkReportFileLimit;
 use App\Actions\WorkReportUpload;
+use App\Exceptions\WorkReportFileMacroException;
 use App\Exceptions\WorkReportFileNotStoredException;
 use App\Models\Contract;
 use App\Models\WorkReport;
@@ -27,6 +28,7 @@ use LogicException;
  *
  * - 月の形（年月でなければ 404）と、提出してよい契約か（WorkReportPolicy::submit）は、欄の検査より先に見る
  * - 確かめるのは、欄の形・ファイルの大きさと種類・時間と分の範囲。種類は拡張子と中身で決め、申告された種類は見ない（WorkReportUpload）。
+ *   マクロ付きの Excel には、保存し直し方を別の文で伝える（ExecPlan 025 U3）。
  *   合計の範囲と報告の規則は操作（SubmitWorkReportWithFile）が確かめる
  */
 final class WorkReportFileRequest extends FormRequest
@@ -98,7 +100,13 @@ final class WorkReportFileRequest extends FormRequest
         return [
             // 差し戻された月では、前の提出がファイルなら、選ばずに送れる（前のファイルをそのまま使う。U4）
             'file' => ['bail', $this->hasPreviousFile() ? 'nullable' : 'required', 'file', 'max:'.app(WorkReportFileLimit::class)->kilobytes, function (string $attribute, mixed $value, Closure $fail): void {
-                $this->upload = $value instanceof UploadedFile ? WorkReportUpload::check($value) : null;
+                try {
+                    $this->upload = $value instanceof UploadedFile ? WorkReportUpload::check($value) : null;
+                } catch (WorkReportFileMacroException $exception) {
+                    $fail($exception->getMessage());
+
+                    return;
+                }
 
                 if ($this->upload === null) {
                     $fail(self::UNSUPPORTED);
