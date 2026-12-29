@@ -17,6 +17,7 @@ use App\Http\Controllers\Agent\InvitationReissueController;
 use App\Http\Controllers\Agent\ProjectController;
 use App\Http\Controllers\Agent\WorkReportConfirmController as AgentWorkReportConfirmController;
 use App\Http\Controllers\Agent\WorkReportController as AgentWorkReportController;
+use App\Http\Controllers\Agent\WorkReportFileController as AgentWorkReportFileController;
 use App\Http\Controllers\Agent\WorkReportReturnController as AgentWorkReportReturnController;
 use App\Http\Controllers\Auth\InvitationController;
 use App\Http\Controllers\Auth\LoginController;
@@ -33,6 +34,8 @@ use App\Http\Controllers\Engineer\WorkRecordCloseController;
 use App\Http\Controllers\Engineer\WorkRecordDetailController;
 use App\Http\Controllers\Engineer\WorkRecordMonthController;
 use App\Http\Controllers\Engineer\WorkReportController;
+use App\Http\Controllers\Engineer\WorkReportDownloadController;
+use App\Http\Controllers\Engineer\WorkReportFileController;
 use App\Http\Controllers\Engineer\WorkStartController;
 use App\Http\Controllers\EngineerRegistrationController;
 use App\Http\Controllers\EngineerRegistrationReceivedController;
@@ -124,6 +127,8 @@ Route::middleware([
         // 契約の月ごとの稼働記録と稼働報告、確認・差戻し（ExecPlan 017 U3）。{month} は 2027-01 の形（ほかは 404）。agent_client の契約は 404（WorkReportPolicy）。
         // 記録を足す・直す・提出するルートは作らない
         Route::get('/agent/contracts/{contract}/work-reports/{month}', [AgentWorkReportController::class, 'show'])->whereNumber('contract')->name('agent.clients.contracts.work-reports.show');
+        // その月の提出に使った現場指定のファイルの取り出し（ExecPlan 022 U3）。差し替える前のものも含む
+        Route::get('/agent/contracts/{contract}/work-reports/{month}/files/{file}', [AgentWorkReportFileController::class, 'show'])->whereNumber(['contract', 'file'])->name('agent.clients.contracts.work-reports.files.show');
         Route::post('/agent/work-reports/{workReport}/confirm', AgentWorkReportConfirmController::class)->whereNumber('workReport')->name('agent.clients.work-reports.confirm');
         Route::post('/agent/work-reports/{workReport}/return', AgentWorkReportReturnController::class)->whereNumber('workReport')->name('agent.clients.work-reports.return');
 
@@ -180,6 +185,12 @@ Route::middleware([
         // 契約の1か月分の稼働報告を確かめて提出する（ExecPlan 016 U1）。{month} は 2027-01 の形（ほかは 404）。本人の契約でなければ 404（WorkReportPolicy）
         Route::get('/engineer/contracts/{contract}/work-reports/{month}', [WorkReportController::class, 'show'])->whereNumber('contract')->name('engineer.contracts.work-reports.show');
         Route::post('/engineer/contracts/{contract}/work-reports/{month}', [WorkReportController::class, 'store'])->whereNumber('contract')->name('engineer.contracts.work-reports.store');
+        // 今の提出の現場指定のファイルの取り出し（ExecPlan 022 U3）
+        Route::get('/engineer/contracts/{contract}/work-reports/{month}/file', WorkReportDownloadController::class)->whereNumber('contract')->name('engineer.contracts.work-reports.file');
+        // 現場指定のファイルと、手で入れた合計での提出（ExecPlan 022 U1）。月を選んでから入力する。判定は上の2つと同じ
+        Route::get('/engineer/contracts/{contract}/work-report-files', [WorkReportFileController::class, 'index'])->whereNumber('contract')->name('engineer.contracts.work-report-files.index');
+        Route::get('/engineer/contracts/{contract}/work-report-files/{month}', [WorkReportFileController::class, 'create'])->whereNumber('contract')->name('engineer.contracts.work-report-files.create');
+        Route::post('/engineer/contracts/{contract}/work-report-files/{month}', [WorkReportFileController::class, 'store'])->whereNumber('contract')->name('engineer.contracts.work-report-files.store');
         // 本人のプロフィールと、スキルシートの登録・編集（ExecPlan 018 U1・U2）。スキルシートは1人1件なので URI に id を持たず、ログインしている人から決める
         Route::get('/engineer/profile', [ProfileController::class, 'show'])->name('engineer.profile.index');
         Route::get('/engineer/profile/skill-sheet/create', [ProfileController::class, 'create'])->name('engineer.profile.create');

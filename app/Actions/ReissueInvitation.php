@@ -4,14 +4,17 @@ namespace App\Actions;
 
 use App\Exceptions\InvitationGoneException;
 use App\Exceptions\InvitationRefusedException;
+use App\Exceptions\LinkNotIssuableException;
 use App\Models\Engineer;
 use App\Models\Invitation;
 use App\Models\User;
+use App\Services\LinkIssuance;
 use Illuminate\Support\Facades\DB;
 
 /**
  * 招待の登録リンクを作り直す（ExecPlan 023 U2。access-control-and-roles.md「6.7」）。期限は今から数え直し、前のリンクは使えなくなる
  *
+ * - 登録リンクを出せない設定（LinkIssuance）なら、何も変えない（前に渡したリンクは使えるまま）
  * - 画面に出した時点の版（$version）が今の版と違えば、何も変えずに拒否する。再発行の応答の画面を読み込み直すと同じ送信がもう一度届き、
  *   渡したばかりのリンクが無効になるため（ExecPlan 023 の Decision Log）
  * - 招待の行をロックしてから読む。外側のトランザクションの中から呼ばない（ContractRules）
@@ -25,12 +28,17 @@ final class ReissueInvitation
 
     public const LEAD_REGISTERED = 'この招待の見込みエンジニアは既に正式登録されているので、再発行できません。招待が要らなければ、取り消してください。';
 
+    public function __construct(private readonly LinkIssuance $links) {}
+
     /**
+     * @throws LinkNotIssuableException 登録リンクを出せない設定
      * @throws InvitationGoneException 登録か取り消しが先に済んだ
      * @throws InvitationRefusedException 既に再発行された、または、招待の後に、同じメールアドレスの User か、招待の見込みを結んだ Engineer ができていた（登録できないリンクを渡さない）
      */
     public function handle(Invitation $found, int $version): IssuedInvitation
     {
+        $this->links->assertIssuable();
+
         return DB::transaction(function () use ($found, $version): IssuedInvitation {
             $invitation = InvitationRules::lockListed($found);
 

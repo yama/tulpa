@@ -1,6 +1,6 @@
 # エンジニアが現場指定のファイルと手で入れた合計で稼働報告を出せるようにする
 
-Status: todo
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Client/WorkReportController.php`・`app/Http/Controllers/Engineer/`・`app/Http/Requests/`・`app/Models/`・`app/View/`・`database/factories/`・`database/migrations/`・`docs/setup/installation.md`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Http/Controllers/Auth/`・`app/Http/Middleware/`・`app/Policies/`・`app/Providers/`・`bootstrap/`・`composer.json`・`composer.lock`・`config/`・`database/seeders/`・`docs/architecture/`・`docs/notes/`・`docs/requirements.md`・`package.json`・`package-lock.json`・`resources/views/client/`・`scripts/`
@@ -8,7 +8,7 @@ Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Http/
 Milestone: M2
 Depends On: 016, 017, 021
 Approved: 2026-12-29 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -33,7 +33,7 @@ GitHub: 未同期
 - `docs/architecture/open-questions.md`「2.2」「2.3」「2.6」「2.7」「7.5」「7.17」「7.18」
 - `docs/notes/legal-guardrails-for-outsourcing.md`「2.4」「3.3」「4.1」
 - ロードマップ 4.2 の分割案 6 と、詳細化の条件（稼働記録が無い月・作業終了の無い記録が残る月・時間の重なりが残る月の扱い）。どれも設計書「7」で決め、条件はロードマップから消した
-- ExecPlan 014・015・016 の `Outcomes & Retrospective`。017 は完了して `main` に入った（PR #56、a33457b）。021 は計画だけ
+- ExecPlan 014・015・016 の `Outcomes & Retrospective`。017 は完了して `main` に入った（PR #56、a33457b）。018・019・021 も完了して `main` に入った。引き継ぐ学び: 同じ月の画面を2つ開いたときの上書きは、フォームの `autocomplete="off"` と版の照合で防ぐ（018・021）。操作は例外に材料を持たせ、画面の文は View の側が組む（021）。空白の無い長い値を入れるブラウザテストを、値を出す画面に足す（018）
 - Laravel 13 の公式文書（Validation の `mimes`・`extensions`・`File`、File Storage の `download`・`hashName`）と、PHP の公式文書（`upload_max_filesize`・`post_max_size` の既定値と、超えたときの動き）
 
 ## Scope Boundary
@@ -89,18 +89,39 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Progress
 
-- [ ] U1: エンジニアが、現場指定のファイルと手で入れた合計で、月の稼働報告を提出できる
-- [ ] U2: 紛らわしい種類・大きすぎる送信・保存の失敗のどれでも、報告とファイルが食い違わず、直し方が分かる
-- [ ] U3: エンジニア本人・エージェント・オーナーが、提出されたファイルを取り出し、2つの合計を見比べられる
-- [ ] U4: 差し戻された月を、合計だけ直す・ファイルを差し替える・稼働記録の和に切り替えるのどれでも出し直せる
-- [ ] U5: 提出から確認までを狭い画面のブラウザで通し、導入ガイドに PHP の上限と退避を書く
+- [x] U1: （2026-12-29 20:10 JST）エンジニアが、現場指定のファイルと手で入れた合計で、月の稼働報告を提出できる。検証: `scripts/verify.sh` 全スイート通過（3282e27、dirty: false）。レビュー: 2回目で合格（1回目は e4d1a98 で修正必須1件〔`Scope` の外の `Controller.php` を変えていた〕、2fde9c9 で戻した。推奨の「00分・05分を受け付ける」は 3282e27）
+- [x] U2: （2026-12-29 20:53 JST）紛らわしい種類・大きすぎる送信・保存の失敗のどれでも、報告とファイルが食い違わず、直し方が分かる。検証: `scripts/verify.sh` 全スイート通過（351cd09、dirty: false）。レビュー: 1回で合格（修正必須0、推奨3。413 の画面の案内・ファイルの数え方・PHP の側の受け取りの失敗のログは、U3 の前に直す）
+- [x] U3: （2026-12-29 21:40 JST）エンジニア本人・エージェント・オーナーが、提出されたファイルを取り出し、2つの合計を見比べられる。検証: `scripts/verify.sh` 全スイート通過（5d3695f、dirty: false。U2 の推奨3件の直し 3397470 を含む）。レビュー: 1回で合格（修正必須0、推奨2。途中で切れたファイルを渡さない直しと、稼働記録の和へ切り替えた月の取り出しの検査は、U4 で入れる）
+- [x] U4: （2026-12-29 22:10 JST）差し戻された月を、合計だけ直す・ファイルを差し替える・稼働記録の和に切り替えるのどれでも出し直せる。検証: `scripts/verify.sh` 全スイート通過（7fa3a3b、dirty: false。途中で切れたファイルを渡さない直し ccbcce1 を含む）。レビュー: 1回で合格（修正必須0、推奨2。差し替えの受け取りの失敗のテストと、前のファイルがあるときの数の検査は、U5 で入れる）
+- [x] U5: （2026-12-29 23:26 JST）提出から確認までを狭い画面のブラウザで通し、導入ガイドに PHP の上限と退避を書く。検証: `scripts/verify.sh` 全スイート通過（270a9aa、dirty: false。`main` の取り込み 3789111 と、U4 の推奨の直し 9b62280 を含む）。レビュー: 1回で合格（修正必須0、推奨2。どちらも導入ガイドの文で、593d2b8 で足した。593d2b8 は文書だけの変更で、全スイートは回していない）
 
 ## Surprises & Discoveries
 
-（実装中に書く）
+- Observation: PHP の fileinfo だけで、本物の `.xlsx` の普通の並びを見分けられる。止める条件（見分けられない）には当たらない。ただし両側に外れがある（`Artifacts and Notes`）。本物でも、珍しい並びは拒否される。`xl/` というフォルダがあるだけの zip は Excel として通る。022 では、渡る相手が本人・エージェント・オーナーだけで、サーバーでは開かないので許す。クライアント担当者に見せる ExecPlan 025 は、着手のときに中の部品を読む検査が要るかを決める。
+  Evidence: U1 の実装役と独立レビューが、Sail の PHP 8.3.38 で測った（e4d1a98）。
+- Observation: `UploadedFile::fake()` は種類を名前から答えるので、中身の検査が空振りする。テストは、実物のバイト列を作る `tests/Support/WorkReportUploads.php` を使う。
+  Evidence: U1 の実装役の報告。
+- Observation: `pest-plugin-browser` のサーバーは、ファイルを含む送信（multipart）を読まない。U5 のブラウザテストは、テストの中だけで multipart を読ませる仕掛けを `tests/` に置く。
+  Evidence: パッケージのコードの `@TODO` と、`attach()` の失敗（U1）。
+- Observation: Laravel の `integer` の規則は先頭の 0 を通さず、`type="number"` は「00」をそのまま送る。半角の数字だけの値は、先頭の 0 を除いてから検査する。
+  Evidence: U1 の1回目の独立レビュー（e4d1a98）、直しは 3282e27。
+- Observation: 同じ名前の欄（`file`）を2つ並べた送信は、PHP が後の1つだけを渡すので、アプリからは見分けられない。断れるのは `file[]` の形と、別の名前の欄に付けたもの。画面には欄が1つしか無いので、ふつうの操作では起きない。
+  Evidence: U2 の実装役の報告（351cd09）。
 
 ## Decision Log
 
+- Decision: 確認できない理由の文を「この稼働報告は、対象月か稼働記録が契約の期間の外にあるので、確認できません。差し戻すと、エンジニアが見直せます。」にする。
+  Rationale: 前の文は「期間外の稼働記録が含まれている」で、記録の無い報告に合わない。1つの文にすると、クライアント担当者に、ファイルの報告かどうかが文の違いから分からない。
+  Alternatives: 理由ごとに文を分ける（違いから分かる）。
+  Date/Author: 2026-12-29 AI（U4）
+- Decision: 記録があるのに、置き場所にファイルが無い（または読めない）ときは、404 でなく 500 にし、報告とファイルの id と場所だけをログに残す。
+  Rationale: 利用者の間違いでなく、サーバーの側の問題で、直すのは管理者。見てよい人かの確認の後にだけ起きるので、見られない人に有無は漏れない。
+  Alternatives: 404（本人は、出していないと読み違える）。
+  Date/Author: 2026-12-29 AI（U3）
+- Decision: ファイルの保存の失敗は 500 の画面にせず、入力の画面へ戻して合計を残す。確定（COMMIT）が失敗したときは、ファイルを消さず、場所だけをログに残す。
+  Rationale: 保存の失敗は、もう一度送れば済むことがある。確定の失敗は、DB の側では確定していることがあり、消すと報告だけが残る。
+  Alternatives: どちらも 500 にする（入れた合計が消える）。確定の失敗でもファイルを消す（上の食い違いが起きる）。
+  Date/Author: 2026-12-29 AI（U2）
 - Decision: 業務ルールは設計書「7」、ファイルの扱いは `hosting-and-operations-constraints.md`「3.3」「4.2」に書き、仮決めの理由と別案は `open-questions.md` 2.7 に置く。
   Rationale: どれもリリースの前に直せる。クライアント担当者に見せることだけは、見てよい範囲を広げるので仮決めにせず、メンテナに渡した（次の項）。
   Date/Author: 2026-12-28 AI（計画作成時）
@@ -135,9 +156,26 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
   Rationale: 1単位では条件が多すぎる。後の単位を待たずに、検査の無いファイルを受ける状態を作らない。
   Date/Author: 2026-12-28 AI（計画の独立レビュー）
 
+- Decision: 着手を了承する。
+  Rationale: 計画の直しの上限に達していて PR #63 では書けなかったので、着手のコミットで写す（元は PR #63 の 2026-12-28T16:14:10Z のコメント）。聞いた文は「計画 022（PR #63）の着手を了承する？」、答えは「了承する（推奨）」。条件は付いていない。見せたコミットは ed4d8bea8660800d7f98a4b9933b02e03f86f875。示した内容: 現場指定の PDF か Excel を1つ添え、合計を手で入れて報告を出せるようにする。強度は重要。変える範囲（稼働報告の処理・画面・ルート、エージェントとエンジニアの画面、DB、導入ガイド）、変えない範囲（Policy・Middleware・認証、設定、依存パッケージ、クライアント担当者の画面）、新しく見えるもの（エージェントとオーナーに、添えたファイルと、稼働記録の合計との比較）、仮決め（5MB まで、`.pdf` と `.xlsx` だけ、改名したマクロ付きは見分けない、差し替える前のファイルは本人に出さない）。示した文に無いもの: クライアント担当者側のコントローラーで「確認できるか」の判定を変えること、言語ファイルとテスト。
+  Date/Author: 2026-12-29 メンテナ（転記: AI）
+
 ## Outcomes & Retrospective
 
-（完了時に書く）
+2026-12-29 完了。エンジニアが、現場指定の PDF か Excel と報告の合計で、月の稼働報告を提出できる。エージェントはファイルを取り出し、報告の合計と稼働記録の合計を見比べて、確認か差戻しができる。差し戻された月は、合計だけ直す・ファイルを差し替える・稼働記録の合計で出す、のどれでも出し直せる。受け入れ条件は、PR の CI を除いて満たした。CI は、1回目（6c2e490）で Pest の12件が落ちた。テストが PHP の大きさの上限に左右されていたためで、8ba45ca で直した（全スイート通過、dirty: false）。直した後の CI は、マージの前に確かめる。
+
+残したこと:
+
+- 実際の現場の Excel が受け付けられるかは、見ていない。珍しい作りのものは、本物でも断ることがある（`docs/architecture/open-questions.md` 2.7）。人が手元のファイルで試す
+- 差し戻された報告の画面の「提出する」は、ファイルでなく稼働記録の合計で提出する。押す前に文で伝えているが、迷わないかは人が画面を見て決める
+- iPhone での保存、レンタルサーバーの WAF、`display_errors` を有効にしたときの大きすぎる送信は、確かめていない
+- DB が数を文字列で返す設定では、取り出しが 404 になる。原因は追い切っていない（契約の持ち主の判定と見ている）。今の環境では起きない
+
+学び:
+
+- 単位の途中で `Scope` の外を変えたことに、レビューまで気づかなかった。コミットの前に、変えたファイルの一覧を `Scope` と照らす
+- ブラウザのスイートが終わる前に、同じテスト用 DB で別のテストを走らせたり、コンテナを再起動したりしない。デッドロックで多数が落ち、本当の失敗と見分けにくい
+- PHP の設定を読むコードのテストは、設定の値をテストの中で固定する。Sail の PHP の上限は 100M、CI は初めの値の 2M で、手元だけ通っていた
 
 ## Context and Orientation
 
@@ -225,7 +263,21 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Artifacts and Notes
 
-（実装中に重要な出力を書く。U1 で確かめる、PHP の fileinfo が `.xlsx` を見分けた結果もここに残す）
+PHP の fileinfo が zip の中の並びごとに出した種類（U1。Sail の PHP 8.3.38、libmagic 5.43）:
+
+| 中の並び | 判定 |
+|---|---|
+| Excel 本体の並び（`[Content_Types].xml`・`_rels/.rels`・`xl/…`） | Excel |
+| 先頭が `docProps/` か `xl/`、種類を書いた部品が途中か末尾、無圧縮 | Excel |
+| `[Content_Types].xml`・`_rels/.rels`・`docProps/app.xml`・`docProps/core.xml`・`xl/…` | Excel |
+| 上に `docProps/custom.xml` を足し、`xl/` が6番目になるもの | 拒否（本物でも） |
+| 先頭が `customXml/` | 拒否（本物でも） |
+| `xl/` より前の2番目の部品が約6000バイトを超えるもの | 拒否（本物でも） |
+| `.docx`、ただの zip、OLE の入れ物 | 拒否 |
+| `xl/` のフォルダがあるだけの zip、`xl/vbaProject.bin` を含むもの | Excel（通る） |
+| PDF（先頭に改行や BOM、後ろに HTML があるものを含む） | PDF |
+
+本物が拒否される場面があるので、`open-questions.md` 2.7 の「確かめ方」（手元の実際の様式が出せるか）で、人に試してもらう。
 
 ## Interfaces and Dependencies
 

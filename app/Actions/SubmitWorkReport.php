@@ -2,8 +2,6 @@
 
 namespace App\Actions;
 
-use App\Enums\WorkReportEventType;
-use App\Enums\WorkReportStatus;
 use App\Exceptions\WorkRecordRuleViolationException;
 use App\Models\Engineer;
 use App\Models\WorkRecord;
@@ -23,7 +21,7 @@ use LogicException;
  * 2. 報告がもう提出済みか確認済み・記録が1件も無い・作業終了の無い記録が残る・時間の重なる記録が残る（rejection()。重なりは同「3.7」、open-questions.md「2.6」）
  * 3. 画面を開いた時点の記録と報告（openedKey()）と違う。提出すると直せないので、見ていない内容を固定しない
  *
- * 月の途中か、記録が契約の期間内かは見ない（期間外は確定のときに見る。同「5.3」）。ロックの扱いは WorkRecordRules
+ * 現場指定のファイルでの提出は SubmitWorkReportWithFile（ExecPlan 022）。月の途中か、記録が契約の期間内かは見ない（期間外は確定のときに見る。同「5.3」）。ロックの扱いは WorkRecordRules
  */
 final class SubmitWorkReport
 {
@@ -71,37 +69,25 @@ final class SubmitWorkReport
                 throw new WorkRecordRuleViolationException($rejection);
             }
 
-            if ($openedKey !== self::openedKey($records, $report)) {
-                throw new WorkRecordRuleViolationException(str_starts_with($openedKey, self::openedKey($records)) ? WorkReportRules::STALE : self::STALE);
-            }
-
+            self::assertOpened($openedKey, $records, $report);
             $minutes = WorkRecordRules::totalMinutes($records);
 
             if ($minutes < 0) {
                 throw new LogicException("契約 {$contract->id} の {$month->format('Y-m')} の合計が負になる（作業終了が作業開始より前の区間がある）");
             }
 
-            $report ??= new WorkReport;
-            $report->contract_id = $contract->id;
-            $report->target_month = ContractRules::attribute($month->startOfMonth());
-            $report->status = WorkReportStatus::Submitted;
-            $report->total_minutes = $minutes;
-            $report->submitted_at = ContractRules::attribute($now->setTimezone(date_default_timezone_get()));
-            $report->save();
-
-            WorkReportRules::recordEvent($report, WorkReportEventType::Submitted, $engineer->user_id, null, $now);
-
-            return $report;
+            return WorkReportRules::saveSubmission($report, $contract, $month, $minutes, null, $engineer, $now);
         });
     }
 
     /**
-     * 契約の月の報告（無ければ null）を、最後の履歴の id（openedKey() が使う）と一緒に読む。画面と操作が同じものを読む
+     * 契約の月の報告（無ければ null）を、最後の履歴の id（openedKey() が使う）と、今の提出のファイルの id と一緒に読む。画面と操作が同じものを読む
      */
     public static function report(int $contractId, CarbonImmutable $month): ?WorkReport
     {
         return WorkReport::query()
             ->withLatestEventId()
+            ->addSelect('work_reports.work_report_file_id')
             ->where('contract_id', $contractId)
             ->forMonth($month)
             ->first();
@@ -135,10 +121,37 @@ final class SubmitWorkReport
         return match (true) {
             $report !== null && $report->status->isFixed() => self::ALREADY_SUBMITTED,
             $records->isEmpty() => self::NO_RECORDS,
+            default => self::recordsRejection($records),
+        };
+    }
+
+    /**
+     * その月に残る記録が、提出を止める理由（止めないなら null）。現場指定のファイルでの提出も同じ規則で止める（work-record-and-report-design.md「7」）
+     *
+     * @param  Collection<int, WorkRecord>  $records  records() で読んだもの
+     */
+    public static function recordsRejection(Collection $records): ?string
+    {
+        return match (true) {
             $records->contains(fn (WorkRecord $record): bool => $record->isInProgress()) => self::NOT_ENDED,
             WorkRecordRules::overlapping($records)->isNotEmpty() => self::OVERLAPPING,
             default => null,
         };
+    }
+
+    /**
+     * 画面を開いた時点から、記録と報告が変わっていないか確かめる
+     *
+     * @param  Collection<int, WorkRecord>  $records  records() で読んだもの
+     * @param  WorkReport|null  $report  report() で読んだもの
+     *
+     * @throws WorkRecordRuleViolationException 変わっている
+     */
+    public static function assertOpened(string $openedKey, Collection $records, ?WorkReport $report): void
+    {
+        if ($openedKey !== self::openedKey($records, $report)) {
+            throw new WorkRecordRuleViolationException(str_starts_with($openedKey, self::openedKey($records)) ? WorkReportRules::STALE : self::STALE);
+        }
     }
 
     /**

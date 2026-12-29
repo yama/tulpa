@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 // 月次稼働報告。1つの契約の1か月分を1件にする（work-record-and-report-design.md「5.4」）。行は提出のときに作り、行の無い月は下書きとみなす。
-// 稼働報告の操作（SubmitWorkReport・ConfirmWorkReport・ReturnWorkReport）だけで作り変えるので、一括代入できる列を持たない（ExecPlan 016 U1）
+// 稼働報告の操作（SubmitWorkReport・SubmitWorkReportWithFile・ConfirmWorkReport・ReturnWorkReport）だけで作り変えるので、一括代入できる列を持たない（ExecPlan 016 U1）
 /**
  * キャストした値（Larastan はマイグレーションから文字列と読むので、型を明示する）
  *
@@ -51,6 +51,16 @@ class WorkReport extends Model
     public function events(): HasMany
     {
         return $this->hasMany(WorkReportEvent::class);
+    }
+
+    /**
+     * 今の提出の現場指定のファイル（稼働記録の和で出した報告には無い。ExecPlan 022 U1）
+     *
+     * @return BelongsTo<WorkReportFile, $this>
+     */
+    public function file(): BelongsTo
+    {
+        return $this->belongsTo(WorkReportFile::class, 'work_report_file_id');
     }
 
     /**
@@ -106,8 +116,8 @@ class WorkReport extends Model
 
     /**
      * エンジニアのホームに出す、差し戻された報告を、対象月の古い順に読む（ExecPlan 017 U2。work-record-and-report-design.md「5.5」）。
-     * 本人の、エンジニアが当事者の組み合わせの契約（終わった契約も含む）の報告のうち、その月の記録が1件でも残るもの（残っていなければ、
-     * 再提出するものが無い）。契約は、期間・案件名・クライアント名だけを読む
+     * 本人の、エンジニアが当事者の組み合わせの契約（終わった契約も含む）の報告のうち、出し直せるもの。その月の記録が1件でも残るか、
+     * 前の提出が現場指定のファイルで、契約の期間に掛かる月（記録が無くても出し直せる。ExecPlan 022 U4。同「7」）。契約は、期間・案件名・クライアント名だけを読む
      *
      * @param  Builder<self>  $query
      */
@@ -118,8 +128,10 @@ class WorkReport extends Model
             ->where('work_reports.status', WorkReportStatus::Returned)
             ->whereHas('contract', fn (Builder $contracts) => $contracts
                 ->visibleToEngineer($engineer)
-                ->whereHas('workRecords', fn (Builder $records) => $records
-                    ->whereRaw('work_records.work_date between work_reports.target_month and last_day(work_reports.target_month)')))
+                ->where(fn (Builder $resubmittable) => $resubmittable
+                    ->whereHas('workRecords', fn (Builder $records) => $records
+                        ->whereRaw('work_records.work_date between work_reports.target_month and last_day(work_reports.target_month)'))
+                    ->orWhereRaw('work_reports.work_report_file_id is not null and contracts.start_date <= last_day(work_reports.target_month) and contracts.end_date >= work_reports.target_month')))
             ->with(['contract:id,project_id,start_date,end_date', 'contract.project:id,client_id,title', 'contract.project.client:id,name'])
             ->orderBy('work_reports.target_month')
             ->orderBy('work_reports.id');

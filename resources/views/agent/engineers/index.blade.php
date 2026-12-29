@@ -15,12 +15,15 @@
         <x-section heading="招待中">
             @if ($invitations->isEmpty())
                 <x-empty-state>招待中の人はいません。</x-empty-state>
+            @elseif ($linkRefusal !== null)
+                <x-form-error name="link" :text="$linkRefusal" />
+                <p>それまでは再発行できません。渡した登録リンクは、期限まで使えます。取り消すと、使えなくなります。</p>
             @else
                 <p>登録リンクを見失ったときや期限が切れたときは、再発行できます。再発行するか取り消すと、前のリンクは使えなくなります。</p>
-                @foreach ($invitations as $invitation)
-                    @include('agent.engineers.invitations.listed')
-                @endforeach
             @endif
+            @foreach ($invitations as $invitation)
+                @include('agent.engineers.invitations.listed')
+            @endforeach
         </x-section>
         <x-section heading="エンジニア">
             <x-table :headings="['氏名', 'メールアドレス', '稼働']" empty="エンジニアはまだ登録されていません。">
