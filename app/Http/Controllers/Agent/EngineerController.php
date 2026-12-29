@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\Invitation;
+use App\Services\LinkIssuance;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -19,7 +20,7 @@ use Illuminate\View\View;
  */
 final class EngineerController extends Controller
 {
-    public function index(): View
+    public function index(LinkIssuance $links): View
     {
         Gate::authorize('viewAny', Engineer::class);
         Gate::authorize('viewAny', EngineerLead::class);
@@ -31,6 +32,8 @@ final class EngineerController extends Controller
         return view('agent.engineers.index', [
             // 登録も取り消しもされていない招待。期限切れも、再発行か取り消しまで残す（open-questions.md「2.8」）
             'invitations' => Invitation::query()->orderBy('id')->get(['id', 'uuid', 'name', 'email', 'expires_at', 'version']),
+            // 再発行できない理由。取り消しは、これによらずできる
+            'linkRefusal' => $links->refusal(),
             'engineers' => Engineer::query()
                 ->select(['engineers.id', 'engineers.user_id'])
                 ->with(['user' => fn ($query) => $query->select(['id', 'name', 'email'])])
