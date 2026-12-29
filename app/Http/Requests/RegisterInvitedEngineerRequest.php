@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Actions\InvitationRules;
 use App\Exceptions\UnusableInvitationException;
+use App\View\ReturnsToOwnScreen;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rules\Password;
 
@@ -16,6 +17,8 @@ use Illuminate\Validation\Rules\Password;
  */
 final class RegisterInvitedEngineerRequest extends FormRequest
 {
+    use ReturnsToOwnScreen;
+
     /**
      * @throws UnusableInvitationException 使えないリンク
      */

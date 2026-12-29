@@ -8,6 +8,7 @@ use App\Exceptions\WorkRecordRuleViolationException;
 use App\Http\Requests\WorkRecordRequest;
 use App\Models\Contract;
 use App\View\Notice;
+use App\View\OldInputScreen;
 use App\View\WorkRecordDisplay;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -28,6 +29,7 @@ final class ManualWorkRecordController extends WorkRecordController
      */
     public function create(Request $request): View
     {
+        OldInputScreen::keepOnlyFor($request, route('engineer.work-records.create'));
         $engineer = self::engineer($request);
 
         return view('engineer.work-records.create', [

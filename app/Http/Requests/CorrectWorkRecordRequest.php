@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Actions\CorrectWorkRecord;
 use App\Actions\WorkRecordValues;
+use App\View\ReturnsToOwnScreen;
 
 /**
  * 記録済みの日付・契約・作業開始・作業終了を直す入力（ExecPlan 015 U3。work-record-and-report-design.md「3.6」「4」）。
@@ -13,6 +14,8 @@ use App\Actions\WorkRecordValues;
  */
 final class CorrectWorkRecordRequest extends OwnWorkRecordRequest
 {
+    use ReturnsToOwnScreen;
+
     /** 画面を開いた時点の記録（CorrectWorkRecord::openedKey()）を送る隠し欄の名前 */
     public const OPENED_KEY = 'opened_values';
 
@@ -66,5 +69,13 @@ final class CorrectWorkRecordRequest extends OwnWorkRecordRequest
     public function attributes(): array
     {
         return [...WorkRecordRequest::segmentAttributes(), 'reason' => '修正理由'];
+    }
+
+    /**
+     * 検査に通らないときは、送った画面へ戻す（直前の URL に左右されない）。操作が断ったときにコントローラーが戻す先も、同じ画面にする
+     */
+    protected function getRedirectUrl(): string
+    {
+        return route('engineer.work-records.edit', $this->workRecord());
     }
 }

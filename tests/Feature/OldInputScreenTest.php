@@ -1,13 +1,16 @@
 <?php
 
+use App\Actions\CorrectWorkRecord;
 use App\Http\Requests\ReviewWorkReportRequest;
 use App\Http\Requests\WorkReportFileRequest;
 use App\Models\Client;
 use App\Models\ClientContact;
 use App\Models\Contract;
 use App\Models\Engineer;
+use App\Models\Invitation;
 use App\Models\Project;
 use App\Models\User;
+use App\Models\WorkRecord;
 use App\Models\WorkReport;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -173,3 +176,44 @@ function oldInputProject(bool $isEdit): array
 
     return [$screen, $method, $action, $input, '案件名を入力してください。', ["/agent/projects/{$other->id}/edit", "/agent/clients/{$other->client_id}/projects/create"]];
 }
+
+// ---- records
+
+test('稼働記録の誤りで戻る前に別の記録の画面を開いても、前の入力と誤りの文は出ず、元の画面には残る', function (string $from, array $input, string $message) {
+    /** @var array<string, string> $input */
+    $engineer = Engineer::factory()->createOne();
+    $contracts = Contract::factory()->for($engineer)->count(2)->create();
+    $record = fn (int $contract, string $date): WorkRecord => WorkRecord::factory()->createOne(['contract_id' => $contracts[$contract]->id, 'work_date' => $date]);
+    $open = fn (int $contract): WorkRecord => WorkRecord::factory()->inProgress()->createOne(['contract_id' => $contracts[$contract]->id, 'work_date' => '2027-02-10', 'start_time' => '13:00:00']);
+    [$edited, $otherEdited, $closed, $otherClosed] = [$record(0, '2027-02-01'), $record(1, '2027-02-02'), $open(0), $open(1)];
+    actingAs($engineer->user()->sole());
+    $screens = [
+        'create' => ['/engineer/work-records/create', 'POST', '/engineer/work-records'],
+        'edit' => ["/engineer/work-records/{$edited->id}/edit", 'PUT', "/engineer/work-records/{$edited->id}"],
+        'close' => ["/engineer/work-records/{$closed->id}/close", 'PUT', "/engineer/work-records/{$closed->id}/close"],
+    ];
+    $others = array_diff(['/engineer/work-records/create', "/engineer/work-records/{$otherEdited->id}/edit", "/engineer/work-records/{$otherClosed->id}/close"], [$screens[$from][0]]);
+    if ($from !== 'close') {
+        $input = ['contract_id' => (string) $contracts[0]->id, ...$input];
+    }
+    if ($from === 'edit') {
+        $input['opened_values'] = OldInputScreens::shown($screens['edit'][0])[0]['opened_values'];
+    }
+
+    OldInputScreens::assertKeptOnlyOn(...[...$screens[$from], $input, $message, array_values($others)]);
+})->with([
+    '足す、入力の検査' => ['create', ['work_date' => '2027-02-03', 'start_time' => '9時', 'end_time' => '11:00'], '作業開始は時刻（例: 09:00）で入力してください。'],
+    '足す、操作の拒否' => ['create', ['work_date' => '2027-02-03', 'start_time' => '09:00', 'end_time' => '08:00'], '作業終了が作業開始より前です。作業開始と同じか、それより後の時刻にしてください。'],
+    '直す、入力の検査' => ['edit', ['work_date' => '2027-02-01', 'start_time' => '09:00', 'end_time' => '11:00', 'reason' => ''], CorrectWorkRecord::REASON_REQUIRED],
+    '直す、操作の拒否' => ['edit', ['work_date' => '2027-02-01', 'start_time' => '09:00', 'end_time' => '08:00', 'reason' => '前の理由'], '作業終了が作業開始より前です。作業開始と同じか、それより後の時刻にしてください。'],
+    '作業終了、入力の検査' => ['close', ['end_time' => '15時'], '作業終了は時刻（例: 09:00）で入力してください。'],
+    '作業終了、操作の拒否' => ['close', ['end_time' => '12:00'], '作業終了が作業開始より前です。作業開始と同じか、それより後の時刻にしてください。'],
+]);
+
+test('登録の誤りで戻る前に別の登録リンクを開いても、前の人の氏名と誤りの文は出ず、元の画面には残る', function () {
+    [$invited, $other] = [str_repeat('a', 43), str_repeat('b', 43)];
+    Invitation::factory()->withToken($invited)->createOne(['name' => '佐藤 次郎']);
+    Invitation::factory()->withToken($other)->createOne(['name' => '鈴木 三郎']);
+
+    OldInputScreens::assertKeptOnlyOn("/invitations/{$invited}", 'POST', "/invitations/{$invited}", ['name' => '直した 氏名'], 'パスワードを入力してください。', ["/invitations/{$other}"]);
+});
