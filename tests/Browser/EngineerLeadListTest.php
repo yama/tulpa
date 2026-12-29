@@ -41,15 +41,15 @@ test('空白の無い長い氏名と候補日時でも、ダッシュボード�
     }
 });
 
-test('[029 U3] 空白の無い長い面談メモがあっても、詳細・書く画面・本文を消す画面・見込みを消す画面は、狭い画面で横にはみ出さない', function () {
+test('[029 U3][029 U4-2] 空白の無い長い候補日時と面談メモがあっても、一覧・詳細・書く画面・本文を消す画面・見込みを消す画面は、狭い画面で横にはみ出さない', function () {
     $agent = User::factory()->agent()->createOne(['name' => str_repeat('d', 180)]);
-    $lead = EngineerLead::factory()->createOne(['name' => str_repeat('a', 180)]);
+    $lead = EngineerLead::factory()->createOne(['name' => str_repeat('a', 180), 'interview_candidates' => str_repeat('e', 500), 'next_action_on' => '2027-01-08']);
     $note = InterviewNote::factory()->for($lead)->for($agent, 'author')->createOne(['content' => str_repeat('c', 2000)]);
     InterviewNote::factory()->for($lead)->erased()->create(['erased_by_user_id' => $agent->id]);
     actingAs($agent);
     $path = "/agent/engineer-leads/{$lead->id}";
 
-    foreach ([$path => '本文を消す画面へ進む', "{$path}/interview-notes/create" => '紹介の判断に要らない情報', "{$path}/interview-notes/{$note->id}/erasure" => '本文を消す', "{$path}/deletion" => '面談メモ2件も消えます'] as $url => $text) {
+    foreach (['/agent/engineers' => '2027-01-08', $path => '本文を消す画面へ進む', "{$path}/interview-notes/create" => '紹介の判断に要らない情報', "{$path}/interview-notes/{$note->id}/erasure" => '本文を消す', "{$path}/deletion" => '面談メモ2件も消えます'] as $url => $text) {
         $page = visit($url);
         $page->resize(375, 800);
         $page->assertSee($text)->assertScript('document.documentElement.scrollWidth <= innerWidth');
