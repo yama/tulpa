@@ -1,6 +1,6 @@
 # エージェントが渡した登録リンクから、エンジニアが自分のアカウントを作れるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Auth/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/InvitationPolicy.php`・`app/Providers/AppServiceProvider.php`・`app/View/`・`database/factories/`・`database/migrations/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Actions/CreateFirstOwner.php`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/LoginController.php`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Models/User.php`・`bootstrap/`・`composer.json`・`composer.lock`・`config/`・`database/seeders/`・`docs/`・`package.json`・`package-lock.json`・`resources/views/client/`・`resources/views/engineer/`・`scripts/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Actio
 Milestone: M3
 Depends On: 007, 009, 011, 018
 Approved: 2026-12-29 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -95,7 +95,7 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - [x] U1: （2026-12-29 16:32 JST）エージェントが招待を作って登録リンクを受け取り、本人がそのリンクから登録してログインできる。検証: `scripts/verify.sh` 全スイート通過（7da447a、dirty: false）。レビュー: 1回で合格（修正必須0、推奨2。1つは下の `Surprises & Discoveries` に書き、429 の画面の外部へのリンクの確認は U4 のブラウザテストで見る）
 - [x] U2: （2026-12-29 19:37 JST）招待中の一覧から、リンクを再発行し、取り消せる。検証: `scripts/verify.sh` 全スイート通過（4ae0921、dirty: false）。レビュー: 1回で合格（修正必須0、推奨3。版の型の指定と、同じ id の照合のテストは U3 で足し、残る1つは下に書く）
 - [x] U3: （2026-12-29 20:17 JST）見込みエンジニアを招待し、正式登録に結ぶ。検証: `scripts/verify.sh` 全スイート通過（435b49b、dirty: false）。レビュー: 1回で合格（修正必須0、推奨2。正式登録済みの見込みの招待の再発行を断る直しは、U4 と一緒に入れる。割り込んだ招待が消えたときの理由の文のずれは、招待が増えないので直さない）
-- [ ] U4: 招待から登録・ログインまでを、狭い画面のブラウザで通す
+- [x] U4: （2026-12-29 21:45 JST）招待から登録・ログインまでを、狭い画面のブラウザで通す。検証: `scripts/verify.sh` 全スイート通過（79be5de と 8191892、どちらも dirty: false）。レビュー: 1回で合格（79be5de で修正必須0、推奨1。「リンクを写す」を押す検査は 8191892 で追加）
 
 ## Surprises & Discoveries
 
@@ -110,6 +110,10 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Decision Log
 
+- Decision: 招待の見込みが既に正式登録されていれば、再発行を断り、取り消しを案内する。
+  Rationale: 再発行しても、本人は登録できないリンクになる。同じメールアドレスの `User` があるときの拒否と同じ形。今の画面の操作からは、この状態は作れない。
+  Alternatives: 断らない（使えないリンクを渡す）。
+  Date/Author: 2026-12-29 AI（U3 の独立レビューの推奨）
 - Decision: 分割案 1 だけを 023 にし、2 は分割案に残す。
   Rationale: `Scope Boundary` のとおり。リンクの仕組みは 023 で作り、2 はそれを使う。
   Alternatives: 1つにまとめる（無効化とログイン中の拒否が加わり、`EnsureUserHasRole` など認証の本体にも触れる）。2 を先にする（確認する稼働報告を出すエンジニアがいない）。
@@ -163,7 +167,18 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+2026-12-29 完了。エージェントかオーナーが登録リンクを作って渡すと、エンジニアが自分でパスワードを決めて登録し、ログインできる。リンクは再発行と取り消しができ、見込みエンジニアの詳細からも招待できる。受け入れ条件は満たした。PR の CI は、この記録の時点では未確認で、マージの前に確かめる。
+
+残したこと:
+
+- 再発行と取り消しは、確認を挟まずにすぐ実行する。登録リンクは `http://` の本番でも出す（`docs/architecture/open-questions.md` 2.15 の仮決め）。どちらも、画面を見て人が決める
+- 見込みからの招待で、メールアドレスを別の見込みのものに直しても断らない。登録の後、もう1人の見込みは一覧に残る
+- ブラウザの通しは Chromium だけ。実際の iPhone では見ていない
+
+学び:
+
+- 番号や版だけでは、作り直された記録を古い画面から操作されるのを防げない。外から指す値は、作り直すたびに変わるものにする
+- 画面の主な操作は、位置だけでなく、実際に押すところまでテストする
 
 ## Context and Orientation
 
@@ -257,4 +272,4 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - 登録リンクは `/invitations/{元の値}`。本人が開く画面と送信に使う。`RouteAccess` の表では未ログインだけのルートにする
 - 招待は `invitations` の1つの表に持つ。023 の行はすべてエンジニアの招待で、種類の列は分割案 2 が足す。メールアドレスは、種類をまたいで一意
 - 分割案 7: `Engineer` から元の見込みを辿れる。スキルなどの引き継ぎは、登録の操作に足す
-- 分割案 8: メールは、発行と再発行のときにだけ元の値を使える。後から同じリンクを送り直すことはできず、再発行になる
+- 分割案 10: メールは、発行と再発行のときにだけ元の値を使える。後から同じリンクを送り直すことはできず、再発行になる
