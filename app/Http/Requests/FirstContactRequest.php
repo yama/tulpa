@@ -4,7 +4,9 @@ namespace App\Http\Requests;
 
 use App\Actions\SaveFirstContact;
 use App\Models\EngineerLead;
+use App\View\OldInputScreen;
 use Illuminate\Auth\Access\Response;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -42,7 +44,7 @@ class FirstContactRequest extends FormRequest
 
     /**
      * 画面が隠し欄に入れる、画面を開いた時点の記録。入力の誤りで開き直したときは、最初に開いた時点の値のまま送る
-     * （今の値に替えると、間に入ったほかの人の記録に気づかずに上書きできてしまう）
+     * （今の値に替えると、間に入ったほかの人の記録に気づかずに上書きできてしまう）。先に OldInputScreen::keepOnlyFor() で、別の画面の入力を捨てておく
      */
     public static function openedKeyToSend(Request $request, EngineerLead $lead): string
     {
@@ -57,6 +59,13 @@ class FirstContactRequest extends FormRequest
     public function rules(): array
     {
         return [];
+    }
+
+    protected function failedValidation(Validator $validator): void
+    {
+        OldInputScreen::remember($this, $this->getRedirectUrl());
+
+        parent::failedValidation($validator);
     }
 
     protected function getRedirectUrl(): string
