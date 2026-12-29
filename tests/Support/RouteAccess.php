@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use App\Enums\UserRole;
+use App\Http\Middleware\EnsureContactIsActive;
 use App\Http\Middleware\EnsureUserHasRole;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Auth\Middleware\RedirectIfAuthenticated;
@@ -24,7 +25,8 @@ use LogicException;
  *   （Router::gatherRouteMiddleware。リクエストの処理で実際にかかるものと同じ）
  * - 読み取り以外のメソッド（POST など）は、CSRF の検査（PreventRequestForgery）がかかっていなければ違反。
  *   CSRF の除外の一覧（bootstrap/app.php の preventRequestForgery(except:) など）は空でなければ違反
- * - Livewire の更新の通信は画面のルートとは別の URL に届くので、auth とロールの制限が Livewire の persistent middleware に
+ * - クライアント担当者が開けるルートに、無効の担当者を止める判定（EnsureContactIsActive）がかかっていなければ違反（ExecPlan 024 U3）
+ * - Livewire の更新の通信は画面のルートとは別の URL に届くので、auth・ロールの制限・無効の担当者を止める判定が Livewire の persistent middleware に
  *   登録されていなければ違反（登録されていれば、画面のルートのものがもう一度かかる）
  */
 final class RouteAccess
@@ -112,6 +114,15 @@ final class RouteAccess
             'GET|HEAD /agent/clients/{client}' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/clients/{client}/edit' => self::roles(UserRole::Agent, UserRole::Owner),
             'PUT /agent/clients/{client}' => self::roles(UserRole::Agent, UserRole::Owner),
+            'GET|HEAD /agent/clients/{client}/contacts/invitations/create' => self::roles(UserRole::Agent, UserRole::Owner),
+            'POST /agent/clients/{client}/contacts/invitations/create' => self::roles(UserRole::Agent, UserRole::Owner),
+            'GET|HEAD /agent/client-contacts/{clientContact}/invitations/create' => self::roles(UserRole::Agent, UserRole::Owner),
+            'POST /agent/client-contacts/{clientContact}/invitations/create' => self::roles(UserRole::Agent, UserRole::Owner),
+            'GET|HEAD /agent/client-contacts/{clientContact}/invitations/{invitation}/reissue' => self::roles(UserRole::Agent, UserRole::Owner),
+            'POST /agent/client-contacts/{clientContact}/invitations/{invitation}/reissue' => self::roles(UserRole::Agent, UserRole::Owner),
+            'DELETE /agent/client-contacts/{clientContact}/invitations/{invitation}' => self::roles(UserRole::Agent, UserRole::Owner),
+            'POST /agent/client-contacts/{clientContact}/deactivation' => self::roles(UserRole::Agent, UserRole::Owner),
+            'DELETE /agent/client-contacts/{clientContact}/deactivation' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/clients/{client}/projects/create' => self::roles(UserRole::Agent, UserRole::Owner),
             'POST /agent/clients/{client}/projects' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/projects/{project}' => self::roles(UserRole::Agent, UserRole::Owner),
@@ -273,7 +284,7 @@ final class RouteAccess
         }
 
         $persistent = Livewire::getPersistentMiddleware();
-        foreach ([Authenticate::class, EnsureUserHasRole::class] as $required) {
+        foreach ([Authenticate::class, EnsureUserHasRole::class, EnsureContactIsActive::class] as $required) {
             if (! in_array($required, $persistent, true)) {
                 $violations[] = "Livewire の persistent middleware に {$required} が無い（Livewire の更新の通信で素通りする）";
             }
@@ -372,7 +383,21 @@ final class RouteAccess
                 throw new LogicException("知らない種類: {$expected->kind}");
         }
 
+        // auth が無いルートは、上でそのことだけを伝える
+        if ($hasAuth && self::contactCanOpen($expected) && ! self::has($middleware, EnsureContactIsActive::class)) {
+            $violations[] = 'クライアント担当者が開けるが、無効の担当者を止める判定（EnsureContactIsActive）がかかっていない（routes/web.php の auth のグループの中に置く）';
+        }
+
         return $violations;
+    }
+
+    /**
+     * ログインしたクライアント担当者が開ける行か（ログインだけの行と、担当者のロールの行）
+     */
+    private static function contactCanOpen(self $expected): bool
+    {
+        return $expected->kind === self::AUTHENTICATED
+            || ($expected->kind === self::ROLES && $expected->allows(UserRole::ClientContact));
     }
 
     /**
