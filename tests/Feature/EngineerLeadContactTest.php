@@ -362,7 +362,7 @@ test('[U3-7] 開いた時点の記録が送られないか、形が違えば、�
     $lead = EngineerLead::factory()->createOne(['first_contacted_at' => '2027-01-04 09:00:00', 'first_contact_method' => 'phone']);
     actingAs(leadContactUser(UserRole::Agent));
 
-    put(route('agent.engineers.leads.first-contact.update', $lead), [...LEAD_CONTACT_INPUT, 'opened_contact' => $opened])->assertSessionHasErrors('first_contact');
+    put(route('agent.engineers.leads.first-contact.update', $lead), [...LEAD_CONTACT_INPUT, 'opened_contact' => $opened])->assertSessionHasErrors(['first_contact' => '画面を開いた時点の記録が送られなかったので、変わっていないかを確かめられません。今の記録は 2027-01-04 09:00、電話です。今回の操作は反映していません。']);
     expect(leadContactState($lead))->toBe([null, '2027-01-04 09:00:00', 'phone']);
 })->with(['空' => [''], '配列' => [['none']]]);
 
@@ -414,16 +414,31 @@ test('[U3-8] 連絡の手段は、決めた4つの値と空のほかを DB が�
         ->toThrow(QueryException::class, 'engineer_leads_first_contact_method_check');
 })->with(['fax', 'Email', 'email ', '']);
 
-test('詳細は、担当者・初回連絡・正式登録・登録内容の順に、見出しで分けて出す', function () {
+test('詳細は、担当者・初回連絡・正式登録・登録内容・削除の順に、見出しで分けて出す', function () {
     $lead = EngineerLead::factory()->createOne();
     Invitation::factory()->createOne(['engineer_lead_id' => $lead->id]);
     actingAs(leadContactUser(UserRole::Agent));
     $url = route('agent.engineers.leads.show', $lead);
 
-    expect(leadContactTexts($url, '//h2'))->toBe(['担当者', '初回連絡', '正式登録', '登録内容'])
+    expect(leadContactTexts($url, '//h2'))->toBe(['担当者', '初回連絡', '正式登録', '登録内容', '登録の削除'])
         ->and(leadContactTexts($url, '//section[h2="正式登録"]/p')[0])->toStartWith('招待中です。');
 });
 
 test('担当者と初回連絡は、一括代入できない', function (string $column) {
     expect(fn () => (new EngineerLead)->fill([$column => null]))->toThrow(MassAssignmentException::class);
 })->with(['assigned_agent_id', 'first_contacted_at', 'first_contact_method']);
+
+test('今の担当者のロールが後で変わっても、詳細で「未定」に見えず、そのまま保存しても外れない。その人を新しく選ぶことはできない', function () {
+    $changed = User::factory()->agent()->createOne(['name' => 'ロールの変わった人']);
+    $lead = EngineerLead::factory()->createOne(['assigned_agent_id' => $changed->id]);
+    $other = EngineerLead::factory()->createOne();
+    $changed->forceFill(['role' => UserRole::ClientContact])->save();
+    actingAs(leadContactUser(UserRole::Agent));
+
+    expect(leadContactTexts(route('agent.engineers.leads.show', $lead), '//option[@selected]'))->toBe(['ロールの変わった人'])
+        ->and(leadContactTexts(route('agent.engineers.leads.show', $other), '//option'))->not->toContain('ロールの変わった人');
+    put(route('agent.engineers.leads.assignee.update', $lead), ['assigned_agent_id' => $changed->id])->assertSessionHasNoErrors();
+    put(route('agent.engineers.leads.assignee.update', $other), ['assigned_agent_id' => $changed->id])->assertSessionHasErrors('assigned_agent_id');
+    expect(leadContactState($lead)[0])->toBe($changed->id)
+        ->and(leadContactState($other)[0])->toBeNull();
+});

@@ -23,4 +23,12 @@ class EngineerLeadPolicy extends EngineerDataPolicy
     {
         return $this->allowEdit($user);
     }
+
+    /**
+     * 削除（ExecPlan 028 U4。access-control-and-roles.md「6.10」）。正式登録済みや招待中で消せないことは、操作（DeleteEngineerLead）が確かめる
+     */
+    public function delete(User $user, EngineerLead $engineerLead): bool
+    {
+        return $this->allowEdit($user);
+    }
 }

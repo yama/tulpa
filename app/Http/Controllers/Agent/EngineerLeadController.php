@@ -2,26 +2,35 @@
 
 namespace App\Http\Controllers\Agent;
 
+use App\Actions\DeleteEngineerLead;
 use App\Http\Controllers\Controller;
 use App\Models\EngineerLead;
 use App\Models\User;
+use App\Services\EngineerLeadDuplicates;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 /**
  * 見込みエンジニアの詳細（ExecPlan 011 U7。requirements.md「5.3.3」）。一覧はエンジニアの一覧の画面に並べる。
  * ルートのロールの制限（オーナーとエージェント）に加えて、Policy を通す。招待への入口か、今の状態（招待中・正式登録済み）と（ExecPlan 023 U3）、
- * 担当者の選択肢・初回連絡の今の記録も出す（ExecPlan 028 U3）。登録内容の編集は作らない（access-control-and-roles.md「6.10」）
+ * 担当者の選択肢・初回連絡の今の記録も出す（ExecPlan 028 U3）、重複の候補・消す操作か消せない理由も出す（同 U4）。登録内容の編集は作らない（access-control-and-roles.md「6.10」）
  */
 final class EngineerLeadController extends Controller
 {
-    public function show(EngineerLead $engineerLead): View
+    public function show(EngineerLead $engineerLead, EngineerLeadDuplicates $duplicates): View
     {
         Gate::authorize('view', $engineerLead);
 
         return view('agent.engineers.leads.show', [
             'lead' => $engineerLead,
-            'assignableAgents' => User::query()->whereIn('role', EngineerLead::assignableRoles())->orderBy('id')->pluck('name', 'id')->all(),
+            // 今の担当者は、ロールが変わって新しくは選べなくなっていても並べる（「未定」に見えて、保存で外れないように）
+            'assignableAgents' => User::query()
+                ->where(fn (Builder $query) => $query->whereIn('role', EngineerLead::assignableRoles())->orWhere('id', $engineerLead->assigned_agent_id))
+                ->orderBy('id')->pluck('name', 'id')->all(),
+            'duplicateLeads' => $duplicates->leads($engineerLead),
+            'duplicateAccount' => $duplicates->account($engineerLead),
+            'undeletableReason' => DeleteEngineerLead::blockedReason($engineerLead),
             'engineer' => $engineerLead->engineer()->first(['id', 'engineer_lead_id']),
             'invitation' => $engineerLead->invitation()->first(['id', 'engineer_lead_id', 'expires_at']),
         ]);

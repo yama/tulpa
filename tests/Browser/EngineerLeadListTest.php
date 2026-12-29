@@ -39,3 +39,17 @@ test('空白の無い長い氏名でも、ダッシュボード・詳細・初�
         Readability::assertClean($page);
     }
 });
+
+test('空白の無い長い氏名の重複の候補があっても、一覧・詳細・削除の確認は、狭い画面で横にはみ出さない', function () {
+    $leads = EngineerLead::factory()->count(2)->create(['name' => str_repeat('a', 180), 'email' => str_repeat('b', 60).'@example.com']);
+    $path = '/agent/engineer-leads/'.$leads->firstOrFail()->id;
+    actingAs(User::factory()->agent()->createOne());
+
+    foreach (['/agent/engineers' => '重複の候補あり', $path => 'この登録を消す画面へ進む', "{$path}/deletion" => 'この登録を消す'] as $url => $text) {
+        $page = visit($url);
+        $page->resize(375, 800);
+        $page->assertSee($text)->assertScript('document.documentElement.scrollWidth <= innerWidth');
+        PageSmoke::assertClean($page);
+        Readability::assertClean($page);
+    }
+});

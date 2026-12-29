@@ -10,6 +10,7 @@ use App\Http\Controllers\Agent\EngineerController;
 use App\Http\Controllers\Agent\EngineerInvitationController;
 use App\Http\Controllers\Agent\EngineerLeadAssigneeController;
 use App\Http\Controllers\Agent\EngineerLeadController;
+use App\Http\Controllers\Agent\EngineerLeadDeletionController;
 use App\Http\Controllers\Agent\EngineerLeadFirstContactController;
 use App\Http\Controllers\Agent\EngineerLeadInvitationController;
 use App\Http\Controllers\Agent\InvitationReissueController;
@@ -136,6 +137,9 @@ Route::middleware([
         Route::get('/agent/engineer-leads/{engineerLead}/first-contact', [EngineerLeadFirstContactController::class, 'edit'])->name('agent.engineers.leads.first-contact.edit');
         Route::put('/agent/engineer-leads/{engineerLead}/first-contact', [EngineerLeadFirstContactController::class, 'update'])->name('agent.engineers.leads.first-contact.update');
         Route::delete('/agent/engineer-leads/{engineerLead}/first-contact', [EngineerLeadFirstContactController::class, 'destroy'])->name('agent.engineers.leads.first-contact.destroy');
+        // 見込みエンジニアの削除（ExecPlan 028 U4）。確認の画面を挟む。どちらも見込みの delete で判定する
+        Route::get('/agent/engineer-leads/{engineerLead}/deletion', [EngineerLeadDeletionController::class, 'show'])->name('agent.engineers.leads.deletion.show');
+        Route::delete('/agent/engineer-leads/{engineerLead}/deletion', [EngineerLeadDeletionController::class, 'destroy'])->name('agent.engineers.leads.deletion.destroy');
 
         // エンジニアの招待（ExecPlan 023 U1）。登録リンクを送信への応答の画面に出すので、その URL を開き直しても入力の画面になるよう、同じ URI にする
         Route::get('/agent/engineers/invitations/create', [EngineerInvitationController::class, 'create'])->name('agent.engineers.invitations.create');

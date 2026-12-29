@@ -2,12 +2,15 @@
     見込みエンジニアの詳細（ExecPlan 011 U7。requirements.md「5.3.3」の登録フォーム経由の新規登録者）。登録フォームの入力内容と、
     同意の記録は読むだけ（ExecPlan 028 U1）。入力された URL はリンクにしない。登録内容の編集は作らない（access-control-and-roles.md「6.10」）
     担当者と初回連絡（ExecPlan 028 U3）、正式登録（招待への入口か、招待できないときは今の状態。ExecPlan 023 U3）は、登録内容と見出しで分ける
+    重複の候補と、消す画面への入口か消せない理由も出す（ExecPlan 028 U4）
 --}}
 @use('App\View\EngineerLeadDisplay')
 <x-layouts::app :title="$lead->name">
     <x-page :heading="$lead->name">
         <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadInvitationController::ERROR" />
         <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadFirstContactController::ERROR" />
+        <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadDeletionController::ERROR" />
+        @include('agent.engineers.leads.duplicates')
         <x-section heading="担当者">
             <form method="POST" action="{{ route('agent.engineers.leads.assignee.update', $lead) }}" novalidate>
                 @csrf
@@ -53,6 +56,13 @@
                     <x-description-list.item term="同意のときに示した文">{{ $lead->consent_text ?? EngineerLeadDisplay::NOT_RECORDED }}</x-description-list.item>
                 </x-description-list>
             </x-card>
+        </x-section>
+        <x-section heading="登録の削除">
+            @if ($undeletableReason !== null)
+                <p>{{ $undeletableReason }}</p>
+            @else
+                <p><x-link :href="route('agent.engineers.leads.deletion.show', $lead)">この登録を消す画面へ進む</x-link></p>
+            @endif
         </x-section>
         <p><x-link :href="route('agent.engineers.index')">エンジニアの一覧へ戻る</x-link></p>
     </x-page>

@@ -55,7 +55,7 @@ final class SaveFirstContact
             $current = EngineerLead::query()->whereKey($lead->id)->lockForUpdate()->firstOrFail(['id', 'first_contacted_at', 'first_contact_method']);
 
             if (self::openedKey($current) !== $openedKey) {
-                throw FirstContactChangedException::from($current, wasRecorded: $openedKey !== self::NOT_CONTACTED);
+                throw FirstContactChangedException::from($current, wasRecorded: $openedKey === '' ? null : $openedKey !== self::NOT_CONTACTED);
             }
 
             $current->forceFill(['first_contacted_at' => $contactedAt, 'first_contact_method' => $method])->save();
