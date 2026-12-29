@@ -43,11 +43,15 @@ final class WorkReportFileRequest extends FormRequest
     }
 
     /**
-     * ルートの月の1日（年月の形でなければ 404）
+     * ルートの月の1日（年月の形でなければ 404）。形はコントローラーの monthOf() と同じにする（欄の検査はコントローラーより先に動くので、ここでも
+     * 確かめる。食い違いは WorkReportFileSubmissionTest が見つける）
      */
     public function month(): CarbonImmutable
     {
-        return WorkRecordDisplay::parseMonth($this->route('month')) ?? abort(404);
+        $month = $this->route('month');
+        abort_unless(is_string($month) && preg_match('/\A[1-9]\d{3}-(0[1-9]|1[0-2])\z/', $month) === 1, 404);
+
+        return CarbonImmutable::parse($month.'-01');
     }
 
     /**

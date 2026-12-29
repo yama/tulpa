@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-use App\View\WorkRecordDisplay;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
@@ -25,6 +24,8 @@ abstract class Controller
      */
     protected static function monthOf(mixed $value): CarbonImmutable
     {
-        return WorkRecordDisplay::parseMonth($value) ?? abort(404);
+        abort_unless(is_string($value) && preg_match('/\A[1-9]\d{3}-(0[1-9]|1[0-2])\z/', $value) === 1, 404);
+
+        return CarbonImmutable::parse($value.'-01');
     }
 }

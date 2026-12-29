@@ -618,6 +618,19 @@ test('[U1-16] 月が年月の形でなければ、見るのも提出するのも
     expect(fileReportCounts())->toBe([0, 0, 0, 0]);
 })->with(['2027', '2027-13', '2027-1', '2027-01-01', 'abc', '2027-01%0A']);
 
+test('[U1-16] 月の形の判定は、入力の画面（コントローラーの monthOf）と提出（WorkReportFileRequest）で食い違わない', function (string $month, bool $valid) {
+    [, , $c] = fileReportWorld();
+    $url = "/engineer/contracts/{$c->id}/work-report-files/{$month}";
+
+    get($url)->assertStatus($valid ? 200 : 404);
+    // 欄を送らないので、月の形が正しければ、欄の誤りで入力の画面へ戻る
+    post($url)->assertStatus($valid ? 302 : 404);
+})->with([
+    ['2027-01', true], ['2027-09', true], ['2027-10', true], ['2027-12', true], ['1000-01', true], ['9999-12', true],
+    ['2027-00', false], ['2027-13', false], ['2027-20', false], ['2027-1', false], ['2027-001', false], ['0999-01', false], ['0000-01', false],
+    ['999-01', false], ['10000-01', false], ['202701', false], ['2027-01-01', false], ['2027-01%0A', false], ['%202027-01', false], ['２０２７-01', false],
+]);
+
 test('[U1-17] 提出は、自分のトランザクションだけを始め、エンジニアの行のロック、契約・記録・報告の読み直し、ファイル・報告・履歴の保存の順に行う', function () {
     [$engineer, , $c] = fileReportWorld();
     $input = fileReportInput($c);
