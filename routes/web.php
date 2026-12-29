@@ -1,6 +1,10 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Http\Controllers\Agent\ClientContactDeactivationController;
+use App\Http\Controllers\Agent\ClientContactInvitationController;
+use App\Http\Controllers\Agent\ClientContactReinvitationController;
+use App\Http\Controllers\Agent\ClientContactReissueController;
 use App\Http\Controllers\Agent\ClientController;
 use App\Http\Controllers\Agent\ContractController;
 use App\Http\Controllers\Agent\ContractEarlyEndController;
@@ -41,6 +45,7 @@ use App\Http\Controllers\EngineerRegistrationController;
 use App\Http\Controllers\EngineerRegistrationReceivedController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\WebAppManifestController;
+use App\Http\Middleware\EnsureContactIsActive;
 use App\Http\Middleware\EnsureUserHasRole;
 use Illuminate\Support\Facades\Route;
 
@@ -62,7 +67,7 @@ Route::middleware([
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
 
-    // 登録リンク（ExecPlan 023 U1）。{token} は招待に結び付けず、使えない値の応答をどれも同じにする（UnusableInvitationException）。
+    // 登録リンク（ExecPlan 023 U1、024 U1）。どの種類の招待も同じ URI を使う。{token} は招待に結び付けず、使えない値の応答をどれも同じにする（UnusableInvitationException）。
     // 開くことと送ることを合わせて、同じ IP から1分に30回まで（access-control-and-roles.md「6.7」）
     Route::middleware('throttle:30,1,invitations')->group(function () {
         Route::get('/invitations/{token}', [InvitationController::class, 'show'])->name('invitations.show');
@@ -78,8 +83,10 @@ Route::middleware($doNotStore)->group(function () {
     Route::get('/engineer-registration/received', EngineerRegistrationReceivedController::class)->name('engineer-registration.received');
 });
 
+// 無効にしたクライアント担当者は、ログイン中でもここで止める（ExecPlan 024 U3）。ログインの要るルートは、どれもこのまとまりの中に置く
 Route::middleware([
     'auth',
+    EnsureContactIsActive::class,
     $doNotStore,
 ])->group(function () {
     // トップページ。ロールの入口へ送る
@@ -99,6 +106,20 @@ Route::middleware([
         Route::get('/agent/clients/{client}', [ClientController::class, 'show'])->name('agent.clients.show');
         Route::get('/agent/clients/{client}/edit', [ClientController::class, 'edit'])->name('agent.clients.edit');
         Route::put('/agent/clients/{client}', [ClientController::class, 'update'])->name('agent.clients.update');
+
+        // クライアント担当者の招待（ExecPlan 024 U1）。どの会社かは URL で決める。入力の画面と送信を同じ URI にする理由は、エンジニアの招待と同じ
+        Route::get('/agent/clients/{client}/contacts/invitations/create', [ClientContactInvitationController::class, 'create'])->name('agent.clients.contacts.invitations.create');
+        Route::post('/agent/clients/{client}/contacts/invitations/create', [ClientContactInvitationController::class, 'store'])->name('agent.clients.contacts.invitations.store');
+        // 既にいる担当者の招待・再発行・取り消し（ExecPlan 024 U2）。{invitation} は uuid で、モデルに結び付けない（もう無い招待は、クライアントの詳細へ戻して伝える）。
+        // その担当者の招待でなければ 404
+        Route::get('/agent/client-contacts/{clientContact}/invitations/create', [ClientContactReinvitationController::class, 'create'])->whereNumber('clientContact')->name('agent.clients.contacts.reinvitations.create');
+        Route::post('/agent/client-contacts/{clientContact}/invitations/create', [ClientContactReinvitationController::class, 'store'])->whereNumber('clientContact')->name('agent.clients.contacts.reinvitations.store');
+        Route::get('/agent/client-contacts/{clientContact}/invitations/{invitation}/reissue', [ClientContactReissueController::class, 'show'])->whereNumber('clientContact')->whereUuid('invitation')->name('agent.clients.contacts.invitations.reissue.show');
+        Route::post('/agent/client-contacts/{clientContact}/invitations/{invitation}/reissue', [ClientContactReissueController::class, 'store'])->whereNumber('clientContact')->whereUuid('invitation')->name('agent.clients.contacts.invitations.reissue.store');
+        Route::delete('/agent/client-contacts/{clientContact}/invitations/{invitation}', [ClientContactInvitationController::class, 'destroy'])->whereNumber('clientContact')->whereUuid('invitation')->name('agent.clients.contacts.invitations.destroy');
+        // 担当者を無効にする・有効に戻す（ExecPlan 024 U3）。担当者の行は消さない
+        Route::post('/agent/client-contacts/{clientContact}/deactivation', [ClientContactDeactivationController::class, 'store'])->whereNumber('clientContact')->name('agent.clients.contacts.deactivation.store');
+        Route::delete('/agent/client-contacts/{clientContact}/deactivation', [ClientContactDeactivationController::class, 'destroy'])->whereNumber('clientContact')->name('agent.clients.contacts.deactivation.destroy');
 
         // 案件（ExecPlan 011 U3）。登録はクライアントの下、詳細と編集は浅い URI。名前はナビゲーションの「クライアント」に付くよう
         // agent.clients. で始める（ExecPlan 011 の Decision Log）。削除のルートは作らない

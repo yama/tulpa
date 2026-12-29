@@ -23,6 +23,9 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    /** 会社と、無効かの判定に使う列だけを読む */
+    private const CONTACT_COLUMNS = 'clientContact:id,user_id,client_id,is_active';
+
     /**
      * メールアドレスの検査（ログインと最初のオーナーを作るコマンドで使う。access-control-and-roles.md「6.6」）
      *
@@ -58,12 +61,25 @@ class User extends Authenticatable
     }
 
     /**
-     * クライアント担当者として所属する会社（Client）の id。ClientContact の無いユーザーは null。
+     * クライアント担当者として所属する会社（Client）の id。ClientContact の無いユーザーと、無効の担当者は null
+     * （無効の人は EnsureContactIsActive が先に止める。かけ忘れたルートへの備え。ExecPlan 024 U3）。
      * 氏名とメールアドレスは要らないので読まない（ExecPlan 017 U2）
      */
     public function contactClientId(): ?int
     {
-        return $this->loadMissing('clientContact:id,user_id,client_id')->clientContact?->client_id;
+        $contact = $this->loadMissing(self::CONTACT_COLUMNS)->clientContact;
+
+        return $contact?->is_active === true ? $contact->client_id : null;
+    }
+
+    /**
+     * 無効にされたクライアント担当者か（ログインの可否だけを決める。access-control-and-roles.md「6.8」）。ほかのロールと、ClientContact の
+     * 無いユーザーは false。前に読んだ値を使わず、呼ぶたびに DB を読む
+     */
+    public function isDeactivatedContact(): bool
+    {
+        return $this->role === UserRole::ClientContact
+            && $this->load(self::CONTACT_COLUMNS)->clientContact?->is_active === false;
     }
 
     /**
