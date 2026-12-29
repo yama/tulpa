@@ -967,5 +967,5 @@
 反映先:
 
 - [hosting-and-operations-constraints.md](./hosting-and-operations-constraints.md) の 1
-- [access-control-and-roles.md](./access-control-and-roles.md) の 6.9
+- [access-control-and-roles.md](./access-control-and-roles.md) の 6.7・6.9
 - [installation.md](../setup/installation.md)
