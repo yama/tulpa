@@ -14,7 +14,7 @@ use function Pest\Laravel\get;
 // MySQL・MariaDB では DDL がトランザクションを確定させるので、RefreshDatabase を使わない（MigrationRollbackTest と同じ）。
 // 途中で落ちても、次の RefreshDatabase のテストが表を作り直すよう、最後に目印を下ろす
 
-test('[028 U1-5][028 U3][029 U1-8][029 U2-9] 前からある見込みは、登録フォーム・初回連絡・状態・面談・期日の列を足しても戻しても値が変わらず、足した後は一覧と詳細が開けて「記録なし」、状態が「未判断」と出る', function () {
+test('[028 U1-5][028 U3][029 U1-8][029 U2-9][029 U3] 前からある見込みは、登録フォーム・初回連絡・状態・面談・期日の列を足しても戻しても値が変わらず、足した後は一覧と詳細が開けて「記録なし」、状態が「未判断」と出る', function () {
     // 列の並びを揃えて、値と型を比べる
     $sorted = function (array $values): array {
         ksort($values);
@@ -37,6 +37,8 @@ test('[028 U1-5][028 U3][029 U1-8][029 U2-9] 前からある見込みは、登�
             '2026_12_30_000100_add_status_to_engineer_leads_table',
             '2026_12_30_000101_add_status_check_to_engineer_leads_table',
             '2026_12_30_000200_add_interview_columns_to_engineer_leads_table',
+            '2026_12_30_000300_create_interview_notes_table',
+            '2026_12_30_000301_add_audience_check_to_interview_notes_table',
         ]);
         $run = function (Migration $migration, string $direction): void {
             $step = [$migration, $direction];
@@ -62,8 +64,10 @@ test('[028 U1-5][028 U3][029 U1-8][029 U2-9] 前からある見込みは、登�
 
         // 足した列に値がある行があっても戻せる
         DB::table('engineer_leads')->update(['residence' => '東京都', 'years_of_experience' => 8, 'desired_work_style' => '週4日', 'consented_at' => '2027-01-05 10:00:00', 'consent_text' => '文', 'assigned_agent_id' => User::query()->value('id'), 'first_contacted_at' => '2027-01-05 15:30:00', 'first_contact_method' => 'email', 'status' => 'not_pursued', 'interview_candidates' => '1/12 午後', 'interview_scheduled_at' => '2027-01-14 10:00:00', 'next_action_on' => '2027-01-08']);
+        DB::table('interview_notes')->insert(['engineer_lead_id' => 1, 'author_user_id' => User::query()->value('id'), 'audience' => 'internal', 'content' => '本文', 'logged_at' => '2027-01-08 10:00:00']);
         $down();
-        expect($row())->toBe($sorted($before));
+        expect($row())->toBe($sorted($before))
+            ->and(Schema::hasTable('interview_notes'))->toBeFalse();
         $up();
         expect($row())->toBe($sorted([...$before, ...$added]));
     } finally {

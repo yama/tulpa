@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
@@ -54,6 +55,16 @@ class EngineerLead extends Model
     public function invitation(): HasOne
     {
         return $this->hasOne(Invitation::class);
+    }
+
+    /**
+     * 面談メモ（本文を消したものも含む。ExecPlan 029 U3）
+     *
+     * @return HasMany<InterviewNote, $this>
+     */
+    public function interviewNotes(): HasMany
+    {
+        return $this->hasMany(InterviewNote::class);
     }
 
     /**

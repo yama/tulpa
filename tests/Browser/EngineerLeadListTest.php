@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\EngineerLead;
+use App\Models\InterviewNote;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\PageSmoke;
@@ -33,6 +34,23 @@ test('空白の無い長い氏名と候補日時でも、ダッシュボード�
 
     foreach (['/agent' => '初回連絡が未実施の登録者', "/agent/engineer-leads/{$lead->id}" => '担当者を保存する', "/agent/engineer-leads/{$lead->id}/first-contact" => '連絡した日時', "/agent/engineer-leads/{$lead->id}/state" => '今の状態', "/agent/engineer-leads/{$lead->id}/interview" => '面談の候補日時', "/agent/engineer-leads/{$lead->id}/next-action" => '今の期日'] as $path => $text) {
         $page = visit($path);
+        $page->resize(375, 800);
+        $page->assertSee($text)->assertScript('document.documentElement.scrollWidth <= innerWidth');
+        PageSmoke::assertClean($page);
+        Readability::assertClean($page);
+    }
+});
+
+test('[029 U3] 空白の無い長い面談メモがあっても、詳細・書く画面・本文を消す画面・見込みを消す画面は、狭い画面で横にはみ出さない', function () {
+    $agent = User::factory()->agent()->createOne(['name' => str_repeat('d', 180)]);
+    $lead = EngineerLead::factory()->createOne(['name' => str_repeat('a', 180)]);
+    $note = InterviewNote::factory()->for($lead)->for($agent, 'author')->createOne(['content' => str_repeat('c', 2000)]);
+    InterviewNote::factory()->for($lead)->erased()->create(['erased_by_user_id' => $agent->id]);
+    actingAs($agent);
+    $path = "/agent/engineer-leads/{$lead->id}";
+
+    foreach ([$path => '本文を消す画面へ進む', "{$path}/interview-notes/create" => '紹介の判断に要らない情報', "{$path}/interview-notes/{$note->id}/erasure" => '本文を消す', "{$path}/deletion" => '面談メモ2件も消えます'] as $url => $text) {
+        $page = visit($url);
         $page->resize(375, 800);
         $page->assertSee($text)->assertScript('document.documentElement.scrollWidth <= innerWidth');
         PageSmoke::assertClean($page);

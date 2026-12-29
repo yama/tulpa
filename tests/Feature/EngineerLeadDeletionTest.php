@@ -3,6 +3,7 @@
 use App\Enums\UserRole;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
+use App\Models\InterviewNote;
 use App\Models\Invitation;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -266,15 +267,20 @@ test('[U4-4] 消せると確かめた後に、正式登録か招待が割り込�
     '招待' => ['invitations', fn (EngineerLead $lead) => Invitation::factory()->createOne(['engineer_lead_id' => $lead->id]), LEAD_INVITED_REASON],
 ]);
 
-test('[U4-4] 消すのは見込みの1行だけで、ほかの表の行は減らない', function () {
+test('[U4-4][029 U3-10] 消すのは見込みの1行と、その見込みの面談メモだけで、ほかの表の行と、ほかの見込みの面談メモは減らない', function () {
     $agent = leadDeletionLogin();
     Engineer::factory()->for(EngineerLead::factory())->create();
     Invitation::factory()->createOne(['engineer_lead_id' => EngineerLead::factory()->createOne()->id]);
     $lead = EngineerLead::factory()->createOne(['assigned_agent_id' => $agent->id]);
+    // 1件は本文を消してある。どちらも、消す人とは別の人が書いた
+    InterviewNote::factory()->for($lead)->createOne();
+    InterviewNote::factory()->for($lead)->erased()->createOne();
+    $kept = InterviewNote::factory()->createOne();
     $before = leadDeletionCounts();
 
     delete(route('agent.engineers.leads.deletion.destroy', $lead))->assertSessionHasNoErrors();
-    expect(leadDeletionCounts())->toBe([...$before, 'engineer_leads' => 2]);
+    expect(leadDeletionCounts())->toBe([...$before, 'engineer_leads' => 3, 'interview_notes' => 1])
+        ->and(InterviewNote::query()->sole()->id)->toBe($kept->id);
 });
 
 test('[U4-6] 消した見込みの詳細・割り当て・初回連絡の記録と取り消し・招待・2回目の削除は 404 になる', function () {
