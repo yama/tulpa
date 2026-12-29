@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Engineer;
 
+use App\Actions\SubmitWorkReportWithFile;
 use App\Http\Controllers\Controller;
 use App\Models\Contract;
 use App\View\WorkReportDisplay;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -64,6 +66,8 @@ final class ContractController extends Controller
 
         return view('engineer.contracts.show', [
             'contract' => $model,
+            // 現場指定のファイルで提出できる月があるときだけ、その入口を出す（ExecPlan 022 U1）
+            'canSubmitWithFile' => SubmitWorkReportWithFile::months($model, CarbonImmutable::today()) !== [],
             'reportMonths' => WorkReportDisplay::months($model),
             // 続きの契約は同じ組み合わせ（エンジニアが当事者の組み合わせ）・同じエンジニアなので、本人に見せてよい
             'following' => $model->followingContract(),

@@ -51,15 +51,25 @@ class WorkReportEvent extends Model
     }
 
     /**
-     * エージェント用の画面に出す履歴を、行った人の氏名と一緒に、新しい順に読む（ExecPlan 017 U3）。クライアント担当者とエンジニアの画面では使わない
+     * その提出に使った現場指定のファイル（稼働記録の和での提出と、差戻し・確認には無い。ExecPlan 022 U1）
+     *
+     * @return BelongsTo<WorkReportFile, $this>
+     */
+    public function file(): BelongsTo
+    {
+        return $this->belongsTo(WorkReportFile::class, 'work_report_file_id');
+    }
+
+    /**
+     * エージェント用の画面に出す履歴を、行った人の氏名・提出に使ったファイルの名前と一緒に、新しい順に読む（ExecPlan 017 U3、022 U3）。クライアント担当者とエンジニアの画面では使わない
      *
      * @param  Builder<self>  $query
      */
     #[Scope]
     protected function withNamesNewestFirst(Builder $query): void
     {
-        $query->select(['id', 'work_report_id', 'type', 'acted_by_user_id', 'total_minutes', 'comment', 'occurred_at'])
-            ->with('actedBy:id,name')
+        $query->select(['id', 'work_report_id', 'type', 'acted_by_user_id', 'total_minutes', 'work_report_file_id', 'comment', 'occurred_at'])
+            ->with(['actedBy:id,name', 'file:id,name'])
             ->orderByDesc('id');
     }
 

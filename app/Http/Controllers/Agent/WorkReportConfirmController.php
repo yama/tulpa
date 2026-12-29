@@ -38,10 +38,14 @@ final class WorkReportConfirmController extends Controller
     }
 
     /**
-     * 確認を拒否した、期間外の記録の文（どの契約の、どの日のどの区間か）
+     * 確認を拒否した、期間外の記録の文（どの契約の、どの日のどの区間か）。期間外の記録が無ければ空（月の全部が期間の外なことは、移り先の画面が出す）
      */
     private static function recordsOf(WorkReportOutOfPeriodException $exception, WorkReport $report, CarbonImmutable $now): string
     {
+        if ($exception->records->isEmpty()) {
+            return '';
+        }
+
         $records = $exception->records->map(fn (WorkRecord $record): string => WorkRecordDisplay::day($record->work_date).' '.WorkRecordDisplay::segmentInMonth($record, $now));
 
         return "「{$report->contract?->project?->title}」の契約の期間外の記録: ".$records->implode('、');
