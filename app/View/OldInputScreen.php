@@ -1,0 +1,41 @@
+<?php
+
+namespace App\View;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\View;
+use Illuminate\Support\ViewErrorBag;
+
+/**
+ * 直前の入力（old）を、それを送った画面でだけ使う。
+ *
+ * 直前の入力はセッションに1つしか無く、次に開いた画面が受け取る。入力の誤りで戻る前に、別のタブで同じ欄を持つ別の人の画面が
+ * 先に開くと、前の人の入力がその人の欄に出て、そのまま保存できてしまう。戻る先の画面の URL を一緒に残し、違う画面では捨てる
+ */
+final class OldInputScreen
+{
+    private const SESSION_KEY = 'old_input_screen';
+
+    /**
+     * 入力の誤りで戻すときに呼ぶ。$url は戻る先の画面
+     */
+    public static function remember(Request $request, string $url): void
+    {
+        $request->session()->flash(self::SESSION_KEY, $url);
+    }
+
+    /**
+     * 画面を出す前に呼ぶ。別の画面の直前の入力なら、その誤りの文と一緒に捨てる。
+     * 入力を伴わない誤りの文（操作の後に戻って伝えるもの）は残す
+     */
+    public static function keepOnlyFor(Request $request, string $url): void
+    {
+        $session = $request->session();
+        if (! $session->hasOldInput() || $session->get(self::SESSION_KEY) === $url) {
+            return;
+        }
+
+        $session->forget('_old_input');
+        View::share('errors', new ViewErrorBag);
+    }
+}

@@ -14,7 +14,7 @@ use function Pest\Laravel\get;
 // MySQL・MariaDB では DDL がトランザクションを確定させるので、RefreshDatabase を使わない（MigrationRollbackTest と同じ）。
 // 途中で落ちても、次の RefreshDatabase のテストが表を作り直すよう、最後に目印を下ろす
 
-test('[U1-5][U3] 前からある見込みは、登録フォームと初回連絡の列を足しても戻しても値が変わらず、足した後は一覧と詳細が開けて「記録なし」と出る', function () {
+test('[028 U1-5][028 U3][029 U1-8] 前からある見込みは、登録フォーム・初回連絡・状態の列を足しても戻しても値が変わらず、足した後は一覧と詳細が開けて「記録なし」、状態が「未判断」と出る', function () {
     // 列の並びを揃えて、値と型を比べる
     $sorted = function (array $values): array {
         ksort($values);
@@ -25,7 +25,7 @@ test('[U1-5][U3] 前からある見込みは、登録フォームと初回連絡
 
     try {
         expect(Artisan::call('migrate:fresh'))->toBe(0);
-        // ExecPlan 028 で engineer_leads を変えたもの（古い順）
+        // ExecPlan 028 と 029 で engineer_leads を変えたもの（古い順）
         $migrations = array_map(function (string $name): Migration {
             $migration = require database_path("migrations/{$name}.php");
 
@@ -34,6 +34,8 @@ test('[U1-5][U3] 前からある見込みは、登録フォームと初回連絡
             '2026_12_29_000100_add_registration_columns_to_engineer_leads_table',
             '2026_12_29_000200_add_first_contact_columns_to_engineer_leads_table',
             '2026_12_29_000201_add_first_contact_method_check_to_engineer_leads_table',
+            '2026_12_30_000100_add_status_to_engineer_leads_table',
+            '2026_12_30_000101_add_status_check_to_engineer_leads_table',
         ]);
         $run = function (Migration $migration, string $direction): void {
             $step = [$migration, $direction];
@@ -49,16 +51,16 @@ test('[U1-5][U3] 前からある見込みは、登録フォームと初回連絡
         DB::table('engineer_leads')->insert($before);
 
         $up();
-        $added = ['residence' => null, 'years_of_experience' => null, 'desired_work_style' => null, 'consented_at' => null, 'consent_text' => null, 'assigned_agent_id' => null, 'first_contacted_at' => null, 'first_contact_method' => null];
+        $added = ['residence' => null, 'years_of_experience' => null, 'desired_work_style' => null, 'consented_at' => null, 'consent_text' => null, 'assigned_agent_id' => null, 'first_contacted_at' => null, 'first_contact_method' => null, 'status' => null];
         expect($row())->toBe($sorted([...$before, ...$added]));
 
         actingAs(User::factory()->agent()->createOne());
-        get(route('agent.engineers.index'))->assertOk()->assertSeeInOrder(['前からの 太郎', '2026-12-01 09:00']);
+        get(route('agent.engineers.index'))->assertOk()->assertSeeInOrder(['前からの 太郎', '未判断', '2026-12-01 09:00']);
         get(route('agent.engineers.leads.show', EngineerLead::query()->sole()))->assertOk()
-            ->assertSeeInOrder(['初回連絡', '未実施', '居住地', '未登録', '同意の日時', '記録なし', '同意のときに示した文', '記録なし']);
+            ->assertSeeInOrder(['初回連絡', '未実施', '今の状態', '未判断', '居住地', '未登録', '同意の日時', '記録なし', '同意のときに示した文', '記録なし']);
 
         // 足した列に値がある行があっても戻せる
-        DB::table('engineer_leads')->update(['residence' => '東京都', 'years_of_experience' => 8, 'desired_work_style' => '週4日', 'consented_at' => '2027-01-05 10:00:00', 'consent_text' => '文', 'assigned_agent_id' => User::query()->value('id'), 'first_contacted_at' => '2027-01-05 15:30:00', 'first_contact_method' => 'email']);
+        DB::table('engineer_leads')->update(['residence' => '東京都', 'years_of_experience' => 8, 'desired_work_style' => '週4日', 'consented_at' => '2027-01-05 10:00:00', 'consent_text' => '文', 'assigned_agent_id' => User::query()->value('id'), 'first_contacted_at' => '2027-01-05 15:30:00', 'first_contact_method' => 'email', 'status' => 'not_pursued']);
         $down();
         expect($row())->toBe($sorted($before));
         $up();

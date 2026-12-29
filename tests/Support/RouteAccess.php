@@ -142,6 +142,8 @@ final class RouteAccess
             'GET|HEAD /agent/engineer-leads/{engineerLead}/first-contact' => self::roles(UserRole::Agent, UserRole::Owner),
             'PUT /agent/engineer-leads/{engineerLead}/first-contact' => self::roles(UserRole::Agent, UserRole::Owner),
             'DELETE /agent/engineer-leads/{engineerLead}/first-contact' => self::roles(UserRole::Agent, UserRole::Owner),
+            'GET|HEAD /agent/engineer-leads/{engineerLead}/state' => self::roles(UserRole::Agent, UserRole::Owner),
+            'PUT /agent/engineer-leads/{engineerLead}/state' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/engineer-leads/{engineerLead}/deletion' => self::roles(UserRole::Agent, UserRole::Owner),
             'DELETE /agent/engineer-leads/{engineerLead}/deletion' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/engineer-leads/{engineerLead}/invitations/create' => self::roles(UserRole::Agent, UserRole::Owner),

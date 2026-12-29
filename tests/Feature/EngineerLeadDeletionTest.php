@@ -98,9 +98,9 @@ test('[U4-1] 同じメールアドレスの2件が重複の候補と出て、片
     leadDeletionLogin($role);
 
     expect(leadDeletionList())->toBe(['山田 花子 重複の候補あり', '山田 はなこ 重複の候補あり', '別の人'])
-        ->and(leadDuplicates($first))->toBe(['山田 はなこ', '2027-01-06 11:00'])
+        ->and(leadDuplicates($first))->toBe(['山田 はなこ', '2027-01-06 11:00', '未判断'])
         ->and(leadDeletionTexts(route('agent.engineers.leads.show', $first), '//section[h2="重複の候補"]//a/@href'))->toBe([route('agent.engineers.leads.show', $second)])
-        ->and(leadDuplicates($second))->toBe(['山田 花子', '2027-01-05 10:00']);
+        ->and(leadDuplicates($second))->toBe(['山田 花子', '2027-01-05 10:00', '未判断']);
 
     $deletion = route('agent.engineers.leads.deletion.show', $second);
     expect(leadDeletionTexts(route('agent.engineers.leads.show', $second), '//section[h2="登録の削除"]//a/@href'))->toBe([$deletion])
@@ -155,8 +155,8 @@ test('[U4-2] その見込みから正式登録された本人は候補にしな�
     expect(leadDeletionTexts(route('agent.engineers.leads.show', $lead), '//h2'))->not->toContain('重複の候補');
 
     $again = EngineerLead::factory()->createOne(['name' => 'もう一度', 'email' => 'hanako@example.com', 'created_at' => '2027-01-06 10:00:00']);
-    expect(leadDuplicates($lead))->toBe(['もう一度', '2027-01-06 10:00'])
-        ->and(leadDuplicates($again))->toBe(['登録済みの見込み', '2027-01-05 10:00', '正式登録済みのエンジニアと同じメールアドレスです。そのエンジニアの詳細を見る']);
+    expect(leadDuplicates($lead))->toBe(['もう一度', '2027-01-06 10:00', '未判断'])
+        ->and(leadDuplicates($again))->toBe(['登録済みの見込み', '2027-01-05 10:00', '未判断', '正式登録済みのエンジニアと同じメールアドレスです。そのエンジニアの詳細を見る']);
 });
 
 test('[U4-2] 一覧と詳細は、見込みが増えても問い合わせの数が変わらず、全列で読まない', function (bool $isList) {

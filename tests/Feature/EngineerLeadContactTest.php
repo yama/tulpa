@@ -414,13 +414,13 @@ test('[U3-8] 連絡の手段は、決めた4つの値と空のほかを DB が�
         ->toThrow(QueryException::class, 'engineer_leads_first_contact_method_check');
 })->with(['fax', 'Email', 'email ', '']);
 
-test('詳細は、担当者・初回連絡・正式登録・登録内容・削除の順に、見出しで分けて出す', function () {
+test('詳細は、担当者・初回連絡・状態・正式登録・登録内容・削除の順に、見出しで分けて出す', function () {
     $lead = EngineerLead::factory()->createOne();
     Invitation::factory()->createOne(['engineer_lead_id' => $lead->id]);
     actingAs(leadContactUser(UserRole::Agent));
     $url = route('agent.engineers.leads.show', $lead);
 
-    expect(leadContactTexts($url, '//h2'))->toBe(['担当者', '初回連絡', '正式登録', '登録内容', '登録の削除'])
+    expect(leadContactTexts($url, '//h2'))->toBe(['担当者', '初回連絡', '状態', '正式登録', '登録内容', '登録の削除'])
         ->and(leadContactTexts($url, '//section[h2="正式登録"]/p')[0])->toStartWith('招待中です。');
 });
 

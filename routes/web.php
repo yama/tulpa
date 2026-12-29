@@ -13,6 +13,7 @@ use App\Http\Controllers\Agent\EngineerLeadController;
 use App\Http\Controllers\Agent\EngineerLeadDeletionController;
 use App\Http\Controllers\Agent\EngineerLeadFirstContactController;
 use App\Http\Controllers\Agent\EngineerLeadInvitationController;
+use App\Http\Controllers\Agent\EngineerLeadStatusController;
 use App\Http\Controllers\Agent\InvitationReissueController;
 use App\Http\Controllers\Agent\ProjectController;
 use App\Http\Controllers\Agent\WorkReportConfirmController as AgentWorkReportConfirmController;
@@ -142,6 +143,9 @@ Route::middleware([
         Route::get('/agent/engineer-leads/{engineerLead}/first-contact', [EngineerLeadFirstContactController::class, 'edit'])->name('agent.engineers.leads.first-contact.edit');
         Route::put('/agent/engineer-leads/{engineerLead}/first-contact', [EngineerLeadFirstContactController::class, 'update'])->name('agent.engineers.leads.first-contact.update');
         Route::delete('/agent/engineer-leads/{engineerLead}/first-contact', [EngineerLeadFirstContactController::class, 'destroy'])->name('agent.engineers.leads.first-contact.destroy');
+        // 見込みエンジニアの状態（ExecPlan 029 U1）。どちらも見込みの update で判定する
+        Route::get('/agent/engineer-leads/{engineerLead}/state', [EngineerLeadStatusController::class, 'edit'])->name('agent.engineers.leads.state.edit');
+        Route::put('/agent/engineer-leads/{engineerLead}/state', [EngineerLeadStatusController::class, 'update'])->name('agent.engineers.leads.state.update');
         // 見込みエンジニアの削除（ExecPlan 028 U4）。確認の画面を挟む。どちらも見込みの delete で判定する
         Route::get('/agent/engineer-leads/{engineerLead}/deletion', [EngineerLeadDeletionController::class, 'show'])->name('agent.engineers.leads.deletion.show');
         Route::delete('/agent/engineer-leads/{engineerLead}/deletion', [EngineerLeadDeletionController::class, 'destroy'])->name('agent.engineers.leads.deletion.destroy');

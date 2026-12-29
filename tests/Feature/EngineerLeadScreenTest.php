@@ -140,7 +140,7 @@ test('[U1-4] タグと引用符を含む値と、URL を含むメモは、詳細
         expect($details[$term])->toBe($raw);
     }
     expect($html)->not->toContain('<b>')
-        ->and(leadScreenLinks($html))->toBe([route('agent.engineers.leads.first-contact.edit', $lead), route('agent.engineers.leads.invitations.create', $lead), route('agent.engineers.leads.deletion.show', $lead), route('agent.engineers.index')]);
+        ->and(leadScreenLinks($html))->toBe([route('agent.engineers.leads.first-contact.edit', $lead), route('agent.engineers.leads.state.edit', $lead), route('agent.engineers.leads.invitations.create', $lead), route('agent.engineers.leads.deletion.show', $lead), route('agent.engineers.index')]);
 });
 
 // 環境変数の値（null はキーが無い）と、一覧に出る文。環境変数から読むのは、config が値を読み替えると落ちるようにするため
