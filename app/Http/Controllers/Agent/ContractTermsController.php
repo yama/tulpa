@@ -10,7 +10,9 @@ use App\Http\Requests\ContractTermsRequest;
 use App\Models\Contract;
 use App\View\ContractDisplay;
 use App\View\Notice;
+use App\View\OldInputScreen;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -23,9 +25,10 @@ use Illuminate\View\View;
  */
 final class ContractTermsController extends Controller
 {
-    public function edit(Contract $contract): View
+    public function edit(Request $request, Contract $contract): View
     {
         Gate::authorize('update', $contract);
+        OldInputScreen::keepOnlyFor($request, route('agent.clients.contracts.terms.edit', $contract));
 
         return view('agent.contracts.terms', ['contract' => ContractDisplay::loadForScreen($contract)]);
     }
