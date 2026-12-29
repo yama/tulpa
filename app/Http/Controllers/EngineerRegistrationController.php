@@ -7,9 +7,9 @@ use App\Exceptions\RegistrationRefusedException;
 use App\Http\Requests\EngineerRegistrationRequest;
 use App\Services\EngineerRegistrationGuard;
 use App\Services\EngineerRegistrationSettings;
+use App\View\FrameDenial;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
-use Illuminate\View\View;
 
 /**
  * エンジニアの登録フォーム（ExecPlan 028 U2。access-control-and-roles.md「6.10」）。ログインしていなくても開ける。
@@ -24,7 +24,7 @@ final class EngineerRegistrationController extends Controller
         private readonly EngineerRegistrationGuard $guard,
     ) {}
 
-    public function create(): View
+    public function create(): Response
     {
         $this->guard->ensureOpen();
 
@@ -42,14 +42,14 @@ final class EngineerRegistrationController extends Controller
             $request->session()->now('_old_input', $request->input());
 
             // ルートの no-store の指定は、GET で成功した応答にしか付かない（ui-and-screen-design.md「5.4」）
-            return response($this->form(refused: true), Response::HTTP_TOO_MANY_REQUESTS, ['Cache-Control' => 'no-store, private']);
+            return $this->form(refused: true)->setStatusCode(Response::HTTP_TOO_MANY_REQUESTS)->header('Cache-Control', 'no-store, private');
         }
 
         return redirect()->to($this->settings->url('engineer-registration.received'))->with(EngineerRegistrationReceivedController::ACCEPTED, true);
     }
 
-    private function form(bool $refused = false): View
+    private function form(bool $refused = false): Response
     {
-        return view('engineer-registration.create', ['settings' => $this->settings, 'refused' => $refused]);
+        return response()->view('engineer-registration.create', ['settings' => $this->settings, 'refused' => $refused], headers: FrameDenial::HEADERS);
     }
 }

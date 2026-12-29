@@ -83,7 +83,7 @@ final class RegistrationForm
             'desired_work_style' => '週4日・リモート',
             'profile_text' => '3月から参加できます',
             'consent' => '1',
-            'website' => '',
+            'entry_check' => '',
             'purpose_key' => app(EngineerRegistrationSettings::class)->purposeKey(),
             ...$values,
         ], fn (mixed $value): bool => $value !== null);

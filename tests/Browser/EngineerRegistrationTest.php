@@ -62,8 +62,8 @@ test('送信中は送信ボタンを押せず、「戻る」で画面が復元�
 test('人には見えない欄は、描かれず、フォーカスも受けず、読み上げの対象でもない', function () {
     $page = visit('/engineer-registration');
 
-    $page->assertScript('document.querySelector("[name=website]").getClientRects().length', 0)
-        ->assertScript('(() => { const field = document.querySelector("[name=website]"); field.focus(); return document.activeElement === field; })()', false)
-        ->assertScript('document.querySelector("[name=website]").tabIndex', -1)
-        ->assertScript('document.querySelector("[name=website]").closest("[aria-hidden=true]") !== null');
+    $page->assertScript('document.querySelector("[name=entry_check]").getClientRects().length', 0)
+        ->assertScript('(() => { const field = document.querySelector("[name=entry_check]"); field.focus(); return document.activeElement === field; })()', false)
+        ->assertScript('document.querySelector("[name=entry_check]").tabIndex', -1)
+        ->assertScript('document.querySelector("[name=entry_check]").closest("[aria-hidden=true]") !== null');
 });

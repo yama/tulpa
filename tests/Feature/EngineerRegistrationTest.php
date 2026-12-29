@@ -256,6 +256,12 @@ test('[U2] 会社名・プライバシーポリシーの URL・問い合わせ�
     '問い合わせ先が無い' => [['contact' => null]],
 ]);
 
+test('[U2] プライバシーポリシーの URL は http:// でも開く', function () {
+    RegistrationForm::config(['privacy_policy_url' => 'http://example.com/privacy']);
+
+    get(REGISTRATION)->assertOk()->assertSee('href="http://example.com/privacy"', false);
+});
+
 test('[U2] .env.example をそのまま写した状態では閉じていて、切り替えと3つの設定のキーがある', function () {
     $env = Dotenv::parse((string) file_get_contents(base_path('.env.example')));
     expect($env)->toHaveKeys(RegistrationForm::ENV);
@@ -316,6 +322,16 @@ test('[U2] 本番では、要求が HTTP に見えても、Host を変えられ�
     'Host が違う' => ['http://evil.example', [], 'https://tulpa.example.com'],
     'X-Forwarded-Host が違う' => ['http://tulpa.example.com', ['X-Forwarded-Host' => 'evil.example', 'X-Forwarded-Proto' => 'http'], 'https://tulpa.example.com'],
 ]);
+
+test('[U2] 本番では、CSRF の印の無い送信は、フォームが開いていても閉じていても 419 で、見込みは増えない', function (bool $enabled) {
+    // CSRF の検査は、開いているかの判定より先に働く
+    RegistrationForm::config(['enabled' => $enabled]);
+    app()->detectEnvironment(fn (): string => 'production');
+    config(['app.url' => 'https://tulpa.example.com']);
+
+    post(REGISTRATION, RegistrationForm::input())->assertStatus(419)->assertDontSee('登録を受け付けました');
+    expect(EngineerLead::query()->count())->toBe(0);
+})->with(['開いている' => true, '閉じている' => false]);
 
 test('[U2] 本番で APP_URL にサブディレクトリがあれば、送信先にも入る', function () {
     registrationInProduction('https://example.com/tulpa');
@@ -423,18 +439,20 @@ test('[U2] フォームを開いた後に示す文が変わっていたら、保
     expect(EngineerLead::query()->sole()->consent_text)->toContain('新しい会社');
 });
 
-test('[U2] 同じメールアドレスの見込みや User があっても無くても、応答は同じで、そのメールアドレスを調べる問い合わせを出さず、前の見込みは変わらない', function () {
-    /** @var Closure(): array{int, string|null, mixed} $send */
+test('[U2] 同じメールアドレスの見込みか User があっても無くても、応答は同じで、そのメールアドレスを調べる問い合わせを出さず、前の見込みは変わらない', function (bool $lead, bool $user) {
     $send = function (): array {
         $client = new SessionClient;
         $response = $client->post(REGISTRATION, RegistrationForm::input());
         $received = registrationXPath((string) $client->get(REGISTRATION_RECEIVED)->assertOk()->getContent());
 
-        return [$response->getStatusCode(), $response->headers->get('Location'), $received->evaluate('concat(//title, //main)')];
+        return [$response->getStatusCode(), $response->headers->get('Location'), $response->getContent(), $received->evaluate('concat(//title, //main)')];
     };
     $first = $send();
-    $before = EngineerLead::query()->sole()->getAttributes();
-    User::factory()->createOne(['email' => 'hanako@example.com', 'role' => UserRole::Engineer]);
+    EngineerLead::query()->delete();
+    $existing = $lead ? EngineerLead::factory()->createOne(['name' => '前の人', 'email' => 'hanako@example.com'])->refresh() : null;
+    if ($user) {
+        User::factory()->createOne(['email' => 'hanako@example.com', 'role' => UserRole::Engineer]);
+    }
 
     /** @var list<string> $queries */
     $queries = [];
@@ -446,21 +464,21 @@ test('[U2] 同じメールアドレスの見込みや User があっても無く
     $reads = array_values(array_filter($queries, fn (string $sql): bool => str_starts_with($sql, 'select')));
     expect($second)->toBe($first)
         ->and($reads)->toBe(['select count(*) as `aggregate` from `engineer_leads` where `created_at` > ?'])
-        ->and(EngineerLead::query()->count())->toBe(2)
-        ->and(EngineerLead::query()->orderBy('id')->firstOrFail()->getAttributes())->toBe($before);
-});
+        ->and(EngineerLead::query()->count())->toBe($lead ? 2 : 1)
+        ->and($existing?->fresh()?->getAttributes())->toBe($existing?->getAttributes());
+})->with(['見込みだけ' => [true, false], 'User だけ' => [false, true], '両方' => [true, true]]);
 
 test('[U2] 見えない欄が埋まった送信は、送れなかったと出て増えず、ほかの入力は残る。戻った画面では空になり、そのまま送れば登録できる', function () {
     $logs = registrationLogs();
     $client = new SessionClient;
-    $html = registrationReturned($client, RegistrationForm::input(['website' => 'https://spam.example']));
+    $html = registrationReturned($client, RegistrationForm::input(['entry_check' => 'https://spam.example']));
 
-    expect(registrationErrors($html))->toBe(['送信できませんでした。入力した内容は登録していません。お手数ですが、もう一度送ってください。'])
+    expect(registrationErrors($html))->toBe(['送信できませんでした。入力した内容は登録していません。もう一度送ってください。続けて送れないときは、問い合わせ先（contact@example.com）へ連絡してください。'])
         ->and(EngineerLead::query()->count())->toBe(0)
         ->and(registrationFields($html))->toEqual(RegistrationForm::input());
 
     // もう一度断っても、同じ理由の警告は1時間に1回まで
-    registrationReturned($client, RegistrationForm::input(['website' => ['a']]));
+    registrationReturned($client, RegistrationForm::input(['entry_check' => ['a']]));
     expect($logs->getArrayCopy())->toBe([['warning', '登録フォームの送信を断った: 人には見えない欄が埋まっていた', []]]);
 
     $client->post(REGISTRATION, registrationFields($html))->assertRedirect(url(REGISTRATION_RECEIVED));
@@ -593,7 +611,7 @@ test('[U2] DB が保存を拒否すると、受け付けたと出さずに 500 �
     $response->assertInternalServerError();
     $text = implode("\n", $logged->getArrayCopy());
     expect($text)->toContain('見込みエンジニアを保存できなかった（SQLSTATE: ');
-    foreach (['Hanako', 'hanako', 'Cobol', '東京都', '3月から', '192.0.2.1'] as $value) {
+    foreach (['Hanako', 'hanako', 'Cobol', '東京都', '週4日', '3月から', '192.0.2.1'] as $value) {
         expect($text)->not->toContain($value);
     }
     expect(EngineerLead::query()->count())->toBe(0);
@@ -611,12 +629,36 @@ test('[U2] 回数を数えられなければ、保存も取り消す', function 
     expect(EngineerLead::query()->count())->toBe(0);
 });
 
-test('フォームと受付の画面は、入力が残って戻ったときも、ブラウザに残させない', function () {
+/**
+ * ブラウザに残させず、ほかのサイトのページへの埋め込みを拒否し、送った値が URL に入らない画面であることを確かめる
+ *
+ * @param  TestResponse<Response>  $response
+ */
+function registrationAssertProtected(TestResponse $response): void
+{
+    $response->assertHeader('Cache-Control', 'no-store, private')
+        ->assertHeader('X-Frame-Options', 'DENY')
+        ->assertHeader('Content-Security-Policy', "frame-ancestors 'none'");
+}
+
+test('[U2] フォーム・誤りで戻った画面・429・受付の画面は、どれもブラウザに残させず、ほかのサイトへの埋め込みを拒否し、URL に送った値が入らない', function () {
     $client = new SessionClient;
-    $client->post(REGISTRATION, RegistrationForm::input(['name' => '']));
-    $client->get(REGISTRATION)->assertOk()->assertSee('hanako@example.com')->assertHeader('Cache-Control', 'no-store, private');
-    $client->post(REGISTRATION, RegistrationForm::input());
-    $client->get(REGISTRATION_RECEIVED)->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+    $form = $client->get(REGISTRATION)->assertOk();
+    registrationAssertProtected($form);
+    // 送信が GET だと、送った値が URL に入る
+    expect(registrationXPath((string) $form->getContent())->evaluate('string(//form/@method)'))->toBe('POST');
+
+    // 移る先は、値の付かない URL と完全に一致する
+    $client->post(REGISTRATION, RegistrationForm::input(['name' => '']))->assertRedirect(url(REGISTRATION));
+    registrationAssertProtected($client->get(REGISTRATION)->assertOk()->assertSee('hanako@example.com'));
+
+    $client->post(REGISTRATION, RegistrationForm::input())->assertRedirect(url(REGISTRATION_RECEIVED));
+    registrationAssertProtected($client->get(REGISTRATION_RECEIVED)->assertOk());
+
+    registrationExisting(RegisterEngineerLead::DAILY_LIMIT);
+    $refused = $client->post(REGISTRATION, RegistrationForm::input())->assertTooManyRequests()->assertHeaderMissing('Location');
+    registrationAssertProtected($refused);
+    expect(registrationAction((string) $refused->getContent()))->toBe(url(REGISTRATION));
 });
 
 test('見込みに IP アドレスの列を持たない', function () {

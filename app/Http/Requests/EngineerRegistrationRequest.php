@@ -19,8 +19,8 @@ use Illuminate\Validation\Validator;
  */
 final class EngineerRegistrationRequest extends FormRequest
 {
-    /** 人には見えない欄の名前。自動の送信が埋めたら受け付けない */
-    public const HIDDEN_FIELD = 'website';
+    /** 人には見えない欄の名前。自動の送信が埋めたら受け付けない。ブラウザやパスワード管理ツールが本物の人の分を埋めないよう、自動入力の対象になる語（url・name など）を使わない */
+    public const HIDDEN_FIELD = 'entry_check';
 
     /** 画面に示した利用目的の文（EngineerRegistrationSettings::purposeKey()）を送る隠し欄の名前 */
     public const PURPOSE_KEY = 'purpose_key';
@@ -92,10 +92,10 @@ final class EngineerRegistrationRequest extends FormRequest
     public function after(EngineerRegistrationGuard $guard, EngineerRegistrationSettings $settings): array
     {
         return [
-            function (Validator $validator) use ($guard): void {
+            function (Validator $validator) use ($guard, $settings): void {
                 if (! in_array($this->input(self::HIDDEN_FIELD), [null, ''], true)) {
                     $guard->warn(RegistrationRefusal::HiddenFieldFilled);
-                    $validator->errors()->add(self::ERROR, '送信できませんでした。入力した内容は登録していません。お手数ですが、もう一度送ってください。');
+                    $validator->errors()->add(self::ERROR, '送信できませんでした。入力した内容は登録していません。もう一度送ってください。続けて送れないときは、問い合わせ先（'.$settings->contact().'）へ連絡してください。');
                 }
             },
             function (Validator $validator) use ($settings): void {
