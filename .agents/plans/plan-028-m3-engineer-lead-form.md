@@ -1,6 +1,6 @@
 # 登録フォームから入ったエンジニアに、担当者が気づいて初回連絡を記録できるようにする
 
-Status: todo
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `.env.example`・`app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/`・`app/Http/Requests/`・`app/Models/EngineerLead.php`・`app/Policies/EngineerLeadPolicy.php`・`app/Services/`・`app/View/`・`config/engineer_registration.php`・`database/factories/`・`database/migrations/`・`database/seeders/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Models/User.php`・`app/Policies/EngineerDataPolicy.php`・`app/Providers/`・`bootstrap/`・`composer.json`・`composer.lock`・`docs/architecture/`・`docs/requirements.md`・`package.json`・`package-lock.json`・`resources/views/client/`・`resources/views/engineer/`・`scripts/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Enums
 Milestone: M3
 Depends On: 009, 011, 017
 Approved: 2026-12-29 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -27,14 +27,14 @@ GitHub: 未同期
 
 - `AGENTS.md`、`docs/requirements.md`「3.3」「4.4」「5.3.1」「5.3.3」「6.5.4」「7.2」（フォームの項目、初回連絡、ダッシュボード、個人情報、モデルの属性）
 - `docs/architecture/access-control-and-roles.md`「4」「6.2」「6.4」「6.10」（見てよい人、応答、登録フォームの規則）
-- `docs/architecture/open-questions.md`「2.14」「2.14.1」（仮決め・受け入れる弱さ・判断待ち）
+- `docs/architecture/open-questions.md`「2.14」「7.25」（仮決め・受け入れる弱さ・決定）
 - `docs/architecture/data-model.md`「3.1」「4.3」「7.1」（見込みの責務、Enum の列の CHECK 制約）
 - `docs/architecture/ui-and-screen-design.md`「3.2」「4.2」（ダッシュボードに出す物）
 - `docs/architecture/hosting-and-operations-constraints.md`「2.3」「3.2」「3.4」（外部サービスと常駐なしで成り立たせる）
 - `docs/architecture/mvp-implementation-roadmap.md`「4.3」の M3 の分割案 7・11〜14
 - `docs/notes/legal-guardrails-for-outsourcing.md`「3.1」「3.4」（画面の用語と文）
 - ExecPlan 009・011・017・018・021 の `Outcomes & Retrospective`
-- 並行中の計画（`main` に未マージ）: ExecPlan 022〜027 のうち 023・026・027（同じファイルと規則に触れる所。`Interfaces and Dependencies`）
+- 並行中の計画: 023（実装中）と 026（未着手）。027 は完了して `main` に入った（同じファイルと規則に触れる所。`Interfaces and Dependencies`）
 
 ## Scope Boundary
 
@@ -52,13 +52,8 @@ GitHub: 未同期
 ## Open Questions Check
 
 - 2.14（`仮決め`）: このまま進め、画面ができたら人に確かめてもらう
-- 2.14.1（`未解決`）: 人の判断待ち。着手の了承と一緒に決める。受け入れ条件は、どれも推奨の案 A で書いた
-  1. 利用目的の文と、同意の取り方（B なら U2 の同意の条件を外す。C なら設定の項目が増える）
-  2. 見込みを消せる人（B なら U4 の権限の表が変わる。C なら U4 の削除をやめる）
-  3. 見込みの情報を持つ期間（A なら変わらない。B・C なら単位を足す）
-  4. メールの通知ができるまで、実際の受付に使ってよいか（A・B なら作る物は同じで、`docs/setup/` の案内だけが変わる。C なら計画を作り直す）
-
-決定を転記するとき（了承と同じ PR）: 2.14.1 を `解消済み` にし、`access-control-and-roles.md` 6.10 の「判断待ち」の文を直す。決めた利用目的の文を 6.10 に「利用目的の文」として書き、そこを正本にする（2.14.1 の文の案は、それまでの下書き）。推奨と違う案なら、6.10・2.14・`data-model.md` 3.1・ロードマップの 11〜14 と、上に書いた受け入れ条件も同じ PR で直す。`docs/architecture/` は実装の PR では `Excluded` のため。
+- 7.25（`解消済み`。元は 2.14.1）: 利用目的の文と必須の同意、消せる人（エージェントとオーナー）、持つ期間（手で消すだけ。リリースの前に決める）、実際の受付に使い始める時期（登録を知らせるメールの後）は、2026-12-29 にメンテナが決めた。どれも推奨の案 A で、受け入れ条件は変わらない。利用目的の文の正本は `access-control-and-roles.md`「6.10」
+- 7.26（`解消済み`）と 2.15（`仮決め`）: 本番は HTTPS を必須とする。登録フォームは、もともと本番では `https://` のときだけ開く条件なので変わらない
 
 ## Terminology Check
 
@@ -99,18 +94,46 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Progress
 
-- [ ] U1: 登録フォームで受け取る項目と同意の記録を持て、エージェントとオーナーが、見込みの内容とフォームの設定の状態を読める（フォームはまだ開かない）
-- [ ] U2: 導入者が開けた登録フォームから、迷惑な送信への備えのある形で、未ログインの人が登録できる
-- [ ] U3: ダッシュボードで初回連絡が未実施の人に気づき、担当者を決め、初回連絡を記録できる
-- [ ] U4: 重複の候補が分かり、要らない見込みを消せる
-- [ ] U5: 登録から初回連絡の記録までを、狭い画面のブラウザで通す
+- [x] U1: （2026-12-29 20:47 JST）登録フォームで受け取る項目と同意の記録を持て、エージェントとオーナーが、見込みの内容とフォームの設定の状態を読める（フォームはまだ開かない）。検証: `scripts/verify.sh` 全スイート通過（0308337、dirty: false）。レビュー: 1回で合格（修正必須0、推奨1。下の `Surprises & Discoveries` に書き、U2 で扱う）
+- [x] U2: （2026-12-29 22:12 JST）導入者が開けた登録フォームから、迷惑な送信への備えのある形で、未ログインの人が登録できる。検証: `scripts/verify.sh` 全スイート通過（bff30ac と a0c3008、どちらも dirty: false）。レビュー: 2回目で合格（1回目は bff30ac で修正必須1件〔埋め込みを拒否するヘッダーが無かった〕、a0c3008 で直した）
+- [x] U3: （2026-12-30 00:27 JST）ダッシュボードで初回連絡が未実施の人に気づき、担当者を決め、初回連絡を記録できる。検証: `scripts/verify.sh` 全スイート通過（c9c7163、dirty: false。`main` の取り込み 6a4b2ae を含む）。レビュー: 1回で合格（修正必須0、推奨1。今の担当者を選択肢に必ず含めることは U4 で入れる）
+- [x] U4: （2026-12-30 01:35 JST）重複の候補が分かり、要らない見込みを消せる。検証: `scripts/verify.sh` 全スイート通過（ef8e56f、dirty: false）。関連テストは MariaDB 10.6 でも通過。レビュー: 1回で合格（修正必須0、推奨2。ログの向きの弱さの説明は U5 で足し、もう1つは害が無いので変えない）
+- [x] U5: （2026-12-30 02:34 JST）登録から初回連絡の記録までを、狭い画面のブラウザで通す。検証: `scripts/verify.sh` 全スイート通過（e3797fd、dirty: false。`main` の取り込み bcd2009 を含む）。レビュー: 1回で合格（修正必須0、推奨1。同意の欄が見えることを先に見る検査を 33cebda で足した。33cebda はブラウザテスト2行だけで、PR の CI で確かめる）
 
 ## Surprises & Discoveries
 
-（実装中に書く）
+- Observation: テスト中は CSRF の検査が働かないので、フォームから印が抜けても、ブラウザの通しのテストは通る。通しのテストで、画面のフォームに印の欄があることを見る検査を足した。ほかの通しのテストに同じ穴があるかは見ていない。
+  Evidence: U5 で `@csrf` を外して確かめた（e3797fd）。
+- Observation: Pest の `not->toContain(a, b)` は、片方でも無ければ通る。漏れていないことを見るときは、1語ずつに分ける。
+  Evidence: U4 で、ログに氏名を足しても通ったことから分かった（ef8e56f で直した）。
+- Observation: `EngineerDataPolicy` の説明「削除は書かない」が、見込みエンジニアの削除と食い違った。`Excluded` なので、別の PR で直す。
+  Evidence: U4 の独立レビュー。
+- Observation: 招待中の見込みエンジニアは、「初回連絡が未実施の登録者」に出る。計画と設計書が除くと書いているのは、正式登録済みだけ。023 の招待が先に `main` へ入り、この組み合わせが生まれた。文のとおりに出し、外すかは人が画面を見て決める。
+  Evidence: U3 の実装役の報告、`tests/Feature/EngineerLeadContactTest.php`。
+- Observation: 空白の無い長い氏名で、詳細の見出しが横にはみ出していた。共通の部品 `page` の本文に折り返しを足したので、全画面に効く。
+  Evidence: ff44aa3、`tests/Browser/EngineerLeadListTest.php`。
+- Observation: Laravel の `env()` は、`TRUE`・`(true)` を `true` に、`null`・`empty`・`(false)` などを空や偽に読み替える。フォームを開く切り替えは、`TRUE` と `(true)` でも開き、`null` などは値の誤りと出さずに閉じる。U2 で、この扱いをテストで固定し、`docs/setup/` に書く。
+  Evidence: U1 の実装役の報告と独立レビュー（0308337）。
+- Observation: 本番で、CSRF の印の無い送信（画面を通さない送信）は、フォームの開閉によらず 419 になる。`[U2]` の「閉じていれば送信も 404」は、CSRF の検査を通った送信のこと。検査がコントローラーより先に動くためで、変えるには `Excluded` の `bootstrap/` か CSRF の検査に触れる。見込みは増えず、応答から開閉も分からないので、そのままにする。
+  Evidence: `tests/Feature/EngineerRegistrationTest.php`（a0c3008）と独立レビュー。
+- Observation: `SESSION_DRIVER=database` でセッションの保存に失敗すると、フレームワークの例外の文に、誤りで戻るときの入力が入りうる（コードを読んだ見立てで、試していない）。ログインなど今の画面にも共通で、この計画で生まれる弱さではない。既定は `file`。
+  Evidence: U2 の実装役の報告と独立レビュー（bff30ac）。
+- Observation: 実装役が計画を行の範囲で区切って読み、`[U2]` の最後の2行を読まずに「満たした」と報告した。以後は、`grep '^- \[Un\]'` で全行を取り出し、1行ずつの対応表を返す。
+  Evidence: U2 の1回目のレビュー。
 
 ## Decision Log
 
+- Decision: 消した記録のログは `warning` にし、削除のトランザクションの中で書く。招待中の見込みは、招待を取り消すまで消せない。確かめた後に見込みが消された招待は 404 にする。
+  Rationale: ログを残せなければ消さない側に倒す。招待を黙って一緒に消すと、渡したリンクが理由なく使えなくなる。404 にしないと、例外の文でメールアドレスがログに残る。
+  Alternatives: 確定の後にログを書く（消したのに記録が無いことがある）／招待も一緒に消す。
+  Date/Author: 2026-12-30 AI（U4）
+- Decision: 初回連絡の記録・修正・取り消しは、詳細とは別の画面で行う。ほかの人の記録と重なったときは、上書きせずに詳細へ戻し、今の値を見せる。
+  Rationale: 詳細に入力欄を並べると、見るだけの人が誤って変えやすい。送った値を残すと、今の記録と見分けにくい。
+  Alternatives: 詳細の中で直す／送った値を入力欄に残す。
+  Date/Author: 2026-12-30 AI（U3）
+- Decision: フォーム・受付の画面・429 の応答に、`no-store, private` を付ける。詳細の見出し「プロフィール」は、フォームと同じ「自由記述メモ」に変える。
+  Rationale: 誤りで戻った画面に、本人の入力が出る。見出しは要件 4.4.2 の語で、入力した欄と読む欄の名前をそろえる。
+  Date/Author: 2026-12-29 AI（U2）
 - Decision: ロードマップの分割案 7 を5つに分け、フォームと初回連絡だけを 028 にする。
   Rationale: 招待にもメールにも依存せず、登録に気づいて連絡するまでが1つの動く流れになる。
   Alternatives: フォームと一覧だけにする（未ログインの入口を開くのに、気づく手段が無い）。面談まで含める（状態と面談メモの見せ分けが加わり、単位が5つを超える）。
@@ -153,7 +176,20 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+2026-12-30 完了。導入者が開けた登録フォームから、未ログインの人が、使い道に同意して登録できる。エージェントとオーナーは、ダッシュボードで初回連絡が未実施の人に気づき、担当者を決め、初回連絡を記録できる。重複の候補が分かり、要らない見込みを消せる。受け入れ条件は、PR の CI を除いて満たした。CI は、この記録の時点では未確認で、マージの前に確かめる。
+
+残したこと:
+
+- 実際の受付に使うのは、登録と面談のメール（ロードマップ M3 の分割案 13）の後。持つ期間は、リリースの前に人が決める（`docs/architecture/open-questions.md` 7.25）
+- 招待中の人も、ダッシュボードの「初回連絡が未実施の登録者」に出る。外すかは、人が画面を見て決める
+- 21人目以降は、エンジニアの一覧に移っても、誰が未実施かは分からない
+- 登録フォームの URL の作り方と、本番が HTTPS かの判定が、登録リンクの `LinkIssuance` と二重になっている。共通にするのは別の作業
+- 本番相当の環境での、IP の見え方・HTTPS への転送は確かめていない（同 2.14 の「確かめ方」）
+
+学び:
+
+- 受け入れ条件は、行の範囲で切り出さず、印（`[Un]`）で全部を取り出して、1行ずつ対応を書く。U2 で、最後の2行を読み漏らした
+- 漏れていないことを見る検査は、わざと漏らして落ちることを確かめる。書き方しだいで、漏れていても通る
 
 ## Context and Orientation
 

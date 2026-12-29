@@ -3,9 +3,11 @@
 use App\Actions\AddWorkRecord;
 use App\Actions\SubmitWorkReport;
 use App\Enums\ContractPartyType;
+use App\Enums\FirstContactMethod;
 use App\Models\Client;
 use App\Models\Contract;
 use App\Models\Engineer;
+use App\Models\EngineerLead;
 use App\Models\WorkReport;
 use App\View\Notice;
 use Carbon\CarbonImmutable;
@@ -126,6 +128,8 @@ function startReviewJourney(): Contract
 {
     travelTo(CarbonImmutable::create(CarbonImmutable::now('Asia/Tokyo')->year + 1, 2, 15, 9, 0, 0, 'Asia/Tokyo'));
     seed([DevelopmentUserSeeder::class, DevelopmentEngineerSeeder::class, DevelopmentClientSeeder::class]);
+    // 開発用の見込みエンジニアは初回連絡を済ませておき、エージェントの入口に稼働報告だけが出る形にする（ExecPlan 028 U3）
+    EngineerLead::query()->update(['first_contacted_at' => CarbonImmutable::now(), 'first_contact_method' => FirstContactMethod::Email]);
     $contract = Contract::query()->where('contract_party_type', ContractPartyType::AgentEngineer)->whereDate('start_date', CarbonImmutable::today()->startOfMonth())->sole();
     app(AddWorkRecord::class)->handle(Engineer::query()->sole(), $contract->id, CarbonImmutable::yesterday(), '09:00', '12:00', CarbonImmutable::now());
 

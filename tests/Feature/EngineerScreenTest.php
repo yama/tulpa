@@ -237,8 +237,8 @@ test('[U7-1][U7-3] 一覧は、エンジニアを id の順に稼働とともに
     Contract::factory()->for($direct)->createOne(['contract_party_type' => 'client_engineer_direct', 'start_date' => '2027-01-01', 'end_date' => '2027-12-31']);
     Contract::factory()->for($direct)->createOne(['contract_party_type' => 'agent_engineer', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
 
-    $unlinked = EngineerLead::factory()->createOne(['name' => '見込み <b>一郎</b>', 'email' => 'lead1@example.com']);
-    $unlinked2 = EngineerLead::factory()->createOne(['name' => '見込み 二郎', 'email' => 'lead2@example.com']);
+    $unlinked = EngineerLead::factory()->createOne(['name' => '見込み <b>一郎</b>', 'email' => 'lead1@example.com', 'created_at' => '2027-01-05 10:00:00']);
+    $unlinked2 = EngineerLead::factory()->createOne(['name' => '見込み 二郎', 'email' => 'lead2@example.com', 'created_at' => '2027-01-06 09:05:00']);
     $linked = EngineerLead::factory()->createOne(['name' => '登録済み 三郎', 'email' => 'lead3@example.com']);
     Engineer::factory()->for($linked, 'engineerLead')->for(User::factory()->engineerRoleOnly()->state(['name' => '4人目 登録済み', 'email' => 'fourth@example.com']))->createOne();
     engineerScreenTravel('2027-06-15 12:00:00');
@@ -256,8 +256,8 @@ test('[U7-1][U7-3] 一覧は、エンジニアを id の順に稼働とともに
             ['4人目 登録済み', 'fourth@example.com', '未稼働'],
         ],
         [
-            ['見込み <b>一郎</b>', 'lead1@example.com'],
-            ['見込み 二郎', 'lead2@example.com'],
+            ['見込み <b>一郎</b>', 'lead1@example.com', '2027-01-05 10:00'],
+            ['見込み 二郎', 'lead2@example.com', '2027-01-06 09:05'],
         ],
     ])
         ->and($html)->not->toContain('<b>')
@@ -365,7 +365,7 @@ test('[U7-2] スキルシートの任意の欄が空なら「未登録」と出�
     get(route('agent.engineers.show', $engineer))->assertOk()->assertSeeInOrder(['スキル', 'Go', 'AIスキル', '未登録', '経験', '未登録']);
 });
 
-test('[U7-2] 見込みエンジニアの詳細に、氏名・メールアドレス・スキル・プロフィールが、エスケープされて出る', function (UserRole $role) {
+test('[U7-2] 見込みエンジニアの詳細に、氏名・メールアドレス・スキル・自由記述メモが、エスケープされて出る', function (UserRole $role) {
     $lead = EngineerLead::factory()->createOne([
         'name' => '見込み <b>"一郎"</b>',
         'email' => 'lead@example.com',
@@ -375,20 +375,20 @@ test('[U7-2] 見込みエンジニアの詳細に、氏名・メールアドレ�
     actingAs(engineerScreenViewer($role));
 
     $response = get(route('agent.engineers.leads.show', $lead))->assertOk()
-        ->assertSeeInOrder(['氏名', e('見込み <b>"一郎"</b>'), 'メールアドレス', 'lead@example.com', 'スキル', "TypeScript\nReact", 'プロフィール', e("1行目の紹介 & <b>強調</b>\n2行目の紹介")], false);
+        ->assertSeeInOrder(['氏名', e('見込み <b>"一郎"</b>'), 'メールアドレス', 'lead@example.com', 'スキル', "TypeScript\nReact", '自由記述メモ', e("1行目の紹介 & <b>強調</b>\n2行目の紹介")], false);
     $html = (string) $response->getContent();
 
     PageHeading::assertOne($html, '見込み <b>"一郎"</b>');
     expect($html)->not->toContain('<b>')
         ->and($html)->toContain('<title>'.e('見込み <b>"一郎"</b>').'</title>')
-        ->and(engineerScreenLinks($html))->toBe([route('agent.engineers.leads.invitations.create', $lead), route('agent.engineers.index')]);
+        ->and(engineerScreenLinks($html))->toBe([route('agent.engineers.leads.first-contact.edit', $lead), route('agent.engineers.leads.invitations.create', $lead), route('agent.engineers.leads.deletion.show', $lead), route('agent.engineers.index')]);
 })->with(ENGINEER_SCREEN_ROLES);
 
-test('[U7-2] 見込みエンジニアのスキルとプロフィールが空なら「未登録」と出る', function () {
+test('[U7-2] 見込みエンジニアのスキルと自由記述メモが空なら「未登録」と出る', function () {
     $lead = EngineerLead::factory()->createOne(['skills' => null, 'profile_text' => null]);
     actingAs(engineerScreenViewer());
 
-    get(route('agent.engineers.leads.show', $lead))->assertOk()->assertSeeInOrder(['スキル', '未登録', 'プロフィール', '未登録']);
+    get(route('agent.engineers.leads.show', $lead))->assertOk()->assertSeeInOrder(['スキル', '未登録', '自由記述メモ', '未登録']);
 });
 
 test('エンジニアに結ばれた見込みエンジニアの詳細も開ける（エンジニアの詳細のリンクの行き先）', function () {
