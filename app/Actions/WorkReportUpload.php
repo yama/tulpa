@@ -27,8 +27,10 @@ final readonly class WorkReportUpload
     /** Excel のブックの本体。Excel のほか、LibreOffice などの .xlsx もこの名前 */
     private const WORKBOOK = 'xl/workbook.xml';
 
-    /** ほかの種類の文書の本体（バイナリ形式の Excel・Word・PowerPoint） */
-    private const OTHER_BODIES = ['xl/workbook.bin', 'word/document.xml', 'ppt/presentation.xml'];
+    /** バイナリ形式の Excel（.xlsb）の本体と、Word・PowerPoint の部品を入れるディレクトリ（本体の名前は変えられるので、どの部品でも見る） */
+    private const BINARY_WORKBOOK = 'xl/workbook.bin';
+
+    private const OTHER_DOCUMENTS = ['word/', 'ppt/'];
 
     /** マクロの部品。VBA の本体と、Excel 4.0 のマクロのシートを入れるディレクトリ */
     private const VBA_PROJECT = 'xl/vbaProject.bin';
@@ -62,8 +64,8 @@ final readonly class WorkReportUpload
     /**
      * 中身が Excel のブックか。中の部品の名前で見分ける（fileinfo は、正しい Excel を見分けられないことがある。OfficePackage）。
      * クライアント担当者にそのまま渡すので、名前を .xlsx に変えたマクロ付きの Excel も見分ける（ExecPlan 025 U3）。中の部品を確かめられない Excel
-     * （壊れた・暗号化した zip）は、マクロが無いと言えないので、ブックとしない。ほかの種類の本体もあるものは、どちらが開くかが部品の名前だけでは
-     * 決まらないので、ブックとしない
+     * （壊れた・暗号化した zip）は、マクロが無いと言えないので、ブックとしない。ほかの種類の文書の部品もあるものは、どちらが開くかが
+     * 部品の名前だけでは決まらないので、ブックとしない
      *
      * @throws WorkReportFileMacroException マクロの部品がある
      */
@@ -71,7 +73,8 @@ final readonly class WorkReportUpload
     {
         $package = OfficePackage::read($file->getPathname());
 
-        if ($package === null || ! $package->has(self::WORKBOOK) || array_filter(self::OTHER_BODIES, $package->has(...)) !== []) {
+        if ($package === null || ! $package->has(self::WORKBOOK) || $package->has(self::BINARY_WORKBOOK)
+            || array_filter(self::OTHER_DOCUMENTS, $package->hasInside(...)) !== []) {
             return false;
         }
 

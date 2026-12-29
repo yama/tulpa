@@ -42,6 +42,12 @@ test('部品の名前が小文字で、区切りが逆の .xlsx も受け付け�
     expect(WorkReportUpload::check(WorkReportUploads::upload('報告.XLSX', detectionZip($names)))?->type)->toBe(WorkReportFileType::Xlsx);
 });
 
+test('部品の名前の先頭に区切りのある .xlsx も受け付ける', function () {
+    $names = ['/[Content_Types].xml', '/_rels/.rels', '/xl/workbook.xml', '/xl/worksheets/sheet1.xml'];
+
+    expect(WorkReportUpload::check(WorkReportUploads::upload('報告.xlsx', detectionZip($names)))?->type)->toBe(WorkReportFileType::Xlsx);
+});
+
 test('見分けにくい並びでも、マクロの部品があれば、マクロの誤りになる', function (array $names, string $macro) {
     /** @var list<string> $names */
     expect(fn () => WorkReportUpload::check(WorkReportUploads::upload('報告.xlsx', detectionZip([...$names, $macro]))))->toThrow(WorkReportFileMacroException::class);
@@ -59,6 +65,9 @@ test('Excel のブックでない zip は、名前が .xlsx でも受け付け�
     'ブックの本体と、バイナリ形式の Excel の本体が両方ある' => fn (): string => detectionZip(['[Content_Types].xml', '_rels/.rels', ...DETECTION_SHEETS, 'XL\\workbook.bin']),
     'ブックの本体と、Word の本体が両方ある' => fn (): string => detectionZip(['[Content_Types].xml', '_rels/.rels', ...DETECTION_SHEETS, 'word/document.xml']),
     'ブックの本体と、PowerPoint の本体が両方ある' => fn (): string => detectionZip(['[Content_Types].xml', '_rels/.rels', ...DETECTION_SHEETS, 'ppt/presentation.xml']),
+    'ブックの本体と、本体の名前を変えたマクロ付きの Word が両方ある' => fn (): string => detectionZip(['[Content_Types].xml', '_rels/.rels', ...DETECTION_SHEETS, 'word/document2.xml', 'word/vbaProject.bin']),
+    'ブックの本体と、区切りを重ねた Word の本体が両方ある' => fn (): string => detectionZip(['[Content_Types].xml', '_rels/.rels', ...DETECTION_SHEETS, 'word//document.xml']),
+    'ブックの本体と、本体の名前を変えた PowerPoint が両方ある' => fn (): string => detectionZip(['[Content_Types].xml', '_rels/.rels', ...DETECTION_SHEETS, 'ppt/presentation2.xml']),
     'zip の前に別の中身がある' => fn (): string => '<html></html>'.detectionZip(['[Content_Types].xml', ...DETECTION_SHEETS]),
     'zip の前に別の中身があり、目次の場所はずれに合わせてある' => function (): string {
         $zip = detectionZip(['[Content_Types].xml', ...DETECTION_SHEETS]);
