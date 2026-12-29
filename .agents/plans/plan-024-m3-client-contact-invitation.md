@@ -1,6 +1,6 @@
 # クライアント担当者を招待でき、交代した担当者を無効にできるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Auth/`・`app/Http/Middleware/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/ClientContactPolicy.php`・`app/Policies/InvitationPolicy.php`・`app/Policies/WorkReportPolicy.php`・`app/Providers/AppServiceProvider.php`・`app/View/`・`bootstrap/app.php`・`database/factories/`・`database/migrations/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Actions/CreateFirstOwner.php`・`app/Enums/UserRole.php`・`app/Http/Controllers/Client/`・`app/Http/Controllers/Engineer/`・`composer.json`・`composer.lock`・`config/`・`database/seeders/`・`docs/`・`package.json`・`package-lock.json`・`resources/views/client/`・`resources/views/engineer/`・`scripts/`・`tests/Feature/UserRoleTest.php`
@@ -27,7 +27,7 @@ GitHub: 未同期
 
 - `AGENTS.md`、`docs/requirements.md`「3.3」「3.4」「4.8.3」「6.5.3」「6.5.4」「7.2」（担当者の交代、招待、履歴の保持、`is_active`）
 - `docs/architecture/access-control-and-roles.md`「3」「4」とその補足「6.4」「6.6」〜「6.8」（権限、応答、認証、招待と無効化の規則）
-- `docs/architecture/open-questions.md`「2.3」「2.8」「2.10」「7.18」「7.20」
+- `docs/architecture/open-questions.md`「2.3」「2.8」「2.10」「2.15」「7.18」「7.20」「7.21」
 - `docs/architecture/data-model.md`「3.1」「5」「7.1」、`docs/architecture/hosting-and-operations-constraints.md`「3.2」「3.4」
 - `docs/architecture/mvp-implementation-roadmap.md`「4.3」の M3 の分割案 2・9
 - `docs/notes/legal-guardrails-for-outsourcing.md`「3」「4.1」（担当者に持たせない機能、画面の用語）
@@ -48,13 +48,9 @@ GitHub: 未同期
 
 ## Open Questions Check
 
-2.10 に、仮決めと人の判断待ちがある。仮決めはこのまま進め、画面ができたら人に確かめてもらう。判断待ちの3つは着手の了承と一緒に人が決める。受け入れ条件は推奨で書いた。別の答えで変わるのは次だけ:
-
-- 操作できるロール: Policy・ルートのロール・`[U1]` の権限の表・入口の出し分け。誰がしたかを残すなら、履歴の表と、U1〜U3 の受け入れ条件を足す
-- メール（要件 3.4 との食い違い）: 画面に出す形・表・登録と無効化の処理は、どの答えでも変わらない。024 でメールも送るなら、送信の単位を足し、`Scope` にメールの置き場所、`Depends On` に ExecPlan 026 を足し、外部への送信の止める条件を直してから了承を得る
-- 無効の人と未招待のまま残る人の、氏名とメールアドレスの保持: 消す操作を足すなら別の計画にする。この計画の作りは変わらない
-
-決まったら、了承を書く PR で、2.10 の判断待ちの項目を決定に書き換えて状態を `仮決め` にし、`access-control-and-roles.md`「3.1」「3.2」に担当者の招待と無効化を足し、「6.8」の判断待ちの文を直す（実装の PR では `docs/` を変えない）。
+- 2.10（`仮決め`）: このまま進め、画面ができたら人に確かめてもらう
+- 7.21（`解消済み`）: できる人はエージェントとオーナー、登録リンクは画面に出して渡す（メールは後の計画）、使わなくなった人の氏名とメールアドレスは消さない（期間はリリースの前に決める）。2026-12-29 にメンテナが決めた。どれも推奨の案で、受け入れ条件は変わらない
+- 2.15: 本番の `APP_URL` が `http://` のときの登録リンク。メンテナが 2026-12-29 に、エンジニアの登録リンクは止めると決めた。担当者の登録リンクも同じ画面と操作で出すので、同じく止める（設計書への反映と、エンジニアの分の直しは、別の PR）
 
 ## Terminology Check
 
@@ -62,7 +58,7 @@ GitHub: 未同期
 
 ## Design Priority
 
-`AGENTS.md` → `docs/requirements.md` → 上の設計書 → この ExecPlan。例外は、要件 3.4 の「メールで行い」だけ（2.10 の判断待ち）。
+`AGENTS.md` → `docs/requirements.md` → 上の設計書 → この ExecPlan。例外は、要件 3.4 の「メールで行い」だけ（7.21 の決定）。
 
 ## Autonomy and Stop Conditions
 
@@ -91,6 +87,7 @@ AI が決めてよいこと: 操作・コントローラー・Middleware の分�
 - 登録・再発行・取り消し・無効化が重なったとき、ロックの後に読み直しているか。ロックの順が操作ごとに違わないか
 - 担当者の招待がエンジニアの招待として登録される、またはその逆の経路が無いか。マイグレーションを戻した後も同じか
 - 登録リンクの元の値の扱いが、023 と同じか
+- 再発行と取り消しが、023 と同じく、招待そのもの（uuid）と版を見分けるか。無効化・取り消しの後に作り直された招待を、古い画面から操作できないか
 
 ## Progress
 
@@ -105,6 +102,10 @@ AI が決めてよいこと: 操作・コントローラー・Middleware の分�
 
 ## Decision Log
 
+- Decision: 着手のときに、`[U2]` の条件を2つ足す（招待そのものと版の見分け、`http://` の本番での拒否）。
+  Rationale: 1つ目は、023 の実装で、番号や版だけでは作り直された招待を古い画面から操作できると分かったため。2つ目は、メンテナが 2026-12-29 に「止める（推奨）」と答えたため（聞いた文は「本番の URL が http:// のとき、エンジニアの登録リンクも出さないようにする？」）。担当者の分は聞いておらず、同じ画面と操作なので AI がそろえた。どちらも厳しくする向きで、ほかの条件は変えない。
+  Alternatives: 担当者のリンクだけ出す（危険は同じなのに扱いが分かれる）。
+  Date/Author: 2026-12-29 AI（着手時）
 - Decision: 023 の招待の表に、種類と、招待する担当者の行を持たせる。担当者用の表は作らない。
   Rationale: メールアドレスの一意、期限、使えないリンクの画面、回数の制限を1か所で持てる。会社は担当者の行が持つので、招待には会社を重ねて持たない。
   Alternatives: 担当者用の表を別に作る（メールアドレスの一意を表をまたいで守れない）。招待に会社だけを持ち、登録のときに担当者の行を作る（招待中の人を担当者の一覧に出せず、招待中の無効化を表せない）。
@@ -202,6 +203,8 @@ AI が決めてよいこと: 操作・コントローラー・Middleware の分�
 - [U2] 登録が先に済んだ P を、開いたままの画面から再発行・取り消し・招待すると、理由が出て、`User` と担当者の行は変わらない。未招待の P への2つの招待が重なっても、招待は1件だけになる。招待の後に同じメールアドレスの `User` ができていたら、登録は使えないリンクの画面になり、再発行は拒否され、取り消しはできる
 - [U2] 担当者の招待を、エンジニアの招待の再発行・取り消しの操作に渡すと 404 になり、招待は変わらない。逆も同じ
 - [U2] 担当者の一覧は、担当者が増えても問い合わせの数が変わらず、`users` を全列で読まない
+- [U2] 再発行と取り消しは、画面を開いたときの招待と版にだけ効く。2人が同じ画面から続けて再発行すると、後の人には理由が出て、先に出たリンクで登録できる。取り消して招待し直した後に、前の画面から再発行・取り消しを送っても、新しい招待は変わらない。招待・再発行の応答の画面を再読み込みしても、招待・担当者の行・`User` は増えず、出たリンクは無効にならない
+- [U2] 本番で `APP_URL` が `http://` で始まるとき、担当者の招待・再発行・招待のし直しは、エンジニアの招待と同じ理由と直し方を出して断り、担当者の行も招待も変わらない。取り消しはできる。本番でなければ `http://` でも出る
 - [U3] 正常系の通し: P が登録し、E の2026年12月の報告を「合計を確かめてください」のコメントで差し戻した後、2027-02-10 10:00:00 にエージェントが P を無効にする。P の行は「無効」になる。ログイン中の P が `/client` を開くと `/login` へ移り、正しいパスワードでもログインできない。エージェントが有効に戻すと、同じパスワードでログインでき、前と同じ報告が見える
 - [U3] ログイン中に無効になった P の、`/`・一覧・自社の報告の詳細・存在しない報告の詳細・確認と差戻しの送信は、どれも `/login` へ移る。報告の状態と履歴は変わらない。P のセッションは捨てられ、有効に戻しても、そのセッションではログイン中にならない。`/login` を開いたときに、転送が繰り返されない
 - [U3] 無効の P のログインは、パスワードが正しくても、間違ったパスワードや未登録のメールアドレスと同じ文・同じ状態になり、失敗として数える。5回で1分待たされる
