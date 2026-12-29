@@ -6,7 +6,7 @@ use Illuminate\Http\UploadedFile;
 use RuntimeException;
 
 /**
- * 現場指定のファイルのテストで送るファイル（ExecPlan 022 U1）。中身はテストの中で組み、実際の現場の様式も、PHP の zip の拡張機能も使わない。
+ * 現場指定のファイルのテストで送るファイル（ExecPlan 022）。中身はテストの中で組み、実際の現場の様式も、PHP の zip の拡張機能も使わない。
  *
  * UploadedFile::fake() は使わない。種類を名前から答えるので、中身を見る検査（App\Actions\WorkReportUpload）が、確かめないまま通ってしまう
  */
@@ -55,6 +55,30 @@ final class WorkReportUploads
         ];
 
         return self::zip($types === self::TYPES_FIRST ? [...$contentTypes, ...$parts] : [...$parts, ...$contentTypes]);
+    }
+
+    /**
+     * Word（.docx）の中身
+     */
+    public static function docx(): string
+    {
+        return self::zip([
+            '[Content_Types].xml' => '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+            '_rels/.rels' => '<Relationships/>',
+            'word/document.xml' => '<document/>',
+        ]);
+    }
+
+    /**
+     * OLE の入れ物。パスワード付きの Excel と、古い形式の Excel（.xls）は、この形になる。最初の512バイトに、版・区画の大きさ・表の場所が並ぶ
+     */
+    public static function ole(): string
+    {
+        $header = "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1".str_repeat("\0", 16)
+            .pack('vvvvv', 0x3E, 3, 0xFFFE, 9, 6).str_repeat("\0", 10)
+            .pack('VVVVVVVV', 1, 1, 0, 4096, 0xFFFFFFFE, 0, 0xFFFFFFFE, 0);
+
+        return str_pad(str_pad($header, 512, "\xFF"), 1536, "\0");
     }
 
     /**

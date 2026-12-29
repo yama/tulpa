@@ -3,13 +3,16 @@
 namespace App\Actions;
 
 use App\Exceptions\WorkRecordRuleViolationException;
+use App\Exceptions\WorkReportFileNotStoredException;
 use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\WorkRecord;
 use App\Models\WorkReport;
+use App\Models\WorkReportFile;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -23,7 +26,7 @@ use Throwable;
  * 4. 画面を開いた時点の記録と報告（SubmitWorkReport::openedKey()）と違う
  *
  * 合計が稼働記録の和と違っても止めない。ファイルは、検査を通った後に、行を書く前に保存する。行を書けなければ消すので、残りうるのは、
- * 途中で止まったときの、どの行からも指されないファイルだけ（hosting-and-operations-constraints.md「3.3」）。ロックの扱いは WorkReportRules
+ * 途中で止まったときと確定（COMMIT）に失敗したときの、どの行からも指されないファイルだけ（hosting-and-operations-constraints.md「3.3」）。ロックの扱いは WorkReportRules
  */
 final class SubmitWorkReportWithFile
 {
@@ -39,37 +42,50 @@ final class SubmitWorkReportWithFile
      * @param  CarbonImmutable  $now  呼ぶ側が受け付けた時点で1回だけ求めた今の時刻
      *
      * @throws WorkRecordRuleViolationException 規則に反した
+     * @throws WorkReportFileNotStoredException ファイルを保存できなかった
      */
     public function handle(Engineer $engineer, int $contractId, CarbonImmutable $month, WorkReportUpload $upload, int $minutes, string $openedKey, CarbonImmutable $now): WorkReport
     {
-        return DB::transaction(function () use ($engineer, $contractId, $month, $upload, $minutes, $openedKey, $now): WorkReport {
-            $contract = WorkRecordRules::lockAndLoadOwnContract($engineer, $contractId);
-            $records = SubmitWorkReport::records($contract->id, $month);
-            $report = SubmitWorkReport::report($contract->id, $month);
-            $rejection = self::rejection($contract, $month, $report, $records, WorkRecordRules::dayAndMinute($now)[0]);
+        /** @var WorkReportFile|null $file 保存した後に、まだ消していないもの */
+        $file = null;
 
-            if ($rejection !== null) {
-                throw new WorkRecordRuleViolationException($rejection);
+        try {
+            return DB::transaction(function () use ($engineer, $contractId, $month, $upload, $minutes, $openedKey, $now, &$file): WorkReport {
+                $contract = WorkRecordRules::lockAndLoadOwnContract($engineer, $contractId);
+                $records = SubmitWorkReport::records($contract->id, $month);
+                $report = SubmitWorkReport::report($contract->id, $month);
+                $rejection = self::rejection($contract, $month, $report, $records, WorkRecordRules::dayAndMinute($now)[0]);
+
+                if ($rejection !== null) {
+                    throw new WorkRecordRuleViolationException($rejection);
+                }
+
+                if ($minutes < 1 || $minutes > self::maxHours($month) * 60) {
+                    throw new WorkRecordRuleViolationException('報告の合計は、0時間1分から'.self::maxHours($month).'時間0分までで入れてください。');
+                }
+
+                SubmitWorkReport::assertOpened($openedKey, $records, $report);
+                $file = $upload->store();
+
+                try {
+                    $file->save();
+
+                    return WorkReportRules::saveSubmission($report, $contract, $month, $minutes, $file, $engineer, $now);
+                } catch (Throwable $exception) {
+                    WorkReportUpload::discard($file);
+                    $file = null;
+
+                    throw $exception;
+                }
+            });
+        } catch (Throwable $exception) {
+            // ここにファイルが残っているのは、行を書き終えて、確定（COMMIT）の所で失敗したとき。DB の側では確定していることがあるので消さず、場所だけを残す
+            if ($file !== null) {
+                Log::error('稼働報告の確定に失敗した。このファイルを指す行が無ければ、ファイルは消してよい', ['path' => $file->path]);
             }
 
-            if ($minutes < 1 || $minutes > self::maxHours($month) * 60) {
-                throw new WorkRecordRuleViolationException('報告の合計は、0時間1分から'.self::maxHours($month).'時間0分までで入れてください。');
-            }
-
-            SubmitWorkReport::assertOpened($openedKey, $records, $report);
-            $file = $upload->store();
-
-            // トランザクションの中で消す。確定（COMMIT）の失敗は、DB の側では確定していることがあるので、ファイルを消さない
-            try {
-                $file->save();
-
-                return WorkReportRules::saveSubmission($report, $contract, $month, $minutes, $file, $engineer, $now);
-            } catch (Throwable $exception) {
-                WorkReportUpload::discard($file);
-
-                throw $exception;
-            }
-        });
+            throw $exception;
+        }
     }
 
     /**

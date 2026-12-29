@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Engineer;
 
 use App\Actions\SubmitWorkReport;
 use App\Actions\SubmitWorkReportWithFile;
+use App\Actions\WorkReportFileLimit;
 use App\Exceptions\WorkRecordRuleViolationException;
+use App\Exceptions\WorkReportFileNotStoredException;
 use App\Http\Requests\WorkReportFileRequest;
 use App\Models\WorkReport;
 use App\View\Notice;
@@ -44,7 +46,7 @@ final class WorkReportFileController extends WorkRecordController
         ]);
     }
 
-    public function create(Request $request, string $contract, string $month): View
+    public function create(Request $request, WorkReportFileLimit $limit, string $contract, string $month): View
     {
         $target = self::monthOf($month);
         // 記録と報告を同じ時点で読む（WorkReportController::show と同じ理由）
@@ -61,6 +63,7 @@ final class WorkReportFileController extends WorkRecordController
             'month' => $target,
             'records' => $records,
             'rejection' => SubmitWorkReportWithFile::rejection($model, $target, $report, $records, CarbonImmutable::today()),
+            'limit' => $limit->label(),
             'openedKey' => is_string($opened) ? $opened : SubmitWorkReport::openedKey($records, $report),
         ]);
     }
@@ -74,7 +77,7 @@ final class WorkReportFileController extends WorkRecordController
 
         try {
             $submit->handle($engineer, $request->contract()->id, $month, $request->upload(), $request->totalMinutes(), $request->openedKey(), $now);
-        } catch (WorkRecordRuleViolationException $exception) {
+        } catch (WorkRecordRuleViolationException|WorkReportFileNotStoredException $exception) {
             // 移り先は今の内容の画面なので、画面を開いた時点の値は戻さない（戻すと、開き直しても拒否され続ける）
             return redirect()->route('engineer.contracts.work-report-files.create', $parameters)
                 ->withInput($request->safe()->only(['hours', 'minutes']))

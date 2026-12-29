@@ -3,16 +3,17 @@
 namespace App\Http\Requests;
 
 use App\Actions\SubmitWorkReportWithFile;
+use App\Actions\WorkReportFileLimit;
 use App\Actions\WorkReportUpload;
 use App\Models\Contract;
 use App\Models\WorkReport;
-use App\Models\WorkReportFile;
 use App\View\WorkRecordDisplay;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use LogicException;
 
@@ -29,7 +30,7 @@ final class WorkReportFileRequest extends FormRequest
     public const OPENED_KEY = 'opened_records';
 
     /** 受け付けない種類のときの文 */
-    public const UNSUPPORTED = '受け付けるのは、PDF（.pdf）と Excel（.xlsx）だけです。Excel のパスワードは外してください。';
+    public const UNSUPPORTED = '受け付けるのは、PDF（.pdf）と Excel（.xlsx）だけです。Excel のパスワードは外してください。Excel（.xlsx）なのに受け付けられないときは、Excel で開いて保存し直すか、PDF にしてください。';
 
     private ?Contract $contract = null;
 
@@ -82,7 +83,14 @@ final class WorkReportFileRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'file' => ['bail', 'required', 'file', 'max:'.WorkReportFile::MAX_KILOBYTES, function (string $attribute, mixed $value, Closure $fail): void {
+            'file' => ['bail', 'required', 'file', 'max:'.app(WorkReportFileLimit::class)->kilobytes, function (string $attribute, mixed $value, Closure $fail): void {
+                // ほかの名前の欄に付けたファイルも数える
+                if (count(Arr::flatten($this->allFiles())) !== 1) {
+                    $fail($this->oneFile());
+
+                    return;
+                }
+
                 $this->upload = $value instanceof UploadedFile ? WorkReportUpload::check($value) : null;
 
                 if ($this->upload === null) {
@@ -125,7 +133,7 @@ final class WorkReportFileRequest extends FormRequest
      */
     public function messages(): array
     {
-        $size = '1つ '.intdiv(WorkReportFile::MAX_KILOBYTES, 1024).'MB までのファイルを1つ選んでください。';
+        $size = $this->oneFile();
 
         return [
             'file.required' => ':attributeを選んでください。',
@@ -133,6 +141,14 @@ final class WorkReportFileRequest extends FormRequest
             'file.uploaded' => ':attributeを受け取れませんでした。'.$size,
             'file.max' => ':attributeが大きすぎます。'.$size,
         ];
+    }
+
+    /**
+     * 数と、実際に送れる大きさの上限の文
+     */
+    private function oneFile(): string
+    {
+        return '1つ '.app(WorkReportFileLimit::class)->label().' までのファイルを1つ選んでください。';
     }
 
     /**

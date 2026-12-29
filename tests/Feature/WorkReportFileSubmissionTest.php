@@ -6,9 +6,11 @@ use App\Actions\CorrectContract;
 use App\Actions\EndContractEarly;
 use App\Actions\SubmitWorkReport;
 use App\Actions\SubmitWorkReportWithFile;
+use App\Actions\WorkReportFileLimit;
 use App\Enums\ContractPartyType;
 use App\Enums\WorkReportStatus;
 use App\Exceptions\ContractRuleViolationException;
+use App\Exceptions\WorkReportFileNotStoredException;
 use App\Http\Requests\WorkReportFileRequest;
 use App\Models\Client;
 use App\Models\ClientContact;
@@ -28,12 +30,14 @@ use Illuminate\Database\QueryException;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use League\Flysystem\UnableToRetrieveMetadata;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\NarrowSelect;
 use Tests\Support\PageHeading;
@@ -46,9 +50,10 @@ use function Pest\Laravel\post;
 use function Pest\Laravel\put;
 use function Pest\Laravel\travelTo;
 use function Pest\Laravel\withoutExceptionHandling;
+use function Pest\Laravel\withServerVariables;
 
-// 現場指定のファイルと、手で入れた合計での稼働報告の提出（ExecPlan 022 U1。work-record-and-report-design.md「7」、open-questions.md「2.7」、
-// hosting-and-operations-constraints.md「3.3」）。テストの名前の先頭の [U1-n] は、ExecPlan の受け入れ条件の [U1] の n 行目。
+// 現場指定のファイルと、手で入れた合計での稼働報告の提出（ExecPlan 022 U1・U2。work-record-and-report-design.md「7」、open-questions.md「2.7」、
+// hosting-and-operations-constraints.md「3.3」）。テストの名前の先頭の [U1-n]・[U2-n] は、ExecPlan の受け入れ条件の [U1]・[U2] の n 行目。
 // マイグレーションの適用と取り消しは MigrationRollbackTest、種類の列の制約は EnumCheckGateTest と EnumCheckConstraintTest が見る。
 // 「今」は断らなければ2027年2月10日（水）10時0分（日本時間）。エンジニア E に、別の案件の agent_engineer の契約 A と C（1月1日〜4月30日）があり、
 // A の1月の記録は28日の 9:00〜17:30 と29日の 9:00〜12:00（和は690分）。C に記録は無い。クライアント担当者 P は、A と C の案件の会社
@@ -705,16 +710,213 @@ test('差し戻された月を稼働記録の和で出し直すと、報告は�
         ->and(array_slice(array_keys(fileReportItems(fileReportHtml(fileReportShowUrl($a)))), 0, 5))->toBe(['案件', 'クライアント', '状態', '月の合計', '提出日時']);
 });
 
-test('保存が失敗を戻り値で返したら、成功と扱わず、報告もファイルの行も作らない', function () {
+/** 誤りで戻った入力の画面が、ファイルの欄の説明に出す文 */
+const FILE_REPORT_RESELECT = '選んだファイルは残っていません。もう一度選んでください。';
+
+/**
+ * 入力の画面へ戻り、合計（40時間0分）は欄に残り、ファイルを選び直すことが出て、報告も保存されたファイルも無い
+ *
+ * @param  list<string>  $errors
+ */
+function assertFileReportReturned(string $html, array $errors): void
+{
+    expect(fileReportErrors($html))->toBe($errors)
+        ->and(fileReportTexts($html, '//input[@name="hours"]/@value'))->toBe(['40'])
+        ->and(fileReportTexts($html, '//input[@name="minutes"]/@value'))->toBe(['0'])
+        ->and(fileReportTexts($html, '//*[@id="hint-file"]')[0] ?? '')->toContain(FILE_REPORT_RESELECT)
+        ->and(fileReportTexts($html, '//*[@role="'.Notice::ROLE.'"]'))->toBe([])
+        ->and(fileReportCountsWithoutDisk())->toBe([0, 0, 0]);
+}
+
+test('[U2-1] 紛らわしいファイルは、PDF と申告しても拒否され、受け付ける種類・パスワード・直し方を伝える', function (string $name, string $content) {
+    [, , $c] = fileReportWorld();
+
+    assertFileReportReturned(fileReportSend($c, input: ['file' => WorkReportUploads::upload($name, $content, 'application/pdf')]), [WorkReportFileRequest::UNSUPPORTED]);
+    expect(fileReportStored())->toBe([])
+        ->and(WorkReportFileRequest::UNSUPPORTED)->toContain('PDF（.pdf）と Excel（.xlsx）だけ')->toContain('パスワードは外して')->toContain('Excel で開いて保存し直すか、PDF に');
+})->with([
+    'Word を .xlsx に変えた' => ['報告.xlsx', WorkReportUploads::docx()],
+    'ただの zip を .xlsx に変えた' => ['報告.xlsx', WorkReportUploads::zip(['a.txt' => '報告'])],
+    'パスワード付きの Excel の形（OLE）を .xlsx に変えた' => ['報告.xlsx', WorkReportUploads::ole()],
+    '.xls' => ['報告.xls', WorkReportUploads::ole()],
+    '中身が .xlsx の .xls' => ['報告.xls', WorkReportUploads::xlsx()],
+    '.xlsm' => ['報告.xlsm', WorkReportUploads::xlsx()],
+    '.csv' => ['報告.csv', "日付,時間\n2027-01-28,8\n"],
+    '拡張子の無い PDF' => ['報告', WorkReportUploads::pdf()],
+    '.pdf の後に別の拡張子' => ['報告.pdf.exe', WorkReportUploads::pdf()],
+    '空の .pdf' => ['報告.pdf', ''],
+    '空の .xlsx' => ['報告.xlsx', ''],
+]);
+
+test('[U2-1] 紛らわしいファイルの中身は、狙った種類と判定されている', function (string $content, string $mimeType) {
+    expect(WorkReportUploads::upload('x', $content)->getMimeType())->toBe($mimeType);
+})->with([
+    'Word' => [WorkReportUploads::docx(), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    'zip' => [WorkReportUploads::zip(['a.txt' => '報告']), 'application/zip'],
+    'OLE' => [WorkReportUploads::ole(), 'application/x-ole-storage'],
+]);
+
+test('[U2-2] 5242880 バイトちょうどの PDF を受け付ける', function () {
+    [, , $c] = fileReportWorld();
+
+    expect(fileReportErrors(fileReportSend($c, input: ['file' => WorkReportUploads::upload('報告.pdf', WorkReportUploads::pdf(5242880))])))->toBe([])
+        ->and(WorkReportFile::query()->sole()->size)->toBe(5242880)
+        ->and(fileReportCounts())->toBe([1, 1, 1, 1]);
+});
+
+test('[U2-2] 2つ以上のファイルを送ると拒否する', function (string $field) {
+    [, , $c] = fileReportWorld();
+
+    assertFileReportReturned(fileReportSend($c, input: [$field => [WorkReportUploads::upload('1.pdf', WorkReportUploads::pdf()), WorkReportUploads::upload('2.pdf', WorkReportUploads::pdf())]]), ['1つ 5MB までのファイルを1つ選んでください。']);
+    expect(fileReportStored())->toBe([]);
+})->with([
+    '同じ欄に2つ' => ['file'],
+    'ほかの名前の欄にも' => ['other'],
+]);
+
+test('[U2-2] 実際に送れる上限は、5MB・upload_max_filesize・post_max_size からほかの項目の分を引いた値のうち、いちばん小さいもの', function (string $upload, string $post, int $kilobytes, string $label) {
+    $limit = new WorkReportFileLimit($upload, $post);
+
+    expect([$limit->kilobytes, $limit->label()])->toBe([$kilobytes, $label]);
+})->with([
+    'PHP の既定' => ['2M', '8M', 2048, '2MB'],
+    'どちらも大きい' => ['100M', '100M', 5120, '5MB'],
+    'post_max_size が無制限' => ['10M', '0', 5120, '5MB'],
+    'どちらも無制限' => ['0', '0', 5120, '5MB'],
+    'post_max_size が 5MB' => ['10M', '5M', 5104, '4.9MB'],
+    'post_max_size が upload_max_filesize と同じ' => ['2M', '2M', 2032, '1.9MB'],
+    'バイトの数' => ['1572864', '8M', 1536, '1.5MB'],
+    '1MB に満たない' => ['512K', '1G', 512, '512KB'],
+    '本文の分も無い' => ['2M', '8K', 0, '0KB'],
+]);
+
+test('[U2-2] 渡さなければ、動いている PHP の設定で決める', function () {
+    expect(new WorkReportFileLimit)->toEqual(new WorkReportFileLimit((string) ini_get('upload_max_filesize'), (string) ini_get('post_max_size')));
+});
+
+test('[U2-2] PHP の上限が Tulpa より小さければ、入力の画面・検査・誤りの文・413 の画面が、同じその上限を使う', function () {
+    [, , $c] = fileReportWorld();
+    app()->instance(WorkReportFileLimit::class, new WorkReportFileLimit('2M', '8M'));
+
+    expect(fileReportTexts(fileReportHtml(fileReportUrl($c)), '//*[@id="hint-file"]'))->toBe(['PDF（.pdf）か Excel（.xlsx）を1つ。2MB まで。']);
+    // PHP が受け取らなかった印（中身は無い）と、PHP の設定と違って届いてしまった、上限を超えるファイル
+    $html = fileReportSend($c, input: ['file' => new UploadedFile('', '報告.pdf', null, UPLOAD_ERR_INI_SIZE, true)]);
+    assertFileReportReturned($html, ['現場指定のファイルを受け取れませんでした。1つ 2MB までのファイルを1つ選んでください。']);
+    $html = fileReportSend($c, input: ['file' => WorkReportUploads::upload('報告.pdf', WorkReportUploads::pdf(2097153))]);
+    assertFileReportReturned($html, ['現場指定のファイルが大きすぎます。1つ 2MB までのファイルを1つ選んでください。']);
+    expect(fileReportStored())->toBe([]);
+    withServerVariables(['CONTENT_LENGTH' => (string) PHP_INT_MAX])->post(fileReportUrl($c))->assertStatus(413)->assertSee('1つ 2MB までの');
+    withServerVariables([]);
+
+    expect(fileReportErrors(fileReportSend($c, input: ['file' => WorkReportUploads::upload('報告.pdf', WorkReportUploads::pdf(2097152))])))->toBe([]);
+});
+
+test('[U2-2] post_max_size が 5MB のとき、受け付ける上限のファイルに、画面のほかの項目と長い名前を足した本文が、5MB に収まる', function () {
+    [, , $c] = fileReportWorld();
+    $limit = new WorkReportFileLimit('10M', '5M');
+    app()->instance(WorkReportFileLimit::class, $limit);
+    $html = fileReportHtml(fileReportUrl($c));
+    expect(fileReportTexts($html, '//*[@id="hint-file"]'))->toBe(['PDF（.pdf）か Excel（.xlsx）を1つ。4.9MB まで。'])
+        ->and($limit->kilobytes)->toBeGreaterThanOrEqual((int) ceil(4.9 * 1024));
+
+    // ブラウザが送る本文を組む。区切りは RFC 2046 の最長（70文字）、名前は255文字の日本語
+    $boundary = str_repeat('b', 70);
+    $names = fileReportTexts($html, '//form//input/@name');
+    expect($names)->toBe(['_token', 'opened_records', 'file', 'hours', 'minutes']);
+    $body = '';
+    foreach ($names as $name) {
+        $value = $name === 'file' ? str_repeat('x', $limit->kilobytes * 1024) : (fileReportTexts($html, '//input[@name="'.$name.'"]/@value')[0] ?? '');
+        $file = $name === 'file' ? '; filename="'.str_repeat('長', 250).".xlsx\"\r\nContent-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : '';
+        $body .= "--{$boundary}\r\nContent-Disposition: form-data; name=\"{$name}\"{$file}\r\n\r\n".($value === '' ? '1000' : $value)."\r\n";
+    }
+    expect(strlen($body."--{$boundary}--\r\n"))->toBeLessThanOrEqual(5 * 1024 * 1024);
+});
+
+test('[U2-3] post_max_size を超える長さを申告した送信は、413 で、大きさのこと・戻り方・合計も入れ直すことを伝える画面になり、何も増えない', function () {
+    config(['app.debug' => false]);
+    [, , $c] = fileReportWorld();
+
+    $response = withServerVariables(['CONTENT_LENGTH' => (string) PHP_INT_MAX])->post(fileReportUrl($c), fileReportInput($c));
+
+    $response->assertStatus(413);
+    $html = (string) $response->getContent();
+    PageHeading::assertOne($html, '送った内容が大きすぎます');
+    expect(fileReportTexts($html, '//p'))->toBe([
+        'ファイルが大きすぎて、受け取れませんでした。何も保存していません。',
+        'ブラウザの「戻る」で前の画面へ戻り、1つ 5MB までのファイルを選び直してください。稼働報告の合計など、ほかの欄も入れ直してください。',
+        '最初の画面へ戻る',
+    ])->and($html)->not->toContain('POST data')
+        ->and(fileReportCounts())->toBe([0, 0, 0, 0]);
+});
+
+test('[U2-4] ファイルが正しくても、合計の誤りと規則の誤りで戻った画面は、ファイルを選び直すことを伝える。最初に開いた画面では伝えない', function () {
+    [, , $c] = fileReportWorld();
+    $hint = fn (string $html): string => fileReportTexts($html, '//*[@id="hint-file"]')[0] ?? '';
+
+    expect($hint(fileReportHtml(fileReportUrl($c))))->not->toContain(FILE_REPORT_RESELECT)
+        ->and($hint(fileReportSend($c, input: ['minutes' => '60'])))->toContain(FILE_REPORT_RESELECT)
+        ->and($hint(fileReportSend($c, input: ['opened_records' => 'x'])))->toContain(FILE_REPORT_RESELECT);
+});
+
+test('[U2-5] ファイルを保存できなければ、入力の画面へ戻って伝え、報告もファイルの行も書きかけのファイルも残らず、ログには場所と大きさだけを残す', function (bool $written, ?int $size, bool $deletes) {
     [, , $c] = fileReportWorld();
     $input = fileReportInput($c);
+    // 本物の置き場所に、書きかけを置く
+    $real = Storage::disk(WorkReportFile::DISK);
     $disk = Mockery::mock(FilesystemAdapter::class);
-    $disk->shouldReceive('putFileAs')->once()->andReturn(false);
+    $paths = [];
+    $disk->shouldReceive('putFileAs')->once()->andReturnUsing(function (string $directory, UploadedFile $file, string $name) use ($real, $written, &$paths): string|false {
+        $real->put($paths[] = $directory.'/'.$name, '%PDF');
+
+        return $written ? $directory.'/'.$name : false;
+    });
+    $disk->shouldReceive('size')->andReturnUsing(fn (string $path): int => $size ?? throw UnableToRetrieveMetadata::fileSize($path));
+    $disk->shouldReceive('delete')->once()->andReturnUsing(fn (string $path): bool => $deletes && $real->delete($path));
     Storage::set(WorkReportFile::DISK, $disk);
+    $logs = [];
+    Log::listen(function (MessageLogged $log) use (&$logs): void {
+        $logs[] = [$log->message, $log->context];
+    });
+
+    $html = (string) followingRedirects()->post(fileReportUrl($c), $input)->assertOk()->getContent();
+
+    assertFileReportReturned($html, [(new WorkReportFileNotStoredException)->getMessage()]);
+    $path = $paths[0] ?? '';
+    expect($real->allFiles())->toBe($deletes ? [] : [$path])
+        ->and($logs)->toBe([
+            ['現場指定のファイルを保存できなかった', ['path' => $path, 'size' => strlen(WorkReportUploads::pdf()), 'stored_size' => $written ? $size : null]],
+            ...($deletes ? [] : [['提出できなかった稼働報告のファイルを消せなかった', ['path' => $path]]]),
+        ]);
+})->with([
+    'false が返る' => [false, 4, true],
+    'false が返り、書きかけも消せない' => [false, 4, false],
+    '保存された大きさが小さい' => [true, 4, true],
+    '保存された大きさが0' => [true, 0, true],
+    '保存された大きさを読めない' => [true, null, true],
+]);
+
+test('[U2-5] 置き場所のディレクトリを作れないときも、入力の画面へ戻って伝える', function () {
+    [, , $c] = fileReportWorld();
+    // 同じ名前のファイルがあると、ディレクトリを作れない（権限で止める形は、root で動く環境では効かない）
+    Storage::disk(WorkReportFile::DISK)->put(WorkReportFile::DIRECTORY, 'x');
+
+    assertFileReportReturned(fileReportSend($c), [(new WorkReportFileNotStoredException)->getMessage()]);
+    expect(fileReportStored())->toBe([WorkReportFile::DIRECTORY]);
+});
+
+test('[U2-5] 行を書き終えた後の確定で失敗したら、確定していることがあるのでファイルを消さず、元の失敗を隠さずに、場所だけをログに残す', function () {
+    [, , $c] = fileReportWorld();
+    // テストのトランザクションの中では COMMIT が走らないので、確定の直後に呼ばれる処理で失敗させる（操作から見れば、同じ所で例外が出る）
+    WorkReportFile::created(fn () => DB::afterCommit(fn () => throw new RuntimeException('確定できない')));
+    $logs = [];
+    Log::listen(function (MessageLogged $log) use (&$logs): void {
+        $logs[] = $log->context;
+    });
     withoutExceptionHandling();
 
-    expect(fn () => post(fileReportUrl($c), $input))->toThrow(RuntimeException::class, '保存できなかった')
-        ->and(array_slice(fileReportCountsWithoutDisk(), 0, 3))->toBe([0, 0, 0]);
+    expect(fn () => post(fileReportUrl($c), fileReportInput($c)))->toThrow(RuntimeException::class, '確定できない')
+        ->and(fileReportStored())->toHaveCount(1)
+        ->and($logs)->toBe([['path' => fileReportStored()[0] ?? '']]);
 });
 
 /**
@@ -727,15 +929,22 @@ function fileReportCountsWithoutDisk(): array
     return [DB::table('work_reports')->count(), DB::table('work_report_events')->count(), DB::table('work_report_files')->count()];
 }
 
-test('保存した後に履歴を書けなければ、報告は残らず、保存したファイルも消える。消せなければ、元の失敗を隠さずに場所をログに残す', function (bool $deletes) {
+test('[U2-5] 保存した後に履歴を書けなければ、報告は残らず、保存したファイルも消える。消せなければ、元の失敗を隠さずに場所をログに残す', function (bool $deletes) {
     [, , $c] = fileReportWorld();
     $input = fileReportInput($c);
     if (! $deletes) {
         $disk = Mockery::mock(FilesystemAdapter::class);
-        $disk->shouldReceive('putFileAs')->once()->andReturn('work-report-files/x.pdf');
-        $disk->shouldReceive('delete')->once()->with('work-report-files/x.pdf')->andReturn(false);
+        $disk->shouldReceive('putFileAs')->once()->andReturn('x');
+        $disk->shouldReceive('size')->once()->andReturn(strlen(WorkReportUploads::pdf()));
+        $disk->shouldReceive('delete')->once()->with(Mockery::on(function (string $path) use (&$deleted): bool {
+            $deleted = $path;
+
+            return true;
+        }))->andReturn(false);
         Storage::set(WorkReportFile::DISK, $disk);
-        Log::shouldReceive('error')->once()->with(Mockery::type('string'), ['path' => 'work-report-files/x.pdf']);
+        Log::shouldReceive('error')->once()->with(Mockery::type('string'), Mockery::on(function (array $context) use (&$deleted): bool {
+            return $context === ['path' => $deleted];
+        }));
     }
     DB::beforeExecuting(function (string $sql): void {
         if (str_starts_with($sql, 'insert into `work_report_events`')) {

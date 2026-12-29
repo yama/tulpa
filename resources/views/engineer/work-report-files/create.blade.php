@@ -1,11 +1,11 @@
 {{--
     現場指定のファイルと、手で入れた合計で、稼働報告を提出する画面（ExecPlan 022 U1。work-record-and-report-design.md「7」）。
     稼働記録の合計は、記録があるときだけ、見比べられるように出す（違っていても提出でき、違いには触れない）。
+    誤りで戻ったときは、合計は欄に残り、ファイルは残らないので、選び直すことを欄の説明で伝える。
     提出できない月には、入力欄の代わりに理由を出す。どの記録を直すかは、月の稼働報告の画面が示す。
     autocomplete を切るのは、読み込み直したブラウザが、前に入れた合計や、画面を開いた時点の値を残さないようにするため
 --}}
 @use('App\Http\Requests\WorkReportFileRequest')
-@use('App\Models\WorkReportFile')
 @use('App\View\WorkRecordDisplay')
 @php($heading = WorkRecordDisplay::month($month).'の稼働報告をファイルで提出')
 <x-layouts::app :title="$heading">
@@ -24,7 +24,7 @@
                 @csrf
                 <input type="hidden" name="{{ WorkReportFileRequest::OPENED_KEY }}" value="{{ $openedKey }}">
                 <x-stack>
-                    <x-file-input name="file" label="現場指定のファイル" hint="PDF（.pdf）か Excel（.xlsx）を1つ。{{ intdiv(WorkReportFile::MAX_KILOBYTES, 1024) }}MB まで。" accept=".pdf,.xlsx" required />
+                    <x-file-input name="file" label="現場指定のファイル" hint="PDF（.pdf）か Excel（.xlsx）を1つ。{{ $limit }} まで。{{ $errors->any() ? '選んだファイルは残っていません。もう一度選んでください。' : '' }}" accept=".pdf,.xlsx" required />
                     <x-input name="hours" label="報告の合計（時間）" type="number" min="0" required />
                     <x-input name="minutes" label="報告の合計（分）" type="number" min="0" max="59" required />
                     <p>提出すると、差し戻されるまで、この契約の{{ WorkRecordDisplay::month($month) }}の記録を足すことも変えることもできません。</p>
