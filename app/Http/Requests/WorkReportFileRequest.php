@@ -9,6 +9,7 @@ use App\Actions\WorkReportUpload;
 use App\Exceptions\WorkReportFileNotStoredException;
 use App\Models\Contract;
 use App\Models\WorkReport;
+use App\View\ReturnsToOwnScreen;
 use App\View\WorkRecordDisplay;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -30,6 +31,8 @@ use LogicException;
  */
 final class WorkReportFileRequest extends FormRequest
 {
+    use ReturnsToOwnScreen;
+
     /** 画面を開いた時点の記録と報告（SubmitWorkReport::openedKey()）を送る隠し欄の名前 */
     public const OPENED_KEY = 'opened_records';
 

@@ -1,11 +1,18 @@
 <?php
 
+use App\Http\Requests\ReviewWorkReportRequest;
+use App\Http\Requests\WorkReportFileRequest;
+use App\Models\Client;
+use App\Models\ClientContact;
 use App\Models\Contract;
+use App\Models\Engineer;
 use App\Models\Project;
 use App\Models\User;
+use App\Models\WorkReport;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\OldInputScreens;
+use Tests\Support\WorkReportUploads;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\travelTo;
@@ -90,3 +97,39 @@ function oldInputCorrection(array $input, string $message): array
         'contract_party_type' => 'agent_client', 'start_date' => '2027-04-01', 'end_date' => '2027-06-30', ...$input,
     ], $message, ["/agent/contracts/{$other->id}/edit", "/agent/projects/{$contract->project_id}/contracts/create"]];
 }
+
+// ---- reports
+
+test('差戻しの誤りで戻る前に別の稼働報告を開いても、前のコメントと誤りの文は出ず、元の画面には残る', function (bool $isAgent, array $input, string $message) {
+    /** @var array<string, string> $input */
+    $client = Client::factory()->createOne();
+    [$report, $other] = WorkReport::factory()->count(2)
+        ->create(['contract_id' => fn (): int => Contract::factory()->for(Project::factory()->for($client))->createOne()->id]);
+    $user = $isAgent ? User::factory()->agent()->createOne() : User::factory()->clientContact()->createOne();
+    $isAgent || ClientContact::factory()->for($client)->for($user)->createOne();
+    actingAs($user);
+    $screen = fn (WorkReport $report): string => $isAgent
+        ? "/agent/contracts/{$report->contract_id}/work-reports/2027-01"
+        : "/client/work-reports/{$report->id}";
+
+    OldInputScreens::assertKeptOnlyOn($screen($report), 'POST', ($isAgent ? '/agent' : '/client')."/work-reports/{$report->id}/return", $input, $message, [$screen($other)]);
+})->with(['エージェント' => [true], 'クライアント担当者' => [false]])->with([
+    '入力の検査' => [['comment' => str_repeat('長', 16001)], '差戻しのコメントは 16000 文字以内で入力してください。'],
+    '操作の拒否' => [['comment' => '前のコメント', ReviewWorkReportRequest::OPENED_KEY => 'old'], '画面を開いた後に、この稼働報告が変わっています。今の内容を確かめて、もう一度操作してください。'],
+]);
+
+test('ファイルでの提出の誤りで戻る前に別の契約や月の画面を開いても、前の合計と誤りの文は出ず、元の画面には残る', function (bool $isRefusedByAction, string $message) {
+    travelTo(CarbonImmutable::parse('2027-03-10 20:00:00', 'Asia/Tokyo'));
+    $engineer = Engineer::factory()->createOne();
+    [$contract, $other] = Contract::factory()->for($engineer)->count(2)->create();
+    actingAs($engineer->user()->sole());
+    $url = "/engineer/contracts/{$contract->id}/work-report-files/2027-01";
+
+    OldInputScreens::assertKeptOnlyOn($url, 'POST', $url, [
+        'hours' => '111', 'minutes' => $isRefusedByAction ? '5' : '99', WorkReportFileRequest::OPENED_KEY => 'old',
+        'file' => WorkReportUploads::upload('1月.pdf', WorkReportUploads::pdf()),
+    ], $message, ["/engineer/contracts/{$other->id}/work-report-files/2027-01", "/engineer/contracts/{$contract->id}/work-report-files/2027-02"]);
+})->with([
+    '入力の検査' => [false, '報告の合計（分）は 59 以下で入力してください。'],
+    '操作の拒否' => [true, '画面を開いた後に、この月の稼働記録が変わっています。今の内容を確かめて、もう一度提出してください。'],
+]);
