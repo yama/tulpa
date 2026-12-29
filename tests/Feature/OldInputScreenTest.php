@@ -1,24 +1,34 @@
 <?php
 
 use App\Actions\CorrectWorkRecord;
+use App\Http\Requests\EngineerRegistrationRequest;
+use App\Http\Requests\LoginRequest;
 use App\Http\Requests\ReviewWorkReportRequest;
+use App\Http\Requests\SkillSheetRequest;
 use App\Http\Requests\WorkReportFileRequest;
 use App\Models\Client;
 use App\Models\ClientContact;
 use App\Models\Contract;
 use App\Models\Engineer;
+use App\Models\EngineerLead;
 use App\Models\Invitation;
 use App\Models\Project;
 use App\Models\User;
 use App\Models\WorkRecord;
 use App\Models\WorkReport;
+use App\View\ReturnsToOwnScreen;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\MessageBag;
+use Illuminate\Support\ViewErrorBag;
 use Tests\Support\OldInputScreens;
 use Tests\Support\WorkReportUploads;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\get;
 use function Pest\Laravel\travelTo;
+use function Pest\Laravel\withSession;
 
 // 入力の誤りで戻る前に、別のタブで別の人・契約・月の画面を開いても、前の入力がそこに出ないこと（App\View\OldInputScreen）。
 // 見込みエンジニアの画面は EngineerLeadContactTest、招待の画面は EngineerLeadInvitationTest
@@ -216,4 +226,98 @@ test('登録の誤りで戻る前に別の登録リンクを開いても、前�
     Invitation::factory()->withToken($other)->createOne(['name' => '鈴木 三郎']);
 
     OldInputScreens::assertKeptOnlyOn("/invitations/{$invited}", 'POST', "/invitations/{$invited}", ['name' => '直した 氏名'], 'パスワードを入力してください。', ["/invitations/{$other}"]);
+});
+
+// ---- guard
+
+/** 別の画面の入力を捨てなくてよいか、欄の無い画面と、その理由 */
+const OLD_INPUT_EXEMPT_ROUTES = [
+    'login' => '本人が打つ、ログインの欄だけ',
+    'engineer-registration.create' => '登録する相手を選ばない1つの画面。欄の値は、送る前に本人が見る',
+    'engineer.profile.create' => '本人の1件だけの画面',
+    'engineer.profile.edit' => '本人の1件だけの画面。ほかの画面の入力は、自分の印で見分けて捨てる（ProfileController）',
+    'engineer.work-records.start.create' => '契約を選ぶボタンだけで、打つ欄が無い',
+    'engineer.work-records.end.create' => '記録を選ぶボタンだけで、打つ欄が無い',
+    'home' => '入口へ送るだけ',
+    'engineer-registration.received' => '欄が無く、送った直後だけ開ける',
+    'agent.clients.contracts.work-reports.files.show' => 'ファイルの取り出し',
+    'engineer.contracts.work-reports.file' => 'ファイルの取り出し',
+    'manifest' => '画面でない',
+];
+
+/** 戻る先の画面を覚えなくてよい入力と、その理由。上の画面と対 */
+const OLD_INPUT_EXEMPT_REQUESTS = [
+    LoginRequest::class => 'login', EngineerRegistrationRequest::class => 'engineer-registration.create', SkillSheetRequest::class => 'engineer.profile.edit',
+];
+
+test('欄のあるどの画面も、別の画面の直前の入力と誤りの文を出さない', function () {
+    $agent = User::factory()->agent()->createOne();
+    $engineer = Engineer::factory()->createOne();
+    $contract = Contract::factory()->for($engineer)->createOne();
+    $record = WorkRecord::factory()->for($contract)->createOne(['work_date' => '2027-02-01']);
+    $report = WorkReport::factory()->for($contract)->createOne();
+    $client = $contract->project()->sole()->client()->sole();
+    $contact = User::factory()->clientContact()->createOne();
+    ClientContact::factory()->for($client)->for($contact)->createOne();
+    $invitation = Invitation::factory()->withToken($token = str_repeat('a', 43))->createOne();
+    // ルートの変数の値。ルートごとに違う値が要るものは、下に名前で書く
+    $values = [
+        'client' => $client->id, 'project' => $contract->project_id, 'contract' => $contract->id, 'engineer' => $engineer->id, 'month' => '2027-01',
+        'engineerLead' => EngineerLead::factory()->createOne()->id, 'invitation' => $invitation->uuid, 'token' => $token, 'workRecord' => $record->id, 'workReport' => $report->id,
+    ];
+    $special = [
+        'agent.clients.contracts.edit' => ['contract' => Contract::factory()->createOne(['start_date' => '2027-05-01'])->id],
+        'engineer.work-records.close.edit' => ['workRecord' => WorkRecord::factory()->for($contract)->inProgress()->createOne(['work_date' => '2027-02-10'])->id],
+        'engineer.contracts.work-report-files.create' => ['contract' => Contract::factory()->for($engineer)->createOne()->id],
+    ];
+
+    $checked = $redirected = [];
+    foreach (Route::getRoutes()->getRoutesByName() as $name => $route) {
+        if (! in_array('GET', $route->methods(), true) || ! str_starts_with($route->getActionName(), 'App\\') || array_key_exists($name, OLD_INPUT_EXEMPT_ROUTES)) {
+            continue;
+        }
+        /** @var list<string> $names */
+        $names = $route->parameterNames();
+        $parameters = array_intersect_key([...$values, ...$special[$name] ?? []], array_flip($names));
+        expect(array_keys($parameters))->toEqualCanonicalizing($names, "{$name} の変数の値を、このテストに足す");
+        app('auth')->forgetGuards();
+        match (explode('/', $route->uri())[0]) {
+            'agent' => actingAs($agent),
+            'engineer' => actingAs($engineer->user()->sole()),
+            'client' => actingAs($contact),
+            default => null,
+        };
+
+        $url = route($name, $parameters);
+        if (get($url)->isRedirect()) {
+            $redirected[] = $name;
+
+            continue;
+        }
+        $usual = OldInputScreens::shown($url);
+        if ($usual[0] === []) {
+            // 入力の画面なのに欄が無いのは、開けた状態が違い、確かめていない
+            expect($name)->not->toMatch('/\.(create|edit)$/', "{$name} に欄が出る値を、このテストの \$special に足す");
+
+            continue;
+        }
+        $errors = (new ViewErrorBag)->put('default', new MessageBag(array_fill_keys(array_keys($usual[0]), '別の画面の誤り')));
+        withSession(['_old_input' => array_fill_keys(array_keys($usual[0]), '別の画面の入力'), 'errors' => $errors]);
+        expect(OldInputScreens::shown($url))->toBe($usual, "{$name} が、別の画面の入力を出す。OldInputScreen::keepOnlyFor() を呼ぶ");
+        $checked[] = $name;
+    }
+
+    // 開くとほかの画面へ送るもの。欄のある画面がここに入ったら、開ける値を上の $special に足す
+    expect($redirected)->toBe(['agent.engineers.invitations.reissue.show']);
+    expect($checked)->toContain('agent.clients.contracts.terms.edit')->toContain('client.work-reports.show')->toContain('engineer.work-records.close.edit')->toContain('invitations.show');
+});
+
+test('どの入力も、戻る先の画面を覚える', function () {
+    foreach (glob(app_path('Http/Requests/*.php')) ?: [] as $file) {
+        $class = 'App\\Http\\Requests\\'.basename($file, '.php');
+        if (! class_exists($class) || (new ReflectionClass($class))->isAbstract() || array_key_exists($class, OLD_INPUT_EXEMPT_REQUESTS)) {
+            continue;
+        }
+        expect(in_array(ReturnsToOwnScreen::class, class_uses_recursive($class), true))->toBeTrue("{$class} に use ReturnsToOwnScreen; を足す");
+    }
 });
