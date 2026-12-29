@@ -371,6 +371,35 @@ test('同じ IP からは、開くことと送ることを合わせて1分に30�
     $client->get(REGISTRATION_PATH)->assertOk();
 });
 
+// 登録リンクの値は URL にあるので、外部へのリンクや読み込みがあると、Referer で外へ出うる（access-control-and-roles.md「6.7」）
+test('登録リンクの URL で出る画面は、どれも外部へのリンクも読み込みも持たず、429 の画面には登録リンクの値も出ない', function () {
+    registrationInvitation();
+    $client = new SessionClient('10.0.0.3');
+    $screens = ['登録' => $client->get(REGISTRATION_PATH)->assertOk(), '使えない' => $client->get('/invitations/unknown')->assertNotFound()];
+    foreach (range(3, 30) as $ignored) {
+        $client->get(REGISTRATION_PATH)->assertOk();
+    }
+    $screens['回数の制限'] = $client->get(REGISTRATION_PATH)->assertTooManyRequests()->assertDontSee(REGISTRATION_TOKEN);
+
+    foreach ($screens as $name => $response) {
+        $html = (string) $response->getContent();
+        // 画面が指す先（属性の値と、CSS の url()・@import・スクリプトの中の URL）のうち、自分のサーバでないもの
+        preg_match_all('#(?:https?:)?\\\\?/\\\\?/[^\s"\'<>)]+#i', $html, $urls);
+        $external = array_values(array_filter($urls[0], fn (string $url): bool => parse_url(stripslashes($url), PHP_URL_HOST) !== 'localhost'));
+
+        expect($urls[0])->not->toBe([], $name)
+            ->and($external)->toBe([], $name);
+    }
+});
+
+test('登録リンクの画面・使えないリンクの画面の Cache-Control は、グループの指定と重ならず no-store, private の1つになる', function () {
+    registrationInvitation();
+
+    expect(get(REGISTRATION_PATH)->assertOk()->headers->all('Cache-Control'))->toBe(['no-store, private'])
+        ->and(get('/invitations/unknown')->assertNotFound()->headers->all('Cache-Control'))->toBe(['no-store, private'])
+        ->and(post('/invitations/unknown', REGISTRATION_INPUT)->assertNotFound()->headers->all('Cache-Control'))->toBe(['no-store, private']);
+});
+
 test('<b> と " を含む氏名が、登録の画面の欄に文字として出る', function () {
     registrationInvitation(['name' => '<b>花子</b> "引用"']);
 
