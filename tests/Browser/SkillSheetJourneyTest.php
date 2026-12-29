@@ -194,21 +194,23 @@ test('[018 U3] 書きかけの間に別の画面で保存され、読み込み�
         ->assertScript(SKILL_SHEET_JOURNEY_INPUTS, array_values(SKILL_SHEET_JOURNEY_ELSEWHERE));
 });
 
-test('[018 U3] 別の画面で保存された後に「戻る」で編集へ戻って保存しても上書きせず、今の内容と送った内容を並べ、もう一度保存すると通る', function () {
+test('[018 U3] 別の画面で保存された後に「戻る」で編集へ戻ると今の内容を読み直し、その後にまた別の画面で保存されていれば、保存しても上書きせず、今の内容と送った内容を並べ、もう一度保存すると通る', function () {
     seed([DevelopmentUserSeeder::class, DevelopmentEngineerSeeder::class]);
     $page = openProfileOnSkillSheetJourney();
     BrowserActions::press($page, 'main a:text-is("スキルシートを編集する")');
     assertSkillSheetJourneyScreen($page, '/engineer/profile/skill-sheet/edit', 'スキルシートの編集');
-    $edited = $page->script(SKILL_SHEET_JOURNEY_INPUTS);
 
     BrowserActions::press($page, 'main a:text-is("プロフィールへ戻る")');
     assertSkillSheetJourneyScreen($page, '/engineer/profile', 'プロフィール');
-    saveElsewhereOnSkillSheetJourney(SKILL_SHEET_JOURNEY_ELSEWHERE);
+    $first = ['skills' => '先に保存したスキル', 'ai_skills' => '先に保存したAIスキル', 'experience' => '先に保存した経験'];
+    saveElsewhereOnSkillSheetJourney($first);
     BrowserMemory::forget();
     $page->back();
     assertSkillSheetJourneyScreen($page, '/engineer/profile/skill-sheet/edit', 'スキルシートの編集');
-    // ブラウザが前の画面を出す（サーバから読み直さない）
-    $page->assertScript(SKILL_SHEET_JOURNEY_INPUTS, $edited);
+    // 画面をブラウザに残させないので、「戻る」でもサーバから読み直す（ExecPlan 027 U2）
+    $page->assertScript('performance.getEntriesByType("navigation")[0].type', 'back_forward')
+        ->assertScript(SKILL_SHEET_JOURNEY_INPUTS, array_values($first));
+    saveElsewhereOnSkillSheetJourney(SKILL_SHEET_JOURNEY_ELSEWHERE);
 
     BrowserActions::enter($page, ['skills' => '後から送ったスキル', 'ai_skills' => '', 'experience' => '']);
     BrowserActions::press($page, 'main button:text-is("保存する")');
