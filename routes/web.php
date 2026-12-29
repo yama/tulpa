@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Http\Controllers\Agent\ClientContactDeactivationController;
 use App\Http\Controllers\Agent\ClientContactInvitationController;
 use App\Http\Controllers\Agent\ClientContactReinvitationController;
 use App\Http\Controllers\Agent\ClientContactReissueController;
@@ -36,6 +37,7 @@ use App\Http\Controllers\Engineer\WorkReportController;
 use App\Http\Controllers\Engineer\WorkStartController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\WebAppManifestController;
+use App\Http\Middleware\EnsureContactIsActive;
 use App\Http\Middleware\EnsureUserHasRole;
 use Illuminate\Support\Facades\Route;
 
@@ -65,8 +67,10 @@ Route::middleware([
     });
 });
 
+// 無効にしたクライアント担当者は、ログイン中でもここで止める（ExecPlan 024 U3）。ログインの要るルートは、どれもこのまとまりの中に置く
 Route::middleware([
     'auth',
+    EnsureContactIsActive::class,
     $doNotStore,
 ])->group(function () {
     // トップページ。ロールの入口へ送る
@@ -97,6 +101,9 @@ Route::middleware([
         Route::get('/agent/client-contacts/{clientContact}/invitations/{invitation}/reissue', [ClientContactReissueController::class, 'show'])->whereNumber('clientContact')->whereUuid('invitation')->name('agent.clients.contacts.invitations.reissue.show');
         Route::post('/agent/client-contacts/{clientContact}/invitations/{invitation}/reissue', [ClientContactReissueController::class, 'store'])->whereNumber('clientContact')->whereUuid('invitation')->name('agent.clients.contacts.invitations.reissue.store');
         Route::delete('/agent/client-contacts/{clientContact}/invitations/{invitation}', [ClientContactInvitationController::class, 'destroy'])->whereNumber('clientContact')->whereUuid('invitation')->name('agent.clients.contacts.invitations.destroy');
+        // 担当者を無効にする・有効に戻す（ExecPlan 024 U3）。担当者の行は消さない
+        Route::post('/agent/client-contacts/{clientContact}/deactivation', [ClientContactDeactivationController::class, 'store'])->whereNumber('clientContact')->name('agent.clients.contacts.deactivation.store');
+        Route::delete('/agent/client-contacts/{clientContact}/deactivation', [ClientContactDeactivationController::class, 'destroy'])->whereNumber('clientContact')->name('agent.clients.contacts.deactivation.destroy');
 
         // 案件（ExecPlan 011 U3）。登録はクライアントの下、詳細と編集は浅い URI。名前はナビゲーションの「クライアント」に付くよう
         // agent.clients. で始める（ExecPlan 011 の Decision Log）。削除のルートは作らない

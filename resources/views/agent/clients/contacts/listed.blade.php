@@ -1,4 +1,4 @@
-{{-- クライアント担当者の1人と、状態ごとの操作（ExecPlan 024 U2） --}}
+{{-- クライアント担当者の1人と、状態ごとの操作（ExecPlan 024 U2・U3）。ボタンの読み上げの名前には、誰の操作かを入れる（同じ文字のボタンが並ぶため） --}}
 <x-card>
     <x-stack>
         <x-description-list>
@@ -18,5 +18,14 @@
         @elseif (\App\View\ClientContactDisplay::isInvitable($contact))
             <p><x-link :href="route('agent.clients.contacts.reinvitations.create', $contact)">{{ $contact->name }}さんを招待する</x-link></p>
         @endif
+        <form method="POST" action="{{ route('agent.clients.contacts.deactivation.store', $contact) }}">
+            @csrf
+            @if ($contact->is_active)
+                <x-button variant="secondary" :aria-label="'無効にする（'.$contact->name.'）'">無効にする</x-button>
+            @else
+                @method('DELETE')
+                <x-button variant="secondary" :aria-label="'有効に戻す（'.$contact->name.'）'">有効に戻す</x-button>
+            @endif
+        </form>
     </x-stack>
 </x-card>

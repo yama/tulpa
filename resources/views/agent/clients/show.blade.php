@@ -1,6 +1,6 @@
 {{--
     クライアントの詳細（ExecPlan 011 U2。requirements.md「5.3.2」のクライアント中心のビュー）。
-    担当者は招待すると載り、狭い画面でもボタンが横に隠れないよう、表でなくカードで並べる（ExecPlan 024 U1・U2）。案件の一覧と登録へのリンクは ExecPlan 011 U3、契約の一覧（契約履歴。project-contract-lifecycle.md「7」）は U4
+    担当者は招待すると載り、狭い画面でもボタンが横に隠れないよう、表でなくカードで並べる（ExecPlan 024 U1〜U3）。案件の一覧と登録へのリンクは ExecPlan 011 U3、契約の一覧（契約履歴。project-contract-lifecycle.md「7」）は U4
 --}}
 <x-layouts::app :title="$client->name">
     <x-page :heading="$client->name">
@@ -45,6 +45,9 @@
                 <x-empty-state>クライアント担当者はまだいません。</x-empty-state>
             @elseif ($client->contacts->contains(fn ($contact) => $contact->invitation !== null))
                 @include('agent.invitations.notice')
+            @endif
+            @if ($client->contacts->isNotEmpty())
+                <p>担当者が交代したときは、無効にできます。無効にすると、ログインも登録もできなくなり、渡した登録リンクも使えなくなります。確認・差戻しの履歴は残り、後で有効に戻せます。</p>
             @endif
             @foreach ($client->contacts as $contact)
                 @include('agent.clients.contacts.listed')

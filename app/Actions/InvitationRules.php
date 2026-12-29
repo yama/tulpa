@@ -85,26 +85,26 @@ final class InvitationRules
     /**
      * リンクの値に当たる、使える招待
      *
-     * @throws UnusableInvitationException 期限切れ・使用済み・取り消し・再発行済み・存在しない・担当者の行が別の User に結ばれた（理由は分けない）
+     * @throws UnusableInvitationException 期限切れ・使用済み・取り消し・再発行済み・存在しない・担当者の行が別の User に結ばれたか無効（理由は分けない）
      */
     public static function usable(#[SensitiveParameter] string $token): Invitation
     {
         $invitation = Invitation::query()->where('token_hash', self::hash($token))->first(self::COLUMNS);
         $invitation = self::assertUsable($invitation, $token);
 
-        if ($invitation->client_contact_id !== null && self::isContactRegistered($invitation->client_contact_id)) {
-            throw self::contactAlreadyRegistered($invitation);
+        if ($invitation->client_contact_id !== null) {
+            self::assertContactCanRegister($invitation, self::contact($invitation->client_contact_id));
         }
 
         return $invitation;
     }
 
     /**
-     * 担当者の行が User に結ばれているか
+     * 招待と登録ができるかを決める、担当者の行の今の値（ロックしない）
      */
-    public static function isContactRegistered(int $contactId): bool
+    public static function contact(int $contactId): ?ClientContact
     {
-        return ClientContact::query()->whereKey($contactId)->whereNotNull('user_id')->exists();
+        return ClientContact::query()->whereKey($contactId)->first(['id', 'user_id', 'is_active']);
     }
 
     /**
@@ -113,7 +113,7 @@ final class InvitationRules
      */
     public static function lockContact(int $contactId): ?ClientContact
     {
-        return ClientContact::query()->whereKey($contactId)->lockForUpdate()->first(['id', 'client_id', 'user_id', 'name', 'email']);
+        return ClientContact::query()->whereKey($contactId)->lockForUpdate()->first(['id', 'client_id', 'user_id', 'name', 'email', 'is_active']);
     }
 
     /**
@@ -127,13 +127,22 @@ final class InvitationRules
     }
 
     /**
-     * 招待の後に、担当者の行が別の User に結ばれていたときの例外。画面の操作からは起きない状態なので、ログに残す
+     * 招待の担当者の行が、まだ登録に使えることを確かめる。招待が残ったまま使えなくなるのは、画面の操作からは起きない状態なので、ログに残す
+     *
+     * @throws UnusableInvitationException 担当者の行が別の User に結ばれているか、無効
      */
-    public static function contactAlreadyRegistered(Invitation $invitation): UnusableInvitationException
+    public static function assertContactCanRegister(Invitation $invitation, ?ClientContact $contact): void
     {
-        Log::warning('招待の担当者の行が既に別のユーザーに結ばれているので、登録を断った', ['invitation_id' => $invitation->id]);
+        $reason = match (true) {
+            $contact?->user_id !== null => '招待の担当者の行が既に別のユーザーに結ばれているので、登録を断った',
+            $contact?->is_active === false => '招待の担当者の行が無効なので、登録を断った',
+            default => null,
+        };
+        if ($reason !== null) {
+            Log::warning($reason, ['invitation_id' => $invitation->id]);
 
-        return new UnusableInvitationException;
+            throw new UnusableInvitationException;
+        }
     }
 
     /**

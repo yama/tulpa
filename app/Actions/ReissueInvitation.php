@@ -30,12 +30,14 @@ final class ReissueInvitation
 
     public const CONTACT_REGISTERED = 'この招待の担当者は既に登録されているので、再発行できません。招待が要らなければ、取り消してください。';
 
+    public const CONTACT_DEACTIVATED = 'この担当者は無効になっているので、再発行できません。招待するときは、有効に戻してから、もう一度招待してください。';
+
     public function __construct(private readonly LinkIssuance $links) {}
 
     /**
      * @throws LinkNotIssuableException 登録リンクを出せない設定
      * @throws InvitationGoneException 登録か取り消しが先に済んだ
-     * @throws InvitationRefusedException 既に再発行された、または、招待の後に、同じメールアドレスの User か、招待の見込みを結んだ Engineer ができていたか、担当者の行が User に結ばれていた（登録できないリンクを渡さない）
+     * @throws InvitationRefusedException 既に再発行された、または、招待の後に、同じメールアドレスの User か、招待の見込みを結んだ Engineer ができていたか、担当者の行が User に結ばれているか無効だった（登録できないリンクを渡さない）
      */
     public function handle(Invitation $found, int $version): IssuedInvitation
     {
@@ -50,8 +52,12 @@ final class ReissueInvitation
             if ($invitation->engineer_lead_id !== null && Engineer::query()->where('engineer_lead_id', $invitation->engineer_lead_id)->exists()) {
                 throw new InvitationRefusedException(self::LEAD_REGISTERED);
             }
-            if ($invitation->client_contact_id !== null && InvitationRules::isContactRegistered($invitation->client_contact_id)) {
+            $contact = $invitation->client_contact_id === null ? null : InvitationRules::contact($invitation->client_contact_id);
+            if ($contact?->user_id !== null) {
                 throw new InvitationRefusedException(self::CONTACT_REGISTERED);
+            }
+            if ($contact?->is_active === false) {
+                throw new InvitationRefusedException(self::CONTACT_DEACTIVATED);
             }
             if ($invitation->version !== $version) {
                 throw new InvitationRefusedException(self::ALREADY_REISSUED);

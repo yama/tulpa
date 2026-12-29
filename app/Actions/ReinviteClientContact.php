@@ -18,7 +18,7 @@ use LogicException;
  * （ExecPlan 024 U2。access-control-and-roles.md「6.8」）
  *
  * - 登録リンクを出せない設定（LinkIssuance）なら、何も変えない
- * - 登録済みと招待中の担当者は招待しない。画面に出したときと変わっていることがあるので、担当者の行をロックしてから読み直す
+ * - 登録済み・無効・招待中の担当者は招待しない。画面に出したときと変わっていることがあるので、担当者の行をロックしてから読み直す
  * - メールアドレスの確かめと、会社の行をロックする理由は InviteClientContact と同じ。ロックは会社 → 担当者の行の順に取り、招待は最後に作る。
  *   外側のトランザクションの中から呼ばない（ContractRules）
  */
@@ -26,13 +26,15 @@ final class ReinviteClientContact
 {
     public const REGISTERED = 'この担当者は、既に登録しています。招待は作っていません。';
 
+    public const DEACTIVATED = 'この担当者は無効になっています。招待は作っていません。招待するときは、先に有効に戻してください。';
+
     public const INVITED = 'この担当者は、既に招待しています。新しい登録リンクが要るときは、再発行してください。';
 
     public function __construct(private readonly LinkIssuance $links) {}
 
     /**
      * @throws LinkNotIssuableException 登録リンクを出せない設定
-     * @throws ClientContactNotInvitableException 登録済みか招待中の担当者
+     * @throws ClientContactNotInvitableException 登録済み・無効・招待中の担当者
      * @throws InvitationRefusedException 登録済み・招待中・同じ会社のほかの担当者のメールアドレス
      */
     public function handle(ClientContact $contact, string $name, string $email): IssuedInvitation
@@ -54,15 +56,19 @@ final class ReinviteClientContact
     }
 
     /**
-     * @throws ClientContactNotInvitableException 登録済みか招待中の担当者
+     * @throws ClientContactNotInvitableException 登録済み・無効・招待中の担当者
      */
     public static function assertInvitable(ClientContact $contact): void
     {
         // 招待中かを先に読む（InvitationEmail::assertAvailable() と同じ理由）
         $isInvited = Invitation::query()->where('client_contact_id', $contact->id)->exists();
 
-        if (InvitationRules::isContactRegistered($contact->id)) {
+        $current = InvitationRules::contact($contact->id);
+        if ($current?->user_id !== null) {
             throw new ClientContactNotInvitableException(self::REGISTERED);
+        }
+        if ($current?->is_active === false) {
+            throw new ClientContactNotInvitableException(self::DEACTIVATED);
         }
         if ($isInvited) {
             throw new ClientContactNotInvitableException(self::INVITED);

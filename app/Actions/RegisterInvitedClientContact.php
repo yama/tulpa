@@ -20,7 +20,7 @@ use SensitiveParameter;
 final class RegisterInvitedClientContact
 {
     /**
-     * @throws UnusableInvitationException 使えないリンク。招待の後に、同じメールアドレスの User ができていたときと、担当者の行が別の User に結ばれていたときも含む
+     * @throws UnusableInvitationException 使えないリンク。招待の後に、同じメールアドレスの User ができていたときと、担当者の行が別の User に結ばれているか無効のときも含む
      */
     public function handle(#[SensitiveParameter] string $token, string $name, #[SensitiveParameter] string $password): void
     {
@@ -36,9 +36,7 @@ final class RegisterInvitedClientContact
             if ($contact === null || $contact->id !== $invitation->client_contact_id) {
                 throw new LogicException("招待 {$invitation->id} の担当者の行が、ロックの前と違う");
             }
-            if ($contact->user_id !== null) {
-                throw InvitationRules::contactAlreadyRegistered($invitation);
-            }
+            InvitationRules::assertContactCanRegister($invitation, $contact);
 
             $contact->user_id = InvitedUser::create($invitation, $name, $passwordHash)->id;
             $contact->name = $name;

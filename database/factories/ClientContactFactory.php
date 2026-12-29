@@ -24,4 +24,12 @@ class ClientContactFactory extends Factory
             'email' => fake()->unique()->safeEmail(),
         ];
     }
+
+    /**
+     * 無効にした担当者
+     */
+    public function deactivated(): static
+    {
+        return $this->state(['is_active' => false]);
+    }
 }

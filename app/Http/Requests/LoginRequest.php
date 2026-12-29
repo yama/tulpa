@@ -21,6 +21,8 @@ use Illuminate\Validation\ValidationException;
  *   照合へ進み、MAX_ATTEMPTS 回を超えて試せるため。順番が MUTEX_WAIT_SECONDS 秒で来なければ、照合せずに断る
  * - 成功したら回数を消す
  * - 登録の有無で、文言と回数を変えない（どちらも auth.failed で、同じく1回に数える）
+ * - 無効にされたクライアント担当者は、パスワードが合っていても、パスワードの誤りと同じ失敗にする（同「6.8」。ExecPlan 024 U3）。
+ *   照合の途中（attemptWhen）で断るので、失敗の応答をそろえる待ち（Laravel の Timebox）も同じにかかる
  * - 照合に渡すのはメールアドレスとパスワードだけ（role などの入力は使わない）。パスワードは old input に残らない
  *   （Laravel の例外の処理が password を flash しない）
  */
@@ -94,7 +96,7 @@ final class LoginRequest extends FormRequest
             'password' => $this->string('password')->value(),
         ];
 
-        if (! Auth::attempt($credentials)) {
+        if (! Auth::attemptWhen($credentials, fn (User $user): bool => ! $user->isDeactivatedContact())) {
             RateLimiter::hit($key, self::DECAY_SECONDS);
             if (RateLimiter::attempts($key) >= self::MAX_ATTEMPTS) {
                 RateLimiter::clear($key);

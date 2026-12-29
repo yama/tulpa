@@ -10,12 +10,22 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 // クライアント担当者。ユーザーは本人が登録してからできるので、無いこともある（requirements.md「3.4」）。
-// client_id と user_id は一括代入の対象にしない（リクエストの値で持ち主を変えられないようにする）
+// client_id・user_id・is_active は一括代入の対象にしない（リクエストの値で、持ち主や、ログインできるかを変えられないようにする）
+/**
+ * @property bool $is_active 無効（false）の人はログインできない（access-control-and-roles.md「6.8」）
+ */
 #[Fillable(['name', 'email'])]
 class ClientContact extends Model
 {
     /** @use HasFactory<ClientContactFactory> */
     use HasFactory;
+
+    /**
+     * 新しい担当者は有効
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = ['is_active' => true];
 
     /**
      * 所属するクライアント
@@ -45,5 +55,15 @@ class ClientContact extends Model
     public function invitation(): HasOne
     {
         return $this->hasOne(Invitation::class);
+    }
+
+    /**
+     * 属性の型変換の定義
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return ['is_active' => 'boolean'];
     }
 }

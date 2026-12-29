@@ -43,7 +43,10 @@ final class ClientContactReissueController extends Controller
             // 理由は、移った先の担当者の欄に出る
             return $client;
         } catch (InvitationGoneException|InvitationRefusedException $exception) {
-            return $client->withErrors([ClientContactInvitationController::ACTION_ERROR => $exception->getMessage()]);
+            // 無効にすると招待も消える。招待がもう無いことより、無効であることを伝えるほうが、次にすることが分かる
+            $message = $clientContact->is_active ? $exception->getMessage() : ReissueInvitation::CONTACT_DEACTIVATED;
+
+            return $client->withErrors([ClientContactInvitationController::ACTION_ERROR => $message]);
         }
 
         return response()->view('agent.invitations.issued', ['issued' => $issued], headers: ['Cache-Control' => 'no-store']);

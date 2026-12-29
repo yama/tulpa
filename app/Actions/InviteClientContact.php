@@ -27,6 +27,8 @@ final class InviteClientContact
 
     public const CONTACT_EXISTS = 'このメールアドレスの担当者は、このクライアントに既にいます。招待するときは、クライアントの詳細の「クライアント担当者」から、その人を選んでください。';
 
+    public const DEACTIVATED_CONTACT_EXISTS = 'このメールアドレスの担当者は、このクライアントで無効になっています。招待するときは、クライアントの詳細の「クライアント担当者」から、その人を有効に戻してください。';
+
     public function __construct(private readonly LinkIssuance $links) {}
 
     /**
@@ -74,14 +76,15 @@ final class InviteClientContact
     /**
      * @param  ClientContact|null  $except  メールアドレスを直す本人の行
      *
-     * @throws InvitationRefusedException その会社に既にいる（ほかの）担当者のメールアドレス
+     * @throws InvitationRefusedException その会社に既にいる（ほかの）担当者のメールアドレス。無効の人も含む
      */
     public static function assertNoContact(int $clientId, string $email, ?ClientContact $except = null): void
     {
-        $contacts = ClientContact::query()->where('client_id', $clientId)->where('email', $email);
+        $contacts = ClientContact::query()->where('client_id', $clientId)->where('email', $email)->orderByDesc('is_active');
+        $contact = ($except === null ? $contacts : $contacts->whereKeyNot($except->id))->first(['id', 'is_active']);
 
-        if (($except === null ? $contacts : $contacts->whereKeyNot($except->id))->exists()) {
-            throw new InvitationRefusedException(self::CONTACT_EXISTS);
+        if ($contact !== null) {
+            throw new InvitationRefusedException($contact->is_active ? self::CONTACT_EXISTS : self::DEACTIVATED_CONTACT_EXISTS);
         }
     }
 }

@@ -51,7 +51,7 @@ final class ClientController extends Controller
         // 担当者は招待と一緒に作り、状態と、招待の操作を出す（ClientContactInvitationController）。案件は ExecPlan 011 U3、契約（契約履歴。project-contract-lifecycle.md「7」）は U4。
         // 出す列だけを取り出す
         $client->load([
-            'contacts' => fn ($query) => $query->select(['id', 'client_id', 'user_id', 'name', 'email'])->orderBy('id'),
+            'contacts' => fn ($query) => $query->select(['id', 'client_id', 'user_id', 'name', 'email', 'is_active'])->orderBy('id'),
             'contacts.invitation' => fn ($query) => $query->select(['id', 'uuid', 'client_contact_id', 'name', 'expires_at', 'version']),
             'projects' => fn ($query) => $query->select(['id', 'client_id', 'title', 'status'])->orderBy('id'),
             'contracts' => fn ($query) => $query
