@@ -296,11 +296,12 @@ test('[U3-4] クライアント担当者はどちらの URL でも 403、ロー�
     get(downloadAgentUrl($a, $file))->assertRedirect(route('login'));
 });
 
-test('[U3-5] 保存した場所にファイルが無ければ、成功の応答を返さず、報告が分かる記録だけをログに残す', function (UserRole $role) {
+test('[U3-5] 保存した場所にファイルが無いか、大きさが保存したときと違えば、成功の応答を返さず、報告が分かる記録だけをログに残す', function (UserRole $role, ?string $content) {
     config(['app.debug' => false]);
     [, $a] = downloadWorld();
     $file = downloadSubmit($a, '氏名の目印.pdf');
-    Storage::disk(WorkReportFile::DISK)->delete($file->path);
+    $disk = Storage::disk(WorkReportFile::DISK);
+    $content === null ? $disk->delete($file->path) : $disk->put($file->path, $content);
     if ($role !== UserRole::Engineer) {
         downloadLogin($role);
     }
@@ -315,7 +316,12 @@ test('[U3-5] 保存した場所にファイルが無ければ、成功の応答�
         ->and((string) $response->getContent())->toContain('サーバーのエラー')
         ->and((string) $response->getContent())->not->toContain($file->path)
         ->and($logs)->toBe([['error', ['work_report_id' => WorkReport::query()->sole()->id, 'work_report_file_id' => $file->id, 'path' => $file->path]]]);
-})->with([UserRole::Engineer, UserRole::Agent]);
+})->with([UserRole::Engineer, UserRole::Agent])->with([
+    '無い' => [null],
+    '途中で切れている' => [substr(DOWNLOAD_CONTENT, 0, -1)],
+    '空' => [''],
+    '長い' => [DOWNLOAD_CONTENT.'x'],
+]);
 
 test('[U3-6] エージェント用の画面に、報告の合計・稼働記録の合計・ファイルの名前が並び、履歴は提出ごとのファイルを出す。確認すると、手で入れた合計で確定する', function (UserRole $role) {
     [, $a] = downloadWorld();

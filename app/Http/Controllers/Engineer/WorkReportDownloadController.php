@@ -17,7 +17,7 @@ final class WorkReportDownloadController extends WorkRecordController
     public function __invoke(string $contract, string $month): StreamedResponse
     {
         $target = self::monthOf($month);
-        $report = SubmitWorkReport::report(self::reportContract($contract, 'view')->id, $target)?->load('file:id,name,path,type');
+        $report = SubmitWorkReport::report(self::reportContract($contract, 'view')->id, $target)?->load('file:id,name,path,type,size');
         abort_if($report?->file === null, 404);
 
         return WorkReportFileDownload::response($report, $report->file);

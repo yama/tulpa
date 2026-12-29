@@ -19,15 +19,16 @@ final class WorkReportFileDownload
 {
     /**
      * @param  WorkReport  $report  ファイルを使った報告（id と対象月を読んだもの）
-     * @param  WorkReportFile  $file  id・名前・場所・種類を読んだもの
+     * @param  WorkReportFile  $file  id・名前・場所・種類・大きさを読んだもの
      */
     public static function response(WorkReport $report, WorkReportFile $file): StreamedResponse
     {
-        // 応答を始める前に開く。送り始めてからでは、開けなくても成功の応答になってしまう
+        // 応答を始める前に開き、保存したときの大きさのままかを確かめる。送り始めてからでは、開けなくても途中で切れていても、成功の応答になってしまう。
+        // Content-Length は付けない（サーバーが圧縮する設定だと、値がずれる）
         $stream = Storage::disk(WorkReportFile::DISK)->readStream($file->path);
 
-        if ($stream === null) {
-            Log::error('稼働報告のファイルを保存した場所から読めない', ['work_report_id' => $report->id, 'work_report_file_id' => $file->id, 'path' => $file->path]);
+        if ($stream === null || (fstat($stream)['size'] ?? null) !== $file->size) {
+            Log::error('稼働報告のファイルを、保存した場所から元のまま読めない', ['work_report_id' => $report->id, 'work_report_file_id' => $file->id, 'path' => $file->path]);
             abort(500);
         }
 

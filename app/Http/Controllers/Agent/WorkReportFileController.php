@@ -27,7 +27,7 @@ final class WorkReportFileController extends Controller
         $report = SubmitWorkReport::report($model->id, $target) ?? abort(404);
         $used = WorkReportFile::query()
             ->whereIn('id', $report->events()->select('work_report_file_id'))
-            ->findOrFail($file, ['id', 'name', 'path', 'type']);
+            ->findOrFail($file, ['id', 'name', 'path', 'type', 'size']);
 
         return WorkReportFileDownload::response($report, $used);
     }
