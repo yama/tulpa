@@ -22,6 +22,7 @@ use Illuminate\View\View;
 /**
  * エージェントとオーナーが、契約の1か月分の稼働記録と稼働報告を見る画面（ExecPlan 017 U3。work-record-and-report-design.md「5.5」）。
  *
+ * 現場指定のファイルで出した月には、2つの合計と、提出ごとのファイルを出す（ExecPlan 022 U3。取り出しは WorkReportFileController）。
  * 提出前の月も見せる。記録を変える操作と提出は作らない。agent_client の契約・無い契約・無い報告は 404（WorkReportPolicy）。年月の形でない月も 404。
  * 確認と差戻しは WorkReportConfirmController・WorkReportReturnController
  */
@@ -40,7 +41,7 @@ final class WorkReportController extends Controller
         [$model, $records, $report, $events, $outOfPeriod] = DB::transaction(function () use ($contract, $target): array {
             $model = Contract::query()->findOrFail($contract, self::CONTRACT_COLUMNS);
             Gate::authorize('view', [WorkReport::class, $model]);
-            $report = SubmitWorkReport::report($model->id, $target);
+            $report = SubmitWorkReport::report($model->id, $target)?->load('file:id,name');
 
             return [
                 ContractDisplay::loadForScreen($model),
