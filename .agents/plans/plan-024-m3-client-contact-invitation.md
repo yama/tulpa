@@ -1,6 +1,6 @@
 # クライアント担当者を招待でき、交代した担当者を無効にできるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Auth/`・`app/Http/Middleware/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/ClientContactPolicy.php`・`app/Policies/InvitationPolicy.php`・`app/Policies/WorkReportPolicy.php`・`app/Providers/AppServiceProvider.php`・`app/View/`・`bootstrap/app.php`・`database/factories/`・`database/migrations/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Actions/CreateFirstOwner.php`・`app/Enums/UserRole.php`・`app/Http/Controllers/Client/`・`app/Http/Controllers/Engineer/`・`composer.json`・`composer.lock`・`config/`・`database/seeders/`・`docs/`・`package.json`・`package-lock.json`・`resources/views/client/`・`resources/views/engineer/`・`scripts/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Actio
 Milestone: M3
 Depends On: 010, 011, 017, 023
 Approved: 2026-12-29 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -94,7 +94,7 @@ AI が決めてよいこと: 操作・コントローラー・Middleware の分�
 - [x] U1: （2026-12-29 23:13 JST）エージェントがクライアントの詳細から担当者を招待し、本人が登録して自社の稼働報告を開ける。検証: `scripts/verify.sh` 全スイート通過（920a32a、dirty: false）。招待と登録の関連テストは MariaDB 10.6 でも通過。レビュー: 1回で合格（修正必須0、推奨2。担当者の列の整数の cast は U2 で入れる。残りは `[U2]` の条件が受ける）
 - [x] U2: （2026-12-30 00:45 JST）担当者の状態を一覧で見て、リンクの再発行・取り消し・招待のし直しができる。検証: `scripts/verify.sh` 全スイート通過（a91b2c0 と 9769143、どちらも dirty: false。`main` 8cd6111 の取り込みを含む）。関連テストは MariaDB 10.6 でも通過。レビュー: 2回目で合格（1回目は a91b2c0 で修正必須1件〔失敗時のログの検査が、登録リンクの元の値でなくセッション ID を見ていた〕、9769143 で直した）
 - [x] U3: （2026-12-30 02:15 JST）担当者を無効にすると、ログインもログイン中の操作も止まり、有効に戻せる。検証: `scripts/verify.sh` 全スイート通過（c0cf1f0、dirty: false）。関連テストは MariaDB 10.6 でも通過。6接続で7つの操作を同時に動かし、MySQL と MariaDB のどちらでも、デッドロックと、無効の人の招待が残ることは0件。レビュー: 1回で合格（修正必須0、推奨1。Livewire の側でセッションの破棄まで見る検査は U4 で足す）
-- [ ] U4: 招待から登録・確認・無効化までを、狭い画面のブラウザで通す
+- [x] U4: （2026-12-30 03:59 JST）招待から登録・確認・無効化までを、狭い画面のブラウザで通す。検証: `scripts/verify.sh` 全スイート通過（7f12d9e、dirty: false。`main` の 022 と 028 の取り込みを含む）。取り込みの後のマイグレーションは、MySQL 8.0 と MariaDB 10.6 で進めて戻して進め直せた。レビュー: 1回で合格（修正必須0、推奨0）
 
 ## Surprises & Discoveries
 
@@ -167,7 +167,19 @@ AI が決めてよいこと: 操作・コントローラー・Middleware の分�
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+2026-12-30 完了。エージェントとオーナーが、クライアントの詳細から担当者を招待できる。本人は登録リンクからパスワードを決め、自社の稼働報告を確認できる。担当者が交代したら無効にでき、ログインも登録もログイン中の操作も止まる。履歴は残り、有効に戻せる。受け入れ条件は、PR の CI を除いて満たした。CI は、この記録の時点では未確認で、マージの前に確かめる。
+
+残したこと:
+
+- 登録リンクのメールでの送信（ロードマップ M3 の分割案 10）。無効にした人と未招待のまま残る人の情報を持つ期間は、リリースの前に人が決める（`docs/architecture/open-questions.md` 7.21）
+- 無効にする前の確認の画面は無い。押し間違いは「有効に戻す」で戻せるが、招待中だった人の招待は消えるので、招待し直す。足すかは、人が画面を見て決める
+- マイグレーションを戻すと、無効にした人がまたログインできる
+- 025（担当者がファイルを取り出す）が入ったら、無効の担当者の取り出しも止まることを、後から入る側の PR で確かめる
+
+学び:
+
+- 漏れていないことを見る検査は、何を探しているかを確かめる。U2 で、登録リンクの元の値でなくセッション ID を探していて、漏れても通る形だった
+- 並行の計画が同じ操作（招待）に手を入れると、文の衝突が解けても、意味の組み合わせは取り込んだ側の全スイートとレビューで見るしかない
 
 ## Context and Orientation
 
