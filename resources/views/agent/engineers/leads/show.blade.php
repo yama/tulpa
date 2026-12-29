@@ -1,32 +1,59 @@
 {{--
     見込みエンジニアの詳細（ExecPlan 011 U7。requirements.md「5.3.3」の登録フォーム経由の新規登録者）。登録フォームの入力内容と、
-    同意の記録を読むだけ（ExecPlan 028 U1）。入力された URL はリンクにしない。登録内容の編集は作らない（access-control-and-roles.md「6.10」）
-    招待への入口か、招待できないときは今の状態を出す（ExecPlan 023 U3）
+    同意の記録は読むだけ（ExecPlan 028 U1）。入力された URL はリンクにしない。登録内容の編集は作らない（access-control-and-roles.md「6.10」）
+    担当者と初回連絡（ExecPlan 028 U3）、正式登録（招待への入口か、招待できないときは今の状態。ExecPlan 023 U3）は、登録内容と見出しで分ける
 --}}
 @use('App\View\EngineerLeadDisplay')
 <x-layouts::app :title="$lead->name">
     <x-page :heading="$lead->name">
         <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadInvitationController::ERROR" />
-        @if ($engineer !== null)
-            <p>正式登録済みです。<x-link :href="route('agent.engineers.show', $engineer)">エンジニアの詳細を見る</x-link></p>
-        @elseif ($invitation !== null)
-            <p>招待中です。登録リンクの期限は {{ $invitation->expires_at->format('Y-m-d H:i') }}{{ $invitation->isExpired() ? '（期限切れ）' : '' }} です。再発行と取り消しは、エンジニアの一覧の「招待中」からできます。</p>
-        @else
-            <p><x-button-link :href="route('agent.engineers.leads.invitations.create', $lead)">エンジニアとして招待する</x-button-link></p>
-        @endif
-        <x-card>
-            <x-description-list>
-                <x-description-list.item term="氏名">{{ $lead->name }}</x-description-list.item>
-                <x-description-list.item term="メールアドレス">{{ $lead->email }}</x-description-list.item>
-                <x-description-list.item term="居住地">{{ $lead->residence ?? '未登録' }}</x-description-list.item>
-                <x-description-list.item term="経験年数">{{ EngineerLeadDisplay::yearsOfExperience($lead->years_of_experience) }}</x-description-list.item>
-                <x-description-list.item term="スキル" multiline>{{ $lead->skills ?? '未登録' }}</x-description-list.item>
-                <x-description-list.item term="希望する働き方" multiline>{{ $lead->desired_work_style ?? '未登録' }}</x-description-list.item>
-                <x-description-list.item term="自由記述メモ" multiline>{{ $lead->profile_text ?? '未登録' }}</x-description-list.item>
-                <x-description-list.item term="同意の日時">{{ EngineerLeadDisplay::dateTime($lead->consented_at) }}</x-description-list.item>
-                <x-description-list.item term="同意のときに示した文">{{ $lead->consent_text ?? EngineerLeadDisplay::NOT_RECORDED }}</x-description-list.item>
-            </x-description-list>
-        </x-card>
+        <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadFirstContactController::ERROR" />
+        <x-section heading="担当者">
+            <form method="POST" action="{{ route('agent.engineers.leads.assignee.update', $lead) }}" novalidate>
+                @csrf
+                @method('PUT')
+                <x-stack>
+                    <x-select name="assigned_agent_id" label="連絡を受け持つ人" :options="$assignableAgents" :value="$lead->assigned_agent_id" :placeholder="EngineerLeadDisplay::UNASSIGNED" />
+                    <x-button variant="secondary">担当者を保存する</x-button>
+                </x-stack>
+            </form>
+        </x-section>
+        <x-section heading="初回連絡">
+            <x-card>
+                <x-description-list>
+                    @include('agent.engineers.leads.first-contact-items')
+                </x-description-list>
+            </x-card>
+            @if ($lead->first_contacted_at === null)
+                <p><x-button-link :href="route('agent.engineers.leads.first-contact.edit', $lead)">初回連絡を記録する</x-button-link></p>
+            @else
+                <p><x-link :href="route('agent.engineers.leads.first-contact.edit', $lead)">初回連絡の記録を直す</x-link></p>
+            @endif
+        </x-section>
+        <x-section heading="正式登録">
+            @if ($engineer !== null)
+                <p>正式登録済みです。<x-link :href="route('agent.engineers.show', $engineer)">エンジニアの詳細を見る</x-link></p>
+            @elseif ($invitation !== null)
+                <p>招待中です。登録リンクの期限は {{ $invitation->expires_at->format('Y-m-d H:i') }}{{ $invitation->isExpired() ? '（期限切れ）' : '' }} です。再発行と取り消しは、エンジニアの一覧の「招待中」からできます。</p>
+            @else
+                <p><x-button-link :href="route('agent.engineers.leads.invitations.create', $lead)">エンジニアとして招待する</x-button-link></p>
+            @endif
+        </x-section>
+        <x-section heading="登録内容">
+            <x-card>
+                <x-description-list>
+                    <x-description-list.item term="氏名">{{ $lead->name }}</x-description-list.item>
+                    <x-description-list.item term="メールアドレス">{{ $lead->email }}</x-description-list.item>
+                    <x-description-list.item term="居住地">{{ $lead->residence ?? '未登録' }}</x-description-list.item>
+                    <x-description-list.item term="経験年数">{{ EngineerLeadDisplay::yearsOfExperience($lead->years_of_experience) }}</x-description-list.item>
+                    <x-description-list.item term="スキル" multiline>{{ $lead->skills ?? '未登録' }}</x-description-list.item>
+                    <x-description-list.item term="希望する働き方" multiline>{{ $lead->desired_work_style ?? '未登録' }}</x-description-list.item>
+                    <x-description-list.item term="自由記述メモ" multiline>{{ $lead->profile_text ?? '未登録' }}</x-description-list.item>
+                    <x-description-list.item term="同意の日時">{{ EngineerLeadDisplay::dateTime($lead->consented_at) }}</x-description-list.item>
+                    <x-description-list.item term="同意のときに示した文">{{ $lead->consent_text ?? EngineerLeadDisplay::NOT_RECORDED }}</x-description-list.item>
+                </x-description-list>
+            </x-card>
+        </x-section>
         <p><x-link :href="route('agent.engineers.index')">エンジニアの一覧へ戻る</x-link></p>
     </x-page>
 </x-layouts::app>

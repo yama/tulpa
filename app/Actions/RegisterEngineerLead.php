@@ -58,6 +58,14 @@ final class RegisterEngineerLead
     }
 
     /**
+     * 直近の24時間の登録が、全体の上限に達しているか（ダッシュボードにも出す）
+     */
+    public static function hasReachedDailyLimit(): bool
+    {
+        return EngineerLead::query()->where('created_at', '>', now()->subDay())->count() >= self::DAILY_LIMIT;
+    }
+
+    /**
      * 上限の確認と保存。handle() の排他の中で呼ぶ
      *
      * @param  array{name: string, email: string, residence: ?string, years_of_experience: ?int, skills: string, desired_work_style: ?string, profile_text: ?string}  $content
@@ -70,13 +78,12 @@ final class RegisterEngineerLead
             throw new RegistrationRefusedException(RegistrationRefusal::AddressLimit);
         }
 
-        $now = now();
-        if (EngineerLead::query()->where('created_at', '>', $now->copy()->subDay())->count() >= self::DAILY_LIMIT) {
+        if (self::hasReachedDailyLimit()) {
             throw new RegistrationRefusedException(RegistrationRefusal::DailyLimit);
         }
 
         $lead = new EngineerLead($content);
-        $lead->consented_at = $now;
+        $lead->consented_at = now();
         $lead->consent_text = $this->settings->purposeText();
 
         // 回数を数えられなければ保存も取り消す（保存したのにエラーの画面を出すと、送り直しで2件になる）

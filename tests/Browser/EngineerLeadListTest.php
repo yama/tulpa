@@ -8,7 +8,7 @@ use Tests\Support\Readability;
 
 use function Pest\Laravel\actingAs;
 
-// 見込みエンジニアの一覧と詳細が、狭い画面で横にはみ出さないこと（ExecPlan 028 U1）。登録から初回連絡までの通しは U5 で足す
+// 見込みエンジニアの一覧・詳細・初回連絡の画面とダッシュボードが、狭い画面で横にはみ出さないこと（ExecPlan 028 U1・U3）。登録から初回連絡までの通しは U5 で足す
 
 uses(RefreshDatabase::class);
 
@@ -19,6 +19,19 @@ test('登録フォームの設定の足りない所と、空白の無い長い�
     actingAs(User::factory()->agent()->createOne());
 
     foreach (['/agent/engineers' => 'ENGINEER_REGISTRATION_PRIVACY_POLICY_URL', "/agent/engineer-leads/{$lead->id}" => '希望する働き方'] as $path => $text) {
+        $page = visit($path);
+        $page->resize(375, 800);
+        $page->assertSee($text)->assertScript('document.documentElement.scrollWidth <= innerWidth');
+        PageSmoke::assertClean($page);
+        Readability::assertClean($page);
+    }
+});
+
+test('空白の無い長い氏名でも、ダッシュボード・詳細・初回連絡の記録は、狭い画面で横にはみ出さない', function () {
+    $lead = EngineerLead::factory()->createOne(['name' => str_repeat('a', 180), 'email' => str_repeat('b', 60).'@example.com']);
+    actingAs(User::factory()->agent()->createOne());
+
+    foreach (['/agent' => '初回連絡が未実施の登録者', "/agent/engineer-leads/{$lead->id}" => '担当者を保存する', "/agent/engineer-leads/{$lead->id}/first-contact" => '連絡した日時'] as $path => $text) {
         $page = visit($path);
         $page->resize(375, 800);
         $page->assertSee($text)->assertScript('document.documentElement.scrollWidth <= innerWidth');

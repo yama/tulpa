@@ -144,7 +144,7 @@ test('スキルシートの編集は、エンジニア本人だけに許し、�
     }
 })->with('見る人');
 
-test('スキルシートの削除と、エンジニアと見込みエンジニアの作成・編集・削除は、自分のデータでも、どのロールにも許さない', function (Closure $state) {
+test('スキルシートの削除と、エンジニアの作成・編集・削除と、見込みエンジニアの作成・削除は、自分のデータでも、どのロールにも許さない。見込みエンジニアの編集（担当者と初回連絡。ExecPlan 028 U3）は、オーナーとエージェントだけに許し、ほかは 403', function (Closure $state) {
     /** @var Closure(UserFactory): UserFactory $state */
     $user = $state(User::factory())->createOne();
 
@@ -155,7 +155,8 @@ test('スキルシートの削除と、エンジニアと見込みエンジニ�
         expect(PolicyProbe::status($user, 'delete', $target))->toBe(403, $name);
         // スキルシートの編集は、上のテストが見る
         if (! $target instanceof SkillSheet) {
-            expect(PolicyProbe::status($user, 'update', $target))->toBe(403, $name);
+            $isAllowed = $target instanceof EngineerLead && in_array($user->role, [UserRole::Owner, UserRole::Agent], true);
+            expect(PolicyProbe::status($user, 'update', $target))->toBe($isAllowed ? 200 : 403, $name);
         }
     }
 })->with('見る人');

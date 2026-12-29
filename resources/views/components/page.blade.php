@@ -4,7 +4,7 @@
 --}}
 @props(['heading'])
 <main class="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
-    <h1 class="text-2xl font-semibold">{{ $heading }}</h1>
+    <h1 class="text-2xl font-semibold break-words">{{ $heading }}</h1>
     @if (($notice = \App\View\Notice::message()) !== null)
         <x-notice>{{ $notice }}</x-notice>
     @endif
