@@ -1,6 +1,6 @@
 # エンジニアが現場指定のファイルと手で入れた合計で稼働報告を出せるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Client/WorkReportController.php`・`app/Http/Controllers/Engineer/`・`app/Http/Requests/`・`app/Models/`・`app/View/`・`database/factories/`・`database/migrations/`・`docs/setup/installation.md`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Http/Controllers/Auth/`・`app/Http/Middleware/`・`app/Policies/`・`app/Providers/`・`bootstrap/`・`composer.json`・`composer.lock`・`config/`・`database/seeders/`・`docs/architecture/`・`docs/notes/`・`docs/requirements.md`・`package.json`・`package-lock.json`・`resources/views/client/`・`scripts/`
@@ -8,7 +8,7 @@ Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Http/
 Milestone: M2
 Depends On: 016, 017, 021
 Approved: 2026-12-29 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -93,7 +93,7 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - [x] U2: （2026-12-29 20:53 JST）紛らわしい種類・大きすぎる送信・保存の失敗のどれでも、報告とファイルが食い違わず、直し方が分かる。検証: `scripts/verify.sh` 全スイート通過（351cd09、dirty: false）。レビュー: 1回で合格（修正必須0、推奨3。413 の画面の案内・ファイルの数え方・PHP の側の受け取りの失敗のログは、U3 の前に直す）
 - [x] U3: （2026-12-29 21:40 JST）エンジニア本人・エージェント・オーナーが、提出されたファイルを取り出し、2つの合計を見比べられる。検証: `scripts/verify.sh` 全スイート通過（5d3695f、dirty: false。U2 の推奨3件の直し 3397470 を含む）。レビュー: 1回で合格（修正必須0、推奨2。途中で切れたファイルを渡さない直しと、稼働記録の和へ切り替えた月の取り出しの検査は、U4 で入れる）
 - [x] U4: （2026-12-29 22:10 JST）差し戻された月を、合計だけ直す・ファイルを差し替える・稼働記録の和に切り替えるのどれでも出し直せる。検証: `scripts/verify.sh` 全スイート通過（7fa3a3b、dirty: false。途中で切れたファイルを渡さない直し ccbcce1 を含む）。レビュー: 1回で合格（修正必須0、推奨2。差し替えの受け取りの失敗のテストと、前のファイルがあるときの数の検査は、U5 で入れる）
-- [ ] U5: 提出から確認までを狭い画面のブラウザで通し、導入ガイドに PHP の上限と退避を書く
+- [x] U5: （2026-12-29 23:26 JST）提出から確認までを狭い画面のブラウザで通し、導入ガイドに PHP の上限と退避を書く。検証: `scripts/verify.sh` 全スイート通過（270a9aa、dirty: false。`main` の取り込み 3789111 と、U4 の推奨の直し 9b62280 を含む）。レビュー: 1回で合格（修正必須0、推奨2。どちらも導入ガイドの文で、593d2b8 で足した。593d2b8 は文書だけの変更で、全スイートは回していない）
 
 ## Surprises & Discoveries
 
@@ -162,7 +162,20 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+2026-12-29 完了。エンジニアが、現場指定の PDF か Excel と報告の合計で、月の稼働報告を提出できる。エージェントはファイルを取り出し、報告の合計と稼働記録の合計を見比べて、確認か差戻しができる。差し戻された月は、合計だけ直す・ファイルを差し替える・稼働記録の合計で出す、のどれでも出し直せる。受け入れ条件は、PR の CI を除いて満たした。CI は、この記録の時点では未確認で、マージの前に確かめる。
+
+残したこと:
+
+- 実際の現場の Excel が受け付けられるかは、見ていない。珍しい作りのものは、本物でも断ることがある（`docs/architecture/open-questions.md` 2.7）。人が手元のファイルで試す
+- 差し戻された報告の画面の「提出する」は、ファイルでなく稼働記録の合計で提出する。押す前に文で伝えているが、迷わないかは人が画面を見て決める
+- iPhone での保存、レンタルサーバーの WAF、`display_errors` を有効にしたときの大きすぎる送信は、確かめていない
+- MariaDB 10.6 は、U2 以降の分を手元で回していない。PR の CI で確かめる
+- DB が数を文字列で返す設定では、取り出しが 404 になる。原因は追い切っていない（契約の持ち主の判定と見ている）。今の環境では起きない
+
+学び:
+
+- 単位の途中で `Scope` の外を変えたことに、レビューまで気づかなかった。コミットの前に、変えたファイルの一覧を `Scope` と照らす
+- ブラウザのスイートが終わる前に、同じテスト用 DB で別のテストを走らせたり、コンテナを再起動したりしない。デッドロックで多数が落ち、本当の失敗と見分けにくい
 
 ## Context and Orientation
 
