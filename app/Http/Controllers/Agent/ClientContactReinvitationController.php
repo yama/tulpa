@@ -11,6 +11,7 @@ use App\Http\Requests\InviteClientContactRequest;
 use App\Models\ClientContact;
 use App\Models\Invitation;
 use App\Services\LinkIssuance;
+use App\View\OldInputScreen;
 use App\View\OneTimeForm;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,6 +39,8 @@ final class ClientContactReinvitationController extends Controller
             // 理由は、移った先の詳細に今の状態として出る
             return redirect()->route('agent.clients.show', $clientContact->client_id);
         }
+
+        OldInputScreen::keepOnlyFor($request, route('agent.clients.contacts.reinvitations.create', $clientContact));
 
         return response()->view('agent.clients.contacts.reinvite', [
             'contact' => $clientContact,

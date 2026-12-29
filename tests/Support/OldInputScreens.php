@@ -53,6 +53,30 @@ final class OldInputScreens
     }
 
     /**
+     * 画面の欄に、別の画面から来たと分かる値を1つずつ付ける。選択欄は、今と違う選択肢にする（選べない値では、出しても見た目が変わらない）
+     *
+     * @param  array<string, string>  $fields  画面の欄（名前 => 値）
+     * @return array<string, string>
+     */
+    public static function foreignInput(string $html, array $fields, string $mark): array
+    {
+        $document = new DOMDocument;
+        $document->loadHTML('<?xml encoding="UTF-8">'.$html, LIBXML_NOERROR);
+        $input = array_fill_keys(array_keys($fields), $mark);
+        foreach ((new DOMXPath($document))->query('//select[@name]//option') ?: [] as $option) {
+            $select = $option->parentNode;
+            while ($select instanceof DOMElement && $select->nodeName !== 'select') {
+                $select = $select->parentNode;
+            }
+            if ($option instanceof DOMElement && $select instanceof DOMElement && ! in_array($option->getAttribute('value'), ['', $fields[$select->getAttribute('name')]], true)) {
+                $input[$select->getAttribute('name')] = $option->getAttribute('value');
+            }
+        }
+
+        return $input;
+    }
+
+    /**
      * 送ると $screen へ戻る誤りになる入力について、次の2つを確かめる。
      * - 戻る前に $others を開くと、どれも、誤りの無いときと同じ欄が出て、誤りの文が出ない
      * - そのまま $screen へ戻ると、入力と誤りの文が残る

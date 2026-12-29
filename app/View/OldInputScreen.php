@@ -32,7 +32,8 @@ final class OldInputScreen
     public static function keepOnlyFor(Request $request, #[SensitiveParameter] string $url): void
     {
         $session = $request->session();
-        if (! $session->hasOldInput() || $session->get(self::SESSION_KEY) === self::key($url)) {
+        // 何も無い送信でも、入力は空の配列として残る。中身の数（hasOldInput()）では見分けられない
+        if (! $session->exists('_old_input') || $session->get(self::SESSION_KEY) === self::key($url)) {
             return;
         }
 

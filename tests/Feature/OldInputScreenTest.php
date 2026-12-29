@@ -1,8 +1,11 @@
 <?php
 
 use App\Actions\CorrectWorkRecord;
+use App\Actions\InviteEngineer;
+use App\Http\Controllers\Agent\EngineerInvitationController;
 use App\Http\Requests\EngineerRegistrationRequest;
 use App\Http\Requests\LoginRequest;
+use App\Http\Requests\ReissueInvitationRequest;
 use App\Http\Requests\ReviewWorkReportRequest;
 use App\Http\Requests\SkillSheetRequest;
 use App\Http\Requests\WorkReportFileRequest;
@@ -22,11 +25,15 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\MessageBag;
 use Illuminate\Support\ViewErrorBag;
+use Tests\Support\InviteForm;
 use Tests\Support\OldInputScreens;
 use Tests\Support\WorkReportUploads;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\flushSession;
 use function Pest\Laravel\get;
+use function Pest\Laravel\post;
+use function Pest\Laravel\put;
 use function Pest\Laravel\travelTo;
 use function Pest\Laravel\withSession;
 
@@ -228,6 +235,47 @@ test('登録の誤りで戻る前に別の登録リンクを開いても、前�
     OldInputScreens::assertKeptOnlyOn("/invitations/{$invited}", 'POST', "/invitations/{$invited}", ['name' => '直した 氏名'], 'パスワードを入力してください。', ["/invitations/{$other}"]);
 });
 
+// ---- contacts
+
+test('担当者の招待の誤りで戻る前に別の担当者や別の会社の招待の画面を開いても、前の入力と誤りの文は出ず、元の画面には残る', function (bool $isExisting, string $email, string $message) {
+    actingAs(User::factory()->agent()->createOne());
+    Invitation::factory()->createOne(['email' => 'invited@example.com']);
+    [$contact, $other] = ClientContact::factory()->count(2)->create();
+    $colleague = ClientContact::factory()->createOne(['client_id' => $contact->client_id]);
+    $new = fn (ClientContact $contact): string => "/agent/clients/{$contact->client_id}/contacts/invitations/create";
+    $existing = fn (ClientContact $contact): string => "/agent/client-contacts/{$contact->id}/invitations/create";
+    $screen = $isExisting ? $existing($contact) : $new($contact);
+
+    OldInputScreens::assertKeptOnlyOn($screen, 'POST', $screen, ['name' => '前の 入力', 'email' => $email, ...InviteForm::key(get($screen)->assertOk())], $message, [
+        $existing($other), $existing($colleague), $new($other), $isExisting ? $new($contact) : $existing($contact),
+    ]);
+})->with(['新しい担当者' => [false], '既にいる担当者' => [true]])->with([
+    '入力の検査' => ['not-an-address', 'メールアドレスの形が正しくありません。'],
+    '操作の拒否' => ['invited@example.com', InviteEngineer::INVITED],
+]);
+
+// ---- without input
+
+test('何も無い送信の誤りで戻る前に別の契約の画面を開いても、誤りの文は出ず、元の画面には残る', function () {
+    actingAs(User::factory()->agent()->createOne());
+    [$screen, $other] = Contract::factory()->count(2)->create()->map(fn (Contract $contract): string => "/agent/contracts/{$contract->id}/early-end")->all();
+    $usual = OldInputScreens::shown($other);
+
+    put($screen)->assertRedirect($screen);
+    expect(OldInputScreens::shown($other))->toBe($usual);
+
+    put($screen)->assertRedirect($screen);
+    expect(OldInputScreens::shown($screen)[1])->toBe(['途中終了の日を入力してください。']);
+});
+
+test('入力を伴わない誤りの文は、送った画面と違う画面へ戻っても出る', function () {
+    actingAs(User::factory()->agent()->createOne());
+    $lead = '/agent/engineer-leads/'.EngineerLead::factory()->createOne()->id;
+
+    post("{$lead}/invitations/create", ['name' => '佐藤 次郎', 'email' => 'jiro@example.com', 'form_key' => 'used'])->assertRedirect($lead);
+    expect(OldInputScreens::shown($lead)[1])->toBe([EngineerInvitationController::RESENT]);
+});
+
 // ---- guard
 
 /** 別の画面の入力を捨てなくてよいか、欄の無い画面と、その理由 */
@@ -242,12 +290,36 @@ const OLD_INPUT_EXEMPT_ROUTES = [
     'engineer-registration.received' => '欄が無く、送った直後だけ開ける',
     'agent.clients.contracts.work-reports.files.show' => 'ファイルの取り出し',
     'engineer.contracts.work-reports.file' => 'ファイルの取り出し',
+    'client.work-reports.file' => 'ファイルの取り出し',
     'manifest' => '画面でない',
+    'up' => '画面でない（動いているかの確認）',
+];
+
+/** 開いても、打つ欄も選ぶ欄も無い画面と、その理由。欄を足したら、ここから外す */
+const OLD_INPUT_SCREENS_WITHOUT_FIELDS = [
+    'agent.dashboard' => '見るだけ',
+    'agent.clients.index' => '見るだけ',
+    'agent.clients.show' => 'リンクと、担当者の操作のボタンだけ。招待中の担当者がいると出る隠した版は、いつも今の値',
+    'agent.clients.projects.show' => '見るだけ',
+    'agent.clients.contracts.show' => '見るだけ',
+    'agent.engineers.show' => '見るだけ',
+    'agent.engineers.leads.deletion.show' => '確かめて消すボタンだけ',
+    'client.dashboard' => '見るだけ',
+    'engineer.dashboard' => '作業開始と作業終了のボタンだけ',
+    'engineer.contracts.index' => '見るだけ',
+    'engineer.contracts.show' => '見るだけ',
+    'engineer.contracts.work-report-files.index' => '月を選ぶリンクだけ',
+    'engineer.contracts.work-reports.show' => 'ボタンだけ。一緒に送る隠した印は、いつも今の値',
+    'engineer.profile.index' => '見るだけ',
+    'engineer.work-records.index' => '見るだけ',
+    'engineer.work-records.calendar' => '見るだけ',
+    'engineer.work-records.show' => '見るだけ',
 ];
 
 /** 戻る先の画面を覚えなくてよい入力と、その理由。上の画面と対 */
 const OLD_INPUT_EXEMPT_REQUESTS = [
     LoginRequest::class => 'login', EngineerRegistrationRequest::class => 'engineer-registration.create', SkillSheetRequest::class => 'engineer.profile.edit',
+    ReissueInvitationRequest::class => '欄を検査せず、入力を持って戻すことが無い',
 ];
 
 test('欄のあるどの画面も、別の画面の直前の入力と誤りの文を出さない', function () {
@@ -262,7 +334,7 @@ test('欄のあるどの画面も、別の画面の直前の入力と誤りの�
     $invitation = Invitation::factory()->withToken($token = str_repeat('a', 43))->createOne();
     // ルートの変数の値。ルートごとに違う値が要るものは、下に名前で書く
     $values = [
-        'client' => $client->id, 'project' => $contract->project_id, 'contract' => $contract->id, 'engineer' => $engineer->id, 'month' => '2027-01',
+        'client' => $client->id, 'clientContact' => ClientContact::factory()->for($client)->createOne()->id, 'project' => $contract->project_id, 'contract' => $contract->id, 'engineer' => $engineer->id, 'month' => '2027-01',
         'engineerLead' => EngineerLead::factory()->createOne()->id, 'invitation' => $invitation->uuid, 'token' => $token, 'workRecord' => $record->id, 'workReport' => $report->id,
     ];
     $special = [
@@ -271,15 +343,20 @@ test('欄のあるどの画面も、別の画面の直前の入力と誤りの�
         'engineer.contracts.work-report-files.create' => ['contract' => Contract::factory()->for($engineer)->createOne()->id],
     ];
 
-    $checked = $redirected = [];
-    foreach (Route::getRoutes()->getRoutesByName() as $name => $route) {
-        if (! in_array('GET', $route->methods(), true) || ! str_starts_with($route->getActionName(), 'App\\') || array_key_exists($name, OLD_INPUT_EXEMPT_ROUTES)) {
+    $checked = $redirected = $withoutFields = [];
+    foreach (Route::getRoutes()->getRoutes() as $route) {
+        // 名前の無いルートも、黙って外さない。外すのは Livewire の部品だけ
+        $name = $route->getName() ?? $route->uri();
+        if (! in_array('GET', $route->methods(), true) || str_starts_with($route->uri(), 'livewire-') || array_key_exists($name, OLD_INPUT_EXEMPT_ROUTES)) {
             continue;
         }
+        expect($route->getName())->not->toBeNull("{$name} に名前を付けるか、理由を書いて除く");
         /** @var list<string> $names */
         $names = $route->parameterNames();
         $parameters = array_intersect_key([...$values, ...$special[$name] ?? []], array_flip($names));
         expect(array_keys($parameters))->toEqualCanonicalizing($names, "{$name} の変数の値を、このテストに足す");
+        // 前の画面で入れた入力と誤りの文を、次の画面のふつうの表示に残さない
+        flushSession();
         app('auth')->forgetGuards();
         match (explode('/', $route->uri())[0]) {
             'agent' => actingAs($agent),
@@ -289,26 +366,29 @@ test('欄のあるどの画面も、別の画面の直前の入力と誤りの�
         };
 
         $url = route($name, $parameters);
-        if (get($url)->isRedirect()) {
+        $page = get($url);
+        if ($page->isRedirect()) {
             $redirected[] = $name;
 
             continue;
         }
-        $usual = OldInputScreens::shown($url);
+        $html = (string) $page->assertOk()->getContent();
+        $usual = OldInputScreens::read($html);
         if ($usual[0] === []) {
-            // 入力の画面なのに欄が無いのは、開けた状態が違い、確かめていない
-            expect($name)->not->toMatch('/\.(create|edit)$/', "{$name} に欄が出る値を、このテストの \$special に足す");
+            $withoutFields[] = $name;
 
             continue;
         }
         $errors = (new ViewErrorBag)->put('default', new MessageBag(array_fill_keys(array_keys($usual[0]), '別の画面の誤り')));
-        withSession(['_old_input' => array_fill_keys(array_keys($usual[0]), '別の画面の入力'), 'errors' => $errors]);
+        withSession(['_old_input' => OldInputScreens::foreignInput($html, $usual[0], '別の画面の入力'), 'errors' => $errors]);
         expect(OldInputScreens::shown($url))->toBe($usual, "{$name} が、別の画面の入力を出す。OldInputScreen::keepOnlyFor() を呼ぶ");
         $checked[] = $name;
     }
 
+    // 欄の無かった画面。欄のある画面がここに入ったら、欄が出る値を上の $special に足す
+    expect($withoutFields)->toEqualCanonicalizing(array_keys(OLD_INPUT_SCREENS_WITHOUT_FIELDS));
     // 開くとほかの画面へ送るもの。欄のある画面がここに入ったら、開ける値を上の $special に足す
-    expect($redirected)->toBe(['agent.engineers.invitations.reissue.show']);
+    expect($redirected)->toEqualCanonicalizing(['agent.engineers.invitations.reissue.show', 'agent.clients.contacts.invitations.reissue.show']);
     expect($checked)->toContain('agent.clients.contracts.terms.edit')->toContain('client.work-reports.show')->toContain('engineer.work-records.close.edit')->toContain('invitations.show');
 });
 

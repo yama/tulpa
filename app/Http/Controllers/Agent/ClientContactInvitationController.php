@@ -15,6 +15,7 @@ use App\Models\ClientContact;
 use App\Models\Invitation;
 use App\Services\LinkIssuance;
 use App\View\Notice;
+use App\View\OldInputScreen;
 use App\View\OneTimeForm;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -44,6 +45,7 @@ final class ClientContactInvitationController extends Controller
         Gate::authorize('view', $client);
         Gate::authorize('create', ClientContact::class);
         Gate::authorize('create', Invitation::class);
+        OldInputScreen::keepOnlyFor($request, route('agent.clients.contacts.invitations.create', $client));
 
         // 「戻る」で、使い終えた印の入った画面が出ないよう、残させない
         return response()->view('agent.clients.contacts.invite', [
