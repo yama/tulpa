@@ -56,7 +56,7 @@ final class WorkRecordCloseController extends WorkRecordController
             // 作業終了が既にあったときは、移った先の edit が月の画面へ送る
             return redirect()->route('engineer.work-records.close.edit', $record)
                 ->withInput()
-                ->withErrors([WorkRecordDisplay::RULE_ERROR => $exception->getMessage()]);
+                ->withErrors([WorkRecordDisplay::RULE_ERROR => WorkRecordDisplay::ruleError($exception, $now)]);
         }
 
         return redirect()->route('engineer.work-records.index', ['month' => WorkRecordDisplay::monthValue($closed->work_date)])

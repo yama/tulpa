@@ -1,6 +1,6 @@
 # エンジニアが年間カレンダーで、月ごとの営業日数・標準稼働時間と記録済みの日を見渡せるようにする
 
-Status: todo
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/Controllers/Engineer/`・`app/Models/`・`app/Services/`・`app/View/`・`resources/data/`・`resources/views/engineer/`・`resources/views/components/`・`public/build/`・`routes/web.php`・`tests/`
 Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config/`・`bootstrap/`・`database/`・`lang/`・`app/Policies/`・`app/Http/Middleware/`・`app/Http/Controllers/Auth/`・`app/Providers/`・`composer.json`・`composer.lock`・`package.json`・`package-lock.json`
@@ -8,7 +8,7 @@ Excluded: `docs/`・`AGENTS.md`・`.claude/`・`.github/`・`scripts/`・`config
 Milestone: M3
 Depends On: 015, 016
 Approved: 2026-12-28 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -85,13 +85,22 @@ AI が決めてよいこと: クラスと部品の分け方と名前、URI、同
 
 ## Progress
 
-- [ ] U1: 祝日の一覧を同梱し、年間カレンダーに12か月の土日・祝日・営業日数・標準稼働時間を出す
-- [ ] U2: 年間カレンダーに、本人の稼働記録のある日の印を出す
-- [ ] U3: 「稼働」の月の画面で土日・祝日を見分けられるようにし、年間カレンダーとの行き来を狭い画面のブラウザで通す
+- [x] U1: （2026-12-29 01:12 JST）祝日の一覧を同梱し、年間カレンダーに12か月の土日・祝日・営業日数・標準稼働時間を出す。検証: `scripts/verify.sh` 全スイート通過（b907ec9、dirty: false）。レビュー: b907ec9 はコードの修正必須0件、`Artifacts and Notes` への記録もれが修正必須1件で、このコミットで書いて解消（推奨3件は U2 で直す）
+- [x] U2: （2026-12-29 01:38 JST）年間カレンダーに、本人の稼働記録のある日の印を出す。検証: `scripts/verify.sh` 全スイート通過（090faa2、dirty: false）。レビュー: 1回目で合格（090faa2。修正必須0件・推奨0件）。U1 のレビューの推奨3件もここで直した
+- [x] U3: （2026-12-29 02:22 JST）「稼働」の月の画面で土日・祝日を見分けられるようにし、年間カレンダーとの行き来を狭い画面のブラウザで通す。検証: `scripts/verify.sh` 全スイート通過（04513cb、dirty: false。021 を含む `main` を取り込んだ版）。レビュー: 1回目で合格（adcdcca。修正必須0件・推奨1件。推奨は 04513cb で直した）
 
 ## Surprises & Discoveries
 
-（実装中に書く）
+- Observation: 公開の CSV の見出しは「国民の祝日・休日月日,国民の祝日・休日名称」で、計画の作成時に書いた「月日,名称」と違った。読み取りの検査は実物に合わせた。
+  Evidence: `resources/data/japanese-holidays.csv` の1行目。CP932・CRLF に戻すと公開元とバイト単位で一致する（実装役とレビュー役が別々に確かめた）。
+- Observation: 「稼働」の画面のリンクを完全一致で並べた 015 のテストが、年間カレンダーへの入口が増えて落ちた。一覧に1行足し、完全一致のまま通した。
+  Evidence: `tests/Feature/EngineerWorkRecordScreenTest.php`（b907ec9）。
+- Observation: 「稼働」の画面の文字を完全一致で見る 015 のテストが、1月1日の記録に祝日の名前が出て落ちた。期待の先頭に「元日」を足し、完全一致のまま通した。
+  Evidence: `tests/Feature/EngineerWorkRecordScreenTest.php`（adcdcca）。
+- Observation: 下まで送ったとき、下部のタブの下端が画面の下端と 0.5px ずれることがある。ページの高さの端数による。新しいテストは1px 未満のずれを許した。`WorkRecordJourneyTest` と `SkillSheetJourneyTest` は完全一致で見ているので、ページの高さ次第で落ちうる。
+  Evidence: 844px の画面で 843.5px（U3 の実装役が計測）。
+- Observation: 来年が同梱の一覧に入っている間は、ブラウザのテストの一覧の差し替えが効かなくても通った。祝日が差し替えた2つだけであることを確かめる1行を足した。
+  Evidence: 差し替えを外すと2件とも落ちる（04513cb）。
 
 ## Decision Log
 
@@ -122,7 +131,13 @@ AI が決めてよいこと: クラスと部品の分け方と名前、URI、同
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+エンジニアは、年間カレンダーで12か月の土日・祝日・営業日数・標準稼働時間（目安）と、稼働記録のある日を見渡せる。「稼働」の月の画面でも、土日と祝日・休日を見分けられる。受け入れ条件は満たした。PR の CI は、この記録の時点では未確認で、マージの前に確かめる。
+
+残ること:
+
+- 営業日数・標準稼働時間・印の規則（`docs/architecture/open-questions.md` 2.5）は `仮決め` のまま。動く画面で人に確かめてもらい、結果は別の PR で書く
+- 内閣府の利用ルールが `www8.cao.go.jp` のデータにも及ぶことは、解釈による。名指しした文は無い（`Artifacts and Notes`）
+- 祝日の一覧は2027年まで。2028年分は2027年2月に公開され、手で更新する（手順は `resources/data/README.md`）。更新するまで、2028年の画面には未反映だと出る。更新を促す仕組みは無い
 
 ## Context and Orientation
 
@@ -191,11 +206,11 @@ AI が決めてよいこと: クラスと部品の分け方と名前、URI、同
 祝日の一覧について、2026-12-28 に公開元で確かめたこと:
 
 - 公開元: 内閣府「国民の祝日について」の `https://www8.cao.go.jp/chosei/shukujitsu/syukujitsu.csv`。サーバーの更新日時は2026年2月2日
-- 形式: CP932（Shift_JIS）、BOM なし、CRLF。見出し1行の後に「月日,名称」の2列。日付は `2027/3/22` のように0で埋めない
+- 形式: CP932（Shift_JIS）、BOM なし、CRLF。見出し1行（「国民の祝日・休日月日,国民の祝日・休日名称」）の後に、日付と名称の2列。日付は `2027/3/22` のように0で埋めない
 - 収録: 1955年から2027年。振替休日と国民の休日の行を含み、名称はどちらも「休日」
 - 次の更新: 2028年分は、2027年の2月に掲載すると公開元のページに書いてある
 - 利用条件: 内閣府の利用ルール <https://www.cao.go.jp/notice/rule.html> は、別の表記が無い限り公共データ利用規約（第1.0版）を適用する。同規約は、出典と、加工したならそのことを書けば、複製・公衆送信・商用利用を許し、CC BY 4.0 と互換がある。別の表記は、公開元のページには見当たらなかった
-- 未確認: 利用ルールのページは `www8` のサブドメインに触れておらず、含まれると明記されてはいない
+- `www8` への適用（U1 の着手のときに確かめ直した）: 含まれると読める。ただし `www8` を名指しした文は無く、解釈による。<https://www.cao.go.jp/notice.html> は「内閣府ホームページ」を「内閣府が運営するウェブサイトを指していますが、説明にドメインの明記がある場合は、その範囲に限ります」とし、利用ルールのページは適用の範囲をドメインで限っていない。別の利用ルールが適用されるコンテンツの一覧にも、祝日のページは無い
 
 例の営業日数は、この一覧から計算した値。
 

@@ -3,13 +3,27 @@
     作業終了の無い区間はそのまま示して、作業終了を入れる画面へのリンクを添え、催促しない。終わった区間の時刻は、その記録の画面
     （修正履歴と、直す画面への入口）へのリンクにする。
     editable を false にすると（提出済み・確認済みの月）、作業終了を入れるリンクを出さない。
-    linked を false にすると（エージェント用の画面）、エンジニア本人だけが開ける画面へのリンクをどれも出さず、時刻だけを出す（ExecPlan 017 U3）
+    linked を false にすると（エージェント用の画面）、エンジニア本人だけが開ける画面へのリンクをどれも出さず、時刻だけを出す（ExecPlan 017 U3）。
+    holidays（App\Services\JapaneseHolidays）を渡すと（「稼働」の画面）、土日と祝日・休日の日付を破線の枠で囲み（ボタンに見せない）、祝日・休日の名前を添える
+    （ExecPlan 019 U3）。色でなく、枠の形と曜日・名前の字で分かる。平日には何も足さない
 --}}
-@props(['records', 'today', 'editable' => true, 'linked' => true])
+@props(['records', 'today', 'editable' => true, 'linked' => true, 'holidays' => null])
 @use('App\View\WorkRecordDisplay')
 <x-description-list>
     @foreach (WorkRecordDisplay::byDay($records) as $dayRecords)
-        <x-description-list.item :term="WorkRecordDisplay::day($dayRecords->first()->work_date)">
+        @php($date = $dayRecords->first()->work_date)
+        @php($holidayName = $holidays?->nameOn($date))
+        <x-description-list.item>
+            <x-slot:term>
+                @if ($holidays !== null && ($holidayName !== null || $date->isWeekend()))
+                    <span class="inline-block border border-dashed border-base-content px-2">{{ WorkRecordDisplay::day($date) }}</span>
+                @else
+                    {{ WorkRecordDisplay::day($date) }}
+                @endif
+            </x-slot:term>
+            @if ($holidayName !== null)
+                <span class="font-semibold">{{ $holidayName }}</span>
+            @endif
             @foreach ($dayRecords as $record)
                 <p>
                     @if ($record->isInProgress())
