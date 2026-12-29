@@ -268,6 +268,20 @@ describe('フィクスチャの入力', function () use ($model, $expectOneProbl
         $expectOneProblem(EnumCheckGate::compare([], [$expected], $format), 3, ['items_status_check']);
     })->with('DB の書式');
 
+    test('Enum 以外の期待の制約は、文が同じなら通り、無い・中身が違う・強制されていない・別の表にあるなら落ちる', function (string $db) use ($formats, $column, $constraint, $expectOneProblem) {
+        $format = $formats[$db];
+        $status = $constraint($format('status', $column['values']));
+        $target = ['table' => 'items', 'name' => 'items_target_check', 'clause' => '`amount` > 0'];
+        $same = $constraint('`amount` > 0', 'items_target_check');
+
+        expect(EnumCheckGate::compare([$column], [$status, $same], $format, [$target]))->toBe([]);
+        $expectOneProblem(EnumCheckGate::compare([$column], [$status], $format, [$target]), 1, ['items', 'items_target_check', '`amount` > 0']);
+        $expectOneProblem(EnumCheckGate::compare([$column], [$status, $constraint('`amount` > 1', 'items_target_check')], $format, [$target]), 2, ['items_target_check', '読んだ文: `amount` > 1']);
+        $expectOneProblem(EnumCheckGate::compare([$column], [$status, [...$same, 'enforced' => false]], $format, [$target]), 2, ['items_target_check', '強制されていない']);
+        // 別の表にあれば、無いことと、期待に無い制約があることの2つ
+        expect(EnumCheckGate::compare([$column], [$status, [...$same, 'table' => 'others']], $format, [$target]))->toHaveCount(2);
+    })->with('DB の書式');
+
     test('期待の文から値を読めなければ、比べずに例外にする', function () use ($column, $constraint) {
         expect(fn () => EnumCheckGate::compare([$column], [$constraint('x')], fn (): string => 'cast(`status` as binary) in (first,second,third)'))
             ->toThrow(RuntimeException::class, 'data-model.md「7.1」');

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Agent;
 
+use App\Enums\InvitationType;
 use App\Http\Controllers\Controller;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
@@ -29,8 +30,8 @@ final class EngineerController extends Controller
         $today = CarbonImmutable::today();
 
         return view('agent.engineers.index', [
-            // 登録も取り消しもされていない招待。期限切れも、再発行か取り消しまで残す（open-questions.md「2.8」）
-            'invitations' => Invitation::query()->orderBy('id')->get(['id', 'uuid', 'name', 'email', 'expires_at', 'version']),
+            // 登録も取り消しもされていない、エンジニアの招待（担当者の招待は、クライアントの詳細に出す）。期限切れも、再発行か取り消しまで残す（open-questions.md「2.8」）
+            'invitations' => Invitation::query()->where('type', InvitationType::Engineer)->orderBy('id')->get(['id', 'uuid', 'name', 'email', 'expires_at', 'version']),
             'engineers' => Engineer::query()
                 ->select(['engineers.id', 'engineers.user_id'])
                 ->with(['user' => fn ($query) => $query->select(['id', 'name', 'email'])])

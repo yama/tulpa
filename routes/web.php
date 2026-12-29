@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Http\Controllers\Agent\ClientContactInvitationController;
 use App\Http\Controllers\Agent\ClientController;
 use App\Http\Controllers\Agent\ContractController;
 use App\Http\Controllers\Agent\ContractEarlyEndController;
@@ -54,7 +55,7 @@ Route::middleware([
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
 
-    // 登録リンク（ExecPlan 023 U1）。{token} は招待に結び付けず、使えない値の応答をどれも同じにする（UnusableInvitationException）。
+    // 登録リンク（ExecPlan 023 U1、024 U1）。どの種類の招待も同じ URI を使う。{token} は招待に結び付けず、使えない値の応答をどれも同じにする（UnusableInvitationException）。
     // 開くことと送ることを合わせて、同じ IP から1分に30回まで（access-control-and-roles.md「6.7」）
     Route::middleware('throttle:30,1,invitations')->group(function () {
         Route::get('/invitations/{token}', [InvitationController::class, 'show'])->name('invitations.show');
@@ -83,6 +84,10 @@ Route::middleware([
         Route::get('/agent/clients/{client}', [ClientController::class, 'show'])->name('agent.clients.show');
         Route::get('/agent/clients/{client}/edit', [ClientController::class, 'edit'])->name('agent.clients.edit');
         Route::put('/agent/clients/{client}', [ClientController::class, 'update'])->name('agent.clients.update');
+
+        // クライアント担当者の招待（ExecPlan 024 U1）。どの会社かは URL で決める。入力の画面と送信を同じ URI にする理由は、エンジニアの招待と同じ
+        Route::get('/agent/clients/{client}/contacts/invitations/create', [ClientContactInvitationController::class, 'create'])->name('agent.clients.contacts.invitations.create');
+        Route::post('/agent/clients/{client}/contacts/invitations/create', [ClientContactInvitationController::class, 'store'])->name('agent.clients.contacts.invitations.store');
 
         // 案件（ExecPlan 011 U3）。登録はクライアントの下、詳細と編集は浅い URI。名前はナビゲーションの「クライアント」に付くよう
         // agent.clients. で始める（ExecPlan 011 の Decision Log）。削除のルートは作らない

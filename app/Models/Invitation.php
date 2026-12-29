@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\InvitationType;
 use Carbon\CarbonImmutable;
 use Database\Factories\InvitationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -10,10 +11,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-// エンジニアの招待（access-control-and-roles.md「6.7」）。登録も取り消しもされていないものだけが行として残る。
-// uuid・token_hash・expires_at・version・engineer_lead_id は一括代入の対象にしない（リクエストの値で決めない）
+// エンジニアとクライアント担当者の招待（access-control-and-roles.md「6.7」「6.8」）。種類は type で決まり、DB の CHECK が相手の列との組を確かめる。
+// 登録も取り消しもされていないものだけが行として残る。
+// uuid・type・token_hash・expires_at・version・engineer_lead_id・client_contact_id は一括代入の対象にしない（リクエストの値で決めない）
 /**
  * @property CarbonImmutable $expires_at
+ * @property InvitationType $type キャストした値（列は SQL で足したので、Larastan がマイグレーションから読めない。次も同じ）
+ * @property int|null $client_contact_id
  */
 #[Fillable(['name', 'email'])]
 #[Hidden(['token_hash'])]
@@ -33,6 +37,16 @@ class Invitation extends Model
     }
 
     /**
+     * 招待するクライアント担当者の行（担当者の招待だけが持つ）
+     *
+     * @return BelongsTo<ClientContact, $this>
+     */
+    public function clientContact(): BelongsTo
+    {
+        return $this->belongsTo(ClientContact::class);
+    }
+
+    /**
      * 期限が切れているか。期限の時刻ちょうどから使えない
      */
     public function isExpired(): bool
@@ -48,6 +62,7 @@ class Invitation extends Model
     protected function casts(): array
     {
         return [
+            'type' => InvitationType::class,
             'expires_at' => 'immutable_datetime',
             // 数を文字列で返す DB の構成でも、画面から送られた版と比べられるようにする
             'version' => 'integer',

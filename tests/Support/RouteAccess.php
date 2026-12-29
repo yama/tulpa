@@ -109,6 +109,8 @@ final class RouteAccess
             'GET|HEAD /agent/clients/{client}' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/clients/{client}/edit' => self::roles(UserRole::Agent, UserRole::Owner),
             'PUT /agent/clients/{client}' => self::roles(UserRole::Agent, UserRole::Owner),
+            'GET|HEAD /agent/clients/{client}/contacts/invitations/create' => self::roles(UserRole::Agent, UserRole::Owner),
+            'POST /agent/clients/{client}/contacts/invitations/create' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/clients/{client}/projects/create' => self::roles(UserRole::Agent, UserRole::Owner),
             'POST /agent/clients/{client}/projects' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/projects/{project}' => self::roles(UserRole::Agent, UserRole::Owner),

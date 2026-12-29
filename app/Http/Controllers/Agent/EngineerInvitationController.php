@@ -77,7 +77,7 @@ final class EngineerInvitationController extends Controller
 
         OneTimeForm::close($request->session(), $formKey);
 
-        return response()->view('agent.engineers.invitations.issued', ['issued' => $issued], headers: ['Cache-Control' => 'no-store']);
+        return response()->view('agent.invitations.issued', ['issued' => $issued], headers: ['Cache-Control' => 'no-store']);
     }
 
     public function destroy(string $invitation, CancelInvitation $cancel): RedirectResponse

@@ -38,6 +38,6 @@ final class InvitationReissueController extends Controller
             return redirect()->route('agent.engineers.index')->withErrors([EngineerInvitationController::ACTION_ERROR => $exception->getMessage()]);
         }
 
-        return response()->view('agent.engineers.invitations.issued', ['issued' => $issued], headers: ['Cache-Control' => 'no-store']);
+        return response()->view('agent.invitations.issued', ['issued' => $issued], headers: ['Cache-Control' => 'no-store']);
     }
 }

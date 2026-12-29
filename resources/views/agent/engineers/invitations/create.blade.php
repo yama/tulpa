@@ -11,7 +11,7 @@
         <form method="POST" action="{{ route('agent.engineers.invitations.store') }}" novalidate>
             @csrf
             <x-stack>
-                @include('agent.engineers.invitations.fields', ['lead' => null])
+                @include('agent.invitations.fields', ['lead' => null])
             </x-stack>
         </form>
         <p><x-link :href="route('agent.engineers.index')">エンジニアの一覧へ戻る</x-link></p>
