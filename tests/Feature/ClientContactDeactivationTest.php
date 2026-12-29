@@ -47,7 +47,6 @@ use function Pest\Laravel\actingAs;
 use function Pest\Laravel\delete;
 use function Pest\Laravel\get;
 use function Pest\Laravel\post;
-use function Pest\Laravel\postJson;
 use function Pest\Laravel\travel;
 use function Pest\Laravel\travelTo;
 
@@ -360,7 +359,10 @@ test('担当者用のルートの Livewire の更新の通信は、無効にし�
     $contact = stoppedContact(Client::factory()->createOne());
     $user = $contact->user()->sole();
     $payload = LivewireProbe::incrementPayload(LivewireProbe::snapshotOnRouteLike('client.dashboard', $user));
-    postJson(EndpointResolver::updatePath(), $payload, ['X-Livewire' => 'true'])->assertOk();
+    // ここからは、フォームからログインした、クッキーでつながるセッションで送る
+    $p = stoppedLogin('p@example.com');
+    $p->postJson(EndpointResolver::updatePath(), $payload, ['X-Livewire' => 'true'])->assertOk();
+    $before = $p->sessionId();
     // 同じルートの続きの更新では、かけ直しを省く覚えが残る。本番では要求ごとに消える
     Livewire::flushState();
     app(DeactivateClientContact::class)->handle($contact);
@@ -370,13 +372,26 @@ test('担当者用のルートの Livewire の更新の通信は、無効にし�
         Livewire::setPersistentMiddleware(array_values(array_filter($original, fn (mixed $middleware): bool => $middleware !== EnsureContactIsActive::class)));
     }
     try {
-        $response = postJson(EndpointResolver::updatePath(), $payload, ['X-Livewire' => 'true']);
+        $response = $p->postJson(EndpointResolver::updatePath(), $payload, ['X-Livewire' => 'true']);
     } finally {
         Livewire::setPersistentMiddleware($original);
     }
 
-    $registered ? $response->assertUnauthorized()->assertDontSee('無効') : $response->assertOk();
-    expect(auth('web')->check())->toBe(! $registered);
+    if (! $registered) {
+        $response->assertOk();
+        expect($p->sessionId())->toBe($before)
+            ->and($p->storedSession())->toContain('login_web')
+            ->and($p->isAuthenticated())->toBeTrue();
+
+        return;
+    }
+    $response->assertUnauthorized()->assertDontSee('無効');
+    expect($p->sessionId())->not->toBe($before)
+        ->and($p->storedSession())->not->toContain('login_web')
+        ->and(app('session.store')->getHandler()->read($before))->toBe('');
+    app(ActivateClientContact::class)->handle($contact);
+    // 有効に戻しても、新しいセッションではログイン中でない
+    expect($p->isAuthenticated())->toBeFalse();
 })->with(['登録あり' => true, '登録なし' => false]);
 
 test('判定をかけ忘れたルートでも、無効の担当者には会社が無く、Policy も自社の報告を 404 にする', function () {
