@@ -1,6 +1,6 @@
 # 登録フォームから入ったエンジニアに、担当者が気づいて初回連絡を記録できるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `.env.example`・`app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/`・`app/Http/Requests/`・`app/Models/EngineerLead.php`・`app/Policies/EngineerLeadPolicy.php`・`app/Services/`・`app/View/`・`config/engineer_registration.php`・`database/factories/`・`database/migrations/`・`database/seeders/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Models/User.php`・`app/Policies/EngineerDataPolicy.php`・`app/Providers/`・`bootstrap/`・`composer.json`・`composer.lock`・`docs/architecture/`・`docs/requirements.md`・`package.json`・`package-lock.json`・`resources/views/client/`・`resources/views/engineer/`・`scripts/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Enums
 Milestone: M3
 Depends On: 009, 011, 017
 Approved: 2026-12-29 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -98,10 +98,12 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - [x] U2: （2026-12-29 22:12 JST）導入者が開けた登録フォームから、迷惑な送信への備えのある形で、未ログインの人が登録できる。検証: `scripts/verify.sh` 全スイート通過（bff30ac と a0c3008、どちらも dirty: false）。レビュー: 2回目で合格（1回目は bff30ac で修正必須1件〔埋め込みを拒否するヘッダーが無かった〕、a0c3008 で直した）
 - [x] U3: （2026-12-30 00:27 JST）ダッシュボードで初回連絡が未実施の人に気づき、担当者を決め、初回連絡を記録できる。検証: `scripts/verify.sh` 全スイート通過（c9c7163、dirty: false。`main` の取り込み 6a4b2ae を含む）。レビュー: 1回で合格（修正必須0、推奨1。今の担当者を選択肢に必ず含めることは U4 で入れる）
 - [x] U4: （2026-12-30 01:35 JST）重複の候補が分かり、要らない見込みを消せる。検証: `scripts/verify.sh` 全スイート通過（ef8e56f、dirty: false）。関連テストは MariaDB 10.6 でも通過。レビュー: 1回で合格（修正必須0、推奨2。ログの向きの弱さの説明は U5 で足し、もう1つは害が無いので変えない）
-- [ ] U5: 登録から初回連絡の記録までを、狭い画面のブラウザで通す
+- [x] U5: （2026-12-30 02:34 JST）登録から初回連絡の記録までを、狭い画面のブラウザで通す。検証: `scripts/verify.sh` 全スイート通過（e3797fd、dirty: false。`main` の取り込み bcd2009 を含む）。レビュー: 1回で合格（修正必須0、推奨1。同意の欄が見えることを先に見る検査を 33cebda で足した。33cebda はブラウザテスト2行だけで、PR の CI で確かめる）
 
 ## Surprises & Discoveries
 
+- Observation: テスト中は CSRF の検査が働かないので、フォームから印が抜けても、ブラウザの通しのテストは通る。通しのテストで、画面のフォームに印の欄があることを見る検査を足した。ほかの通しのテストに同じ穴があるかは見ていない。
+  Evidence: U5 で `@csrf` を外して確かめた（e3797fd）。
 - Observation: Pest の `not->toContain(a, b)` は、片方でも無ければ通る。漏れていないことを見るときは、1語ずつに分ける。
   Evidence: U4 で、ログに氏名を足しても通ったことから分かった（ef8e56f で直した）。
 - Observation: `EngineerDataPolicy` の説明「削除は書かない」が、見込みエンジニアの削除と食い違った。`Excluded` なので、別の PR で直す。
@@ -174,7 +176,20 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+2026-12-30 完了。導入者が開けた登録フォームから、未ログインの人が、使い道に同意して登録できる。エージェントとオーナーは、ダッシュボードで初回連絡が未実施の人に気づき、担当者を決め、初回連絡を記録できる。重複の候補が分かり、要らない見込みを消せる。受け入れ条件は、PR の CI を除いて満たした。CI は、この記録の時点では未確認で、マージの前に確かめる。
+
+残したこと:
+
+- 実際の受付に使うのは、登録と面談のメール（ロードマップ M3 の分割案 13）の後。持つ期間は、リリースの前に人が決める（`docs/architecture/open-questions.md` 7.25）
+- 招待中の人も、ダッシュボードの「初回連絡が未実施の登録者」に出る。外すかは、人が画面を見て決める
+- 21人目以降は、エンジニアの一覧に移っても、誰が未実施かは分からない
+- 登録フォームの URL の作り方と、本番が HTTPS かの判定が、登録リンクの `LinkIssuance` と二重になっている。共通にするのは別の作業
+- 本番相当の環境での、IP の見え方・HTTPS への転送は確かめていない（同 2.14 の「確かめ方」）
+
+学び:
+
+- 受け入れ条件は、行の範囲で切り出さず、印（`[Un]`）で全部を取り出して、1行ずつ対応を書く。U2 で、最後の2行を読み漏らした
+- 漏れていないことを見る検査は、わざと漏らして落ちることを確かめる。書き方しだいで、漏れていても通る
 
 ## Context and Orientation
 
