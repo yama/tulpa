@@ -28,18 +28,33 @@ use App\Http\Controllers\Engineer\WorkRecordMonthController;
 use App\Http\Controllers\Engineer\WorkReportController;
 use App\Http\Controllers\Engineer\WorkStartController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\WebAppManifestController;
 use App\Http\Middleware\EnsureUserHasRole;
 use Illuminate\Support\Facades\Route;
 
 // ルートを足したら、tests/Support/RouteAccess.php の表に「誰が開けるか」の行を同じ変更で足す（表と違うとテストが落ちる）
 
+// ホーム画面に追加するためのアプリの情報（ExecPlan 027 U1）。誰でも開ける。ブラウザがクッキー無しで取りに来るので、web のグループを外して
+// 空のセッションを作らない。URL は公開した後に変えない
+Route::get('/manifest.webmanifest', WebAppManifestController::class)->withoutMiddleware('web')->name('manifest');
+
+// 画面をブラウザに残させない指定（ExecPlan 027 U2。ui-and-screen-design.md「5.4」）。ログアウトした後の「戻る」で、前の人の画面を出さないため、
+// ログイン前と後の2つのグループにかける。付くのは GET で成功した応答だけ。private は、ファイルを返す応答が既定で付ける public を外すため
+$doNotStore = 'cache.headers:no_store;private';
+
 // ログイン（ExecPlan 007 U3）。ログイン済みなら guest が home へ送る（bootstrap/app.php の redirectUsersTo）
-Route::middleware('guest')->group(function () {
+Route::middleware([
+    'guest',
+    $doNotStore,
+])->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
 });
 
-Route::middleware('auth')->group(function () {
+Route::middleware([
+    'auth',
+    $doNotStore,
+])->group(function () {
     // トップページ。ロールの入口へ送る
     Route::get('/', HomeController::class)->name('home');
 
