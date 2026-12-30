@@ -416,6 +416,7 @@ test('[029 U3][031 U1] 消す順は、面談メモの行・添付の行・見込
     delete(leadFileDeletionUrl($lead))->assertSessionHasNoErrors();
     expect($steps)->toBe([
         ['interview_notes', true],
+        ['engineer_lead_mails', true],
         ['engineer_lead_files', true],
         ['engineer_leads', true],
         [['user_id' => $agent->id, 'engineer_lead_id' => $lead->id, 'interview_note_count' => 1], false],
