@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\EngineerLead;
+use App\Models\InterviewNote;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\PageSmoke;
@@ -27,12 +28,29 @@ test('登録フォームの設定の足りない所と、空白の無い長い�
     }
 });
 
-test('空白の無い長い氏名でも、ダッシュボード・詳細・初回連絡の記録は、狭い画面で横にはみ出さない', function () {
-    $lead = EngineerLead::factory()->createOne(['name' => str_repeat('a', 180), 'email' => str_repeat('b', 60).'@example.com']);
+test('空白の無い長い氏名と候補日時でも、ダッシュボード・詳細・初回連絡の記録・状態の変更・面談の日時・次のアクション期日は、狭い画面で横にはみ出さない', function () {
+    $lead = EngineerLead::factory()->createOne(['name' => str_repeat('a', 180), 'email' => str_repeat('b', 60).'@example.com', 'interview_candidates' => str_repeat('c', 500), 'next_action_on' => '2027-01-08']);
     actingAs(User::factory()->agent()->createOne());
 
-    foreach (['/agent' => '初回連絡が未実施の登録者', "/agent/engineer-leads/{$lead->id}" => '担当者を保存する', "/agent/engineer-leads/{$lead->id}/first-contact" => '連絡した日時'] as $path => $text) {
+    foreach (['/agent' => '初回連絡が未実施の登録者', "/agent/engineer-leads/{$lead->id}" => '担当者を保存する', "/agent/engineer-leads/{$lead->id}/first-contact" => '連絡した日時', "/agent/engineer-leads/{$lead->id}/state" => '今の状態', "/agent/engineer-leads/{$lead->id}/interview" => '面談の候補日時', "/agent/engineer-leads/{$lead->id}/next-action" => '今の期日'] as $path => $text) {
         $page = visit($path);
+        $page->resize(375, 800);
+        $page->assertSee($text)->assertScript('document.documentElement.scrollWidth <= innerWidth');
+        PageSmoke::assertClean($page);
+        Readability::assertClean($page);
+    }
+});
+
+test('[029 U3][029 U4-2] 空白の無い長い候補日時と面談メモがあっても、一覧・詳細・書く画面・本文を消す画面・見込みを消す画面は、狭い画面で横にはみ出さない', function () {
+    $agent = User::factory()->agent()->createOne(['name' => str_repeat('d', 180)]);
+    $lead = EngineerLead::factory()->createOne(['name' => str_repeat('a', 180), 'interview_candidates' => str_repeat('e', 500), 'next_action_on' => '2027-01-08']);
+    $note = InterviewNote::factory()->for($lead)->for($agent, 'author')->createOne(['content' => str_repeat('c', 2000)]);
+    InterviewNote::factory()->for($lead)->erased()->create(['erased_by_user_id' => $agent->id]);
+    actingAs($agent);
+    $path = "/agent/engineer-leads/{$lead->id}";
+
+    foreach (['/agent/engineers' => '2027-01-08', $path => '本文を消す画面へ進む', "{$path}/interview-notes/create" => '紹介の判断に要らない情報', "{$path}/interview-notes/{$note->id}/erasure" => '本文を消す', "{$path}/deletion" => '面談メモ2件も消えます'] as $url => $text) {
+        $page = visit($url);
         $page->resize(375, 800);
         $page->assertSee($text)->assertScript('document.documentElement.scrollWidth <= innerWidth');
         PageSmoke::assertClean($page);
