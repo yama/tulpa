@@ -12,11 +12,16 @@ use App\Models\User;
  * エージェントの招待はオーナーだけ。ほかのロールはどれも 403（access-control-and-roles.md「6.7」「6.8」「6.12」）。
  *
  * - create には種類を必ず渡す（Gate::authorize('create', [Invitation::class, InvitationType::Agent])）。渡し忘れると例外になる
- * - 一覧（viewAny）は、エンジニアと担当者の招待の分だけ。エージェントの招待の一覧には使わない（エージェントも通る）
+ * - 一覧（viewAny）は、エンジニアと担当者の招待の分だけ（エージェントも通る）。登録済みと招待中のエージェントの一覧は viewAgents で、オーナーだけ
  * - 1件を見る画面は無いので、view は書かない（Laravel が拒否する）。登録リンクは未ログインの本人が開くので、Policy を通らない
  */
 class InvitationPolicy extends EngineerDataPolicy
 {
+    public function viewAgents(User $user): bool
+    {
+        return $user->role === UserRole::Owner;
+    }
+
     public function create(User $user, InvitationType $type): bool
     {
         return $this->allowManage($user, $type);
@@ -39,7 +44,7 @@ class InvitationPolicy extends EngineerDataPolicy
     {
         return match ($type) {
             InvitationType::Engineer, InvitationType::ClientContact => $this->allowEdit($user),
-            InvitationType::Agent => $user->role === UserRole::Owner,
+            InvitationType::Agent => $this->viewAgents($user),
         };
     }
 }

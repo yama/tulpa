@@ -7,7 +7,7 @@ use App\Models\Invitation;
 use LogicException;
 
 /**
- * 登録リンクを出す画面の、招待の種類で変わる値（ExecPlan 024 U1・U2、030 U1）
+ * 登録リンクを出す画面の、招待の種類で変わる値（ExecPlan 024 U1・U2、030 U1・U2）
  */
 final class InvitationDisplay
 {
@@ -33,8 +33,7 @@ final class InvitationDisplay
         return match ($invitation->type) {
             InvitationType::Engineer => '見失ったときは、エンジニアの一覧の「招待中」から再発行できます。',
             InvitationType::ClientContact => '見失ったときは、クライアントの詳細の「クライアント担当者」から再発行できます。',
-            // 再発行の画面は ExecPlan 030 U2 で作る
-            InvitationType::Agent => '見失うと、もう一度出すことはできません。',
+            InvitationType::Agent => '見失ったときは、エージェントの一覧の「招待中」から再発行できます。',
         };
     }
 
@@ -47,7 +46,7 @@ final class InvitationDisplay
             InvitationType::Engineer => route('agent.engineers.index'),
             InvitationType::ClientContact => route('agent.clients.show', $invitation->clientContact->client_id
                 ?? throw new LogicException("招待 {$invitation->id} の担当者の行が無い")),
-            InvitationType::Agent => route('owner.agents.invitations.create'),
+            InvitationType::Agent => route('owner.agents.index'),
         };
     }
 
@@ -56,7 +55,7 @@ final class InvitationDisplay
         return match ($invitation->type) {
             InvitationType::Engineer => 'エンジニアの一覧へ戻る',
             InvitationType::ClientContact => 'クライアントの詳細へ戻る',
-            InvitationType::Agent => 'エージェントの招待へ戻る',
+            InvitationType::Agent => 'エージェントの一覧へ戻る',
         };
     }
 }

@@ -174,9 +174,25 @@ final class InvitationRules
      */
     public static function ofEngineer(string $uuid): Invitation
     {
+        return self::ofType($uuid, InvitationType::Engineer);
+    }
+
+    /**
+     * 画面から指された、エージェントの招待。ほかの種類の招待は 404 にする
+     *
+     * @throws InvitationGoneException 登録か取り消しが済んだ
+     * @throws NotFoundHttpException ほかの種類の招待
+     */
+    public static function ofAgent(string $uuid): Invitation
+    {
+        return self::ofType($uuid, InvitationType::Agent);
+    }
+
+    private static function ofType(string $uuid, InvitationType $type): Invitation
+    {
         $invitation = self::byUuid($uuid);
 
-        return $invitation->type === InvitationType::Engineer ? $invitation : throw new NotFoundHttpException;
+        return $invitation->type === $type ? $invitation : throw new NotFoundHttpException;
     }
 
     /**

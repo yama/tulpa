@@ -167,14 +167,14 @@ function agentInviteEnvironment(string $environment, string $url): array
 test('正常系の通し: オーナーが招待し、本人が氏名を直して登録してログインすると、エージェントの入口に着き、クライアントの一覧を開けて、招待の画面は 403 になる', function () {
     $owner = new SessionClient('10.0.0.1');
     $owner->post('/login', ['email' => User::factory()->owner()->createOne()->email, 'password' => 'password'])->assertRedirect('/');
-    $owner->get('/agent')->assertOk()->assertSee('href="'.url(AGENT_INVITE_PATH).'"', false);
+    $owner->get('/agent')->assertOk()->assertSee('href="'.url('/owner/agents').'"', false);
     $form = $owner->get(AGENT_INVITE_PATH)->assertOk()->assertSee(InvitationDisplay::AGENT_SCOPE);
     PageHeading::assertOne((string) $form->getContent(), 'エージェントの招待');
 
     $issued = $owner->post(AGENT_INVITE_PATH, [...AGENT_INVITE_INPUT, ...InviteForm::key($form)])->assertOk()
         ->assertSee('高橋 三郎')->assertSee('saburo@example.com')->assertSee('2027-01-12 10:00')
         ->assertSee('登録した人は、エージェントとして、すべてのクライアント・案件・契約・エンジニアを見て、扱えます。')
-        ->assertDontSee('一覧の「招待中」');
+        ->assertSee('見失ったときは、エージェントの一覧の「招待中」から再発行できます。');
     PageHeading::assertOne((string) $issued->getContent(), '登録リンクを作りました');
     $path = agentInviteIssuedPath($issued);
     $invitation = Invitation::query()->sole();
@@ -796,7 +796,7 @@ test('/owner で始まるルートは、どれも表でオーナーだけの行�
     $routes = array_filter(Route::getRoutes()->getRoutes(), fn (Illuminate\Routing\Route $route): bool => str_starts_with($route->uri(), 'owner'));
     $table = RouteAccess::table();
 
-    expect($routes)->toHaveCount(2);
+    expect($routes)->toHaveCount(6);
     foreach ($routes as $route) {
         expect($table[RouteAccess::key($route)]->roles)->toBe([UserRole::Owner])
             ->and(app('router')->gatherRouteMiddleware($route))->toContain(EnsureContactIsActive::class)

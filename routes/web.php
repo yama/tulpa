@@ -49,7 +49,9 @@ use App\Http\Controllers\Engineer\WorkStartController;
 use App\Http\Controllers\EngineerRegistrationController;
 use App\Http\Controllers\EngineerRegistrationReceivedController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\Owner\AgentController;
 use App\Http\Controllers\Owner\AgentInvitationController;
+use App\Http\Controllers\Owner\AgentInvitationReissueController;
 use App\Http\Controllers\WebAppManifestController;
 use App\Http\Middleware\EnsureContactIsActive;
 use App\Http\Middleware\EnsureUserHasRole;
@@ -200,9 +202,14 @@ Route::middleware([
 
     // オーナーだけの画面。エージェントには 403（access-control-and-roles.md「6.4」「6.12」）。URI は /owner、名前は owner. で始める
     Route::middleware(EnsureUserHasRole::any(UserRole::Owner))->group(function () {
+        Route::get('/owner/agents', [AgentController::class, 'index'])->name('owner.agents.index');
         // エージェントの招待（ExecPlan 030 U1）。入力の画面と送信を同じ URI にする理由は、エンジニアの招待と同じ
         Route::get('/owner/agents/invitations/create', [AgentInvitationController::class, 'create'])->name('owner.agents.invitations.create');
         Route::post('/owner/agents/invitations/create', [AgentInvitationController::class, 'store'])->name('owner.agents.invitations.store');
+        // 再発行と取り消し（ExecPlan 030 U2）。{invitation} の扱いは、エンジニアの招待と同じ
+        Route::get('/owner/agents/invitations/{invitation}/reissue', [AgentInvitationReissueController::class, 'show'])->whereUuid('invitation')->name('owner.agents.invitations.reissue.show');
+        Route::post('/owner/agents/invitations/{invitation}/reissue', [AgentInvitationReissueController::class, 'store'])->whereUuid('invitation')->name('owner.agents.invitations.reissue.store');
+        Route::delete('/owner/agents/invitations/{invitation}', [AgentInvitationController::class, 'destroy'])->whereUuid('invitation')->name('owner.agents.invitations.destroy');
     });
 
     Route::middleware(EnsureUserHasRole::any(UserRole::Engineer))->group(function () {

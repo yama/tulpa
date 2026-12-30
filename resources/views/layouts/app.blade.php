@@ -16,8 +16,8 @@
         <header class="flex items-center gap-4 border-b border-base-300 px-6 py-3">
             <p class="font-semibold">{{ config('app.name') }}</p>
             <p class="min-w-0 flex-1 truncate text-right text-sm">{{ $user->name }}</p>
-            @can('create', [\App\Models\Invitation::class, \App\Enums\InvitationType::Agent])
-                <x-link :href="route('owner.agents.invitations.create')">エージェント</x-link>
+            @can('viewAgents', \App\Models\Invitation::class)
+                <x-link :href="route('owner.agents.index')">エージェント</x-link>
             @endcan
             <x-logout-button />
         </header>

@@ -6,6 +6,6 @@
             <p>{{ \App\View\InvitationDisplay::AGENT_SCOPE }}</p>
             <x-form-error :name="\App\Http\Controllers\Owner\AgentInvitationController::RESENT_ERROR" />
         </x-invitation-form>
-        <p><x-link :href="route('agent.dashboard')">ダッシュボードへ戻る</x-link></p>
+        <p><x-link :href="route('owner.agents.index')">エージェントの一覧へ戻る</x-link></p>
     </x-page>
 </x-layouts::app>
