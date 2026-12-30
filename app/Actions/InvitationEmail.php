@@ -70,6 +70,7 @@ final class InvitationEmail
         return new InvitationRefusedException(match ($invitation->type) {
             InvitationType::Engineer => InviteEngineer::INVITED,
             InvitationType::ClientContact => InviteClientContact::INVITED,
+            InvitationType::Agent => InviteAgent::INVITED,
         });
     }
 }
