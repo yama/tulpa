@@ -7,8 +7,8 @@ Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/ReturnWorkReport.php
 レビュー強度: 厳格 — ログインとログアウトの処理、パスワードの再設定に、端末の登録を消す手を足すため（`.agents/PLANS.md`「レビュー強度」の厳格の、認証の仕組み。理由は `Decision Log`）
 Milestone: M3
 Depends On: 017, 027, 032
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-31 AI（PoCの自走）
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -155,13 +155,15 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
   Alternatives: U3 までと U4 からに分ける（レビューは小さくなるが、上の画面が残る）。
   Date/Author: 2026-12-31 AI（計画作成時）
 - Decision: 送信の失敗の種類は Enum にする。DB の列にはしない。
-  Rationale: ログに出す値を決まったものに限り、例外の文や配信先が混ざらないようにする。`RegistrationRefusal` と同じ形。
-  Alternatives: 文字列の定数（決まっていない文を渡せてしまう）。
+  Rationale: 例外の文や配信先がログに混ざらない。`RegistrationRefusal` と同じ形。
   Date/Author: 2026-12-31 AI（計画作成時）
 - Decision: 1件ずつ順に送り、並行して送る機能（`flushPooled()`）は使わない。
-  Rationale: 1人5台までなので、順に送っても待ち時間の上限を守れる。
-  Alternatives: 並行に送る（別のパッケージを直接足すことになり、7.33 で認められた範囲を超える）。
+  Rationale: 1人5台までなので足りる。並行に送ると、7.33 の範囲を超えるパッケージが要る。
   Date/Author: 2026-12-31 AI（計画作成時）
+- Decision: AI が着手を了承する（PoC の自走）。この版の独立レビューの合格が条件。
+  Rationale: `.agents/poc-self-run.md` が `origin/main` にある。1回目（53f29c5）は不合格で、指摘を直した。
+  弱さ: メンテナは「2.24」をまだ見ていない。区切りの報告で見せる。覆すと変わるものも「2.24」。
+  Date/Author: 2026-12-31 AI
 
 ## Outcomes & Retrospective
 
