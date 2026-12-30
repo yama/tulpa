@@ -1,6 +1,6 @@
 # パスワードを忘れた人が、メールか代わりのリンクから自分で決め直せるようにする
 
-Status: in_progress
+Status: paused
 Autonomy Level: B（実行＋報告）
 Scope: `.env.example`・`app/Actions/`・`app/Console/Commands/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/`・`app/Http/Requests/`・`app/Mail/`・`app/Models/`・`app/Notifications/`・`app/Policies/`・`app/Providers/AppServiceProvider.php`・`app/Services/`・`app/View/`・`config/mail.php`・`database/factories/`・`database/migrations/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Actions/CreateFirstOwner.php`・`app/Console/Commands/CreateOwnerCommand.php`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/LoginController.php`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Models/User.php`・`bootstrap/`・`compose.yaml`・`composer.json`・`composer.lock`・`config/auth.php`・`config/session.php`・`database/seeders/`・`docs/architecture/`・`docs/requirements.md`・`package.json`・`package-lock.json`・`scripts/`・`tests/Feature/UserRoleTest.php`
@@ -102,7 +102,7 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Progress
 
-- [x] U1: （2026-12-30 17:44 JST）サーバーの端末で出した再設定リンクから、パスワードを決め直してログインでき、ほかのログインが切れる。検証: ab791f3 で `verify.sh` 全19スイートと MariaDB 10.6 の pest（3336件）が通過。レビュー: PR1 はこの単位だけなので、PR 全体の独立レビューで見る（結果は PR のコメント）。
+- [x] U1: （2026-12-30 17:44 JST）サーバーの端末で出した再設定リンクから、パスワードを決め直してログインでき、ほかのログインが切れる。検証: 6a1c530（ExecPlan 030 を取り込んだ版）で `verify.sh` 全19スイートと MariaDB 10.6 の pest（3501件）が通過。レビュー: PR1 はこの単位だけなので、PR 全体の独立レビューで見る（結果は PR のコメント）。ここで PR1 を区切る。PR2（U2〜U5）は PR1 のマージ後に始める。
 - [ ] U2: 導入者がメールの設定を確かめられ、送れない設定と本番以外では外へ送らない
 - [ ] U3: ログイン画面から頼むと、再設定リンクがメールで届く
 - [ ] U4: オーナーが画面で、再設定の記録と送信の失敗を見て、代わりにリンクを出せる
@@ -118,6 +118,10 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
   Evidence: `HASH_DRIVER` がほかの値なら、登録の有無によらず 500 にする（登録のある人だけが動く形にしない）。
 - Observation: `auth.session` は、テストで人を替えるときの `actingAs` も切ることがある。
   Evidence: 前の人のセッションを引き継ぐと、パスワードのハッシュが違うので `/login` へ戻る。`ClientContactInvitationTest` の1件を、実際のログインに変えた（期待の 404 は同じ）。
+- Observation: 手元で通る静的解析（larastan）が、CI でだけ落ちた。
+  Evidence: larastan は契約の実体をコンテナから取り出して型を補うので、`.env`（`APP_KEY`）が無い CI では `Password::broker()` のメソッドが未定義になった。`.env` の有無だけを変えて再現した。型が宣言されているファサードのメソッドを直接呼ぶ形に直した。手元の `verify.sh` は `.env` ありで動くので、同じ種類の差は手元では見つからない。
+- Observation: `HASH_DRIVER` が bcrypt 以外でも、端末のコマンドはリンクを出す。失敗するのは、本人が送信したとき。
+  Evidence: ログに直し方の文が残り、導入手順にも書いた。コマンドの時点で断るかは、PR2 で「送れる設定」の判定を作るときに合わせて決める。
 
 ## Decision Log
 
