@@ -63,6 +63,14 @@ class UserFactory extends Factory
     }
 
     /**
+     * 無効にしたエージェントにする（ほかのロールは、DB の CHECK 制約が拒む）
+     */
+    public function deactivatedAgent(): static
+    {
+        return $this->agent()->state(['is_active' => false]);
+    }
+
+    /**
      * エンジニアにする。保存すると Engineer も1件できる
      */
     public function engineer(): static

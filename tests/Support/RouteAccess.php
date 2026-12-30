@@ -26,9 +26,9 @@ use LogicException;
  *   （Router::gatherRouteMiddleware。リクエストの処理で実際にかかるものと同じ）
  * - 読み取り以外のメソッド（POST など）は、CSRF の検査（PreventRequestForgery）がかかっていなければ違反。
  *   CSRF の除外の一覧（bootstrap/app.php の preventRequestForgery(except:) など）は空でなければ違反
- * - クライアント担当者が開けるルートに、無効の担当者を止める判定（EnsureContactIsActive）がかかっていなければ違反（ExecPlan 024 U3）
+ * - ログインの要るルートに、無効の人を止める判定（EnsureContactIsActive）がかかっていなければ違反。どのロールの行でも同じ（ExecPlan 024 U3、032 U1）
  * - ログインの要るルートに、パスワードが変わった人のほかのログインを切る確認（auth.session）がかかっていなければ違反（ExecPlan 026 U1）
- * - Livewire の更新の通信は画面のルートとは別の URL に届くので、auth・auth.session・ロールの制限・無効の担当者を止める判定が Livewire の persistent middleware に
+ * - Livewire の更新の通信は画面のルートとは別の URL に届くので、auth・auth.session・ロールの制限・無効の人を止める判定が Livewire の persistent middleware に
  *   登録されていなければ違反（登録されていれば、画面のルートのものがもう一度かかる）
  */
 final class RouteAccess
@@ -178,6 +178,8 @@ final class RouteAccess
             'GET|HEAD /owner/agents/invitations/{invitation}/reissue' => self::roles(UserRole::Owner),
             'POST /owner/agents/invitations/{invitation}/reissue' => self::roles(UserRole::Owner),
             'DELETE /owner/agents/invitations/{invitation}' => self::roles(UserRole::Owner),
+            'POST /owner/agents/{agent}/deactivation' => self::roles(UserRole::Owner),
+            'DELETE /owner/agents/{agent}/deactivation' => self::roles(UserRole::Owner),
             'GET|HEAD /engineer' => self::roles(UserRole::Engineer),
             'GET|HEAD /engineer/work-records' => self::roles(UserRole::Engineer),
             'GET|HEAD /engineer/work-records/create' => self::roles(UserRole::Engineer),
@@ -406,23 +408,22 @@ final class RouteAccess
         }
 
         // auth が無いルートは、上でそのことだけを伝える
-        if ($hasAuth && in_array($expected->kind, [self::AUTHENTICATED, self::ROLES], true) && ! self::has($middleware, AuthenticateSession::class)) {
+        if ($hasAuth && $expected->requiresLogin() && ! self::has($middleware, AuthenticateSession::class)) {
             $violations[] = 'ログインが要るが、パスワードが変わった人のほかのログインを切る確認（auth.session）がかかっていない（routes/web.php の auth のグループの中に置く）';
         }
-        if ($hasAuth && self::contactCanOpen($expected) && ! self::has($middleware, EnsureContactIsActive::class)) {
-            $violations[] = 'クライアント担当者が開けるが、無効の担当者を止める判定（EnsureContactIsActive）がかかっていない（routes/web.php の auth のグループの中に置く）';
+        if ($hasAuth && $expected->requiresLogin() && ! self::has($middleware, EnsureContactIsActive::class)) {
+            $violations[] = 'ログインの要るルートだが、無効の人を止める判定（EnsureContactIsActive）がかかっていない（routes/web.php の auth のグループの中に置く）';
         }
 
         return $violations;
     }
 
     /**
-     * ログインしたクライアント担当者が開ける行か（ログインだけの行と、担当者のロールの行）
+     * ログインの要る行か（ログインだけの行と、ロールの制限の行）
      */
-    private static function contactCanOpen(self $expected): bool
+    private function requiresLogin(): bool
     {
-        return $expected->kind === self::AUTHENTICATED
-            || ($expected->kind === self::ROLES && $expected->allows(UserRole::ClientContact));
+        return $this->kind === self::AUTHENTICATED || $this->kind === self::ROLES;
     }
 
     /**
