@@ -6,6 +6,8 @@
     面談メモは、新しい順に並べる（同 U3）
     添えられたファイルは、登録内容の1項目として、取り出すリンクと、ウイルスの検査をしていないことを出す（ExecPlan 031 U1）
     重複の候補と、消す画面への入口か消せない理由も出す（ExecPlan 028 U4）
+    「正式登録」には、登録した本人が登録内容を見られ、補足を書けることと、見せていないときはそのことも出す（ExecPlan 034 U1）
+    本人の補足は、面談メモと別の見出しに出す（同 U3）
 --}}
 @use('App\View\EngineerLeadDisplay')
 <x-layouts::app :title="$lead->name">
@@ -72,13 +74,20 @@
             @endif
         </x-section>
         @include('agent.engineers.leads.interview-notes.listed')
+        @include('agent.engineers.leads.supplements')
         <x-section heading="正式登録">
             @if ($engineer !== null)
                 <p>正式登録済みです。<x-link :href="route('agent.engineers.show', $engineer)">エンジニアの詳細を見る</x-link></p>
+                @if (! $isShownToEngineer)
+                    <p>登録フォームのメールアドレスと、正式登録した人のメールアドレスが違うので、登録内容は本人に見せていません。</p>
+                @endif
             @elseif ($invitation !== null)
                 <p>招待中です。登録リンクの期限は {{ $invitation->expires_at->format('Y-m-d H:i') }}{{ $invitation->isExpired() ? '（期限切れ）' : '' }} です。再発行と取り消しは、エンジニアの一覧の「招待中」からできます。</p>
             @else
                 <p><x-button-link :href="route('agent.engineers.leads.invitations.create', $lead)">エンジニアとして招待する</x-button-link></p>
+            @endif
+            @if ($engineer === null)
+                <p>招待から登録した人は、ログインした後、登録フォームに入力された内容（氏名・メールアドレス・居住地・経験年数・スキル・希望する働き方・自由記述メモ）を見られ、面談の補足を書けます。どちらも、招待のメールアドレスが下の「登録内容」と同じときだけです。招待を渡す前に、送り先が本人かを確かめてください。</p>
             @endif
         </x-section>
         <x-section heading="登録内容">

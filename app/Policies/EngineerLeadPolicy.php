@@ -2,18 +2,33 @@
 
 namespace App\Policies;
 
+use App\Enums\UserRole;
 use App\Models\EngineerLead;
 use App\Models\User;
+use App\Services\OwnEngineerLead;
 use Illuminate\Auth\Access\Response;
 
 class EngineerLeadPolicy extends EngineerDataPolicy
 {
     /**
-     * 本人（この見込みから正式登録されたエンジニア）にも見せない。本人向けの表示は、M3 で入力内容だけを見せる形で足す
+     * エージェントとオーナーの画面の判定。本人（この見込みから正式登録されたエンジニア）にも見せない。本人に入力内容だけを見せる判定は viewSubmitted()
      */
     public function view(User $user, EngineerLead $engineerLead): Response
     {
         return $this->allowView($user, isOwn: false);
+    }
+
+    /**
+     * 本人が、登録フォームで送った内容（OwnEngineerLead::SUBMITTED_COLUMNS）だけを、自分の画面で読む（ExecPlan 034 U1。access-control-and-roles.md「6.16」）。
+     * 本人の画面はエンジニアだけのものなので、ほかのロールは 403。自分の登録でなければ 404
+     */
+    public function viewSubmitted(User $user, EngineerLead $engineerLead): Response
+    {
+        if ($user->role !== UserRole::Engineer) {
+            return Response::deny();
+        }
+
+        return OwnEngineerLead::isOwn($user, $engineerLead) ? Response::allow() : Response::denyAsNotFound();
     }
 
     /**

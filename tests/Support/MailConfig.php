@@ -2,7 +2,12 @@
 
 namespace Tests\Support;
 
+use App\Services\OutboundMailManager;
 use Illuminate\Support\Facades\Mail;
+use LogicException;
+use ReflectionMethod;
+use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
+use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
 
 /**
  * メールの設定を、テストの中で決めた値だけにする（.env に頼らない。ExecPlan 026 U2）。宛先と送信元はどれも架空で、送信先は 127.0.0.1 だけ
@@ -13,8 +18,9 @@ final class MailConfig
 
     /**
      * @param  array<string, array<string, mixed>>  $mailers  標準の定義に足す、か置き換えるメーラー
+     * @param  bool  $trustsFake  偽の送信先の証明書を信じるか。false なら、送る仕組みに何も足さない
      */
-    public static function use(string $default, array $mailers = [], string $environment = 'production', string $url = 'https://tulpa.example.net', ?string $from = 'noreply@tulpa.example.net', int $port = 1): void
+    public static function use(string $default, array $mailers = [], string $environment = 'production', string $url = 'https://tulpa.example.net', ?string $from = 'noreply@tulpa.example.net', int $port = 1, bool $trustsFake = true): void
     {
         app()->detectEnvironment(fn (): string => $environment);
         config([
@@ -36,6 +42,31 @@ final class MailConfig
         ]);
         // 前に作ったメーラーを使い回さない
         Mail::forgetMailers();
+        if ($trustsFake && $environment === 'production') {
+            self::trustFakeServer();
+        }
+    }
+
+    /**
+     * 本番の処理（OutboundMailManager::createSmtpTransport）で作った接続に、信じる証明書のファイルだけを足す。確かめは外さない。
+     * 環境変数（SSL_CERT_FILE）は使えない。Sail の PHP には権限（capability）が付いていて、OpenSSL が読まないため
+     */
+    private static function trustFakeServer(): void
+    {
+        $manager = Mail::getFacadeRoot();
+        if (! $manager instanceof OutboundMailManager) {
+            return;
+        }
+        $manager->extend('smtp', function (array $config) use ($manager): EsmtpTransport {
+            $transport = (new ReflectionMethod($manager, 'createSmtpTransport'))->invoke($manager, $config);
+            $stream = $transport instanceof EsmtpTransport ? $transport->getStream() : null;
+            if (! $transport instanceof EsmtpTransport || ! $stream instanceof SocketStream) {
+                throw new LogicException('SMTP の送る仕組みの形が変わった');
+            }
+            $stream->setStreamOptions(array_replace_recursive($stream->getStreamOptions(), ['ssl' => ['cafile' => FakeCertificates::authorities()]]));
+
+            return $transport;
+        });
     }
 
     /**

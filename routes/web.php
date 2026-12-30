@@ -41,6 +41,8 @@ use App\Http\Controllers\Engineer\AllPushSubscriptionsController;
 use App\Http\Controllers\Engineer\AnnualCalendarController;
 use App\Http\Controllers\Engineer\ContractController as EngineerContractController;
 use App\Http\Controllers\Engineer\HomeController as EngineerHomeController;
+use App\Http\Controllers\Engineer\InterviewSupplementController;
+use App\Http\Controllers\Engineer\InterviewSupplementErasureController;
 use App\Http\Controllers\Engineer\ManualWorkRecordController;
 use App\Http\Controllers\Engineer\ProfileController;
 use App\Http\Controllers\Engineer\PushSubscriptionController;
@@ -281,6 +283,11 @@ Route::middleware([
         Route::post('/engineer/profile/push-subscription', [PushSubscriptionController::class, 'store'])->name('engineer.profile.push.store');
         Route::delete('/engineer/profile/push-subscription', [PushSubscriptionController::class, 'destroy'])->name('engineer.profile.push.destroy');
         Route::delete('/engineer/profile/push-subscriptions', [AllPushSubscriptionsController::class, 'destroy'])->name('engineer.profile.push.destroy-all');
+        // 本人の面談の補足（ExecPlan 034 U3・U4）。どの見込みへの補足かは、ログインしている人から決める。自分の登録の無い人は 404。直すルートは作らない。本文は消せる
+        Route::get('/engineer/profile/interview-supplements/create', [InterviewSupplementController::class, 'create'])->name('engineer.profile.interview-supplements.create');
+        Route::post('/engineer/profile/interview-supplements', [InterviewSupplementController::class, 'store'])->name('engineer.profile.interview-supplements.store');
+        Route::get('/engineer/profile/interview-supplements/{interviewSupplement}/erasure', [InterviewSupplementErasureController::class, 'show'])->name('engineer.profile.interview-supplements.erasure.show');
+        Route::delete('/engineer/profile/interview-supplements/{interviewSupplement}/erasure', [InterviewSupplementErasureController::class, 'destroy'])->name('engineer.profile.interview-supplements.erasure.destroy');
     });
 
     Route::middleware(EnsureUserHasRole::any(UserRole::ClientContact))->group(function () {
