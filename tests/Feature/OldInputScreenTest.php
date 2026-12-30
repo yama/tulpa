@@ -382,7 +382,7 @@ test('入力を伴わない誤りの文は、送った画面と違う画面へ�
 const OLD_INPUT_EXEMPT_ROUTES = [
     'login' => '本人が打つ、ログインの欄だけ',
     'engineer-registration.create' => '登録する相手を選ばない1つの画面。欄の値は、送る前に本人が見る',
-    'engineer.profile.create' => '本人の1件だけの画面',
+    'engineer.profile.create' => '本人の1件だけの画面。ほかの画面の入力は、自分の印で見分けて捨てる（ProfileController）',
     'engineer.profile.edit' => '本人の1件だけの画面。ほかの画面の入力は、自分の印で見分けて捨てる（ProfileController）',
     'engineer.work-records.start.create' => '契約を選ぶボタンだけで、打つ欄が無い',
     'engineer.work-records.end.create' => '記録を選ぶボタンだけで、打つ欄が無い',
