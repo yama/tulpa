@@ -1,7 +1,9 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Http\Middleware\EnsureContactIsActive;
 use App\Http\Middleware\EnsureUserHasRole;
+use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\RouteCollection;
@@ -10,6 +12,9 @@ use Livewire\Livewire;
 use Tests\Support\RouteAccess;
 
 // 全ルートと「誰が開けるか」の表の照合（ExecPlan 007 U2）。表は tests/Support/RouteAccess.php
+
+/** 無効の担当者を止める判定がかかっていないときの違反の文（ExecPlan 024 U3） */
+const ROUTE_ACCESS_NOT_STOPPED = 'クライアント担当者が開けるが、無効の担当者を止める判定（EnsureContactIsActive）がかかっていない（routes/web.php の auth のグループの中に置く）';
 
 test('実際の全ルートが、ルートの表と一致する', function () {
     expect(RouteAccess::violations())->toBe([]);
@@ -110,6 +115,28 @@ test('ルートを足すと、表と違うところが違反として報告さ�
         ['GET|HEAD /extra' => RouteAccess::authenticated()],
         ['GET|HEAD /extra: auth がかかっていない'],
     ],
+    'クライアント担当者のロールの行なのに、無効の担当者を止める判定が無い' => [
+        fn () => Route::get('/extra', fn () => 'x')->middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::ClientContact)]),
+        ['GET|HEAD /extra' => RouteAccess::roles(UserRole::ClientContact)],
+        ['GET|HEAD /extra: '.ROUTE_ACCESS_NOT_STOPPED],
+    ],
+    'クライアント担当者とほかのロールの行なのに、無効の担当者を止める判定が無い' => [
+        fn () => Route::post('/extra', fn () => 'x')->middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Agent, UserRole::ClientContact)]),
+        ['POST /extra' => RouteAccess::roles(UserRole::Agent, UserRole::ClientContact)],
+        ['POST /extra: '.ROUTE_ACCESS_NOT_STOPPED],
+    ],
+    'ログインだけの行なのに、無効の担当者を止める判定が無い' => [
+        fn () => Route::get('/extra', fn () => 'x')->middleware(['web', 'auth']),
+        ['GET|HEAD /extra' => RouteAccess::authenticated()],
+        ['GET|HEAD /extra: '.ROUTE_ACCESS_NOT_STOPPED],
+    ],
+    'withoutMiddleware で、無効の担当者を止める判定を外した' => [
+        fn () => Route::middleware(['web', 'auth', EnsureContactIsActive::class])->group(function () {
+            Route::get('/extra', fn () => 'x')->withoutMiddleware(EnsureContactIsActive::class);
+        }),
+        ['GET|HEAD /extra' => RouteAccess::authenticated()],
+        ['GET|HEAD /extra: '.ROUTE_ACCESS_NOT_STOPPED],
+    ],
     '未ログインだけの行なのに guest が無い' => [
         fn () => Route::get('/extra', fn () => 'x')->middleware('web'),
         ['GET|HEAD /extra' => RouteAccess::guestOnly()],
@@ -139,7 +166,8 @@ test('表どおりのルートを足しても、違反にならない（上の�
         Route::get('/extra', fn () => 'x');
         Route::post('/extra', fn () => 'x');
     });
-    Route::get('/extra-auth', fn () => 'x')->middleware(['web', 'auth']);
+    Route::get('/extra-auth', fn () => 'x')->middleware(['web', 'auth', EnsureContactIsActive::class]);
+    Route::get('/extra-contact', fn () => 'x')->middleware(['web', 'auth', EnsureContactIsActive::class, EnsureUserHasRole::any(UserRole::ClientContact)]);
     Route::get('/extra-guest', fn () => 'x')->middleware(['web', 'guest']);
 
     expect(RouteAccess::violations(table: [
@@ -147,6 +175,7 @@ test('表どおりのルートを足しても、違反にならない（上の�
         'GET|HEAD /extra' => RouteAccess::roles(UserRole::Agent, UserRole::Owner),
         'POST /extra' => RouteAccess::roles(UserRole::Agent, UserRole::Owner),
         'GET|HEAD /extra-auth' => RouteAccess::authenticated(),
+        'GET|HEAD /extra-contact' => RouteAccess::roles(UserRole::ClientContact),
         'GET|HEAD /extra-guest' => RouteAccess::guestOnly(),
     ]))->toBe([]);
 });
@@ -172,21 +201,40 @@ test('CSRF の検査の除外の一覧に1件でも足すと違反になる（�
     expect(RouteAccess::violations())->toBe(['CSRF の検査の除外の一覧が空でない: ["webhook/*"]']);
 });
 
-test('ロールの制限を Livewire の persistent middleware から外すと違反になる', function () {
+test('ロールの制限か、無効の担当者を止める判定を Livewire の persistent middleware から外すと違反になる', function (string $class) {
     $original = Livewire::getPersistentMiddleware();
-    Livewire::setPersistentMiddleware(array_values(array_filter($original, fn (mixed $middleware): bool => $middleware !== EnsureUserHasRole::class)));
+    Livewire::setPersistentMiddleware(array_values(array_filter($original, fn (mixed $middleware): bool => $middleware !== $class)));
     try {
         $violations = RouteAccess::violations();
     } finally {
         Livewire::setPersistentMiddleware($original);
     }
 
-    expect($violations)->toBe(['Livewire の persistent middleware に '.EnsureUserHasRole::class.' が無い（Livewire の更新の通信で素通りする）']);
-});
+    expect($violations)->toBe(['Livewire の persistent middleware に '.$class.' が無い（Livewire の更新の通信で素通りする）']);
+})->with([EnsureUserHasRole::class, EnsureContactIsActive::class]);
 
 test('公開の行には理由が要り、ロールの行にはロールが要る', function () {
     expect(fn () => RouteAccess::public(' '))->toThrow(LogicException::class)
         ->and(fn () => RouteAccess::roles())->toThrow(LogicException::class);
+});
+
+test('無効の担当者を止める判定は、auth より後、ロールの制限とルートのモデルの結び付けより先にかかる。ルートに書いた順によらない', function () {
+    $router = app('router');
+    Route::get('/extra', fn () => 'x')->name('extra')->middleware([SubstituteBindings::class, EnsureUserHasRole::any(UserRole::ClientContact), EnsureContactIsActive::class, 'auth']);
+    $routes = [...$router->getRoutes()->getRoutes()];
+    $checked = 0;
+    foreach ($routes as $route) {
+        $order = array_values(array_intersect(
+            array_map(fn (string $name): string => explode(':', $name, 2)[0], array_filter($router->gatherRouteMiddleware($route), 'is_string')),
+            $expected = [Authenticate::class, EnsureContactIsActive::class, EnsureUserHasRole::class, SubstituteBindings::class],
+        ));
+        if (in_array(EnsureContactIsActive::class, $order, true)) {
+            $checked++;
+            expect($order)->toBe(array_values(array_intersect($expected, $order)), RouteAccess::key($route));
+        }
+    }
+
+    expect($checked)->toBeGreaterThan(50);
 });
 
 test('ロールの制限のあるルートでは、ロールの制限がルートのモデルの結び付けより先にかかる', function () {

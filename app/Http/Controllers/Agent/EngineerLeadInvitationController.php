@@ -75,7 +75,7 @@ final class EngineerLeadInvitationController extends Controller
 
         OneTimeForm::close($request->session(), $formKey);
 
-        return response()->view('agent.engineers.invitations.issued', ['issued' => $issued], headers: ['Cache-Control' => 'no-store']);
+        return response()->view('agent.invitations.issued', ['issued' => $issued], headers: ['Cache-Control' => 'no-store']);
     }
 
     private static function backToLead(EngineerLead $lead, string $message): RedirectResponse

@@ -8,7 +8,7 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * エンジニアの招待の画面の、1回だけ受け付ける印を読む（ExecPlan 023 U2）
+ * 招待の画面の、1回だけ受け付ける印を読む（ExecPlan 023 U2）
  */
 final class InviteForm
 {
