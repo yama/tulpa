@@ -64,15 +64,15 @@ final class RegisterEngineerLead
             throw new RegistrationRefusedException(RegistrationRefusal::AddressLimit);
         }
 
-        $isWritten = false;
         if ($upload === null) {
-            $this->registerInTurn($content, $addressKey, null, $isWritten);
+            $this->registerInTurn($content, $addressKey);
 
             return;
         }
 
         self::ensureRoom(hasFile: true);
         $stored = $upload->store();
+        $isWritten = false;
         try {
             $this->registerInTurn($content, $addressKey, $stored, $isWritten);
         } catch (Throwable $exception) {
@@ -91,9 +91,11 @@ final class RegisterEngineerLead
      * 順番を待ち、ロックとトランザクションの中で register() を行う。戻るか例外を投げたとき、ロックは外れている
      *
      * @param  array{name: string, email: string, residence: ?string, years_of_experience: ?int, skills: string, desired_work_style: ?string, profile_text: ?string}  $content
-     * @param  bool  $isWritten  行を書き終えて、確定へ進んだか。true なのに例外になったら、確定したかは分からない
+     * @param  EngineerLeadFile|null  $stored  置いたファイル（無ければ null）
+     * @param  bool  $isWritten  戻す値。行を書き終えて、確定へ進んだか。true なのに例外になったら、確定したかは分からない。置いたファイルを消してよいかを
+     *                           決めるためのもので、ファイルが無ければ要らない
      */
-    private function registerInTurn(array $content, #[SensitiveParameter] string $addressKey, ?EngineerLeadFile $stored, bool &$isWritten): void
+    private function registerInTurn(array $content, #[SensitiveParameter] string $addressKey, ?EngineerLeadFile $stored = null, bool &$isWritten = false): void
     {
         $isLocked = false;
         try {

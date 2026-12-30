@@ -353,17 +353,18 @@ test('[U2-7] 回数を数えられなければ、行もファイルも残らな�
 
 test('後始末で消せなければ、元の失敗を隠さずに、場所だけがログに残る', function () {
     $real = Storage::disk(EngineerLeadFile::DISK);
-    EngineerLeadFile::creating(function () use ($real): void {
-        chmod($real->path(EngineerLeadFile::DIRECTORY), 0555);
+    $path = '';
+    EngineerLeadFile::creating(function (EngineerLeadFile $file) use ($real, &$path): void {
+        // 同じ場所をディレクトリにすると、ファイルとしては消せない（権限で止める形は、root で動く環境では効かない）
+        $path = $file->path;
+        $real->delete($path);
+        $real->put("{$path}/x", '');
         throw new RuntimeException('保存できない');
     });
     $logs = registrationFileLogs();
-    try {
-        expect(fn () => RegistrationUploads::register())->toThrow(RuntimeException::class, '保存できない');
-    } finally {
-        chmod($real->path(EngineerLeadFile::DIRECTORY), 0755);
-    }
+    expect(fn () => RegistrationUploads::register())->toThrow(RuntimeException::class, '保存できない');
 
     expect(EngineerLead::query()->count())->toBe(0)
-        ->and($logs->getArrayCopy())->toBe([['登録できなかった人のファイルを消せなかった', ['path' => $real->allFiles()[0] ?? '']]]);
+        ->and($path)->not->toBe('')
+        ->and($logs->getArrayCopy())->toBe([['登録できなかった人のファイルを消せなかった', ['path' => $path]]]);
 });
