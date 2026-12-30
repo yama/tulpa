@@ -1,6 +1,6 @@
 # 正式登録したエンジニアが、登録フォームの内容を引き継いでスキルシートを作り、面談の補足を書けるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/Controllers/Agent/EngineerController.php`・`app/Http/Controllers/Agent/EngineerLeadController.php`・`app/Http/Controllers/Engineer/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/EngineerLeadPolicy.php`・`app/Policies/InterviewSupplementPolicy.php`・`app/Services/`・`app/View/`・`database/factories/`・`database/migrations/`・`database/seeders/`・`lang/`・`public/build/`・`resources/views/agent/engineers/`・`resources/views/components/`・`resources/views/engineer/`・`routes/web.php`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeleteEngineerLead.php`・`app/Actions/InvitationRules.php`・`app/Actions/InvitedUser.php`・`app/Actions/InviteEngineer.php`・`app/Actions/IssueInvitation.php`・`app/Actions/RegisterInvitedEngineer.php`・`app/Http/Requests/InviteEngineerRequest.php`・`app/Http/Requests/LoginRequest.php`・`app/Http/Requests/RegisterInvitedUserRequest.php`・`app/Models/InterviewNote.php`・`app/Models/User.php`・`app/Services/LinkIssuance.php`・`tests/Feature/UserRoleTest.php`
