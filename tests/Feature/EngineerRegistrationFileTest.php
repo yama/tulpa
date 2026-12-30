@@ -258,6 +258,21 @@ test('[U2-6] ファイルを保存できなければ、見込みは増えず、�
     '保存された大きさを読めない' => [true, null],
 ]);
 
+test('[U2-6] 途中までしか書けなかったことを記録できなくても、書きかけのファイルは消える', function () {
+    $real = Storage::disk(EngineerLeadFile::DISK);
+    $disk = Mockery::mock(FilesystemAdapter::class);
+    $disk->shouldReceive('putFileAs')->once()->andReturnUsing(fn (string $directory, UploadedFile $file, string $name): string|bool => $real->put("{$directory}/{$name}", '%PDF'));
+    $disk->shouldReceive('size')->andReturn(4);
+    $disk->shouldReceive('delete')->once()->andReturnUsing(fn (string $path): bool => $real->delete($path));
+    $disk->shouldReceive('path')->andReturnUsing(fn (string $path): string => $real->path($path));
+    Storage::set(EngineerLeadFile::DISK, $disk);
+    Log::listen(fn () => throw new RuntimeException('ログに書けない'));
+
+    expect(fn () => RegistrationUploads::register())->toThrow(RuntimeException::class, 'ログに書けない');
+    expect($real->allFiles())->toBe([])
+        ->and([EngineerLead::query()->count(), EngineerLeadFile::query()->count()])->toBe([0, 0]);
+});
+
 test('[U2-6] 置き場所のディレクトリに書けないか、ルートを用意できなくても、見込みは増えず、場所と大きさだけがログに残る', function (bool $isRootBroken) {
     $logs = registrationFileLogs();
     if ($isRootBroken) {

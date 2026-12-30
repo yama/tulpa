@@ -97,8 +97,12 @@ final readonly class EngineerLeadUpload
         $size = StoredFile::put(EngineerLeadFile::DISK, $stored->path, $this->file);
 
         if ($size !== $this->size) {
-            Log::error('登録フォームのファイルを保存できなかった', ['path' => $stored->path, 'size' => $this->size, 'stored_size' => $size]);
-            self::discard($stored);
+            try {
+                Log::error('登録フォームのファイルを保存できなかった', ['path' => $stored->path, 'size' => $this->size, 'stored_size' => $size]);
+            } finally {
+                // 記録に失敗しても、書きかけを残さない
+                self::discard($stored);
+            }
 
             throw new EngineerLeadFileNotStoredException;
         }
