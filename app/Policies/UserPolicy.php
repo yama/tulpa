@@ -7,7 +7,7 @@ use App\Models\User;
 use Illuminate\Auth\Access\Response;
 
 /**
- * 登録済みのユーザーへの操作。今あるのは、エージェントを無効にする・有効に戻すことだけ（access-control-and-roles.md「6.14」）。
+ * 登録済みのユーザーへの操作。エージェントを無効にする・有効に戻すこと（access-control-and-roles.md「6.14」）と、パスワードの再設定を画面で助けること（同「6.9」）。
  * ここに書かない操作は、誰にも許さない（Laravel が拒否する）
  */
 final class UserPolicy
@@ -22,5 +22,21 @@ final class UserPolicy
             $target->role !== UserRole::Agent => Response::denyAsNotFound(),
             default => Response::allow(),
         };
+    }
+
+    /**
+     * 再設定の記録を見る
+     */
+    public function viewPasswordResets(User $user): bool
+    {
+        return $user->role === UserRole::Owner;
+    }
+
+    /**
+     * 代わりに再設定リンクを出す。オーナーの分は、自分の分も含めて画面からは出せない（サーバーの端末から出す）
+     */
+    public function issuePasswordResetLink(User $user, User $target): bool
+    {
+        return $user->role === UserRole::Owner && $target->role !== UserRole::Owner;
     }
 }

@@ -5,6 +5,7 @@ use App\Actions\InviteEngineer;
 use App\Exceptions\UnusableResetLinkException;
 use App\Http\Controllers\Agent\EngineerInvitationController;
 use App\Http\Requests\EngineerRegistrationRequest;
+use App\Http\Requests\IssuePasswordResetLinkRequest;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\ReissueInvitationRequest;
 use App\Http\Requests\ReviewWorkReportRequest;
@@ -420,7 +421,7 @@ const OLD_INPUT_SCREENS_WITHOUT_FIELDS = [
 /** 戻る先の画面を覚えなくてよい入力と、その理由。上の画面と対 */
 const OLD_INPUT_EXEMPT_REQUESTS = [
     LoginRequest::class => 'login', EngineerRegistrationRequest::class => 'engineer-registration.create', SkillSheetRequest::class => 'engineer.profile.edit',
-    ReissueInvitationRequest::class => '欄を検査せず、入力を持って戻すことが無い',
+    ReissueInvitationRequest::class => '欄を検査せず、入力を持って戻すことが無い', IssuePasswordResetLinkRequest::class => '同上',
 ];
 
 test('欄のあるどの画面も、別の画面の直前の入力と誤りの文を出さない', function () {
@@ -440,7 +441,7 @@ test('欄のあるどの画面も、別の画面の直前の入力と誤りの�
     $lead = EngineerLead::factory()->createOne();
     $values = [
         'client' => $client->id, 'clientContact' => ClientContact::factory()->for($client)->createOne()->id, 'project' => $contract->project_id, 'contract' => $contract->id, 'engineer' => $engineer->id, 'month' => '2027-01',
-        'engineerLead' => $lead->id, 'interviewNote' => InterviewNote::factory()->for($lead)->for($agent, 'author')->createOne()->id, 'invitation' => $invitation->uuid, 'token' => $token, 'workRecord' => $record->id, 'workReport' => $report->id,
+        'engineerLead' => $lead->id, 'interviewNote' => InterviewNote::factory()->for($lead)->for($agent, 'author')->createOne()->id, 'invitation' => $invitation->uuid, 'token' => $token, 'user' => $agent->id, 'workRecord' => $record->id, 'workReport' => $report->id,
     ];
     $special = [
         'owner.agents.invitations.reissue.show' => ['invitation' => $agentInvitation->uuid],
@@ -495,8 +496,8 @@ test('欄のあるどの画面も、別の画面の直前の入力と誤りの�
     // 欄の無かった画面。欄のある画面がここに入ったら、欄が出る値を上の $special に足す
     expect($withoutFields)->toEqualCanonicalizing(array_keys(OLD_INPUT_SCREENS_WITHOUT_FIELDS));
     // 開くとほかの画面へ送るもの。欄のある画面がここに入ったら、開ける値を上の $special に足す
-    expect($redirected)->toEqualCanonicalizing(['agent.engineers.invitations.reissue.show', 'agent.clients.contacts.invitations.reissue.show', 'owner.agents.invitations.reissue.show']);
-    expect($checked)->toContain('agent.clients.contracts.terms.edit')->toContain('client.work-reports.show')->toContain('engineer.work-records.close.edit')->toContain('invitations.show')->toContain('password.reset')->toContain('owner.agents.index')->toContain('owner.agents.invitations.create');
+    expect($redirected)->toEqualCanonicalizing(['agent.engineers.invitations.reissue.show', 'agent.clients.contacts.invitations.reissue.show', 'owner.agents.invitations.reissue.show', 'owner.password-resets.show']);
+    expect($checked)->toContain('agent.clients.contracts.terms.edit')->toContain('client.work-reports.show')->toContain('engineer.work-records.close.edit')->toContain('invitations.show')->toContain('password.reset')->toContain('owner.agents.index')->toContain('owner.agents.invitations.create')->toContain('owner.password-resets.index');
 });
 
 test('どの入力も、戻る先の画面を覚える', function () {

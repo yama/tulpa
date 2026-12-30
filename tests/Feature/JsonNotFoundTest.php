@@ -167,6 +167,7 @@ function numberedData(): array
             'engineerLead' => $lead->id,
             'interviewNote' => $note->id,
             'agent' => User::factory()->agent()->createOne()->id,
+            'user' => User::factory()->agent()->createOne()->id,
             'clientContact' => $invited->id,
             'invitation' => $engineerInvitation,
         ],
