@@ -1,6 +1,6 @@
 # 正式登録の前の人が、渡されたリンクから面談の補足を書いて送れるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/`・`app/Services/`・`app/View/`・`database/factories/`・`database/migrations/`・`database/seeders/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/InvitationRules.php`・`app/Actions/InvitedUser.php`・`app/Actions/InviteEngineer.php`・`app/Actions/IssueInvitation.php`・`app/Actions/RegisterInvitedEngineer.php`・`app/Actions/ReissueInvitation.php`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/`・`app/Http/Controllers/Client/`・`app/Http/Controllers/Owner/`・`app/Http/Requests/LoginRequest.php`・`app/Models/Invitation.php`・`app/Models/User.php`・`app/Policies/EngineerDataPolicy.php`・`resources/views/auth/`・`resources/views/client/`・`tests/Feature/UserRoleTest.php`
@@ -171,6 +171,9 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 - 決めたこと（AI の仮決め）: エージェントとオーナーの全員が、正式登録の前なら状態によらずリンクを出せる。期限7日・3通まで・見込み1人に1つ。届いた文は印つきで担当者の画面にだけ出し、本人の画面には出さない。消せるのはエージェントとオーナーで、正式登録の前だけ
 - 弱さ: リンクを持つ人は誰でも本人のふりをして書ける（メンテナが受け入れた）。正式登録の後は、リンクの文を消す手段が無い。ほかは上の了承の項目と 2.23
+- Decision: エンジニアの詳細の件数と日時を1つの問い合わせで読む条件を、U5 に足す。
+  Rationale: 034 の PR（#104）で、2つの問い合わせの間に保存が確定すると食い違うと指摘された。同じ表示を U5 で直すので、ここで受ける。条件を増やすだけなので、再了承は要らない。
+  Date/Author: 2026-12-31 AI
 
 ## Outcomes & Retrospective
 
@@ -271,6 +274,7 @@ CI と同じ PHP の値での pest を、完了の前に1回流す。手元の S
 - [U5] 本文を消した補足は数えない。全部消してあれば出ない。催促に読める語（「未対応」「遅れ」など）は出ない
 - [U5] 花子が正式登録した後のエンジニアの詳細には、全部の件数・いちばん新しい日時・そのうちリンクから届いた件数が出る。リンクの分が無ければ、今の文のまま
 - [U5] 見込みが1人でも20人でも、補足が1通でも10通でも、一覧の問い合わせの数は変わらない
+- [U5] エンジニアの詳細の件数・いちばん新しい日時・リンクから届いた数は、1つの問い合わせで読み、同じ時点の値になる（0件なのに日時だけが出る表示が無い）
 - [U6] 狭い画面（幅390）で、佐藤が花子の詳細からリンクを出して写し、ログアウトした別のブラウザで開いて1通送り、もう一度開いて書き足し、佐藤が2通を読んで状態を「保留」から「継続フォロー」に変えるまでを通す。通った各画面で `PageSmoke` と `Readability` の検査が通り、主なボタンが下部のタブに隠れない
 - [U6] 空白の無い長い補足とリンクでも、発行の応答・書く画面・送った後の画面・詳細・消す確認が、狭い画面で横にはみ出さない
 - [U6] 送った後に「戻る」を押しても、書いた文は出ない（前の画面が空の欄で出る）
