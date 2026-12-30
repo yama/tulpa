@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use SensitiveParameter;
 
@@ -11,6 +12,8 @@ use SensitiveParameter;
 final readonly class IssuedPasswordResetLink
 {
     public function __construct(
+        /** 決め直す人（id と email だけを読んである） */
+        public User $user,
         #[SensitiveParameter] public string $url,
         public CarbonImmutable $expiresAt,
     ) {}

@@ -29,6 +29,7 @@ use App\Http\Controllers\Agent\WorkReportConfirmController as AgentWorkReportCon
 use App\Http\Controllers\Agent\WorkReportController as AgentWorkReportController;
 use App\Http\Controllers\Agent\WorkReportFileController as AgentWorkReportFileController;
 use App\Http\Controllers\Agent\WorkReportReturnController as AgentWorkReportReturnController;
+use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\InvitationController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
@@ -56,6 +57,7 @@ use App\Http\Controllers\Owner\AgentController;
 use App\Http\Controllers\Owner\AgentDeactivationController;
 use App\Http\Controllers\Owner\AgentInvitationController;
 use App\Http\Controllers\Owner\AgentInvitationReissueController;
+use App\Http\Controllers\Owner\PasswordResetLinkController;
 use App\Http\Controllers\WebAppManifestController;
 use App\Http\Middleware\EnsureContactIsActive;
 use App\Http\Middleware\EnsureUserHasRole;
@@ -86,6 +88,9 @@ Route::middleware([
         Route::post('/invitations/{token}', [InvitationController::class, 'store'])->name('invitations.store');
     });
 
+    // 再設定リンクをメールで頼む（ExecPlan 026 U3）。登録の有無が分かる制限を置かない（同じ人への間隔と上限は、応答の後に数える）
+    Route::get('/forgot-password', [ForgotPasswordController::class, 'show'])->name('password.request');
+    Route::post('/forgot-password', [ForgotPasswordController::class, 'store'])->name('password.email');
     // 再設定リンク（ExecPlan 026 U1）。開いただけでは、使えるリンクかを示さない。回数の制限は置かない（open-questions.md「2.12」）
     Route::get('/reset-password/{token}', [PasswordResetController::class, 'show'])->name('password.reset');
     Route::post('/reset-password/{token}', [PasswordResetController::class, 'store'])->name('password.update');
@@ -225,6 +230,10 @@ Route::middleware([
         // 登録済みのエージェントを無効にする・有効に戻す（ExecPlan 032 U1）。エージェントでない人の id は 404（UserPolicy）
         Route::post('/owner/agents/{agent}/deactivation', [AgentDeactivationController::class, 'store'])->whereNumber('agent')->name('owner.agents.deactivation.store');
         Route::delete('/owner/agents/{agent}/deactivation', [AgentDeactivationController::class, 'destroy'])->whereNumber('agent')->name('owner.agents.deactivation.destroy');
+        // 全員のパスワードの再設定の記録と、代わりに出す再設定リンク（ExecPlan 026 U4）。オーナー宛ては 403（UserPolicy）
+        Route::get('/owner/password-resets', [PasswordResetLinkController::class, 'index'])->name('owner.password-resets.index');
+        Route::get('/owner/password-resets/{user}', [PasswordResetLinkController::class, 'show'])->whereNumber('user')->name('owner.password-resets.show');
+        Route::post('/owner/password-resets/{user}', [PasswordResetLinkController::class, 'store'])->whereNumber('user')->name('owner.password-resets.store');
     });
 
     Route::middleware(EnsureUserHasRole::any(UserRole::Engineer))->group(function () {

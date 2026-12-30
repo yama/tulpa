@@ -129,7 +129,7 @@ test('正常系の通し: 本番のコマンドが出したリンクを未ログ
         ->and(User::query()->whereKeyNot($user->id)->sole()->getAttributes())->toBe($others)
         ->and(DB::table('password_reset_tokens')->count())->toBe(0)
         ->and(PasswordResetEvent::query()->orderBy('id')->get()->map(fn (PasswordResetEvent $event): array => [$event->type, $event->user_id, $event->issued_by_user_id, $event->occurred_at->format('H:i')])->all())
-        ->toBe([[PasswordResetEventType::LinkIssued, $user->id, null, '10:00'], [PasswordResetEventType::Completed, $user->id, null, '10:30']]);
+        ->toBe([[PasswordResetEventType::LinkIssued, $user->id, null, '10:00'], [PasswordResetEventType::Completed, $user->id, null, '10:30'], [PasswordResetEventType::NoticeMailSent, $user->id, null, '10:30']]);
 })->with(UserRole::cases());
 
 test('http:// の本番で出したリンクでも決め直せる', function () {
@@ -434,7 +434,7 @@ test('照合はロックの前に済ませ、本人の行を主キーでロッ�
     post($path, RESET_INPUT)->assertRedirect('/login');
 
     expect(array_slice($steps, (int) array_search('照合', $steps, true)))
-        ->toBe(['照合', '開始', 'ロック', 'select `token`', 'update `users`', 'delete from', 'insert `password_reset_events`']);
+        ->toBe(['照合', '開始', 'ロック', 'select `token`', 'update `users`', 'delete from', 'insert `password_reset_events`', 'insert `password_reset_events`']); // 最後は、応答の後に書く、知らせの記録
 });
 
 test('決め直せない要求は、ロックもトランザクションも始めない（同時に送ったときの待ち時間から、登録の有無が分からない）', function () {
