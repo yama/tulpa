@@ -7,6 +7,7 @@ use App\Models\PushSubscription;
 use App\Models\User;
 use App\Services\PushSubscriptionInput;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Sleep;
 use PDOException;
 use SensitiveParameter;
 
@@ -17,11 +18,15 @@ use SensitiveParameter;
  * - 同じ端末（同じ配信先か、同じクッキー）の前の登録は、誰のものでも消してから足す。1つの端末の持ち主は1人だけで、同じ端末で2回登録しても1件
  * - 上限を超えたら、登録のいちばん古いものから外す
  * - 本人の行をロックしてから、消して数える。同じ人の登録が同時に届いても、1つずつ通る。違う人が同じ配信先を同時に登録すると、
- *   一意制約の違反かデッドロックになりうるので、やり直す。外側のトランザクションの中から呼ばない
+ *   一意制約の違反かデッドロックになりうるので、やり直す。関係の無い人どうしでも、表がほぼ空のときは、無い行を消す操作のロックが重なって
+ *   デッドロックになる。すぐにやり直すとまたぶつかるので、人ごとに違う長さだけ待つ。外側のトランザクションの中から呼ばない
  */
 final class RegisterPushSubscription
 {
     private const ATTEMPTS = 3;
+
+    /** やり直す前に待つ長さの上限（ミリ秒）。やり直すたびに、この分だけ延ばす */
+    private const MAX_WAIT_MS = 150;
 
     /**
      * @param  string  $deviceToken  端末を見分ける乱数（PushDevice）
@@ -38,6 +43,7 @@ final class RegisterPushSubscription
                 if ($attempt >= self::ATTEMPTS) {
                     throw PushSubscriptionNotSavedException::from($exception);
                 }
+                Sleep::for(random_int(1, $attempt * self::MAX_WAIT_MS))->milliseconds();
             }
         }
     }

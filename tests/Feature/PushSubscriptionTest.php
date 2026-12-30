@@ -8,11 +8,13 @@ use App\Models\User;
 use App\Services\Base64Url;
 use App\Services\PushDevice;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterval;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\NarrowSelect;
@@ -34,6 +36,8 @@ beforeEach(function () {
     travelTo(CarbonImmutable::parse('2027-02-01 09:00:00', 'Asia/Tokyo'));
     // どのテストも、外へは通信しない
     Http::preventStrayRequests();
+    // 登録のやり直しの間の待ちで、本当には待たない
+    Sleep::fake();
     PushDevices::configure();
 });
 
@@ -296,6 +300,7 @@ test('確かめた後に、同じ配信先の登録が割り込んでも、500 �
     PushDevices::register(PushDevices::input($endpoint))->assertStatus(201);
 
     expect($interrupted)->toBe(1)->and(pushRows())->toBe([[$hanako->id, $endpoint]]);
+    Sleep::assertSleptTimes(1);
 });
 
 test('保存に失敗し続けたら 500 で終わり、前の登録は残り、配信先と端末の鍵が、ログ・例外の文・トレース・応答に残らない', function () {
@@ -314,6 +319,9 @@ test('保存に失敗し続けたら 500 で終わり、前の登録は残り、
     [$response, $log] = TraceLog::capture(fn (): TestResponse => PushDevices::register($input));
 
     $response->assertStatus(500);
+    // 最後の失敗の後は待たない
+    Sleep::assertSleptTimes(2);
+    Sleep::assertSlept(fn (CarbonInterval $wait): bool => $wait->totalMilliseconds >= 1 && $wait->totalMilliseconds <= 300, 2);
     expect($attempts)->toBe(3)
         ->and(pushTable())->toBe($before)
         ->and($log)->toContain(PushSubscriptionNotSavedException::class);
