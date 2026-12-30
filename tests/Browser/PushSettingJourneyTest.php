@@ -160,6 +160,27 @@ test('ブラウザが購読に失敗したときと、サーバーが失敗し�
     'サーバー' => [[], fn () => config(['web_push.public_key' => null]), [...PUSH_REGISTERED, 'unsubscribe']],
 ]);
 
+test('ブラウザかサーバーが答えないままでも、時間で切れて、もう一度押せる。遅れてできた購読も解かれ、登録は0件', function (string $hangs, string $text, array $calls) {
+    /** @var list<string> $calls */
+    $page = openPushSetting(['hangs' => $hangs]);
+
+    NarrowJourney::press($page, PUSH_RECEIVE, tabs: true);
+
+    assertPushScreen($page, $text, true);
+    $page->assertEnabled('main button:text-is("'.PUSH_RECEIVE.'")');
+    FakePushBrowser::assertCalled($page, $calls);
+    $page->assertScript('window.fakePush.read().subscription', null);
+    NarrowJourney::press($page, PUSH_RECEIVE, tabs: true);
+    $page->assertScript('window.fakePush.read().calls.filter((name) => name === "requestPermission").length', 2);
+    expect(PushSubscription::query()->count())->toBe(0);
+})->with([
+    '許しの画面' => ['permission', '通知を許す答えを確かめられませんでした。', ['requestPermission']],
+    'Service Worker の準備' => ['ready', '登録できませんでした。', ['requestPermission', 'register /push-worker.js /']],
+    '購読' => ['subscribe', '登録できませんでした。', PUSH_REGISTERED],
+    '遅れてできた購読' => ['late', '登録できませんでした。', [...PUSH_REGISTERED, 'unsubscribe']],
+    'サーバー' => ['server', '登録できませんでした。', [...PUSH_REGISTERED, 'unsubscribe']],
+]);
+
 test('ブラウザの購読が無くなっているか作り直されていると、受け取っていないと出て、もう一度押せば1件に戻る', function (string $change) {
     $page = openPushSetting();
     NarrowJourney::press($page, PUSH_RECEIVE, tabs: true);

@@ -16,14 +16,28 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class FakePushBrowser
 {
-    /** 許しの状態・押したときの答え・配信先・この API があるか・iPhone か・保存を失敗させるか */
-    private const DEFAULTS = ['permission' => 'default', 'answer' => 'granted', 'endpoint' => 'https://fcm.googleapis.com/fcm/send/browser', 'supported' => true, 'userAgent' => null, 'standalone' => false, 'subscribeFails' => false];
+    /** 許しの状態・押したときの答え・配信先・この API があるか・iPhone か・購読を失敗させるか・答えないままにするもの（permission・ready・subscribe・late・server。late は、画面が待つのをやめた後に答える） */
+    private const DEFAULTS = ['permission' => 'default', 'answer' => 'granted', 'endpoint' => 'https://fcm.googleapis.com/fcm/send/browser', 'supported' => true, 'userAgent' => null, 'standalone' => false, 'subscribeFails' => false, 'hangs' => null];
 
     private const SCRIPT = <<<'JS'
         (() => {
             const read = () => JSON.parse(sessionStorage.getItem('fakePush') ?? 'null') ?? { permission: OPTIONS.permission, subscription: null, calls: [] };
             const write = (change) => { const now = read(); change(now); sessionStorage.setItem('fakePush', JSON.stringify(now)); };
-            const called = (name) => write((now) => now.calls.push(name));
+            const called = (name) => {
+                // 画面が読み直しと登録を繰り返しても、テストが終わるようにする
+                if (read().calls.length >= 30) throw new Error('呼び出しが多すぎる');
+                write((now) => now.calls.push(name));
+            };
+            const never = new Promise(() => {});
+            if (OPTIONS.hangs) {
+                // 画面の待つ時間（10秒以上）を縮める
+                const wait = window.setTimeout.bind(window);
+                window.setTimeout = (callback, delay, ...rest) => wait(callback, delay >= 10000 ? 300 : delay, ...rest);
+                AbortSignal.timeout = () => { const abort = new AbortController(); wait(() => abort.abort(), 300); return abort.signal; };
+            }
+            if (OPTIONS.hangs === 'server') {
+                window.fetch = (url, { signal }) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+            }
             const encode = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
             const decode = (text) => Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (character) => character.charCodeAt(0));
             const define = (target, name, value) => Object.defineProperty(target, name, { configurable: true, get: () => value });
@@ -49,6 +63,8 @@ final class FakePushBrowser
                     subscribe: async ({ userVisibleOnly, applicationServerKey }) => {
                         called('subscribe');
                         if (! userVisibleOnly || OPTIONS.subscribeFails) throw new DOMException('Registration failed', 'AbortError');
+                        if (OPTIONS.hangs === 'subscribe') return never;
+                        if (OPTIONS.hangs === 'late') await new Promise((resolve) => setTimeout(resolve, 1500));
                         write((now) => now.subscription = { endpoint: OPTIONS.endpoint, key: encode(applicationServerKey) });
                         return subscription();
                     },
@@ -57,13 +73,14 @@ final class FakePushBrowser
             define(navigator, 'serviceWorker', {
                 register: async (url, { scope }) => { called(`register ${url} ${scope}`); return registration; },
                 getRegistration: async () => read().calls.some((name) => name.startsWith('register')) ? registration : undefined,
-                ready: Promise.resolve(registration),
+                ready: OPTIONS.hangs === 'ready' ? never : Promise.resolve(registration),
             });
             define(window, 'PushManager', class {});
             define(window, 'Notification', {
                 get permission() { return read().permission; },
                 requestPermission: async () => {
                     called('requestPermission');
+                    if (OPTIONS.hangs === 'permission') return never;
                     write((now) => now.permission = OPTIONS.answer);
                     return OPTIONS.answer;
                 },

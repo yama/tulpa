@@ -3,6 +3,7 @@
     - 開いただけでは、許しを求めず、Service Worker も登録しない。どちらも「この端末で受け取る」を押したときだけ
     - 使えるかはブラウザにしか分からないので、画面の中で見分ける。設定やアプリを切り替えて戻ってきたときも見直す（focus）
     - 登録を送るのは fetch。断られたら、ブラウザの側の購読も解く。送った後は画面を開き直し、結果はサーバーが出す
+    - ブラウザや通信が答えないまま（許しの画面を出さずに待つブラウザもある）でも、時間で切って、もう一度押せるようにする。切った後に届いた購読は解く
     - やめる操作はふつうのフォームなので、JavaScript が動かなくても送れる。動けば、ブラウザの側の購読を先に解く（失敗しても送る）
     - 誤りの文は x-live-error で伝える。応答の状態の番号は見ない（英語の名前をここに書くと、同じ名前の部品が CSS に入る。App\View\Notice）
 --}}
@@ -13,11 +14,15 @@
             state: '',
             message: '',
             busy: false,
+            attempt: 0,
             scope: {{ Js::from($basePath.'/') }},
             serverKey: {{ Js::from($pushSetting->publicKey) }},
             registered: {{ Js::from($pushSetting->endpointHash) }},
             failed: '登録できませんでした。この画面を開き直してから、もう一度押してください。',
             init() { this.check() },
+            within(seconds, promise) {
+                return Promise.race([promise, new Promise((resolve, reject) => setTimeout(() => reject(new Error('timeout')), seconds * 1000))]);
+            },
             async check() {
                 if (this.busy) return;
                 const state = await this.detect();
@@ -31,7 +36,7 @@
                 }
                 if (Notification.permission === 'denied') return 'denied';
                 if (this.registered === null || Notification.permission !== 'granted') return 'ready';
-                const subscription = await this.subscription().catch(() => null);
+                const subscription = await this.within(10, this.subscription()).catch(() => null);
                 return subscription !== null && await this.fingerprint(subscription.endpoint) === this.registered ? 'receiving' : 'ready';
             },
             async subscription() {
@@ -49,37 +54,48 @@
                 return Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (character) => character.charCodeAt(0));
             },
             async receive() {
+                const attempt = ++this.attempt;
                 this.busy = true;
                 this.message = '';
                 let subscription = null;
                 try {
-                    const permission = await Notification.requestPermission();
+                    const permission = await this.within(60, Notification.requestPermission()).catch(() => 'unanswered');
                     if (permission === 'granted') {
-                        const worker = await navigator.serviceWorker.register(this.scope + 'push-worker.js', { scope: this.scope });
-                        await navigator.serviceWorker.ready;
-                        subscription = await worker.pushManager.getSubscription();
-                        if (subscription !== null && this.encode(subscription.options.applicationServerKey) !== this.serverKey) {
-                            await subscription.unsubscribe();
-                            subscription = null;
-                        }
-                        subscription ??= await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.decode(this.serverKey) });
+                        const subscribing = this.subscribe();
+                        subscription = await this.within(30, subscribing).catch((error) => {
+                            subscribing.then((late) => this.attempt === attempt && late.unsubscribe()).catch(() => null);
+                            throw error;
+                        });
                         if (await this.send(subscription)) return;
                     } else if (permission === 'denied') {
                         this.state = 'denied';
+                    } else if (permission === 'unanswered') {
+                        this.message = '通知を許す答えを確かめられませんでした。許しの画面が出ていれば答えてから、もう一度「この端末で受け取る」を押せます。';
                     } else {
                         this.message = '許しの画面が閉じられたので、まだ受け取る設定になっていません。もう一度「この端末で受け取る」を押せます。';
                     }
                 } catch {
                     this.message = this.failed;
                 }
-                await subscription?.unsubscribe().catch(() => false);
+                if (subscription !== null) await this.within(10, subscription.unsubscribe()).catch(() => null);
                 this.busy = false;
+            },
+            async subscribe() {
+                const worker = await navigator.serviceWorker.register(this.scope + 'push-worker.js', { scope: this.scope });
+                await navigator.serviceWorker.ready;
+                const subscription = await worker.pushManager.getSubscription();
+                if (subscription !== null) {
+                    if (this.encode(subscription.options.applicationServerKey) === this.serverKey) return subscription;
+                    await subscription.unsubscribe();
+                }
+                return await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.decode(this.serverKey) });
             },
             async send(subscription) {
                 const { endpoint, keys } = subscription.toJSON();
                 const response = await fetch({{ Js::from($basePath.route('engineer.profile.push.store', [], false)) }}, {
                     method: 'POST',
                     redirect: 'error',
+                    signal: AbortSignal.timeout(30000),
                     headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': {{ Js::from(csrf_token()) }} },
                     body: JSON.stringify({ endpoint, p256dh: keys.p256dh, auth: keys.auth, server_key: this.encode(subscription.options.applicationServerKey) }),
                 });
