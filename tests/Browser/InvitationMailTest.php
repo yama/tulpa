@@ -10,8 +10,8 @@ use Tests\Support\FakeSmtpServer;
 use Tests\Support\MailConfig;
 use Tests\Support\NarrowJourney;
 
-// 招待を送ってから登録リンクの画面が出るまで、ボタンを押せず、送信中と分かる。戻ると、また押せる。送った結果は、狭い画面で登録リンクの下に出る
-// （ExecPlan 035 U1。access-control-and-roles.md「6.17」）。結果の場合分けは tests/Feature/InvitationMailTest
+// 招待か再発行を送ってから登録リンクの画面が出るまで、ボタンを押せず、送信中と分かる。戻ると、また押せる。送った結果は、狭い画面で登録リンクの下に出る
+// （ExecPlan 035 U1・U2。access-control-and-roles.md「6.17」）。結果の場合分けは tests/Feature/InvitationMailTest
 
 uses(RefreshDatabase::class);
 
@@ -71,6 +71,28 @@ test('送信を待つ間は、ボタンを押せず、送信中と分かり、�
     $page->assertScript('window.stopped.join()', 'false,true');
     $page->script("window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))");
     $page->assertScript(INVITATION_MAIL_STATE, 'false,');
+});
+
+test('[U2] 再発行も、待つ間は押せず、送信中と分かり、2つ目は送られない。画面が復元されると、また押せて、送るとリンクの下に結果が出る', function () {
+    Invitation::factory()->createOne(['name' => '山田 花子', 'email' => 'hanako@example.com']);
+    $page = invitationMailPage();
+    BrowserMemory::forget();
+    $page->navigate('/agent/engineers');
+    NarrowJourney::assertScreen($page, '/agent/engineers', 'エンジニア');
+    $page->assertSee('新しい登録リンクのメールが送られます。')->assertScript(INVITATION_MAIL_STATE, 'false,');
+    $page->script("window.stopped = []; window.holds = true; window.addEventListener('submit', (event) => { window.stopped.push(event.defaultPrevented); window.holds && event.preventDefault(); })");
+
+    NarrowJourney::press($page, '再発行する', tabs: true);
+
+    $page->assertScript(INVITATION_MAIL_STATE, 'true,'.INVITATION_MAIL_SENDING);
+    $page->script("document.querySelector('main form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))");
+    $page->assertScript('window.stopped.join()', 'false,true');
+    $page->script("window.holds = false; window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))");
+    $page->assertScript(INVITATION_MAIL_STATE, 'false,');
+
+    NarrowJourney::press($page, '再発行する', tabs: true);
+    $page->assertSee('登録リンクを作りました')->assertSee('登録リンクのメールを、本人へ送りました。')->assertScript(INVITATION_MAIL_ORDER);
+    expect(Invitation::query()->sole()->version)->toBe(2);
 });
 
 test('戻るボタンで戻った画面でも、入力の誤りで戻った画面でも、また押せて、送れる', function () {

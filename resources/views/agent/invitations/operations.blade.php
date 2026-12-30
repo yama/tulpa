@@ -4,11 +4,10 @@
     ボタンの読み上げの名前には、誰の招待かを入れる（同じ文字のボタンが並ぶため）
 --}}
 @if ($linkRefusal === null)
-    <form method="POST" action="{{ $reissueUrl }}">
-        @csrf
+    <x-sending-form :action="$reissueUrl">
         <input type="hidden" name="version" value="{{ $invitation->version }}">
-        <x-button variant="secondary" :aria-label="'再発行する（'.$invitation->name.'）'">再発行する</x-button>
-    </form>
+        <x-button variant="secondary" x-bind:disabled="sending" :aria-label="'再発行する（'.$invitation->name.'）'">再発行する</x-button>
+    </x-sending-form>
 @endif
 <form method="POST" action="{{ $cancelUrl }}">
     @csrf
