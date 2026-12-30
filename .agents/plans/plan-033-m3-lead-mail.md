@@ -1,13 +1,13 @@
 # 登録した人に受付完了メール、共有アドレスに新規登録の通知が届くようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `.env.example`・`app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/EngineerRegistrationController.php`・`app/Http/Controllers/EngineerRegistrationReceivedController.php`・`app/Http/Requests/`・`app/Mail/`・`app/Models/EngineerLead.php`・`app/Models/EngineerLeadMail.php`・`app/Notifications/`・`app/Services/`・`app/View/`・`config/engineer_registration.php`・`database/factories/`・`database/migrations/`・`database/seeders/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
-Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/InviteEngineer.php`・`app/Actions/RegisterInvitedEngineer.php`・`app/Enums/UserRole.php`・`app/Http/Requests/LoginRequest.php`・`app/Policies/`・`app/Services/LinkIssuance.php`・`config/mail.php`・`resources/views/auth/`・`resources/views/client/`・`resources/views/engineer/`・`tests/Feature/UserRoleTest.php`
+Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeliverPasswordResetMail.php`・`app/Actions/InviteEngineer.php`・`app/Actions/PasswordResetRules.php`・`app/Actions/RegisterInvitedEngineer.php`・`app/Actions/SendPasswordChangedNotice.php`・`app/Actions/SendPasswordResetMail.php`・`app/Enums/MailFailureKind.php`・`app/Enums/UserRole.php`・`app/Exceptions/MailSendFailedException.php`・`app/Exceptions/OutboundMailBlockedException.php`・`app/Http/Requests/LoginRequest.php`・`app/Policies/`・`app/Services/LinkIssuance.php`・`app/Services/MailFailureLogger.php`・`app/Services/MailSecrets.php`・`app/Services/MailSettings.php`・`app/Services/OutboundMailManager.php`・`config/mail.php`・`resources/views/auth/`・`resources/views/client/`・`resources/views/engineer/`・`tests/Feature/UserRoleTest.php`
 レビュー強度: 重要 — 未ログインの人の操作で外へメールを送り、見込みエンジニアの個人情報に送信の記録を足し、設計書どおりに送り直しのルートを足すため（`.agents/PLANS.md`「レビュー強度」の重要の 1・3・5）。厳格の項目には触れない（理由は `Decision Log`）
 Milestone: M3
 Depends On: 026, 028, 029
-Approved: 2026-12-30 AI（PoCの自走）
+Approved: 2026-12-31 AI（PoCの自走）
 Next Actor: AI
 GitHub: 未同期
 
@@ -149,6 +149,14 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
   Rationale: Laravel の `file` のキャッシュの `increment` は、読んでから書く形で、同時に足すと数え落とす（`FileStore` のコードを読んで確かめた）。登録はこのロックで1件ずつになるので、保存先によらず正しく数えられる。登録の確定が失敗すると数えすぎるが、送りすぎる側にはならない。
   Alternatives: 原子的に足せる保存先を必須にする（`hosting-and-operations-constraints.md`「3.2」の既定は `file`）。
   Date/Author: 2026-12-30 AI（計画のレビューの指摘。仮決め）
+- Decision: 026 が入れた、送れる設定の判定・本番以外の守り・失敗の種類・再設定のメールの11ファイルを `Excluded` に足し、AI が再了承する（PoC の自走）。
+  Rationale: 着手の最初に足すと計画で決めていた。範囲を狭めるだけで、作るものは変わらない。この版を含む U1 の独立レビューの合格を条件にする。
+  弱さ: 本番で暗号化できない送信サーバーへ送らないこと（2026-12-31 のメンテナ決定）は、並行する別の PR が同じファイルを変える。後から入るほうが取り込む。
+  覆すと変わるもの: `Excluded` だけ。
+  Date/Author: 2026-12-31 AI
+- Decision: 並行する計画の今の状態。026・030・031・032 は `main` にある。034 と 037 は実装中、035・036 は未着手。
+  Rationale: `Interfaces and Dependencies` の「着手中」は、この行で読み替える。
+  Date/Author: 2026-12-31 AI
 
 ## Outcomes & Retrospective
 
@@ -222,6 +230,7 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 - [U2] 受付完了メールに失敗しても通知は「送った」になり、通知に失敗しても受付完了メールは「送った」になる
 - [U2] 送れない設定では、受付の画面に、今までどおり「受付のメールは届きません」と問い合わせ先が出る。共有アドレスだけが無いときは、受付完了メールは届く
 - [U2] 受付の画面を、送信せずに直接開いたときと読み込み直したときの動きは、028 のまま
+- [U2] 断られた登録（入力の誤り・件数の上限・保存の失敗など）は、同じメールアドレスの受付完了メールの回数に数えない
 - [U3] 正常系の通し: 受付完了メールの送信に失敗した見込みがあるとき、佐藤のダッシュボードの「初回連絡が未実施の登録者」の「山田 花子」の行に、受付のメールを送れなかったことが出る。送信先を直してから、詳細で「受付完了メールを送り直す」を押すと、`hanako@example.com` に1通届き、詳細に、佐藤が送った日時と「送った」が、前の「送れなかった」と並んで新しい順に出る。ダッシュボードの行の表示は消える
 - [U3] 受付完了メールが「送れたか分からない」（10分たった「送信前」）の人も、「送れなかった」人と同じに、ダッシュボードの行に出る。10分以内の「送信前」は出ない
 - [U3] 上の権限の表の「送り直す」のとおりに応答する。`EngineerPolicyTest` の期待は変わらない。担当者でない鈴木と、高橋も送り直せる
