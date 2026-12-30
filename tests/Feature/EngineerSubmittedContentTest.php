@@ -376,6 +376,8 @@ test('[U1-10] 登録内容を本人の画面で読む判定（viewSubmitted）�
     expect(PolicyProbe::status($hanako, 'viewSubmitted', $lead))->toBe(200)
         ->and(PolicyProbe::status($hanako, 'view', $lead))->toBe(404)
         ->and(PolicyProbe::status($jiro, 'viewSubmitted', $lead))->toBe(404)
+        // メールアドレスが同じでも、結ばれていない見込み
+        ->and(PolicyProbe::status($hanako, 'viewSubmitted', EngineerLead::query()->where('name', 'やまだ はなこ')->sole()))->toBe(404)
         // 見込みに結ばれていない人と、保存していない見込みを、null どうしで一致させない
         ->and(PolicyProbe::status($jiro, 'viewSubmitted', new EngineerLead(['email' => 'jiro@example.com'])))->toBe(404);
     actingAs($hanako)->get("/agent/engineer-leads/{$lead->id}")->assertForbidden()->assertDontSee('東京都');
