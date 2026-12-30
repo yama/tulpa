@@ -4,6 +4,7 @@ use App\Actions\RegisterEngineerLead;
 use App\Enums\UserRole;
 use App\Exceptions\RegistrationRefusedException;
 use App\Models\EngineerLead;
+use App\Models\EngineerLeadMail;
 use App\Models\User;
 use App\Services\EngineerRegistrationSettings;
 use Carbon\CarbonImmutable;
@@ -146,6 +147,16 @@ function registrationReturned(SessionClient $client, array $input): string
 function registrationExisting(int $count, string $createdAt = '2027-01-05 09:00:00'): void
 {
     EngineerLead::factory()->count($count)->create(['created_at' => $createdAt]);
+}
+
+/**
+ * 登録された見込みを、メールの記録（ExecPlan 033。見込みを指すので先に消す）ごと消し、消した見込みの件数を返す
+ */
+function registrationClear(): int
+{
+    EngineerLeadMail::query()->delete();
+
+    return EngineerLead::query()->toBase()->delete();
 }
 
 test('[U2] 未ログインで開くと、会社名・利用目的・プライバシーポリシーへのリンク・問い合わせ先が送信ボタンより前に出て、例の値を送ると受け付けた画面が出て、見込みに全部残る', function () {
@@ -294,7 +305,7 @@ test('[U2] 設定が足りずに閉じているときに開かれると、足り
 test('[U2] 本番で APP_URL が http:// なら 404。本番以外なら http:// でも開いて登録できる', function () {
     config(['app.url' => 'http://tulpa.example.com']);
     post(REGISTRATION, RegistrationForm::input())->assertRedirect(url(REGISTRATION_RECEIVED));
-    expect(EngineerLead::query()->delete())->toBe(1);
+    expect(registrationClear())->toBe(1);
 
     registrationInProduction('http://tulpa.example.com');
     registrationAssertClosed();
@@ -450,7 +461,7 @@ test('[U2] 同じメールアドレスの見込みか User があっても無く
         return [$response->getStatusCode(), $response->headers->get('Location'), $response->getContent(), $received->evaluate('concat(//title, //main)')];
     };
     $first = $send();
-    EngineerLead::query()->delete();
+    registrationClear();
     $existing = $lead ? EngineerLead::factory()->createOne(['name' => '前の人', 'email' => 'hanako@example.com'])->refresh() : null;
     if ($user) {
         User::factory()->createOne(['email' => 'hanako@example.com', 'role' => UserRole::Engineer]);
@@ -608,7 +619,7 @@ test('登録の順番待ちのロックは、保存の確定まで持ち、済�
     post(REGISTRATION, RegistrationForm::input())->assertTooManyRequests();
     expect(registrationLockIsFree())->toBe(1);
 
-    EngineerLead::query()->delete();
+    registrationClear();
     EngineerLead::creating(fn () => throw new RuntimeException('保存できない'));
     post(REGISTRATION, RegistrationForm::input())->assertInternalServerError();
     expect(registrationLockIsFree())->toBe(1);

@@ -6,6 +6,7 @@ use App\Actions\SaveEngineerLeadStatus;
 use App\Enums\EngineerLeadStatus;
 use App\Enums\FirstContactMethod;
 use App\Models\EngineerLead;
+use App\Models\EngineerLeadMail;
 use Carbon\CarbonInterface;
 
 /**
@@ -66,6 +67,18 @@ final class EngineerLeadDisplay
         $kilobytes = (int) ceil($bytes / 1024);
 
         return $kilobytes < 1024 ? "{$kilobytes}KB" : (ceil($kilobytes * 10 / 1024) / 10).'MB';
+    }
+
+    /**
+     * メールの結果の表記（例: 送れなかった（送信サーバーが断りました））
+     */
+    public static function mailResult(EngineerLeadMail $mail): string
+    {
+        return match (true) {
+            $mail->isUnknown() => '送れたか分からない（'.EngineerLeadMail::UNKNOWN_AFTER_MINUTES.'分たっても結果が付いていません）',
+            $mail->reason !== null => "{$mail->result->label()}（{$mail->reason->label()}）",
+            default => $mail->result->label(),
+        };
     }
 
     /**

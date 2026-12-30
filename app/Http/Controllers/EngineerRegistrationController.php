@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\EngineerLeadFileLimit;
 use App\Actions\RegisterEngineerLead;
+use App\Actions\SendRegistrationNotice;
 use App\Enums\RegistrationRefusal;
 use App\Exceptions\EngineerLeadFileNotStoredException;
 use App\Exceptions\RegistrationRefusedException;
@@ -15,12 +16,15 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
 
+use function Illuminate\Support\defer;
+
 /**
  * エンジニアの登録フォーム（ExecPlan 028 U2。access-control-and-roles.md「6.10」）。ログインしていなくても開ける。
  *
  * - 閉じている間は、どの画面も送信も 404（送信は EngineerRegistrationRequest が見る）
  * - ファイルを受け取れない間（PHP の設定か、合計の上限）は、欄の代わりに、ファイルなしで登録できることを出す（ExecPlan 031 U3。同「6.13」）
  * - 送った後に移る先は EngineerRegistrationSettings::url() で作る。本番では要求のホスト名でなく APP_URL から決まる
+ * - 登録があったことの通知は、応答を返した後に送る（ExecPlan 033 U1。同「6.15」）。送れたかで、応答は変わらない
  */
 final class EngineerRegistrationController extends Controller
 {
@@ -37,11 +41,11 @@ final class EngineerRegistrationController extends Controller
         return $this->form();
     }
 
-    public function store(EngineerRegistrationRequest $request, RegisterEngineerLead $register): RedirectResponse|Response
+    public function store(EngineerRegistrationRequest $request, RegisterEngineerLead $register, SendRegistrationNotice $sendNotice): RedirectResponse|Response
     {
         $upload = $request->upload();
         try {
-            $register->handle($request->content(), (string) $request->ip(), $upload);
+            $notice = $register->handle($request->content(), (string) $request->ip(), $upload);
         } catch (EngineerLeadFileNotStoredException) {
             throw $this->fileError($request, EngineerRegistrationRequest::FILE_NOT_STORED);
         } catch (RegistrationRefusedException $exception) {
@@ -61,6 +65,8 @@ final class EngineerRegistrationController extends Controller
             // ルートの no-store の指定は、GET で成功した応答にしか付かない（ui-and-screen-design.md「5.4」）
             return $this->form(refused: true)->setStatusCode(Response::HTTP_TOO_MANY_REQUESTS)->header('Cache-Control', 'no-store, private');
         }
+
+        defer(fn () => $sendNotice->handle($notice));
 
         return redirect()->to($this->settings->url('engineer-registration.received'))->with(EngineerRegistrationReceivedController::ACCEPTED,
             $upload === null ? EngineerRegistrationReceivedController::WITHOUT_FILE : EngineerRegistrationReceivedController::WITH_FILE);

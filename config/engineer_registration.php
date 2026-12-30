@@ -15,4 +15,8 @@ return [
 
     'contact' => env('ENGINEER_REGISTRATION_CONTACT'),
 
+    // 新しい登録があったことを知らせる共有アドレス（ExecPlan 033。同「6.15」）。空か形が違えば通知しないだけで、フォームは開く。
+    // 読み方は App\Services\RegistrationNoticeSettings が持つ
+    'notification_address' => env('ENGINEER_REGISTRATION_NOTIFICATION_ADDRESS'),
+
 ];

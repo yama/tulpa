@@ -5,6 +5,7 @@
     状態と、それを変える画面への入口も、見出しで分けて出す（ExecPlan 029 U1）。初回面談の日時と、次のアクション期日も同じ（同 U2）。期日は日付だけを出す。
     面談メモは、新しい順に並べる（同 U3）
     添えられたファイルは、登録内容の1項目として、取り出すリンクと、ウイルスの検査をしていないことを出す（ExecPlan 031 U1）
+    登録を知らせるメールの結果は、新しい順に並べる（ExecPlan 033 U1）
     重複の候補と、消す画面への入口か消せない理由も出す（ExecPlan 028 U4）
 --}}
 @use('App\View\EngineerLeadDisplay')
@@ -103,6 +104,19 @@
                     <x-description-list.item term="同意のときに示した文">{{ $lead->consent_text ?? EngineerLeadDisplay::NOT_RECORDED }}</x-description-list.item>
                 </x-description-list>
             </x-card>
+        </x-section>
+        <x-section heading="登録のメール">
+            @forelse ($mails as $mail)
+                <x-card>
+                    <x-description-list>
+                        <x-description-list.item term="種類">{{ $mail->type->label() }}</x-description-list.item>
+                        <x-description-list.item term="日時">{{ EngineerLeadDisplay::dateTime($mail->recorded_at) }}</x-description-list.item>
+                        <x-description-list.item term="結果">{{ EngineerLeadDisplay::mailResult($mail) }}</x-description-list.item>
+                    </x-description-list>
+                </x-card>
+            @empty
+                <p>{{ EngineerLeadDisplay::NOT_RECORDED }}</p>
+            @endforelse
         </x-section>
         <x-section heading="登録の削除">
             @if ($undeletableReason !== null)
