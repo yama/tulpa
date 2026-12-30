@@ -123,6 +123,9 @@ AUTONOMY_RE = re.compile(r"^[ABC](（.+）)?$")
 STRENGTH_RE = re.compile(r"^(標準|重要|厳格) — \S.*$")
 MILESTONE_RE = re.compile(r"^M\d+$")
 DEPENDS_RE = re.compile(r"^\d{3}(, \d{3})*$")
+# PoC の自走で AI が了承した重要・厳格の ExecPlan の了承者（agent-authority.md「PoC の自走」。効くかは merge-pr.sh が決める）
+POC_APPROVER = "AI（PoCの自走）"
+POC_FILE = ".agents/poc-self-run.md"
 APPROVED_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \S+$")
 NEXT_HUMAN_RE = re.compile(r"^human — (\S.*)$")
 GITHUB_RE = re.compile(r"^Issue #(\d+)$")
@@ -389,9 +392,10 @@ def check_header(plan: Plan) -> None:
         if not ok:
             plan.add(ln["Approved"], RULE_HEADER, "Approved は `未` か `YYYY-MM-DD 了承者`（実在する日付）")
         elif (APPROVED_RE.match(ap) and ap.split(" ", 1)[1].startswith("AI")
+              and ap.split(" ", 1)[1] != POC_APPROVER
               and h.get("レビュー強度", "").startswith(("重要", "厳格"))):
             plan.add(ln["Approved"], RULE_STRENGTH,
-                     "%sの ExecPlan を AI が了承している（重要・厳格の了承・再了承は人だけ）" % h["レビュー強度"][:2])
+                     "%sの ExecPlan を AI が了承している（重要・厳格の了承・再了承は人だけ。PoC の自走の間は `%s`）" % (h["レビュー強度"][:2], POC_APPROVER))
     if "Next Actor" in h:
         na = h["Next Actor"]
         if not (na in ("AI", "なし") or NEXT_HUMAN_RE.match(na)):
@@ -855,6 +859,11 @@ def load_records(files: dict[str, str], roadmap_text: str | None, where: str) ->
     return [to_record(p, by_id) for p in plans]
 
 
+def poc_running(root: Path, ref: str) -> bool:
+    """その参照の上で PoC の自走が有効か（印のファイルがあるか）。"""
+    return bool(git(root, "ls-tree", f"{ref}^{{commit}}", "--", POC_FILE).strip())
+
+
 def is_ready(rec: dict) -> bool:
     """PLANS.md「着手できる ExecPlan と再開」のうち git だけで判定できる条件。"""
     if rec["approved"] is None or not rec["deps_satisfied"]:
@@ -1062,6 +1071,12 @@ def main(argv: list[str] | None = None) -> int:
                     "PLANS.md「状態の表」の「途中の PR を誤ってマージした」に従って直す"
                 )
             records = [r for r in records if is_ready(r)]
+            # PoC の自走が終わった後は、AI の了承だけの重要・厳格の ExecPlan に着手させない（人が了承し直す）
+            by_ai = [r["id"] for r in records if r["approved"].endswith(f" {POC_APPROVER}")]
+            if by_ai and not poc_running(root, ref):
+                print(f"plans.py: {', '.join(by_ai)} は PoC の自走で AI が了承したもの。自走は終わっているので、"
+                      "人が了承し直すまで着手できない", file=sys.stderr)
+                records = [r for r in records if r["id"] not in by_ai]
             if args.exclude_in_flight:
                 busy = in_flight_ids(open_pr_heads(root))
                 records = [r for r in records if r["id"] not in busy]
