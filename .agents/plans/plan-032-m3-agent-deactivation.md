@@ -1,6 +1,6 @@
 # オーナーが退職したエージェントを無効にでき、ログインもログイン中の操作も止まるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Owner/`・`app/Http/Middleware/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/InvitationPolicy.php`・`app/Policies/UserPolicy.php`・`app/Providers/AppServiceProvider.php`・`app/View/`・`bootstrap/app.php`・`database/factories/`・`database/migrations/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Actions/CreateFirstOwner.php`・`app/Console/`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/`・`app/Http/Controllers/Client/`・`app/Http/Controllers/Engineer/`・`app/Policies/EngineerDataPolicy.php`・`composer.json`・`composer.lock`・`config/`・`database/seeders/`・`docs/`・`package.json`・`package-lock.json`・`resources/views/client/`・`resources/views/engineer/`・`scripts/`
@@ -8,7 +8,7 @@ Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Actio
 Milestone: M3
 Depends On: 024, 030
 Approved: 2026-12-30 AI（PoCの自走）
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -98,7 +98,7 @@ AI が決めてよいこと: 操作・コントローラー・Policy・部品の
 
 - [x] U1: （2026-12-30 19:38 JST）オーナーがエージェントを無効にすると、ログインもログイン中の操作も止まり、有効に戻せる。検証: 198381d で全19スイートと MariaDB 10.6 の pest（3469件）が通過。レビュー: 独立レビューで合格（修正必須0。推奨1件は U2 のテストで固定する）
 - [x] U2: （2026-12-30 20:52 JST）無効の人が担当のままの見込みエンジニアと、招待中の担当者を、オーナーが1つの画面で確かめられる。担当を選び直せ、無効の人は新しく選べない。検証: 843ea9e で全19スイートと MariaDB 10.6 の pest（3485件）が通過。レビュー: 独立レビューで合格（修正必須0。推奨1件は直さない理由を `Decision Log` に書いた）
-- [ ] U3: 無効化から担当の選び直し・有効に戻すまでを、狭い画面のブラウザで通す
+- [x] U3: （2026-12-30 21:42 JST）無効化から担当の選び直し・有効に戻すまでを、狭い画面のブラウザで通す。検証: 3f4ac49（026 の1つ目の PR を取り込んだ版）で全19スイートと MariaDB 10.6 の pest（3576件）が通過。レビュー: PR 全体の独立レビューで兼ねる（結果は PR のコメント）
 
 ## Surprises & Discoveries
 
@@ -107,6 +107,10 @@ AI が決めてよいこと: 操作・コントローラー・Policy・部品の
   Evidence: `User::isDeactivated()` は `role` で分かれ、null は有効の側へ落ちる。ログインの経路は全列で読むので、通り抜けにはならない。表示や選択肢でこの判定を使う U2 で、`role` と `is_active` の両方を取り出すことをテストで固定する。
 - Observation: ExecPlan 026（パスワードの再設定）と合わせるときに、確かめ直すことがある。
   Evidence: U1 の独立レビューの結果。順序のテストは `auth.session` が無くても通る形なので、合わせた後に必須にする。無効の間に再設定しても入れず、有効に戻すと新しいパスワードで入れることを、エージェントと担当者の両方で、画面を通して見る。再設定の画面を無効の人が開いても転送が繰り返されないこと、オーナーの画面に再設定の操作が足されたときの一覧のテストの期待も見る。
+- Observation: `auth.session` と無効の判定は、順を入れ替えても画面の応答が同じになる。
+  Evidence: どちらもログイン画面へ戻す。違いは、無効の判定のログアウトが `users.remember_token` を書き換えること。`[U3-1]` のテストはそこを見る。
+- Observation: 担当者の氏名に「（無効）」が付くと、狭い画面でリンクが2行に折れ、押せるのに、枠の中央だけを見る検査で落ちた。
+  Evidence: 共通の検査（`tests/Support/NarrowJourney.php`）を、折り返した行のすべてが押せるかを見る形にした。前より厳しくなり、前からのブラウザのテストも通る。
 
 ## Decision Log
 
@@ -171,7 +175,15 @@ AI が決めてよいこと: 操作・コントローラー・Policy・部品の
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- できたこと: オーナーが `/owner/agents` でエージェントを無効にし、有効に戻せる。無効の人は、ログインも、ログイン中の画面・JSON・Livewire の操作もできない。無効の人が担当のままの見込みエンジニアと、招待中のクライアント担当者を同じ画面で確かめ、担当を選び直せる。無効の人は新しく担当に選べない
+- パスワードの再設定（026 の1つ目の PR）と合わせて、無効の間に決め直しても入れず、有効に戻すと新しいパスワードで入れることを、エージェントと担当者の両方で確かめた
+- 残る弱さ: 退職者が前に出した登録リンクは、期限の7日まで使える。誰がいつ無効にしたかは残らない。無効にした瞬間に処理の途中だった操作は済むことがある。担当のままの見込みと招待中の担当者の一覧に、ページ分けが無い（ほかは `open-questions.md` 2.19）
+- 後の計画が使うもの:
+  - 無効かどうかは `User::isDeactivated()`（`role` と `is_active` を取り出しておく）、有効なエージェントに絞る条件は `User` の1か所、担当に選べる人は `EngineerLead::assignableAgents()`
+  - メールやリマインダーを送る計画は、無効の人へ送らないことと、代わりの宛先を決める
+  - 026 の続きがオーナーの一覧に操作を足すと、`AgentListTest` の「フォームは1つ」が変わる
+  - `EnsureContactIsActive` は、エージェントも止めるようになった。名前は実態と合わない（026 との衝突を避けて残した）
+- 学び: 条件を足すと必ず変わる「個数」のテストは、計画を作るときに拾えていなかった。別の計画の画面に操作を足すときは、その画面のテストの期待を先に読み、変えてよいものを計画に書く
 
 ## Context and Orientation
 
