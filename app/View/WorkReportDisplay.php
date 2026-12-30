@@ -8,9 +8,11 @@ use App\Enums\WorkReportStatus;
 use App\Models\Contract;
 use App\Models\WorkRecord;
 use App\Models\WorkReport;
+use App\Models\WorkReportFile;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
+use LogicException;
 
 /**
  * 月次稼働報告の画面に出す値（ExecPlan 016 U1）と、ホームの今月の時間（同 U3）。状態・合計・月末見込みの表記と、契約の詳細に並べる月を返す
@@ -34,6 +36,34 @@ final class WorkReportDisplay
     public static function clientStatusLabel(WorkReport $report): string
     {
         return $report->status === WorkReportStatus::Submitted ? '確認待ち' : $report->status->label();
+    }
+
+    /**
+     * 今の提出の現場指定のファイルを、クライアント担当者が取り出せるかの文（今の提出にファイルが無ければ null）。エンジニア本人とエージェント用の画面が出す
+     * （ExecPlan 025 U2。work-record-and-report-design.md「7」）
+     *
+     * @param  WorkReport|null  $report  work_report_file_id を読んだもの
+     */
+    public static function clientFileAccess(?WorkReport $report): ?string
+    {
+        if ($report?->work_report_file_id === null) {
+            return null;
+        }
+
+        return match ($report->status) {
+            WorkReportStatus::Submitted, WorkReportStatus::Confirmed => 'クライアント担当者は、この現場指定のファイルを取り出せます。差戻しになると、取り出せなくなります。',
+            WorkReportStatus::Returned => '差戻しの間、クライアント担当者は、この現場指定のファイルを取り出せません。',
+            // 行は提出のときに作るので、下書きの報告は無い
+            WorkReportStatus::Draft => throw new LogicException("下書きの稼働報告 {$report->id} がファイルを指している"),
+        };
+    }
+
+    /**
+     * 履歴の提出のファイルを、クライアント担当者が今は取り出せないか（差し替える前のファイルと、差戻しの間の今のファイル。ExecPlan 025 U2）
+     */
+    public static function isHiddenFromClient(WorkReport $report, WorkReportFile $file): bool
+    {
+        return ! $report->isFileAvailableToClient() || $file->id !== $report->work_report_file_id;
     }
 
     /**

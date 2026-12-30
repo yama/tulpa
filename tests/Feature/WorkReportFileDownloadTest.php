@@ -367,7 +367,8 @@ test('[U3-6] 稼働記録が無いファイルの報告は、稼働記録の合�
         ->toBe(['案件', 'クライアント', 'エンジニア', '状態', '報告の合計', '現場指定のファイル', '提出日時', '操作', '日時', '行った人', '合計', '現場指定のファイル']);
 });
 
-test('[U3-7] クライアント担当者の一覧・詳細と、確認・差戻しの後の画面には、報告の合計だけが出て、ファイルと稼働記録の合計は出ない', function (string $action) {
+// 詳細の画面のファイルの項目は、ExecPlan 025 U1 で足した（取り出しは ClientWorkReportFileTest が見る）
+test('[U3-7] クライアント担当者の一覧・詳細と、確認・差戻しの後の画面には、報告の合計が出て、稼働記録の合計は出ない。ファイルの名前とリンクは、提出済みと確認済みの詳細にだけ出る', function (string $action) {
     [, $a] = downloadWorld();
     $file = downloadSubmit($a, '名前の目印.pdf');
     downloadLoginContact($a);
@@ -380,11 +381,32 @@ test('[U3-7] クライアント担当者の一覧・詳細と、確認・差戻�
     ])->assertOk()->getContent();
     expect($report->refresh()->status)->toBe($action === 'confirm' ? WorkReportStatus::Confirmed : WorkReportStatus::Returned);
 
-    foreach ([$detail, $after, downloadHtml(route('client.dashboard')), downloadHtml(route('client.work-reports.show', $report))] as $html) {
+    $list = downloadHtml(route('client.dashboard'));
+    $afterDetail = downloadHtml(route('client.work-reports.show', $report));
+    foreach ([$detail, $after, $list, $afterDetail] as $html) {
         expect($html)->toContain('160時間30分');
-        foreach (['名前の目印', 'ファイル', '.pdf', 'PDF', '/file', $file->path, '11時間30分', '稼働記録の合計'] as $hidden) {
+        foreach ([$file->path, '11時間30分', '稼働記録の合計'] as $hidden) {
             expect($html)->not->toContain($hidden);
         }
+    }
+    $links = fn (string $html): array => [downloadTexts($html, '//a[contains(@href, "/file")]/@href'), downloadTexts($html, '//a[contains(@href, "/file")]')];
+    $shown = [[route('client.work-reports.file', $report)], ['名前の目印.pdf']];
+    expect($links($detail))->toBe($shown);
+    foreach ([$after, $afterDetail] as $html) {
+        if ($action === 'confirm') {
+            expect($links($html))->toBe($shown);
+
+            continue;
+        }
+        // 差戻しの間は、取り出せないことだけが出る
+        expect(downloadTexts($html, '//dt[.="現場指定のファイル"]/following-sibling::dd[1]'))->toBe(['稼働報告が出し直されるまで、取り出せません。'])
+            ->and($links($html))->toBe([[], []]);
+        foreach (['名前の目印', '.pdf', 'PDF', '/file'] as $hidden) {
+            expect($html)->not->toContain($hidden);
+        }
+    }
+    foreach (['名前の目印', 'ファイル', '.pdf', 'PDF', '/file'] as $hidden) {
+        expect($list)->not->toContain($hidden);
     }
 })->with(['confirm', 'return']);
 
