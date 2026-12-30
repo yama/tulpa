@@ -37,6 +37,9 @@ final class ProfileController extends Controller
     }
 
     /**
+     * 自分の登録があれば、フォームで送ったスキルを最初の値として入れ、送った内容を並べる（ExecPlan 034 U2。access-control-and-roles.md「6.16」）。
+     * 入力を持って戻ったときは、空にした欄も含めて、送った値を出す（最初の値に戻さない）。
+     *
      * 登録済みなら「プロフィール」へ送る。ただし、登録の入力の誤りで戻る間に別の画面で登録されていたら、入力した文を持ったまま編集へ送る
      */
     public function create(Request $request, #[CurrentUser] User $user): View|RedirectResponse
@@ -44,7 +47,10 @@ final class ProfileController extends Controller
         Gate::authorize('create', SkillSheet::class);
 
         if (self::skillSheet($user) === null) {
-            return view('engineer.profile.create');
+            $isFresh = self::forgetInputOfOtherScreen($request);
+            $submitted = self::submitted($user);
+
+            return view('engineer.profile.create', ['submitted' => $submitted, 'initialSkills' => $isFresh ? $submitted?->skills : null]);
         }
 
         if (self::resubmittedKey($request) === null) {
@@ -127,6 +133,26 @@ final class ProfileController extends Controller
         }
 
         return is_string($old[SkillSheetRequest::OPENED_KEY]) ? $old[SkillSheetRequest::OPENED_KEY] : '';
+    }
+
+    /**
+     * 登録の画面を、送り直しでなく開いたか。ほかの画面の直前の入力が残っていれば捨てる（残すと、最初の値が入らず、空の欄になる。App\View\FieldValue）。
+     * 欄が1つも無い送信も、送り直しとして扱う。スキルの欄はほかの画面（登録フォーム）にもあるので、見分けに使わない
+     */
+    private static function forgetInputOfOtherScreen(Request $request): bool
+    {
+        $old = $request->session()->get('_old_input');
+
+        if ($old === null) {
+            return true;
+        }
+        if ($old === [] || (is_array($old) && array_intersect_key($old, [SkillSheetRequest::OPENED_KEY => true, 'ai_skills' => true, 'experience' => true]) !== [])) {
+            return false;
+        }
+
+        $request->session()->forget('_old_input');
+
+        return true;
     }
 
     /**
