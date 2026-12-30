@@ -7,6 +7,7 @@ use App\Models\ClientContact;
 use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
+use App\Models\EngineerLeadFile;
 use App\Models\InterviewNote;
 use App\Models\Invitation;
 use App\Models\Project;
@@ -19,9 +20,11 @@ use Illuminate\Auth\Access\Response as AccessResponse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Tests\Support\EngineerLeadFiles;
 use Tests\Support\PageHeading;
 use Tests\Support\RouteAccess;
 
@@ -34,7 +37,10 @@ use function Pest\Laravel\json;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => config(['app.debug' => false]));
+beforeEach(function () {
+    config(['app.debug' => false]);
+    Storage::fake(EngineerLeadFile::DISK);
+});
 
 /** 無い番号と、無い uuid */
 const JSON_NOT_FOUND_MISSING = ['invitation' => '00000000-0000-4000-8000-000000000000', 'month' => '2027-01', '' => '999999'];
@@ -145,6 +151,8 @@ function numberedData(): array
     // 面談メモの本文は、書いた人とオーナーが消せる
     $lead = EngineerLead::factory()->createOne();
     $note = InterviewNote::factory()->for($lead)->for($users[UserRole::Agent->value], 'author')->createOne();
+    // ファイルの無い見込みの取り出しは 404 になるので、添えておく（次のテストで見る）
+    EngineerLeadFiles::attach($lead);
 
     return [
         'users' => $users,
@@ -294,6 +302,15 @@ test('別の見込みエンジニアの面談メモは、無い番号と同じ J
         ->and($keys)->toHaveCount(2)
         ->and($others->refresh()->isErased())->toBeFalse();
 });
+
+test('ファイルの無い見込みエンジニアの取り出しは、無い番号と同じ JSON の 404', function (UserRole $role) {
+    $key = 'GET|HEAD /agent/engineer-leads/{engineerLead}/file';
+    $user = numberedData()['users'][$role->value];
+    $missing = answered(askJson($user, $key));
+
+    expect($missing[0])->toBe(404)
+        ->and(answered(askJson($user, $key, ['engineerLead' => EngineerLead::factory()->createOne()->id])))->toBe($missing);
+})->with([[UserRole::Agent], [UserRole::Owner]]);
 
 test('番号を受けるエージェント用のほかのルートは、どの番号も開いてよいので、ある番号は 404 にならない（404 なら、上のテストの開いてよくない番号に足す）', function () {
     $data = numberedData();

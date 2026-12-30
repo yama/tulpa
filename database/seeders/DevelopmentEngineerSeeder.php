@@ -2,8 +2,12 @@
 
 namespace Database\Seeders;
 
+use App\Enums\EngineerLeadFileType;
 use App\Models\EngineerLead;
+use App\Models\EngineerLeadFile;
 use App\Models\User;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 
 /**
  * 開発・テスト用に、開発用のエンジニアのプロフィールと、見込みエンジニアを作る（ExecPlan 009 U2）。
@@ -11,6 +15,7 @@ use App\Models\User;
  * DevelopmentUserSeeder の後に実行する（開発用のエンジニアのユーザーがいなければ例外になる）。
  * local・testing 以外の環境では、何も作る前に例外で止まる。
  * 何度実行しても増えない（見込みはメールアドレスで探し、あれば上書きする）。
+ * 見込みの1人には、登録フォームで添えたことにするファイルも作る（ExecPlan 031 U1）。
  */
 class DevelopmentEngineerSeeder extends DevelopmentSeeder
 {
@@ -34,6 +39,11 @@ class DevelopmentEngineerSeeder extends DevelopmentSeeder
             'skills' => 'Java、Spring Boot、AWS',
         ],
     ];
+
+    /**
+     * 登録フォームでファイルを添えたことにする見込みエンジニアのメールアドレス
+     */
+    public const LEAD_WITH_FILE_EMAIL = 'lead-sato@tulpa.test';
 
     /**
      * エンジニア・スキルシート・見込みエンジニアを作る
@@ -64,5 +74,51 @@ class DevelopmentEngineerSeeder extends DevelopmentSeeder
         foreach (self::UNREGISTERED_LEADS as $email => $values) {
             EngineerLead::query()->updateOrCreate(['email' => $email], $values);
         }
+
+        $this->attachFile(EngineerLead::query()->where('email', self::LEAD_WITH_FILE_EMAIL)->firstOrFail());
+    }
+
+    /**
+     * 架空の職務経歴書を、非公開のディスクに置いて添える。場所は、実行するたびに増えないよう固定にし、テストが開発用のファイルを
+     * 上書きしたり消したりしないよう、環境ごとに分ける
+     */
+    private function attachFile(EngineerLead $lead): void
+    {
+        $content = self::pdf();
+        $file = $lead->file()->firstOrNew();
+        $file->engineerLead()->associate($lead);
+        $file->name = '職務経歴書.pdf';
+        $file->path = EngineerLeadFile::DIRECTORY.'/development-'.app()->environment().'.pdf';
+        $file->type = EngineerLeadFileType::Pdf;
+        $file->size = strlen($content);
+
+        if (! Storage::disk(EngineerLeadFile::DISK)->put($file->path, $content)) {
+            throw new RuntimeException('開発用の見込みエンジニアのファイルを置けない');
+        }
+        $file->save();
+    }
+
+    /**
+     * 1ページの PDF。開くと、開発用の見本であることが英語で出る（日本語はフォントの埋め込みが要る）
+     */
+    private static function pdf(): string
+    {
+        $text = 'BT /F1 18 Tf 60 760 Td (Resume - sample data for development) Tj ET';
+        $objects = [
+            '<< /Type /Catalog /Pages 2 0 R >>',
+            '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+            '<< /Length '.strlen($text)." >>\nstream\n{$text}\nendstream",
+            '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        ];
+        $body = "%PDF-1.4\n";
+        $table = "0000000000 65535 f \n";
+        foreach ($objects as $index => $object) {
+            $table .= sprintf("%010d 00000 n \n", strlen($body));
+            $body .= ($index + 1)." 0 obj\n{$object}\nendobj\n";
+        }
+        $count = count($objects) + 1;
+
+        return "{$body}xref\n0 {$count}\n{$table}trailer\n<< /Size {$count} /Root 1 0 R >>\nstartxref\n".strlen($body)."\n%%EOF\n";
     }
 }

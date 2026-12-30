@@ -3,6 +3,7 @@
 use App\Enums\UserRole;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
+use App\Models\EngineerLeadFile;
 use App\Models\InterviewNote;
 use App\Models\Invitation;
 use App\Models\User;
@@ -12,7 +13,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\EngineerLeadFiles;
 use Tests\Support\NarrowSelect;
 use Tests\Support\RegistrationForm;
 use Tests\Support\TraceLog;
@@ -267,7 +270,7 @@ test('[U4-4] 消せると確かめた後に、正式登録か招待が割り込�
     '招待' => ['invitations', fn (EngineerLead $lead) => Invitation::factory()->createOne(['engineer_lead_id' => $lead->id]), LEAD_INVITED_REASON],
 ]);
 
-test('[U4-4][029 U3-10] 消すのは見込みの1行と、その見込みの面談メモだけで、ほかの表の行と、ほかの見込みの面談メモは減らない', function () {
+test('[U4-4][029 U3-10][031 U1] 消すのは見込みの1行と、その見込みの面談メモ・添えられたファイルの行だけで、ほかの表の行と、ほかの見込みの面談メモ・ファイルの行は減らない', function () {
     $agent = leadDeletionLogin();
     Engineer::factory()->for(EngineerLead::factory())->create();
     Invitation::factory()->createOne(['engineer_lead_id' => EngineerLead::factory()->createOne()->id]);
@@ -276,10 +279,14 @@ test('[U4-4][029 U3-10] 消すのは見込みの1行と、その見込みの面�
     InterviewNote::factory()->for($lead)->createOne();
     InterviewNote::factory()->for($lead)->erased()->createOne();
     $kept = InterviewNote::factory()->createOne();
+    Storage::fake(EngineerLeadFile::DISK);
+    EngineerLeadFiles::attach($lead);
+    $keptFile = EngineerLeadFiles::attach(EngineerLead::query()->findOrFail($kept->engineer_lead_id));
     $before = leadDeletionCounts();
 
     delete(route('agent.engineers.leads.deletion.destroy', $lead))->assertSessionHasNoErrors();
-    expect(leadDeletionCounts())->toBe([...$before, 'engineer_leads' => 3, 'interview_notes' => 1])
+    expect(leadDeletionCounts())->toBe([...$before, 'engineer_leads' => 3, 'interview_notes' => 1, 'engineer_lead_files' => 1])
+        ->and(EngineerLeadFile::query()->sole()->id)->toBe($keptFile->id)
         ->and(InterviewNote::query()->sole()->id)->toBe($kept->id);
 });
 
