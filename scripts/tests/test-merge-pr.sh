@@ -1246,7 +1246,10 @@ run imp-donebase "$SHA_IMP_DONEBASE" plan/017-d 5;   expect_merge "自走: 終�
 plan_ok "自走: AI が了承した厳格の計画" "$NEW=$AI_STRICT" "$DOC=$DESIGN"
 plan_ok "自走: AI が了承した重要の計画" "$NEW=$AI_IMP"
 plan_ok "自走: 認証・ロールのパス" app/Http/Middleware/X.php=x bootstrap/app.php=x config/auth.php=x app/Enums/UserRole.php=x tests/Feature/UserRoleTest.php=x
-plan_ok "自走: 認証の設定を消す" "$NEW=$AI_STRICT" app/Providers/P.php=x
+plan_stop "自走でも、着手前の厳格の計画に実装を混ぜる" "の外の変更を混ぜている（app/x.php）" "$NEW=$AI_STRICT" app/x.php=x
+plan_stop "自走でも、着手前の重要の計画に範囲の外の変更を混ぜる" "の外の変更を混ぜている（lang/ja.php）" "$NEW=$AI_IMP" lang/ja.php=x
+plan_stop "自走でも、厳格の計画を消す" "ExecPlan を head から消している（$P43）" "-$P43"
+plan_stop "自走でも、重要の計画を消す" "ExecPlan を head から消している（$P42）" "-$P42"
 plan_stop "自走でも、$POC を消す PR" "守りのパスを変える（$POC）" "-$POC"
 for path in scripts/verify.sh scripts/merge-pr.sh .claude/hooks/x.sh .claude/settings.json .github/workflows/x.yml .agents/knowledge/agent-authority.md .agents/PLANS.md docs/requirements.md; do
   plan_stop "自走でも、認証のパスと一緒に $path を変える PR" "守りのパスを変える（$path）" app/Http/Middleware/X.php=x "$path=x"

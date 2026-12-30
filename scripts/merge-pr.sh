@@ -826,10 +826,16 @@ def check_important(plan, base, paths, plans):
     return reasons
 
 
-def poc_plan_problems(started, views, paths, plans):
-    """PoC の自走でも人の指示を待つ、着手後の重要・厳格の ExecPlan の理由（agent-authority.md「PoC の自走」）。
+def poc_plan_problems(pending, started, views, paths, plans):
+    """PoC の自走でも人の指示を待つ、重要・厳格の ExecPlan の理由（agent-authority.md「PoC の自走」）。
     Scope は head から読む（自走の間の再了承は AI が同じ PR で行うため。中身の変え方が妥当かは独立レビューが見る）"""
     found = []
+    gone = [p for p in pending if views[p][1] is None]
+    if gone:   # ExecPlan をやめるのは人（agent-authority.md「人が決めること」6）。改名とは見分けないので、改名も止める
+        found.append("重要・厳格の ExecPlan を head から消している（%s）" % "、".join(gone))
+    mixed = sorted({p for p in paths if p not in plans and not p.startswith(PLAN_DOCS)}) if len(pending) > len(gone) else []
+    if mixed:   # 実装は in_progress にしてから行う。着手前のまま混ぜると、下の Scope の検査を通らない
+        found.append("着手前の重要・厳格の ExecPlan に、ExecPlan と %s の外の変更を混ぜている（%s）" % (PLAN_DOCS, "、".join(mixed)))
     for plan in started:
         base, head = views[plan]
         if isinstance(base, dict) and (base["next_actor"] or "").startswith("human"):
@@ -938,7 +944,7 @@ def check_human_needed():
     for plan in (p for p in important if p not in pending):
         eased.extend(check_important(plan, views[plan][0], paths, plans))
     if poc:
-        reasons.extend(poc_plan_problems([p for p in gated if p not in pending], views, paths, plans))
+        reasons.extend(poc_plan_problems(pending, [p for p in gated if p not in pending], views, paths, plans))
     # PoC の自走が終わった後に、AI の了承だけで進めさせない（人が了承し直す）
     by_ai = sorted(p for p in gated if any(isinstance(v, dict) and (v["approved"] or "").endswith(" " + POC_APPROVER)
                                            for v in (views[p][1:] if plan_pr else views[p])))   # 計画の PR は、人が了承し直した head を見る
