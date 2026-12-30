@@ -7,8 +7,8 @@ Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeliverPasswordReset
 レビュー強度: 重要 — 個人のメールアドレスへ外部送信し、既にある `invitations` の表に列を足すため（`.agents/PLANS.md`「レビュー強度」の重要の 1・2・3）。厳格の項目には触れない（理由は `Decision Log`）
 Milestone: M3
 Depends On: 023, 024, 026, 030
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-31 AI（PoCの自走）
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -148,6 +148,11 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
   Rationale: 同時に2回届いても、招待を作れるのは1回だけで、送るのは作れたほうだけ。ただし、2回目の応答（招待中という誤り）が画面に出ると、1回目のリンクを見失う。最長15秒待つようになって起きやすくなるので、ボタンで防ぐ。
   Alternatives: セッションのロックをかける（同じ人のほかの画面も待つ）。JavaScript が動かない環境は、一覧の再発行で戻れるので、別の手を足さない。
   Date/Author: 2026-12-31 AI（計画作成時）
+- Decision: AI がこの計画を了承する（PoC の自走）。独立レビューがこの記録を含む版で合格することを条件とし、合格しなければ `main` に入れない。
+  Rationale: `.agents/poc-self-run.md` が `origin/main` にあり、着手の了承は AI に任されている。1回目のレビュー（c0c61bd）は不合格（修正必須1件）で、強度の根拠の誤りと、止める条件の抜けを 496560c で直した。招待した本人へ登録リンクをメールで送ることは、要件 3.4 と「7.20」「7.21」で決まっている。
+  弱さ: メンテナは「2.22」の仮決めをまだ見ていない。特に、いつも送ること（宛先の打ち間違いで、リンクがすぐ他人に届く）、メールに誰からの招待かを書かないこと、別々の宛先への合計に上限が無いこと。区切りの報告で見せる。
+  覆すと変わるもの: 「2.22」の各項目に書いた。
+  Date/Author: 2026-12-31 AI
 
 ## Outcomes & Retrospective
 
