@@ -60,8 +60,8 @@ final class PasswordResetRules
     {
         $row = DB::table(config()->string('auth.passwords.users.table'))
             ->where('email', $user->getEmailForPasswordReset())
-            // created_at は秒までなので、今の時刻も秒に揃えて比べる（期限の時刻の1秒間は使える）
-            ->where('created_at', '>=', CarbonImmutable::now()->startOfSecond()->subMinutes(self::validMinutes()))
+            // created_at も、比べる値も、DB へは秒までの形で渡る（期限の時刻の1秒間は使える）
+            ->where('created_at', '>=', CarbonImmutable::now()->subMinutes(self::validMinutes()))
             ->first(['token']);
 
         return is_string($row?->token) ? $row->token : null;
