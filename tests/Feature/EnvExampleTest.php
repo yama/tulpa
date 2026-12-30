@@ -58,3 +58,9 @@ test('検査が違反をキーと理由ごとに1回だけ報告する', functio
 test('ファイルが無ければ検査が違反にする', function () {
     expect(HostingEnvDefaults::violations(base_path('tests/Fixtures/env/no-such-file.env')))->toHaveCount(1);
 });
+
+test('.env.example の MAIL_MAILER は log で、1行だけ（写しただけの環境から、メールを外へ送らない）', function () {
+    preg_match_all('/^[ \t]*(?:export[ \t]+)?MAIL_MAILER[ \t]*=.*$/m', (string) file_get_contents(base_path('.env.example')), $lines);
+
+    expect($lines[0])->toBe(['MAIL_MAILER=log']);
+});

@@ -4,8 +4,11 @@ namespace App\Providers;
 
 use App\Http\Middleware\EnsureContactIsActive;
 use App\Http\Middleware\EnsureUserHasRole;
+use App\Services\OutboundMailManager;
 use Closure;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Mail\MailManager;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Log;
@@ -32,7 +35,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // 本番以外では、設定によらずメールを外へ送らない（ExecPlan 026 U2）
+        $this->app->extend('mail.manager', fn (MailManager $manager, Application $app): OutboundMailManager => new OutboundMailManager($app));
     }
 
     /**
