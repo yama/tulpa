@@ -208,6 +208,28 @@ test('[U1-2] 花子が開ける画面と応答のどれにも、担当者の付�
     expect(submittedLeaks((string) $response->baseResponse))->toBe([]);
 })->with(['ホーム' => '/engineer', 'プロフィール' => '/engineer/profile', 'スキルシートの登録' => '/engineer/profile/skill-sheet/create']);
 
+/**
+ * 漏れの検査を確かめる画面に足す値（SUBMITTED_SECRETS と同じ名前 => その値の、画面での書き方）
+ *
+ * @return array<string, Closure(EngineerLead): string>
+ */
+function submittedLeakSamples(): array
+{
+    return [
+        '状態' => fn (EngineerLead $lead): string => EngineerLeadDisplay::stateLabel($lead),
+        '面談メモ' => fn (EngineerLead $lead): string => (string) $lead->interviewNotes()->sole()->content,
+        '面談の確定日時' => fn (EngineerLead $lead): string => EngineerLeadDisplay::dateTime($lead->interview_scheduled_at),
+        '面談の候補日時' => fn (EngineerLead $lead): string => (string) $lead->interview_candidates,
+        '次のアクション期日' => fn (EngineerLead $lead): string => EngineerLeadDisplay::date($lead->next_action_on),
+        '担当者' => fn (EngineerLead $lead): string => (string) $lead->assignedAgent()->sole()->name,
+        '初回連絡の日時' => fn (EngineerLead $lead): string => EngineerLeadDisplay::dateTime($lead->first_contacted_at),
+        '初回連絡の手段' => fn (EngineerLead $lead): string => (string) $lead->first_contact_method?->label(),
+        '同意の日時' => fn (EngineerLead $lead): string => EngineerLeadDisplay::dateTime($lead->consented_at),
+        '同意の文' => fn (EngineerLead $lead): string => (string) $lead->consent_text,
+        '重複の候補' => fn (EngineerLead $lead): string => EngineerLead::query()->where('email', $lead->email)->whereKeyNot($lead->id)->sole()->name,
+    ];
+}
+
 // 上の検査が空振りしないこと。本人のプロフィールに、1つだけ値を足した画面を作る
 test('[U1-2] 漏れの検査は、値を1つ足した画面で、その値だけを見つける', function (string $secret, Closure $value) {
     $lead = submittedLead();
@@ -220,19 +242,11 @@ test('[U1-2] 漏れの検査は、値を1つ足した画面で、その値だけ
     });
 
     expect(submittedLeaks((string) get('/leaking-profile')->assertOk()->baseResponse))->toBe([$secret]);
-})->with([
-    '状態' => ['状態', fn (EngineerLead $lead): string => EngineerLeadDisplay::stateLabel($lead)],
-    '面談メモ' => ['面談メモ', fn (EngineerLead $lead): string => (string) $lead->interviewNotes()->sole()->content],
-    '面談の確定日時' => ['面談の確定日時', fn (EngineerLead $lead): string => EngineerLeadDisplay::dateTime($lead->interview_scheduled_at)],
-    '面談の候補日時' => ['面談の候補日時', fn (EngineerLead $lead): string => (string) $lead->interview_candidates],
-    '次のアクション期日' => ['次のアクション期日', fn (EngineerLead $lead): string => EngineerLeadDisplay::date($lead->next_action_on)],
-    '担当者' => ['担当者', fn (EngineerLead $lead): string => (string) $lead->assignedAgent()->sole()->name],
-    '初回連絡の日時' => ['初回連絡の日時', fn (EngineerLead $lead): string => EngineerLeadDisplay::dateTime($lead->first_contacted_at)],
-    '初回連絡の手段' => ['初回連絡の手段', fn (EngineerLead $lead): string => (string) $lead->first_contact_method?->label()],
-    '同意の日時' => ['同意の日時', fn (EngineerLead $lead): string => EngineerLeadDisplay::dateTime($lead->consented_at)],
-    '同意の文' => ['同意の文', fn (EngineerLead $lead): string => (string) $lead->consent_text],
-    '重複の候補' => ['重複の候補', fn (EngineerLead $lead): string => EngineerLead::query()->where('email', $lead->email)->whereKeyNot($lead->id)->sole()->name],
-]);
+})->with(fn (): array => array_map(fn (string $secret, Closure $value): array => [$secret, $value], array_keys(submittedLeakSamples()), submittedLeakSamples()));
+
+test('[U1-2] 漏れの検査が見る値は、どれも、値を1つ足した画面で確かめている', function () {
+    expect(array_keys(submittedLeakSamples()))->toBe(array_keys(SUBMITTED_SECRETS));
+});
 
 test('[U1-3] 花子の画面のための問い合わせは、見込みから id と7項目だけを取り出し、全列は読まない', function () {
     actingAs(submittedUser(submittedLead()));
