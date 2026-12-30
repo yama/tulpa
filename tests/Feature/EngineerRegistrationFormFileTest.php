@@ -266,6 +266,23 @@ test('[U3-6] 大きさを読めないファイルも、空と同じに断る', f
         ->and(formFileCounts())->toBe([0, 0, 0]);
 });
 
+test('[U3-4][U3-6] テンプレートと、マクロの無い .docm・.xlsm は、名前を .docx・.xlsx に変えれば受け、元の拡張子のままなら断る', function (string $original, string $renamed, string $part, string $contentType) {
+    // 中身の種類を、本物と同じく [Content_Types].xml に書く
+    $types = '<?xml version="1.0"?><Types><Override PartName="/'.$part.'" ContentType="application/vnd.'.$contentType.'.main+xml"/></Types>';
+    $bytes = WorkReportUploads::zip(['[Content_Types].xml' => $types, '_rels/.rels' => '<Relationships/>', $part => '<x/>']);
+
+    expect(formFileErrors(formFileSend(formFileInput(WorkReportUploads::upload('a.'.$original, $bytes)))))->toBe([FORM_FILE_SUMMARY, FORM_FILE_UNSUPPORTED])
+        ->and(formFileCounts())->toBe([0, 0, 0]);
+
+    formFileSend(formFileInput(WorkReportUploads::upload('a.'.$renamed, $bytes)), FORM_FILE_RECEIVED);
+    expect(EngineerLeadFile::query()->sole()->type->value)->toBe($renamed);
+})->with([
+    'Word のテンプレート' => ['dotx', 'docx', 'word/document.xml', 'openxmlformats-officedocument.wordprocessingml.template'],
+    'マクロの無い .docm' => ['docm', 'docx', 'word/document.xml', 'ms-word.document.macroEnabled'],
+    'Excel のテンプレート' => ['xltx', 'xlsx', 'xl/workbook.xml', 'openxmlformats-officedocument.spreadsheetml.template'],
+    'マクロの無い .xlsm' => ['xlsm', 'xlsx', 'xl/workbook.xml', 'ms-excel.sheet.macroEnabled'],
+]);
+
 test('[U3-7] マクロの部品があるファイルは、名前を変えても断り、保存し直すか PDF にするよう伝える', function (string $name, Closure $content) {
     /** @var string $bytes */
     $bytes = $content();
