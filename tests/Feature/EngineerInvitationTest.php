@@ -2,6 +2,7 @@
 
 use App\Actions\InvitationRules;
 use App\Actions\InviteEngineer;
+use App\Enums\InvitationType;
 use App\Enums\UserRole;
 use App\Models\EngineerLead;
 use App\Models\Invitation;
@@ -144,7 +145,7 @@ test('招待の Policy は、一覧・作成・再発行・取り消しをオー
     $expected = in_array($role, INVITE_ROLES, true) ? 200 : 403;
 
     expect(PolicyProbe::status($user, 'viewAny', Invitation::class))->toBe($expected)
-        ->and(PolicyProbe::status($user, 'create', Invitation::class))->toBe($expected)
+        ->and(PolicyProbe::status($user, 'create', [Invitation::class, InvitationType::Engineer]))->toBe($expected)
         ->and(PolicyProbe::status($user, 'update', $invitation))->toBe($expected)
         ->and(PolicyProbe::status($user, 'delete', $invitation))->toBe($expected);
 })->with(UserRole::cases());

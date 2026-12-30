@@ -1,5 +1,5 @@
 {{--
-    発行か再発行した登録リンク（ExecPlan 023 U1・U2、024 U1。access-control-and-roles.md「6.7」「6.8」）。どの種類の招待も使う。送信への応答として、1回だけ出す。
+    発行か再発行した登録リンク（ExecPlan 023 U1・U2、024 U1、030 U1。access-control-and-roles.md「6.7」「6.8」「6.12」）。どの種類の招待も使う。送信への応答として、1回だけ出す。
     リンクを写す操作を狭い画面で送らずに押せるよう、上に置く。リンクの URL は、本番では APP_URL から作る（App\Services\LinkIssuance）
 --}}
 @inject('links', 'App\Services\LinkIssuance')
@@ -11,6 +11,9 @@
                 <p>このリンクは、この画面でしか見られません。画面を閉じる前に写して、普段の連絡手段で本人に送ってください。{{ \App\View\InvitationDisplay::lostLinkGuide($issued->invitation) }}</p>
                 @if ($issued->invitation->version > 1)
                     <p>前に渡したリンクは、もう使えません。</p>
+                @endif
+                @if (($scope = \App\View\InvitationDisplay::scopeNotice($issued->invitation)) !== null)
+                    <p>{{ $scope }}</p>
                 @endif
                 <p>登録に1回だけ使えます。開いた人が登録できるので、本人のほかには送らないでください。</p>
             </x-stack>

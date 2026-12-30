@@ -8,16 +8,14 @@ use App\Exceptions\LinkNotIssuableException;
 use App\Models\Client;
 use App\Models\ClientContact;
 use App\Models\Invitation;
-use App\Services\LinkIssuance;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
  * クライアント担当者を招待し、登録リンクを発行する。担当者の行も一緒に作る（ExecPlan 024 U1。access-control-and-roles.md「6.7」「6.8」）。
  * 既にいる担当者の招待は ReinviteClientContact
  *
- * - 登録リンクを出せない設定（LinkIssuance）なら、作らない
- * - 登録済みと招待中のメールアドレス（どの種類の招待も）と、その会社に既にいる担当者のメールアドレスには作らない
+ * - 登録リンクを出せない設定のときと、登録済みと招待中のメールアドレスに作らないことは IssueInvitation。その会社に既にいる担当者の
+ *   メールアドレスにも作らない
  * - 同じ会社の担当者かは、会社の行をロックしてから読む（client_contacts.email に一意制約が無いので、同時の招待で同じ人の行が並ばないように）
  * - 確かめた後に同じメールアドレスの招待が割り込んだら、招待の表の一意制約が止める。その招待の登録まで済んでいたら、最後の確かめが止める。
  *   どちらも、担当者の行も残らない
@@ -30,7 +28,7 @@ final class InviteClientContact
 
     public const DEACTIVATED_CONTACT_EXISTS = 'このメールアドレスの担当者は、このクライアントで無効になっています。招待するときは、クライアントの詳細の「クライアント担当者」から、その人を有効に戻してください。';
 
-    public function __construct(private readonly LinkIssuance $links) {}
+    public function __construct(private readonly IssueInvitation $issue) {}
 
     /**
      * @throws LinkNotIssuableException 登録リンクを出せない設定
@@ -38,19 +36,12 @@ final class InviteClientContact
      */
     public function handle(Client $client, string $name, string $email): IssuedInvitation
     {
-        $this->links->assertIssuable();
-        InvitationEmail::assertAvailable($email);
-
-        $token = InvitationRules::newToken();
-        $invitation = InvitationRules::newInvitation(InvitationType::ClientContact, $name, $email, $token);
-
-        try {
-            DB::transaction(fn () => self::save($client, $invitation));
-        } catch (UniqueConstraintViolationException) {
-            throw InvitationEmail::interrupted($email);
-        }
-
-        return new IssuedInvitation($invitation, $token);
+        return $this->issue->handle(
+            InvitationType::ClientContact,
+            $name,
+            $email,
+            fn (Invitation $invitation) => DB::transaction(fn () => self::save($client, $invitation)),
+        );
     }
 
     private static function save(Client $client, Invitation $invitation): void

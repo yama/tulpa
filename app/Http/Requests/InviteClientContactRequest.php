@@ -2,9 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\InvitationType;
 use App\Models\ClientContact;
 use App\Models\Invitation;
-use App\Models\User;
 use App\View\ReturnsToOwnScreen;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
@@ -17,6 +17,7 @@ use LogicException;
  */
 final class InviteClientContactRequest extends FormRequest
 {
+    use InvitationInput;
     use ReturnsToOwnScreen;
 
     public function authorize(): Response
@@ -24,26 +25,7 @@ final class InviteClientContactRequest extends FormRequest
         $contact = $this->contact();
         $access = $contact === null ? Gate::inspect('create', ClientContact::class) : Gate::inspect('update', $contact);
 
-        return $access->denied() ? $access : Gate::inspect('create', Invitation::class);
-    }
-
-    /**
-     * @return array<string, list<string>>
-     */
-    public function rules(): array
-    {
-        return [
-            'name' => ['required', 'string', 'max:255'],
-            'email' => User::emailRules(),
-        ];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    public function attributes(): array
-    {
-        return ['name' => '氏名'];
+        return $access->denied() ? $access : Gate::inspect('create', [Invitation::class, InvitationType::ClientContact]);
     }
 
     /**

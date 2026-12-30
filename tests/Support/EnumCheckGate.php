@@ -48,13 +48,13 @@ final class EnumCheckGate
      * @var list<array{table: string, name: string, strings: list<string>, integers: list<string>, expression: string}>
      */
     public const OTHER_CHECKS = [
-        // 招待の種類と、招待する相手の列の組（ExecPlan 024 U1）
+        // 招待の種類と、招待する相手の列の組（ExecPlan 024 U1、030 U1）
         [
             'table' => 'invitations',
             'name' => 'invitations_target_check',
             'strings' => ['type'],
             'integers' => ['client_contact_id', 'engineer_lead_id'],
-            'expression' => "(CAST(type AS BINARY) = 'client_contact') = (client_contact_id IS NOT NULL) AND (client_contact_id IS NULL OR engineer_lead_id IS NULL)",
+            'expression' => "(CAST(type AS BINARY) = 'client_contact') = (client_contact_id IS NOT NULL) AND (engineer_lead_id IS NULL OR CAST(type AS BINARY) = 'engineer')",
         ],
     ];
 

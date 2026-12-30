@@ -1,6 +1,6 @@
 # オーナーがエージェントを招待でき、本人が登録リンクからアカウントを作れるようにする
 
-Status: todo
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Enums/InvitationType.php`・`app/Exceptions/`・`app/Http/Controllers/`・`app/Http/Requests/`・`app/Models/Invitation.php`・`app/Policies/InvitationPolicy.php`・`app/View/`・`database/factories/`・`database/migrations/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Actions/CreateFirstOwner.php`・`app/Console/`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/LoginController.php`・`app/Http/Controllers/Client/`・`app/Http/Controllers/Engineer/`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Models/User.php`・`app/Providers/`・`bootstrap/`・`composer.json`・`composer.lock`・`config/`・`database/seeders/`・`docs/`・`package.json`・`package-lock.json`・`resources/views/client/`・`resources/views/engineer/`・`scripts/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Actio
 Milestone: M3
 Depends On: 007, 023, 024, 028
 Approved: 2026-12-30 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -96,13 +96,20 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Progress
 
-- [ ] U1: オーナーがエージェントを招待して登録リンクを受け取り、本人が登録してエージェントとしてログインできる
-- [ ] U2: オーナーが、登録済みのエージェントと招待中の人を見て、リンクを再発行し、取り消せる
-- [ ] U3: 招待から登録・ログインまでを、狭い画面のブラウザで通す
+- [x] U1: （2026-12-30 14:10 JST）オーナーがエージェントを招待して登録リンクを受け取り、本人が登録してエージェントとしてログインできる。検証: 4bf8111 で全19スイート通過。レビュー: 独立レビューで合格（修正必須0）
+- [x] U2: （2026-12-30 15:55 JST）オーナーが、登録済みのエージェントと招待中の人を見て、リンクを再発行し、取り消せる。検証: 4666da7 で全19スイートと MariaDB 10.6 の pest が通過。レビュー: 独立レビューで合格（修正必須0・推奨0）
+- [x] U3: （2026-12-30 17:45 JST）招待から登録・ログインまでを、狭い画面のブラウザで通す。検証: 2ca6934（`main` の #81・#86・#88・#91 を取り込んだ版）で全19スイートと MariaDB 10.6 の pest（3417件）が通過。レビュー: PR 全体の独立レビューで見る（結果は PR のコメント）
 
 ## Surprises & Discoveries
 
-（実装中に書く）
+- Observation: 招待の種類の CHECK だけでなく、種類と対象の組の CHECK も張り替えが要った。
+  Evidence: 組の CHECK は、エージェントの招待が見込みエンジニアを指すことを止めていなかった。`2026_12_30_000400`（組）と `2026_12_30_000401`（種類）に分けた。
+- Observation: 並行して入った #88（別の画面の入力を出さない見張り）と #86（JSON の 404）が、新しい画面とルートにもかかる。
+  Evidence: `main` の取り込みで3ファイルが衝突した（共通の部品と、足された呼び出しの両方を残した）。エージェントの招待の画面は U1 の時点で同じ守りを使っていて、足したのはテストだけ。`keepOnlyFor` を外すと落ちることを確かめた。
+- Observation: 狭い画面のヘッダーで、オーナーの氏名に使える幅は約60px。
+  Evidence: 4文字ほどの氏名は入り、長い氏名は末尾が省かれる。「エージェント」とログアウトは重ならずに押せる（253文字の氏名で確かめた）。
+- Observation: `hooks-block-destructive` の CP-3 が、並行して検証を流した負荷で1回落ちた。
+  Evidence: 流し直すと通った。この計画の変更とは関係ない。
 
 ## Decision Log
 
@@ -138,7 +145,22 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+できたこと: オーナーが、ヘッダーの「エージェント」から招待して登録リンクを受け取り、本人が登録してエージェントとしてログインできる。オーナーは、招待中の人と登録済みの人を見て、リンクを再発行し、取り消せる。エージェントは、この画面も操作も使えない（403）。
+
+作りの要点（後の計画が使うもの）:
+
+- 招待の3種（エンジニア・クライアント担当者・エージェント）で同じ所を1つに寄せた: 発行 `IssueInvitation`、登録 `InvitedUser::register`、画面 `IssuesInvitations`・`InvitationInput`、再発行と取り消し `OperatesListedInvitations`、招待中の一覧 `agent/invitations/listed.blade.php`。023・024 の振る舞いは変えていない
+- `InvitationPolicy::create` は種類の指定が必須。エージェントの招待はオーナーだけ。一覧は `viewAgents`
+- 狭い画面の検査は `tests/Support/NarrowJourney.php`
+
+残ったこと:
+
+- **登録済みのエージェントを止める手段が無い。** ExecPlan 032 で作り、リリースの前に必ず入れる
+- 登録リンクのメール送信は、ロードマップ M3 の分割案 10
+- 一覧にページ送りは無い。エージェントは少ない人数を想定している
+- ExecPlan 026 の `auth.session` は、ログインの要るルートのまとまりにかかるので、`/owner` のルートにもかかる。後から入るほうが、検査が通ることを確かめる
+
+学び: 同じ所を寄せる計画は、並行して入る「全画面に足す」直しと衝突しやすい。寄せるほうを先に入れるか、取り込みを PR の直前にまとめて1回で行う。
 
 ## Context and Orientation
 

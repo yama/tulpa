@@ -4,21 +4,21 @@ namespace App\Http\Controllers\Agent;
 
 use App\Actions\InvitationRules;
 use App\Actions\ReissueInvitation;
-use App\Exceptions\InvitationGoneException;
-use App\Exceptions\InvitationRefusedException;
-use App\Exceptions\LinkNotIssuableException;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\OperatesListedInvitations;
 use App\Http\Requests\ReissueInvitationRequest;
+use App\Models\Invitation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Gate;
 
 /**
- * エンジニアの登録リンクの再発行（ExecPlan 023 U2。access-control-and-roles.md「6.7」）。新しいリンクは、発行と同じ画面に、応答としてそのまま出す。
- * クライアント担当者の招待は ClientContactReissueController
+ * エンジニアの登録リンクの再発行（ExecPlan 023 U2。access-control-and-roles.md「6.7」）。権限の判定と応答は OperatesListedInvitations。
+ * クライアント担当者の招待は ClientContactReissueController、エージェントの招待は Owner\AgentInvitationReissueController
  */
 final class InvitationReissueController extends Controller
 {
+    use OperatesListedInvitations;
+
     /**
      * 応答の画面の URL を開き直したとき。送信ではないので何も変えず、一覧へ送る
      */
@@ -29,17 +29,14 @@ final class InvitationReissueController extends Controller
 
     public function store(ReissueInvitationRequest $request, string $invitation, ReissueInvitation $reissue): Response|RedirectResponse
     {
-        try {
-            $found = InvitationRules::ofEngineer($invitation);
-            Gate::authorize('update', $found);
-            $issued = $reissue->handle($found, $request->version());
-        } catch (LinkNotIssuableException) {
-            // 理由は、移った先の一覧の「招待中」に出る
-            return redirect()->route('agent.engineers.index');
-        } catch (InvitationGoneException|InvitationRefusedException $exception) {
-            return redirect()->route('agent.engineers.index')->withErrors([EngineerInvitationController::ACTION_ERROR => $exception->getMessage()]);
-        }
+        $list = route('agent.engineers.index');
 
-        return response()->view('agent.invitations.issued', ['issued' => $issued], headers: ['Cache-Control' => 'no-store']);
+        return self::reissueInvitation(
+            $request,
+            $reissue,
+            $list,
+            fn (): Invitation => InvitationRules::ofEngineer($invitation),
+            fn (string $message) => redirect($list)->withErrors([EngineerInvitationController::ACTION_ERROR => $message]),
+        );
     }
 }
