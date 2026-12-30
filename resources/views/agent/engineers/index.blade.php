@@ -19,7 +19,10 @@
                 @include('agent.invitations.notice')
             @endif
             @foreach ($invitations as $invitation)
-                @include('agent.engineers.invitations.listed')
+                @include('agent.invitations.listed', [
+                    'reissueUrl' => route('agent.engineers.invitations.reissue.store', $invitation->uuid),
+                    'cancelUrl' => route('agent.engineers.invitations.destroy', $invitation->uuid),
+                ])
             @endforeach
         </x-section>
         <x-section heading="エンジニア">

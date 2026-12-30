@@ -6,15 +6,14 @@ use App\Actions\CancelInvitation;
 use App\Actions\InvitationRules;
 use App\Actions\InviteClientContact;
 use App\Enums\InvitationType;
-use App\Exceptions\InvitationGoneException;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\IssuesInvitations;
+use App\Http\Controllers\OperatesListedInvitations;
 use App\Http\Requests\InviteClientContactRequest;
 use App\Models\Client;
 use App\Models\ClientContact;
 use App\Models\Invitation;
 use App\Services\LinkIssuance;
-use App\View\Notice;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -23,11 +22,11 @@ use Illuminate\Support\Facades\Gate;
 /**
  * クライアント担当者の招待と取り消し（ExecPlan 024 U1・U2。access-control-and-roles.md「6.8」）。
  *
- * 登録リンクの出し方と、送信を1回だけ受け付けることは IssuesInvitations。既にいる担当者の招待は ClientContactReinvitationController
+ * 登録リンクの出し方と、送信を1回だけ受け付けることは IssuesInvitations、取り消しの応答は OperatesListedInvitations。既にいる担当者の招待は ClientContactReinvitationController
  */
 final class ClientContactInvitationController extends Controller
 {
-    use IssuesInvitations;
+    use IssuesInvitations, OperatesListedInvitations;
 
     /** 送り直しを断ったときの誤りの名前（欄に結び付かない） */
     public const RESENT_ERROR = 'resent';
@@ -63,16 +62,13 @@ final class ClientContactInvitationController extends Controller
     public function destroy(ClientContact $clientContact, string $invitation, CancelInvitation $cancel): RedirectResponse
     {
         Gate::authorize('view', $clientContact);
-        $client = redirect()->route('agent.clients.show', $clientContact->client_id);
+        $client = route('agent.clients.show', $clientContact->client_id);
 
-        try {
-            $found = InvitationRules::ofContact($invitation, $clientContact);
-            Gate::authorize('delete', $found);
-            $cancel->handle($found);
-        } catch (InvitationGoneException $exception) {
-            return $client->withErrors([self::ACTION_ERROR => $exception->getMessage()]);
-        }
-
-        return $client->with(Notice::SESSION_KEY, '招待を取り消しました。渡した登録リンクは、もう使えません。');
+        return self::cancelInvitation(
+            $cancel,
+            $client,
+            fn (): Invitation => InvitationRules::ofContact($invitation, $clientContact),
+            fn (string $message) => redirect($client)->withErrors([self::ACTION_ERROR => $message]),
+        );
     }
 }

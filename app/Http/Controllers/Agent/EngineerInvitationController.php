@@ -7,14 +7,13 @@ use App\Actions\InvitationRules;
 use App\Actions\InviteEngineer;
 use App\Enums\InvitationType;
 use App\Exceptions\EngineerLeadExistsException;
-use App\Exceptions\InvitationGoneException;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\IssuesInvitations;
+use App\Http\Controllers\OperatesListedInvitations;
 use App\Http\Requests\InviteEngineerRequest;
 use App\Models\EngineerLead;
 use App\Models\Invitation;
 use App\Services\LinkIssuance;
-use App\View\Notice;
 use App\View\OldInputScreen;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,12 +23,12 @@ use Illuminate\Support\Facades\Gate;
 /**
  * エンジニアの招待と取り消し（ExecPlan 023 U1・U2。access-control-and-roles.md「6.7」）。招待中の一覧は、エンジニアの一覧の画面に並べる。
  *
- * - 登録リンクの出し方と、送信を1回だけ受け付けることは IssuesInvitations
+ * - 登録リンクの出し方と、送信を1回だけ受け付けることは IssuesInvitations、取り消しの応答は OperatesListedInvitations
  * - 見込みエンジニアからの招待は EngineerLeadInvitationController
  */
 final class EngineerInvitationController extends Controller
 {
-    use IssuesInvitations;
+    use IssuesInvitations, OperatesListedInvitations;
 
     /** 送り直しを断ったときの誤りの名前（欄に結び付かない） */
     public const RESENT_ERROR = 'resent';
@@ -70,14 +69,13 @@ final class EngineerInvitationController extends Controller
 
     public function destroy(string $invitation, CancelInvitation $cancel): RedirectResponse
     {
-        try {
-            $found = InvitationRules::ofEngineer($invitation);
-            Gate::authorize('delete', $found);
-            $cancel->handle($found);
-        } catch (InvitationGoneException $exception) {
-            return redirect()->route('agent.engineers.index')->withErrors([self::ACTION_ERROR => $exception->getMessage()]);
-        }
+        $list = route('agent.engineers.index');
 
-        return redirect()->route('agent.engineers.index')->with(Notice::SESSION_KEY, '招待を取り消しました。渡した登録リンクは、もう使えません。');
+        return self::cancelInvitation(
+            $cancel,
+            $list,
+            fn (): Invitation => InvitationRules::ofEngineer($invitation),
+            fn (string $message) => redirect($list)->withErrors([self::ACTION_ERROR => $message]),
+        );
     }
 }
