@@ -181,6 +181,21 @@ class LintStrictApprovalTest(RepoTestCase):
                 self.write("plan-003-a.md", self.plan("重要 — テスト用", f"2026-12-16 {approver}"))
                 self.assert_lint_fails("重要の ExecPlan を AI が了承している")
 
+    def test_poc_approver_passes_only_with_exact_name(self) -> None:
+        # PoC の自走の了承者だけを通す（効くかどうかは merge-pr.sh が main の印で決める。agent-authority.md「PoC の自走」）
+        for strength in ("重要", "厳格"):
+            with self.subTest(strength=strength):
+                self.write("plan-003-a.md", self.plan(f"{strength} — テスト用", f"2026-12-30 {plans.POC_APPROVER}"))
+                rc, out, err = self.run_cli("lint")
+                self.assertEqual(rc, 0, out + err)
+                self.write("plan-003-a.md", self.plan(f"{strength} — テスト用", f"2026-12-30 {plans.POC_APPROVER}続き"))
+                self.assert_lint_fails(f"{strength}の ExecPlan を AI が了承している")
+
+    def test_poc_approver_is_same_in_merge_pr(self) -> None:
+        text = (Path(__file__).resolve().parents[3] / "scripts/merge-pr.sh").read_text(encoding="utf-8")
+        self.assertIn(f'POC_APPROVER = "{plans.POC_APPROVER}"', text)
+        self.assertIn(f'POC_FILE = "{plans.POC_FILE}"', text)
+
     def test_standard_approved_by_ai_and_strict_by_human_pass(self) -> None:
         for strength, approver in (("標準 — テスト用", "AI（独立レビュー合格）"), ("重要 — テスト用", "someone"),
                                    ("厳格 — テスト用", "someone")):
@@ -514,6 +529,20 @@ class ReadyTest(RepoTestCase):
         self.write("plan-003-a.md", make_plan(approved="2026-12-16 someone"))
         self.commit_all()
         self.assertEqual(self.ready_ids(), ["003"])
+
+    def test_poc_approval_is_ready_only_while_poc_file_exists(self) -> None:
+        strict = make_plan(approved=f"2026-12-30 {plans.POC_APPROVER}",
+                           header_override={"Scope": "`app/`", "Excluded": "なし"}).replace(
+            "レビュー強度: 標準 — テスト用", "レビュー強度: 厳格 — テスト用")
+        self.write("plan-003-a.md", strict)
+        self.write("plan-004-b.md", make_plan(approved="2026-12-16 someone"))
+        self.commit_all()
+        self.assertEqual(self.ready_ids(), ["004"])
+        mark = self.root / plans.POC_FILE
+        mark.write_text("on", encoding="utf-8")
+        self.assertEqual(self.ready_ids(), ["004"])  # 作業ツリーにあるだけでは効かない
+        self.commit_all()
+        self.assertEqual(self.ready_ids(), ["003", "004"])
 
     def test_empty_ref_is_an_error(self) -> None:
         # シェル変数が空のまま `--ref "$REF"` を渡しても、作業ツリーで代用しない
