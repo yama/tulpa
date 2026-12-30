@@ -2,6 +2,7 @@
 
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadFile;
+use App\Models\EngineerLeadMail;
 use App\Models\InterviewNote;
 use App\Models\User;
 use Illuminate\Database\Events\TransactionCommitting;
@@ -43,12 +44,12 @@ function leadForeignKeys(): array
     return $keys;
 }
 
-test('[U4-5][031 U1] engineer_leads を指す外部キーは、どれも見込みの削除を拒否する。知らない外部キーに拒まれても、500 でなく消せない理由が出て、面談メモも、添えられたファイルとその行も残る', function () {
+test('[U4-5][031 U1][033 U1-13] engineer_leads を指す外部キーは、どれも見込みの削除を拒否する。知らない外部キーに拒まれても、500 でなく消せない理由が出て、面談メモも、メールの記録も、添えられたファイルとその行も残る', function () {
     try {
         expect(Artisan::call('migrate:fresh'))->toBe(0);
 
         $keys = leadForeignKeys();
-        expect($keys)->toHaveKeys(['engineers.engineer_lead_id', 'invitations.engineer_lead_id', 'interview_notes.engineer_lead_id', 'engineer_lead_files.engineer_lead_id']);
+        expect($keys)->toHaveKeys(['engineers.engineer_lead_id', 'invitations.engineer_lead_id', 'interview_notes.engineer_lead_id', 'engineer_lead_files.engineer_lead_id', 'engineer_lead_mails.engineer_lead_id']);
         foreach ($keys as $name => $onDelete) {
             // MySQL と MariaDB では、restrict と no action はどちらもその場で拒否する
             expect($onDelete)->toBeIn(['restrict', 'no action'], "{$name} が、見込みの削除を拒否しない");
@@ -67,6 +68,7 @@ test('[U4-5][031 U1] engineer_leads を指す外部キーは、どれも見込�
         $lead = EngineerLead::factory()->createOne();
         DB::table(LEAD_FOREIGN_KEY_PROBE)->insert(['engineer_lead_id' => $lead->id]);
         InterviewNote::factory()->for($lead)->createOne();
+        EngineerLeadMail::factory()->for($lead)->createOne();
         Storage::fake(EngineerLeadFile::DISK);
         $file = EngineerLeadFiles::attach($lead);
         actingAs(User::factory()->agent()->createOne());
@@ -76,6 +78,7 @@ test('[U4-5][031 U1] engineer_leads を指す外部キーは、どれも見込�
             ->assertSessionHasErrors(['lead_deletion' => 'この見込みエンジニアは、ほかの記録から使われているので、消せません。']);
         expect(EngineerLead::query()->count())->toBe(1)
             ->and(InterviewNote::query()->count())->toBe(1)
+            ->and(EngineerLeadMail::query()->count())->toBe(1)
             ->and(EngineerLeadFile::query()->count())->toBe(1)
             ->and(Storage::disk(EngineerLeadFile::DISK)->get($file->path))->toBe(EngineerLeadFiles::content())
             ->and(DB::table(LEAD_FOREIGN_KEY_PROBE)->count())->toBe(1);

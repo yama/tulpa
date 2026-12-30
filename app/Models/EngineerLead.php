@@ -78,6 +78,16 @@ class EngineerLead extends Model
     }
 
     /**
+     * この見込みに結ぶメールの記録（ExecPlan 033 U1）
+     *
+     * @return HasMany<EngineerLeadMail, $this>
+     */
+    public function mails(): HasMany
+    {
+        return $this->hasMany(EngineerLeadMail::class);
+    }
+
+    /**
      * 担当者（初回連絡を受け持つ、エージェントかオーナー）
      *
      * @return BelongsTo<User, $this>
