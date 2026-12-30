@@ -11,6 +11,7 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Middleware\SetCacheHeaders;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
+use Illuminate\Session\Middleware\AuthenticateSession;
 use Livewire\Livewire;
 use Livewire\Mechanisms\HandleRequests\EndpointResolver;
 use LogicException;
@@ -26,7 +27,8 @@ use LogicException;
  * - 読み取り以外のメソッド（POST など）は、CSRF の検査（PreventRequestForgery）がかかっていなければ違反。
  *   CSRF の除外の一覧（bootstrap/app.php の preventRequestForgery(except:) など）は空でなければ違反
  * - クライアント担当者が開けるルートに、無効の担当者を止める判定（EnsureContactIsActive）がかかっていなければ違反（ExecPlan 024 U3）
- * - Livewire の更新の通信は画面のルートとは別の URL に届くので、auth・ロールの制限・無効の担当者を止める判定が Livewire の persistent middleware に
+ * - ログインの要るルートに、パスワードが変わった人のほかのログインを切る確認（auth.session）がかかっていなければ違反（ExecPlan 026 U1）
+ * - Livewire の更新の通信は画面のルートとは別の URL に届くので、auth・auth.session・ロールの制限・無効の担当者を止める判定が Livewire の persistent middleware に
  *   登録されていなければ違反（登録されていれば、画面のルートのものがもう一度かかる）
  */
 final class RouteAccess
@@ -100,6 +102,8 @@ final class RouteAccess
             'POST /login' => self::guestOnly(),
             'GET|HEAD /invitations/{token}' => self::guestOnly(),
             'POST /invitations/{token}' => self::guestOnly(),
+            'GET|HEAD /reset-password/{token}' => self::guestOnly(),
+            'POST /reset-password/{token}' => self::guestOnly(),
             'POST /logout' => self::authenticated(),
             'GET|HEAD /up' => self::public('ヘルスチェック（Laravel）。死活監視が未ログインで開く。業務のデータを出さない'),
             'GET|HEAD /manifest.webmanifest' => self::public('ホーム画面に追加するためのアプリの情報（マニフェスト）。ブラウザがクッキー無しで取りに来る。導入先ごとに変わる値は APP_NAME だけ'),
@@ -302,7 +306,7 @@ final class RouteAccess
         }
 
         $persistent = Livewire::getPersistentMiddleware();
-        foreach ([Authenticate::class, EnsureUserHasRole::class, EnsureContactIsActive::class] as $required) {
+        foreach ([Authenticate::class, AuthenticateSession::class, EnsureUserHasRole::class, EnsureContactIsActive::class] as $required) {
             if (! in_array($required, $persistent, true)) {
                 $violations[] = "Livewire の persistent middleware に {$required} が無い（Livewire の更新の通信で素通りする）";
             }
@@ -402,6 +406,9 @@ final class RouteAccess
         }
 
         // auth が無いルートは、上でそのことだけを伝える
+        if ($hasAuth && in_array($expected->kind, [self::AUTHENTICATED, self::ROLES], true) && ! self::has($middleware, AuthenticateSession::class)) {
+            $violations[] = 'ログインが要るが、パスワードが変わった人のほかのログインを切る確認（auth.session）がかかっていない（routes/web.php の auth のグループの中に置く）';
+        }
         if ($hasAuth && self::contactCanOpen($expected) && ! self::has($middleware, EnsureContactIsActive::class)) {
             $violations[] = 'クライアント担当者が開けるが、無効の担当者を止める判定（EnsureContactIsActive）がかかっていない（routes/web.php の auth のグループの中に置く）';
         }

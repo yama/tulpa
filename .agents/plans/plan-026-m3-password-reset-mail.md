@@ -1,6 +1,6 @@
 # パスワードを忘れた人が、メールか代わりのリンクから自分で決め直せるようにする
 
-Status: todo
+Status: paused
 Autonomy Level: B（実行＋報告）
 Scope: `.env.example`・`app/Actions/`・`app/Console/Commands/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/`・`app/Http/Requests/`・`app/Mail/`・`app/Models/`・`app/Notifications/`・`app/Policies/`・`app/Providers/AppServiceProvider.php`・`app/Services/`・`app/View/`・`config/mail.php`・`database/factories/`・`database/migrations/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Actions/CreateFirstOwner.php`・`app/Console/Commands/CreateOwnerCommand.php`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/LoginController.php`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Models/User.php`・`bootstrap/`・`compose.yaml`・`composer.json`・`composer.lock`・`config/auth.php`・`config/session.php`・`database/seeders/`・`docs/architecture/`・`docs/requirements.md`・`package.json`・`package-lock.json`・`scripts/`・`tests/Feature/UserRoleTest.php`
@@ -83,7 +83,7 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Quality Gates and Review
 
-単位ごとと完了時に `bash scripts/verify.sh` を全スイートで通す（合否の見方は `execplan-run`）。PR は人がマージする。
+単位ごとと完了時に `bash scripts/verify.sh` を全スイートで通す（合否の見方は `execplan-run`）。PR のマージは `agent-authority.md` に従う（`main` に `.agents/poc-self-run.md` がある間は、条件がそろえば AI が行う）。
 
 レビューで見てほしい点:
 
@@ -102,7 +102,7 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Progress
 
-- [ ] U1: サーバーの端末で出した再設定リンクから、パスワードを決め直してログインでき、ほかのログインが切れる
+- [x] U1: （2026-12-30 17:44 JST）サーバーの端末で出した再設定リンクから、パスワードを決め直してログインでき、ほかのログインが切れる。検証: 6a1c530（ExecPlan 030 を取り込んだ版）で `verify.sh` 全19スイートと MariaDB 10.6 の pest（3501件）が通過。レビュー: PR1 はこの単位だけなので、PR 全体の独立レビューで見る（結果は PR のコメント）。ここで PR1 を区切る。PR2（U2〜U5）は PR1 のマージ後に始める。
 - [ ] U2: 導入者がメールの設定を確かめられ、送れない設定と本番以外では外へ送らない
 - [ ] U3: ログイン画面から頼むと、再設定リンクがメールで届く
 - [ ] U4: オーナーが画面で、再設定の記録と送信の失敗を見て、代わりにリンクを出せる
@@ -110,7 +110,18 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Surprises & Discoveries
 
-（実装中に書く）
+- Observation: 標準のブローカーの `reset()` は使えなかった。使えるリンクの行があるときだけハッシュを照合し、ロックもしない。
+  Evidence: 照合の回数をそろえる条件と、同じリンクの2つの要求で1つだけ成功する条件を満たせない。発行と削除だけに使い、照合と保存は `ResetPassword` で行う。ロックを外して2つのプロセスで同時に決め直すと、5回中1回で両方成功した（ロックありは5回とも1つ。MySQL で手で実行）。
+- Observation: ハッシュの照合をロックの中で行うと、同時に送ったときの待ち時間から登録の有無が分かる。
+  Evidence: 登録のある人の要求だけがロックを待つ。照合はロックの前に1回だけ行い、ロックの後は、保存されたハッシュが同じかだけを見る。
+- Observation: 照合の重さをそろえられるのは bcrypt だけ。
+  Evidence: `HASH_DRIVER` がほかの値なら、登録の有無によらず 500 にする（登録のある人だけが動く形にしない）。
+- Observation: `auth.session` は、テストで人を替えるときの `actingAs` も切ることがある。
+  Evidence: 前の人のセッションを引き継ぐと、パスワードのハッシュが違うので `/login` へ戻る。`ClientContactInvitationTest` の1件を、実際のログインに変えた（期待の 404 は同じ）。
+- Observation: 手元で通る静的解析（larastan）が、CI でだけ落ちた。
+  Evidence: larastan は契約の実体をコンテナから取り出して型を補うので、`.env`（`APP_KEY`）が無い CI では `Password::broker()` のメソッドが未定義になった。`.env` の有無だけを変えて再現した。型が宣言されているファサードのメソッドを直接呼ぶ形に直した。手元の `verify.sh` は `.env` ありで動くので、同じ種類の差は手元では見つからない。
+- Observation: `HASH_DRIVER` が bcrypt 以外でも、端末のコマンドはリンクを出す。失敗するのは、本人が送信したとき。
+  Evidence: ログに直し方の文が残り、導入手順にも書いた。コマンドの時点で断るかは、PR2 で「送れる設定」の判定を作るときに合わせて決める。
 
 ## Decision Log
 
@@ -184,6 +195,16 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - Decision: 着手の再了承を転記する（条件なし）。
   Rationale: 2026-12-29、見せたコミットは `29a7d4dd7d260c321eba3f72c0e94a3137b0d8d6`。「計画 026（…厳格、29a7d4d）の着手を、上の本文の内容で改めて了承する？ http:// の本番では画面とメールから再設定リンクを出さず、サーバーの端末からだけ注意つきで出せる。」→「了承する（推奨）」。本文で示したもの: 上の文の中身、再読み込みの守り、仮決め2つ（`localhost`・知らせのメール）、弱さ（端末のリンクは読まれうる・知らせも出した人も残らない・設定の URL しか見ない・閉じると出し直し）、範囲と前の弱さは同じこと。
   Date/Author: 2026-12-29 メンテナ（転記: AI）
+- Decision: 着手の最初に、023・024 の実物と前提を照らし、古くなった文を直した。受け入れ条件・`Scope`・`Excluded`・強度は変えていない。
+  Rationale: パスワードの条件（12文字以上・72バイト以下・NUL の拒否）、無効の判定（`EnsureContactIsActive`。優先順でロールの制限の前、Livewire のかけ直しに登録済み）、版の作りは、前提のとおりだった。違っていたのは `Interfaces and Dependencies` の1行で、登録リンクは `http://` の本番でも出すとしていたが、その後にメンテナが止めると決め、023・024 に入っている。マージの行は、2026-12-30 の「PoC の自走」に合わせた。
+  Date/Author: 2026-12-30 AI
+- Decision: `BCRYPT_ROUNDS` を変えた直後、使えるリンクのある人だけ照合の重さが前の値になることを、弱さとして受け入れる。
+  Rationale: 起きるのは設定を変えてから最長60分（前に出したリンクの期限まで）で、応答の時間から分かりうるのは「その人に使えるリンクがある」ことまで。リンクの値やパスワードは分からない。覆すと変わるもの: 設定を変えたときに前のリンクを使えなくするか、照合の重さを保存した値にそろえる処理が要る。
+  Alternatives: 前の重さのリンクを無効にする（設定を変えただけで、出したリンクが使えなくなる）。
+  Date/Author: 2026-12-30 AI（PR #94 の CodeRabbit の指摘への対応）
+- Decision: ログを集めるテストの部品（`tests/Support/TraceLog.php`）が、同じテストの2回目からも普通のログを捕まえるように、PR1 で直す。
+  Rationale: 前からある部品で、2回目からは出力先が前のファイルのままになり、普通のログに値が漏れても見つけられなかった。例外の文とトレースは別に集めていたので、今までの検査が全部空振りだったわけではない。
+  Date/Author: 2026-12-30 AI（PR #94 の CodeRabbit の指摘への対応）
 
 ## Outcomes & Retrospective
 
@@ -295,8 +316,8 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 依存パッケージは足さない。後の計画と約束する形:
 
 - 再設定の画面は `/reset-password/{元の値}`、頼む画面は `/forgot-password`。どちらも `RouteAccess` の表では未ログインだけのルートにする
-- 「送れる設定」の判定、本番以外で外へ送らない守り、`APP_URL` から作るリンクは、分割案 10 とほかの通知も使う。`http://` の本番では、招待のメールも送れない設定になる
-- 招待の登録リンクを画面に出すこと（023・024）は、「送れる設定」も `https://` の条件も見ない。`http://` の本番でも止めない（仮決め。`open-questions.md` 2.15）
-- `routes/web.php` の `auth` のグループの行は、024・027 の指定を消さず、`auth`・`auth.session`・024 の無効の判定・027 の `cache.headers:no_store;private` の順に並べる。024 が判定を別の行にかけていれば動かさない。実行の順は `bootstrap/app.php` の優先順でも変わるので、U1 の条件で確かめる
+- 「送れる設定」の判定、本番以外で外へ送らない守り、`APP_URL` から作るリンクは、分割案 10 とほかの通知も使う。`http://` の本番では、招待のメールも送れない設定になる。URL の作り方と `https://` の条件は、023 の `LinkIssuance` を使う。`localhost` の条件は再設定リンクだけのもので、登録リンクには足さない
+- 招待の登録リンク（023・024・030）は、`http://` の本番では画面に出ない（`open-questions.md` 2.15・7.26。実装済み）。「送れる設定」は見ない。この計画では変えない
+- `routes/web.php` の `auth` のグループの行は、024・027 の指定を消さず（030 の `/owner` のルートも同じグループに入る）、`auth`・`auth.session`・024 の無効の判定・027 の `cache.headers:no_store;private` の順に並べる。024 が判定を別の行にかけていれば動かさない。実行の順は `bootstrap/app.php` の優先順でも変わるので、U1 の条件で確かめる
 - ログインの要るルートを足す計画は、`auth.session` のかかったグループの中に置く（外れれば `RouteAccess` の検査が落ちる）
 - 024: 無効の判定は 024 の物をそのまま使い、変えない。再設定のメールと済んだ知らせは、無効の人にも同じように送る

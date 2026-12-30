@@ -2,6 +2,7 @@
 
 namespace App\Exceptions;
 
+use App\View\SecretUrlScreen;
 use DomainException;
 use Illuminate\Contracts\Debug\ShouldntReport;
 use Illuminate\Http\Response;
@@ -14,11 +15,8 @@ use Illuminate\Http\Response;
  */
 final class UnusableInvitationException extends DomainException implements ShouldntReport
 {
-    /** 登録リンクの URL を持つ画面のヘッダー。端末と途中のキャッシュに残さず、外のサイトへ URL を渡さない */
-    public const HEADERS = ['Cache-Control' => 'no-store', 'Referrer-Policy' => 'same-origin'];
-
     public function render(): Response
     {
-        return response()->view('auth.invitation-unusable', status: 404, headers: self::HEADERS);
+        return response()->view('auth.invitation-unusable', status: 404, headers: SecretUrlScreen::HEADERS);
     }
 }

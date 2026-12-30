@@ -5,6 +5,7 @@ namespace Tests\Support;
 use Closure;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
 
@@ -31,6 +32,8 @@ final class TraceLog
             throw new RuntimeException('ログの一時ファイルを作れない');
         }
         config(['logging.default' => 'trace_log', 'logging.channels.trace_log' => ['driver' => 'single', 'path' => $path]]);
+        // 作ったチャネルは使い回される。捨てないと、同じテストの2回目のログが、前の回のファイルへ書かれる
+        Log::forgetChannel('trace_log');
         $traces = '';
         Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$traces): void {
             $exception = $event->context['exception'] ?? null;

@@ -30,6 +30,7 @@ use App\Http\Controllers\Agent\WorkReportFileController as AgentWorkReportFileCo
 use App\Http\Controllers\Agent\WorkReportReturnController as AgentWorkReportReturnController;
 use App\Http\Controllers\Auth\InvitationController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Client\WorkReportConfirmController;
 use App\Http\Controllers\Client\WorkReportController as ClientWorkReportController;
 use App\Http\Controllers\Client\WorkReportDownloadController as ClientWorkReportDownloadController;
@@ -82,6 +83,10 @@ Route::middleware([
         Route::get('/invitations/{token}', [InvitationController::class, 'show'])->name('invitations.show');
         Route::post('/invitations/{token}', [InvitationController::class, 'store'])->name('invitations.store');
     });
+
+    // 再設定リンク（ExecPlan 026 U1）。開いただけでは、使えるリンクかを示さない。回数の制限は置かない（open-questions.md「2.12」）
+    Route::get('/reset-password/{token}', [PasswordResetController::class, 'show'])->name('password.reset');
+    Route::post('/reset-password/{token}', [PasswordResetController::class, 'store'])->name('password.update');
 });
 
 // エンジニアの登録フォーム（ExecPlan 028 U2。access-control-and-roles.md「6.10」）。ログインの有無を問わず開け、設定で閉じている間は 404。
@@ -92,9 +97,11 @@ Route::middleware($doNotStore)->group(function () {
     Route::get('/engineer-registration/received', EngineerRegistrationReceivedController::class)->name('engineer-registration.received');
 });
 
-// 無効にしたクライアント担当者は、ログイン中でもここで止める（ExecPlan 024 U3）。ログインの要るルートは、どれもこのまとまりの中に置く
+// ログインの後にパスワードが変わった人（auth.session。ExecPlan 026 U1）と、無効にしたクライアント担当者（ExecPlan 024 U3）は、ログイン中でもここで止める。
+// ログインの要るルートは、どれもこのまとまりの中に置く
 Route::middleware([
     'auth',
+    'auth.session',
     EnsureContactIsActive::class,
     $doNotStore,
 ])->group(function () {
