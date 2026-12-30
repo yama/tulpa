@@ -1,6 +1,6 @@
 # オーナーが退職したエージェントを無効にでき、ログインもログイン中の操作も止まるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/Owner/`・`app/Http/Middleware/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/InvitationPolicy.php`・`app/Policies/UserPolicy.php`・`app/Providers/AppServiceProvider.php`・`app/View/`・`bootstrap/app.php`・`database/factories/`・`database/migrations/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Actions/CreateFirstOwner.php`・`app/Console/`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/`・`app/Http/Controllers/Client/`・`app/Http/Controllers/Engineer/`・`app/Policies/EngineerDataPolicy.php`・`composer.json`・`composer.lock`・`config/`・`database/seeders/`・`docs/`・`package.json`・`package-lock.json`・`resources/views/client/`・`resources/views/engineer/`・`scripts/`
