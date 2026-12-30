@@ -20,7 +20,7 @@ uses(RefreshDatabase::class);
 /** 画面の応答の Cache-Control */
 const NO_STORE = 'no-store, private';
 
-test('ログイン画面と、4ロールそれぞれの入口は、ブラウザに残させない', function (?UserRole $role, string $path) {
+test('ログイン画面・再設定リンクの画面と、4ロールそれぞれの入口は、ブラウザに残させない', function (?UserRole $role, string $path) {
     if ($role !== null) {
         actingAs(User::factory()->createOne(['role' => $role]));
     }
@@ -28,6 +28,7 @@ test('ログイン画面と、4ロールそれぞれの入口は、ブラウザ�
     get($path)->assertOk()->assertHeader('Cache-Control', NO_STORE);
 })->with([
     'ログイン画面' => [null, '/login'],
+    '再設定リンクの画面' => [null, '/reset-password/x'],
     'オーナーの入口' => [UserRole::Owner, '/agent'],
     'エージェントの入口' => [UserRole::Agent, '/agent'],
     'エンジニアの入口' => [UserRole::Engineer, '/engineer'],
