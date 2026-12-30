@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\EngineerLeadFileLimit;
+use App\Actions\WorkReportFileLimit;
 use App\Enums\EngineerLeadStatus;
 use App\Models\ClientContact;
 use App\Models\EngineerLead;
@@ -35,6 +36,8 @@ beforeEach(function () {
     RegistrationForm::config();
     Storage::fake(EngineerLeadFile::DISK);
     fileLimitPhp();
+    // 稼働報告の 413 の上限も、動いている PHP の設定（初めの値は 2M）で変わるので固定する（WorkReportFileSubmissionTest と同じ）
+    app()->instance(WorkReportFileLimit::class, new WorkReportFileLimit('100M', '100M'));
 });
 
 /**
