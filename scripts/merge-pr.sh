@@ -941,7 +941,7 @@ def check_human_needed():
         reasons.extend(poc_plan_problems([p for p in gated if p not in pending], views, paths, plans))
     # PoC の自走が終わった後に、AI の了承だけで進めさせない（人が了承し直す）
     by_ai = sorted(p for p in gated if any(isinstance(v, dict) and (v["approved"] or "").endswith(" " + POC_APPROVER)
-                                           for v in views[p]))
+                                           for v in (views[p][1:] if plan_pr else views[p])))   # 計画の PR は、人が了承し直した head を見る
     if by_ai:
         eased.append("AI が PoC の自走で了承した ExecPlan に結び付く（%s）" % "、".join(by_ai))
 
@@ -952,14 +952,16 @@ def check_human_needed():
     strength = STRENGTH["value"]
     if STRENGTH["passed"] and strength is None:
         reasons.append("合格コメントに「強度:」の行が無い")
+    elif STRENGTH["passed"] and strength not in ("標準", "重要", "厳格"):   # 条件 6。PoC の自走でも外さない
+        reasons.append("合格コメントの強度が %s（標準・重要・厳格のどれでもない）" % (strength or "空"))
     elif STRENGTH["passed"] and plan_pr and strength != "重要":
         eased.append("計画の PR なのに、合格コメントの強度が %s" % strength)
     elif STRENGTH["passed"] and important and strength != "重要":
         eased.append("重要の ExecPlan に結び付くのに、合格コメントの強度が %s" % strength)
     elif STRENGTH["passed"] and strength == "重要" and not important and not plan_pr:
         eased.append("合格コメントの強度が 重要 で、人が了承した重要の ExecPlan に結び付かない")
-    elif STRENGTH["passed"] and strength not in ("標準", "重要"):
-        (eased if strength == "厳格" else reasons).append("合格コメントの強度が %s" % strength)
+    elif STRENGTH["passed"] and strength == "厳格":
+        eased.append("合格コメントの強度が %s" % strength)
 
     if poc and eased:
         notes.append("PoC の自走（%s）: 人の指示を待たない理由（%s）" % (POC_FILE, "／".join(eased)))

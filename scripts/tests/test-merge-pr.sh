@@ -605,7 +605,8 @@ elif case.startswith("diff-"):
                 files[-1].update(status="renamed", previous_filename=names[0])
     # その後ろの語は、ほかの条件の欠け（チェックの失敗・未解決のスレッド・古い head の合格）
     _, strength, *broken = case.split("-")
-    line = {"important": "強度: 重要", "standard": "強度: 標準", "strict": "強度: 厳格", "none": "範囲の説明だけ"}[strength]
+    line = {"important": "強度: 重要", "standard": "強度: 標準", "strict": "強度: 厳格", "none": "範囲の説明だけ",
+            "unknown": "強度: 不明", "empty": "強度:"}[strength]
     comments[1]["body"] = judge("合格", "1" * 40 if broken == ["old"] else head, line)
     if broken == ["failed"]: pr["statusCheckRollup"][0]["conclusion"] = "FAILURE"
     elif broken == ["thread"]: threads["first"]["nodes"].append({"isResolved": False})
@@ -621,6 +622,7 @@ elif case == "pass-trailing-later":
 elif case == "rollup-null-item": pr["statusCheckRollup"].append(None)
 elif case == "threads-nodes-null": threads["first"]["nodes"] = None
 elif case == "strength-strict": comments[1]["body"] = judge("合格", head, "強度: 厳格")
+elif case == "strength-unknown": comments[1]["body"] = judge("合格", head, "強度: 不明")
 elif case == "strength-missing": comments[1]["body"] = judge("合格", head, "範囲の説明だけ")
 elif case in ("ref-fail", "ref-other", "post-fail"): open(os.path.join(out, case), "w").close()
 elif case not in ("ok", "strict-branch", "times-repo-null"):
@@ -1251,11 +1253,20 @@ for path in scripts/verify.sh scripts/merge-pr.sh .claude/hooks/x.sh .claude/set
 done
 human_case "自走でも、合格コメントに強度: の行が無い" strength-missing "$SHA_X" feature/x "合格コメントに「強度:」の行が無い"
 human_case "自走でも、読めない ExecPlan" imp-unit-drop "$SHA_IMP_UNIT_DROP" plan/004-unit-drop "plans.py で読めない"
+human_case "自走でも、合格コメントの強度が不明" strength-unknown "$SHA_X" feature/x "標準・重要・厳格のどれでもない"
+for change in "$NEW=$AI_STRICT" "$NEW=$AI_IMP" "$PL/plan-044-imp-paused.md=$(gplan 重要 in_progress "$OK_DATE")"; do
+  plan_pr "$change"
+  human_case "自走でも、計画に結び付く PR の合格コメントの強度が不明（${change%%=*}）" diff-unknown "$SHA" "$BR" "標準・重要・厳格のどれでもない"
+  human_case "自走でも、計画に結び付く PR の合格コメントの強度が空（${change%%=*}）" diff-empty "$SHA" "$BR" "標準・重要・厳格のどれでもない"
+done
 plan_pr "$NEW=$AI_STRICT"
 run diff-important-failed "$SHA" "$BR" 5;            expect_stop "自走でも、チェックの失敗" "成功していないチェック"
 run diff-important-thread "$SHA" "$BR" 5;            expect_stop "自走でも、未解決のスレッド" "スレッド"
 run diff-important-old "$SHA" "$BR" 5;               expect_stop "自走でも、古い head の合格" "独立レビュー"
-g checkout -q main; g rm -q "$POC"; g commit -qm "poc off"; g push -q origin main
+g checkout -q main; g rm -q "$POC"; printf '%s\n' "$AI_STRICT" >"$repo/$NEW"; g add -A; g commit -qm "poc off"; g push -q origin main
+plan_ok "自走の後、AI が了承した計画を人が了承し直す" "$NEW=$(gplan 厳格 todo "$NEW_DATE")"
+plan_stop "自走の後、AI が了承した計画のまま実装する" "$BY_AI" "$NEW=$(gplan 厳格 done "2026-12-30 AI（PoCの自走）")"
+g rm -q "$NEW"; g commit -qm "計画を戻す"; g push -q origin main
 run strict-branch "$SHA_PLAN" plan/032-strict 5;     expect_stop "$POC を消せば、厳格は人の指示が要る形に戻る" "レビュー強度が厳格の ExecPlan に結び付く"
 
 echo "== origin/main の plans.py が読めなければ、厳格も重要も人のマージ"
