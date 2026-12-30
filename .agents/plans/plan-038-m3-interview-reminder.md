@@ -7,8 +7,8 @@ Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeliverPasswordReset
 レビュー強度: 重要 — 個人のメールアドレスへ外部送信し、既にある `engineer_leads` と `engineer_lead_mails` に列を足し、設計書どおりにルートを足すため（`.agents/PLANS.md`「レビュー強度」の重要の 1・2・3・5）。厳格の項目には触れない（理由は `Decision Log`）
 Milestone: M3
 Depends On: 026, 029, 032, 033
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-31 AI（PoCの自走）
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -150,6 +150,9 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
   Rationale: 033 が、この表に足す約束をしている。種類を分けると、誰へ送ったかが履歴に残る。日時が無いと、変わった面談を見分けられない。
   Alternatives: 種類を1つにして方式の列を足す（登録のメールでは空になる列が2つになる）。別の表（見込みの削除と画面の扱いが2つに分かれる）。
   Date/Author: 2026-12-31 AI（計画作成時）
+- Decision: AI が PoC の自走（`.agents/poc-self-run.md`）で着手を了承する。この版の独立レビューの合格を条件とする。
+  Rationale: 面談の前日か当日の知らせ、2つの方式、送信の履歴は要件定義書 4.4.4・5.3 にあり、最初の設定は 2026-12-30 にメンテナが決めた（`open-questions.md` 7.27）。残りは戻せる仮決めで、2.25 に書いた。弱さの大きいもの: 本人へ送る方式を選んだとき、アドレスが打ち間違いなら、会社名と面談の日時が他人に届く。自動の送信は失敗してもやり直さない。覆すと変わるもの: 本人への文（U3）、送る時刻（U2）。
+  Date/Author: 2026-12-31 AI
 
 ## Outcomes & Retrospective
 
