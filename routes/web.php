@@ -37,11 +37,13 @@ use App\Http\Controllers\Client\WorkReportConfirmController;
 use App\Http\Controllers\Client\WorkReportController as ClientWorkReportController;
 use App\Http\Controllers\Client\WorkReportDownloadController as ClientWorkReportDownloadController;
 use App\Http\Controllers\Client\WorkReportReturnController;
+use App\Http\Controllers\Engineer\AllPushSubscriptionsController;
 use App\Http\Controllers\Engineer\AnnualCalendarController;
 use App\Http\Controllers\Engineer\ContractController as EngineerContractController;
 use App\Http\Controllers\Engineer\HomeController as EngineerHomeController;
 use App\Http\Controllers\Engineer\ManualWorkRecordController;
 use App\Http\Controllers\Engineer\ProfileController;
+use App\Http\Controllers\Engineer\PushSubscriptionController;
 use App\Http\Controllers\Engineer\WorkEndController;
 use App\Http\Controllers\Engineer\WorkRecordCloseController;
 use App\Http\Controllers\Engineer\WorkRecordDetailController;
@@ -275,6 +277,10 @@ Route::middleware([
         Route::post('/engineer/profile/skill-sheet', [ProfileController::class, 'store'])->name('engineer.profile.store');
         Route::get('/engineer/profile/skill-sheet/edit', [ProfileController::class, 'edit'])->name('engineer.profile.edit');
         Route::put('/engineer/profile/skill-sheet', [ProfileController::class, 'update'])->name('engineer.profile.update');
+        // 差戻しの通知を、この端末で受け取る・やめる（ExecPlan 037 U2）。変わるのは本人の登録だけで、番号は受けない
+        Route::post('/engineer/profile/push-subscription', [PushSubscriptionController::class, 'store'])->name('engineer.profile.push.store');
+        Route::delete('/engineer/profile/push-subscription', [PushSubscriptionController::class, 'destroy'])->name('engineer.profile.push.destroy');
+        Route::delete('/engineer/profile/push-subscriptions', [AllPushSubscriptionsController::class, 'destroy'])->name('engineer.profile.push.destroy-all');
     });
 
     Route::middleware(EnsureUserHasRole::any(UserRole::ClientContact))->group(function () {

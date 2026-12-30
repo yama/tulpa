@@ -32,6 +32,16 @@ final class WebPushSettings
     }
 
     /**
+     * ブラウザに渡す公開の鍵。使えない設定なら null
+     */
+    public function usablePublicKey(): ?string
+    {
+        $key = $this->publicKey();
+
+        return is_string($key) && $this->isUsable() ? $key : null;
+    }
+
+    /**
      * 使えない理由と直し方のすべて。使えるなら空。鍵の値は含まない
      *
      * @return list<string>

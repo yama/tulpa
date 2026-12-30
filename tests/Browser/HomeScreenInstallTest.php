@@ -58,11 +58,11 @@ test('どの画面も Service Worker を登録しない', function (?UserRole $r
     '403 の画面' => [UserRole::Engineer, '/agent'],
 ]);
 
-test('ビューに Service Worker を登録するコードが無い', function () {
+test('ビューに Service Worker を登録するコードは、差戻しの通知を受け取る設定（ExecPlan 037 U2）にだけある', function () {
     $files = array_filter(
         RepositoryFiles::files('resources/views'),
         fn (string $file): bool => stripos(RepositoryFiles::contents($file), 'serviceWorker') !== false,
     );
 
-    expect($files)->toBe([]);
+    expect(array_values($files))->toBe(['resources/views/engineer/profile/push.blade.php']);
 });

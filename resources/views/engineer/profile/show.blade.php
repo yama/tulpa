@@ -1,7 +1,7 @@
 {{--
     エンジニア本人の「プロフィール」（ExecPlan 018 U1・U2。ui-and-screen-design.md「3.1」）。自分のスキルシートを見る。あれば編集、
     まだ無ければ登録への入口を出す。Engineer の無いユーザーは登録できないので、入口の代わりに理由を出す。
-    スマホのホーム画面に追加する手順もここに置く（ExecPlan 027 U3）
+    スマホのホーム画面に追加する手順もここに置く（ExecPlan 027 U3）。差戻しの通知の設定は、通知を使える設定のときだけ出す（ExecPlan 037 U2）
 --}}
 <x-layouts::app title="プロフィール">
     <x-page heading="プロフィール">
@@ -20,6 +20,8 @@
                 @endcan
             @endif
         </x-section>
+
+        @includeWhen($pushSetting !== null, 'engineer.profile.push')
 
         <x-section heading="ホーム画面に追加">
             @include('engineer.profile.home-screen')

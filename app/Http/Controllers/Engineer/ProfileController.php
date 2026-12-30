@@ -8,7 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\SkillSheetRequest;
 use App\Models\SkillSheet;
 use App\Models\User;
+use App\Services\WebPushSettings;
 use App\View\Notice;
+use App\View\PushSetting;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,9 +30,12 @@ final class ProfileController extends Controller
     /** 別の画面の変更が先に入っていたときの誤りの名前（欄に結び付かない） */
     public const STALE_ERROR = 'skill_sheet';
 
-    public function show(#[CurrentUser] User $user): View
+    public function show(Request $request, WebPushSettings $pushSettings, #[CurrentUser] User $user): View
     {
-        return view('engineer.profile.show', ['skillSheet' => self::skillSheet($user)]);
+        return view('engineer.profile.show', [
+            'skillSheet' => self::skillSheet($user),
+            'pushSetting' => PushSetting::for($pushSettings, $request, $user),
+        ]);
     }
 
     /**
