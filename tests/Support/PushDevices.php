@@ -9,6 +9,7 @@ use Illuminate\Cookie\CookieValuePrefix;
 use Illuminate\Support\Arr;
 use Illuminate\Testing\TestResponse;
 use Minishlink\WebPush\VAPID;
+use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Response;
 
 use function Pest\Laravel\call;
@@ -58,6 +59,18 @@ final class PushDevices
     public static function register(array|string $input, ?string $token = null): TestResponse
     {
         return self::send('POST', self::PATH, $token, is_string($input) ? $input : json_encode($input, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+    }
+
+    /**
+     * どの文字列も入っていないこと。Pest の not->toContain() に並べると、全部が入っているときしか落ちない
+     *
+     * @param  list<string>  $needles
+     */
+    public static function assertHasNone(string $text, array $needles): void
+    {
+        foreach ($needles as $needle) {
+            Assert::assertStringNotContainsString($needle, $text);
+        }
     }
 
     /**

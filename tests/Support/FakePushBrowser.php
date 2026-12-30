@@ -28,6 +28,8 @@ final class FakePushBrowser
                 if (read().calls.length >= 30) throw new Error('呼び出しが多すぎる');
                 write((now) => now.calls.push(name));
             };
+            // 画面が受け止めなかった失敗。どのテストの一覧にも無いので、起きれば落ちる
+            window.addEventListener('unhandledrejection', () => called('unhandled'));
             const never = new Promise(() => {});
             if (OPTIONS.hangs) {
                 // 画面の待つ時間（10秒以上）を縮める

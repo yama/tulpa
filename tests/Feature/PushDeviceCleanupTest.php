@@ -263,8 +263,8 @@ test('登録を消す処理が失敗しても、ログアウトとログイン�
         ->and(cleanupLeft())->toBe(cleanupHashes($token))
         ->and($log)->toContain('端末の通知の登録を消せなかった', json_encode(QueryException::class, JSON_THROW_ON_ERROR))
         ->and(substr_count(trim($log), "\n"))->toBe(0)
-        ->and($log)->not->toContain($token, PushSubscription::fingerprint($token), 'https://fcm', 'delete from', 'hanako@example.com')
         ->and($response->getCookie(PushDevice::COOKIE)?->isCleared() ?? false)->toBeFalse();
+    PushDevices::assertHasNone($log, [$token, PushSubscription::fingerprint($token), 'https://fcm', 'delete from', 'hanako@example.com']);
 })->with(['ログアウト' => false, 'ログイン' => true]);
 
 test('クッキーの無い人のログインとログアウトは、登録の表を読まず、問い合わせが増えない', function (UserRole $role, int $login, int $logout) {
@@ -320,8 +320,8 @@ test('決め直しの途中で失敗したら、パスワードも登録も元�
     expect($hanako->refresh()->password)->toBe($before)
         ->and(cleanupLeft())->toBe(cleanupHashes($token))
         ->and(DB::table('password_reset_tokens')->count())->toBe(1)
-        ->and($log)->toContain('PasswordResetFailedException')
-        ->and($log)->not->toContain(PushSubscription::fingerprint($token), CLEANUP_PASSWORD);
+        ->and($log)->toContain('PasswordResetFailedException');
+    PushDevices::assertHasNone($log, [PushSubscription::fingerprint($token), CLEANUP_PASSWORD]);
 })->with([
     '登録を消すとき' => [fn () => breakCleanup()],
     '登録を消した後' => [fn () => Event::listen('eloquent.creating: '.PasswordResetEvent::class, fn () => throw new RuntimeException('記録の失敗（テスト）'))],

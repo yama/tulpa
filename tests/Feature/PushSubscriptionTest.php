@@ -168,8 +168,8 @@ test('許していない配信先は 422 で断り、登録は増えず、通信
     assertPushRefused($response, PushSubscriptionRefusedException::ENDPOINT);
     expect(pushTable())->toBe($before)
         ->and($log)->toContain(json_encode(['host' => $host], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))
-        ->and(substr_count(trim($log), "\n"))->toBe(0)
-        ->and($log.json_encode(session()->all(), JSON_THROW_ON_ERROR))->not->toContain('secret', $input['p256dh'], $input['auth']);
+        ->and(substr_count(trim($log), "\n"))->toBe(0);
+    PushDevices::assertHasNone($log.json_encode(session()->all(), JSON_THROW_ON_ERROR), ['secret', $input['p256dh'], $input['auth']]);
     Http::assertNothingSent();
 })->with(PushEndpoints::refused());
 
@@ -195,7 +195,7 @@ test('端末の鍵の形が違う登録・前の公開の鍵で作られた登�
     foreach (is_array($input) ? $input : [] as $name => $value) {
         // 今の公開の鍵は、画面がブラウザに渡す
         if (is_string($value) && $value !== config('web_push.public_key')) {
-            expect($left)->not->toContain($value, $name);
+            expect($left)->not->toContain($value);
         }
     }
 })->with([
@@ -439,8 +439,9 @@ test('「プロフィール」は、登録の要る列だけを1回で読む。�
     NarrowSelect::assertNarrow(fn () => get('/engineer/profile')->assertOk(), ['push_subscriptions']);
 
     $read = array_values(array_filter($sql, fn (string $query): bool => str_contains($query, 'push_subscriptions')));
-    expect($read)->toHaveCount(1)->and($read[0])->not->toContain('`endpoint`', 'p256dh')
-        ->and(array_keys(PushSubscription::query()->firstOrFail()->toArray()))->not->toContain('endpoint', 'p256dh', 'auth');
+    expect($read)->toHaveCount(1);
+    PushDevices::assertHasNone($read[0] ?? '', ['`endpoint`', 'p256dh']);
+    expect(array_intersect(['endpoint', 'p256dh', 'auth'], array_keys(PushSubscription::query()->firstOrFail()->toArray())))->toBe([]);
 });
 
 test('push-worker.js は、通知と、押されたことのほかの出来事を扱わず、保存の API を使わない', function () {
