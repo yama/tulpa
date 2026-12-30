@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\View\ReturnsToOwnScreen;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -14,6 +15,8 @@ use Illuminate\Foundation\Http\FormRequest;
  */
 final class WorkRecordRequest extends FormRequest
 {
+    use ReturnsToOwnScreen;
+
     /** 時刻の欄の形（入力欄の type="time" が送る形） */
     private const TIME_FORMAT = 'H:i';
 
@@ -117,5 +120,13 @@ final class WorkRecordRequest extends FormRequest
     public static function timeOf(FormRequest $request, string $key): string
     {
         return $request->string($key)->toString().':00';
+    }
+
+    /**
+     * 検査に通らないときは、送った画面へ戻す（直前の URL に左右されない）。操作が断ったときにコントローラーが戻す先も、同じ画面にする
+     */
+    protected function getRedirectUrl(): string
+    {
+        return route('engineer.work-records.create');
     }
 }

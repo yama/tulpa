@@ -8,6 +8,7 @@ use App\Http\Requests\CorrectWorkRecordRequest;
 use App\Models\Contract;
 use App\Models\WorkRecord;
 use App\View\Notice;
+use App\View\OldInputScreen;
 use App\View\WorkRecordDisplay;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -51,6 +52,7 @@ final class WorkRecordDetailController extends WorkRecordController
     {
         $record = WorkRecord::query()->withContractNames()->findOrFail($workRecord);
         Gate::authorize('update', $record);
+        OldInputScreen::keepOnlyFor($request, route('engineer.work-records.edit', $record));
 
         $fixedReason = self::fixedReason($record);
 

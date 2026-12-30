@@ -12,6 +12,8 @@ use App\Models\Contract;
 use App\Models\WorkReport;
 use App\Models\WorkReportEvent;
 use App\View\ContractDisplay;
+use App\View\OldInputScreen;
+use App\View\WorkRecordDisplay;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -52,6 +54,7 @@ final class WorkReportController extends Controller
             ];
         });
 
+        OldInputScreen::keepOnlyFor($request, route('agent.clients.contracts.work-reports.show', [$model, WorkRecordDisplay::monthValue($target)]));
         $isMonthOutOfPeriod = ConfirmWorkReport::isMonthOutOfPeriod($model, $target);
 
         return view('agent.work-reports.show', [

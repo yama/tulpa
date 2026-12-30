@@ -7,9 +7,11 @@ use App\Exceptions\WorkRecordRuleViolationException;
 use App\Http\Requests\CloseWorkRecordRequest;
 use App\Models\WorkRecord;
 use App\View\Notice;
+use App\View\OldInputScreen;
 use App\View\WorkRecordDisplay;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use LogicException;
@@ -27,10 +29,11 @@ final class WorkRecordCloseController extends WorkRecordController
      * 作業終了が既にある区間には入れるものが無いので、誤りの文を添えてその月の画面へ送る（記録済みの時刻はそこに出る）。
      * 提出済み・確認済みの月の区間には、欄の代わりに理由を出す（ExecPlan 016 U2）
      */
-    public function edit(string $workRecord): View|RedirectResponse
+    public function edit(Request $request, string $workRecord): View|RedirectResponse
     {
         $record = WorkRecord::query()->withContractNames()->findOrFail($workRecord);
         Gate::authorize('update', $record);
+        OldInputScreen::keepOnlyFor($request, route('engineer.work-records.close.edit', $record));
 
         if (! $record->isInProgress()) {
             return redirect()->route('engineer.work-records.index', ['month' => WorkRecordDisplay::monthValue($record->work_date)])

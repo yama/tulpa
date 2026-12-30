@@ -11,7 +11,9 @@ use App\Exceptions\UnusableInvitationException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\RegisterInvitedUserRequest;
 use App\View\Notice;
+use App\View\OldInputScreen;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use SensitiveParameter;
 
@@ -25,10 +27,13 @@ use SensitiveParameter;
  */
 final class InvitationController extends Controller
 {
-    public function show(#[SensitiveParameter] string $token): Response
+    public function show(Request $request, #[SensitiveParameter] string $token): Response
     {
+        $invitation = InvitationRules::usable($token);
+        OldInputScreen::keepOnlyFor($request, route('invitations.show', $token));
+
         return response()->view('auth.invitation', [
-            'invitation' => InvitationRules::usable($token),
+            'invitation' => $invitation,
             'token' => $token,
         ], headers: UnusableInvitationException::HEADERS);
     }

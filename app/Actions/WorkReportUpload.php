@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\Enums\WorkReportFileType;
+use App\Exceptions\WorkReportFileMacroException;
 use App\Exceptions\WorkReportFileNotStoredException;
 use App\Models\WorkReportFile;
 use Illuminate\Http\UploadedFile;
@@ -23,6 +24,19 @@ final readonly class WorkReportUpload
     /** 表示する名前の文字数の上限（work_report_files.name の長さ） */
     private const NAME_MAX = 255;
 
+    /** Excel のブックの本体。Excel のほか、LibreOffice などの .xlsx もこの名前 */
+    private const WORKBOOK = 'xl/workbook.xml';
+
+    /** バイナリ形式の Excel（.xlsb）の本体と、Word・PowerPoint の部品を入れるディレクトリ（本体の名前は変えられるので、どの部品でも見る） */
+    private const BINARY_WORKBOOK = 'xl/workbook.bin';
+
+    private const OTHER_DOCUMENTS = ['word/', 'ppt/'];
+
+    /** マクロの部品。VBA の本体と、Excel 4.0 のマクロのシートを入れるディレクトリ */
+    private const VBA_PROJECT = 'xl/vbaProject.bin';
+
+    private const MACRO_SHEETS = 'xl/macrosheets/';
+
     private function __construct(
         private UploadedFile $file,
         public string $name,
@@ -30,14 +44,45 @@ final readonly class WorkReportUpload
     ) {}
 
     /**
-     * 種類を確かめる。受け付けない種類なら null。中身は PHP の fileinfo が見分ける（UploadedFile::getMimeType()）
+     * 種類を確かめる。受け付けない種類か、拡張子と中身が食い違えば null。PDF の中身は PHP の fileinfo が見分ける（UploadedFile::getMimeType()）
+     *
+     * @throws WorkReportFileMacroException Excel に、マクロの部品がある
      */
     public static function check(UploadedFile $file): ?self
     {
         $name = self::displayName($file->getClientOriginalName());
-        $type = WorkReportFileType::detect(pathinfo($name, PATHINFO_EXTENSION), $file->getMimeType());
+        $type = WorkReportFileType::tryFrom(strtolower(pathinfo($name, PATHINFO_EXTENSION)));
+        $isMatched = match ($type) {
+            WorkReportFileType::Pdf => $file->getMimeType() === $type->mimeType(),
+            WorkReportFileType::Xlsx => self::isWorkbook($file),
+            null => false,
+        };
 
-        return $type === null ? null : new self($file, $name, $type);
+        return $type !== null && $isMatched ? new self($file, $name, $type) : null;
+    }
+
+    /**
+     * 中身が Excel のブックか。中の部品の名前で見分ける（fileinfo は、正しい Excel を見分けられないことがある。OfficePackage）。
+     * クライアント担当者にそのまま渡すので、名前を .xlsx に変えたマクロ付きの Excel も見分ける（ExecPlan 025 U3）。中の部品を確かめられない Excel
+     * （壊れた・暗号化した zip）は、マクロが無いと言えないので、ブックとしない。ほかの種類の文書の部品もあるものは、どちらが開くかが
+     * 部品の名前だけでは決まらないので、ブックとしない
+     *
+     * @throws WorkReportFileMacroException マクロの部品がある
+     */
+    private static function isWorkbook(UploadedFile $file): bool
+    {
+        $package = OfficePackage::read($file->getPathname());
+
+        if ($package === null || ! $package->has(self::WORKBOOK) || $package->has(self::BINARY_WORKBOOK)
+            || array_filter(self::OTHER_DOCUMENTS, $package->hasInside(...)) !== []) {
+            return false;
+        }
+
+        if ($package->has(self::VBA_PROJECT) || $package->hasInside(self::MACRO_SHEETS)) {
+            throw new WorkReportFileMacroException;
+        }
+
+        return true;
     }
 
     /**

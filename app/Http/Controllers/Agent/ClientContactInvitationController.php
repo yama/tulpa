@@ -14,6 +14,7 @@ use App\Models\Client;
 use App\Models\ClientContact;
 use App\Models\Invitation;
 use App\Services\LinkIssuance;
+use App\View\OldInputScreen;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -42,6 +43,7 @@ final class ClientContactInvitationController extends Controller
         Gate::authorize('view', $client);
         Gate::authorize('create', ClientContact::class);
         Gate::authorize('create', [Invitation::class, InvitationType::ClientContact]);
+        OldInputScreen::keepOnlyFor($request, route('agent.clients.contacts.invitations.create', $client));
 
         return self::invitationForm($request, $links, 'agent.clients.contacts.invite', ['client' => $client]);
     }

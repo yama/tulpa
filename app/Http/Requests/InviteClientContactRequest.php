@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Enums\InvitationType;
 use App\Models\ClientContact;
 use App\Models\Invitation;
+use App\View\ReturnsToOwnScreen;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
@@ -17,6 +18,7 @@ use LogicException;
 final class InviteClientContactRequest extends FormRequest
 {
     use InvitationInput;
+    use ReturnsToOwnScreen;
 
     public function authorize(): Response
     {
@@ -27,7 +29,7 @@ final class InviteClientContactRequest extends FormRequest
     }
 
     /**
-     * 検査に通らないときは、送った画面へ戻す（直前の URL に左右されない）
+     * 検査に通らないときは、送った画面へ戻す（直前の URL に左右されない）。操作が断ったときにコントローラーが戻す先も、同じ画面にする
      */
     protected function getRedirectUrl(): string
     {

@@ -8,7 +8,9 @@ use App\Models\Client;
 use App\Models\Invitation;
 use App\Services\LinkIssuance;
 use App\View\Notice;
+use App\View\OldInputScreen;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -29,9 +31,10 @@ final class ClientController extends Controller
         ]);
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
         Gate::authorize('create', Client::class);
+        OldInputScreen::keepOnlyFor($request, route('agent.clients.create'));
 
         return view('agent.clients.create');
     }
@@ -70,9 +73,10 @@ final class ClientController extends Controller
         ]);
     }
 
-    public function edit(Client $client): View
+    public function edit(Request $request, Client $client): View
     {
         Gate::authorize('update', $client);
+        OldInputScreen::keepOnlyFor($request, route('agent.clients.edit', $client));
 
         return view('agent.clients.edit', ['client' => $client]);
     }
