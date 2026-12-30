@@ -1,6 +1,6 @@
 # 招待の登録リンクを、メールでも届けられるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/IssuesInvitations.php`・`app/Http/Controllers/OperatesListedInvitations.php`・`app/Http/Controllers/Owner/`・`app/Mail/`・`app/Models/Invitation.php`・`app/Services/`・`app/View/`・`database/factories/`・`database/migrations/`・`docs/setup/installation.md`・`lang/`・`public/build/`・`resources/views/`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeliverPasswordResetMail.php`・`app/Actions/InvitationEmail.php`・`app/Actions/InvitedUser.php`・`app/Actions/RegisterInvitedAgent.php`・`app/Actions/RegisterInvitedClientContact.php`・`app/Actions/RegisterInvitedEngineer.php`・`app/Actions/SendPasswordResetMail.php`・`app/Enums/MailFailureKind.php`・`app/Enums/UserRole.php`・`app/Exceptions/MailSendFailedException.php`・`app/Exceptions/OutboundMailBlockedException.php`・`app/Models/User.php`・`app/Policies/`・`app/Services/LinkIssuance.php`・`app/Services/MailFailureLogger.php`・`app/Services/MailSecrets.php`・`app/Services/MailSettings.php`・`app/Services/OutboundMailManager.php`・`config/`・`resources/views/auth/`・`resources/views/client/`・`resources/views/engineer/`・`routes/`・`tests/Feature/UserRoleTest.php`
@@ -124,6 +124,8 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
   Evidence: 計画の作成時に `phpunit.xml` と、026 の作業ブランチの判定を読んだ。
 - Observation: 確定の後の書き込みで、問い合わせの数を完全一致で見る4つのテストの期待が変わる。
   Evidence: 計画の作成時に、招待に触れるテストを読んだ。一覧は `Quality Gates and Review`。
+- Observation: 着手の前に、本番のメールの暗号化を必須にする直し（PR #105）が `main` に入り、失敗の種類 `Unencrypted` が増えた。この計画の「失敗の3つ」は4つになる。
+  Evidence: `main`（04c1557）の `app/Enums/MailFailureKind.php`。U1 に条件を1行足した。034 も入っている。033 は実装中で、まだ無い。
 
 ## Decision Log
 
@@ -221,6 +223,7 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 - [U1] 発行の応答は `no-store` のまま。読み込み直しても、もう1通は送られない。リンクの元の値は、DB・セッション・キャッシュのどこにも無い
 - [U1] 失敗の3つで、ログに残るのは招待の id・失敗の種類・番号だけ。元の値・`hanako@example.com`・「山田 花子」・SMTP の応答の文は、ログ・例外の文・トレース・キャッシュのキーのどれにも無い。例外の引数を残す PHP の設定（`zend.exception_ignore_args=0`）で確かめる
 - [U1] 上の権限の表のうち、招待の分のとおりに応答する
+- [U1] 本番で、送信サーバーが暗号化を始められないときも、上の失敗の3つと同じに、招待は残り、画面のリンクから登録できる。画面に出る理由は、ほかの3つと取り違えない
 - [U2] 正常系の通し: 花子の招待を 2027-01-06 09:00 に再発行すると、新しいリンクと「2027-01-13 09:00」の入ったメールが1通届き、結果がその場に出る。前のメールのリンクは、使えないリンクの画面（404）になり、新しいリンクで登録できる。担当者とエージェントも同じ
 - [U2] 「招待中」の再発行の説明に、押すと本人へメールが送られることが出る。送れない設定では、代わりに、送られないことと理由が出る。登録リンクを出せない設定では、今の理由だけが出る
 - [U2] 失敗の3つ・上限・回数を数える所の失敗では、再発行は済み、新しいリンクと結果が出る。上限は U1 の発行と同じ数に入る。送れない設定では、再発行だけが済む
