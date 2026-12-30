@@ -316,7 +316,7 @@ test('送れなくても応答は 200 で、招待は残り、理由の種類が
 
     [$response, $log] = TraceLog::capture(fn (): TestResponse => invitationMailInvite($email));
 
-    expect((hrtime(true) - $started) / 1e9)->toBeLessThan(20.0);
+    expect((hrtime(true) - $started) / 1e9)->toBeLessThan(15.0);
     $token = invitationMailToken($response, $outcome);
     $id = Invitation::query()->sole()->id;
     expect(trim($log))->toEndWith('登録リンクのメールを送れなかった {"invitation_id":'.$id.',"kind":"'.$outcome->name.'","code":'.$code.'}')

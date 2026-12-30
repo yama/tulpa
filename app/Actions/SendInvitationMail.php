@@ -24,7 +24,7 @@ use Throwable;
 final class SendInvitationMail
 {
     /** 同じメールアドレスへ1時間に送る数。招待の種類と発行した人を問わず、送れなかった分も数える */
-    private const MAILS_PER_HOUR = 5;
+    public const MAILS_PER_HOUR = 5;
 
     /** 1通を数えておく秒数。ちょうど1時間後はまだ数える（パスワードの再設定のメールと同じ境目） */
     private const COUNTED_SECONDS = 3601;
