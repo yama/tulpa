@@ -14,6 +14,7 @@ use App\Models\ClientContact;
 use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
+use App\Models\InterviewNote;
 use App\Models\Invitation;
 use App\Models\Project;
 use App\Models\User;
@@ -38,7 +39,7 @@ use function Pest\Laravel\travelTo;
 use function Pest\Laravel\withSession;
 
 // 入力の誤りで戻る前に、別のタブで別の人・契約・月の画面を開いても、前の入力がそこに出ないこと（App\View\OldInputScreen）。
-// 見込みエンジニアの画面は EngineerLeadContactTest、招待の画面は EngineerLeadInvitationTest
+// 見込みエンジニアの担当者と初回連絡の画面は EngineerLeadContactTest、招待の画面は EngineerLeadInvitationTest
 
 uses(RefreshDatabase::class);
 
@@ -254,6 +255,53 @@ test('担当者の招待の誤りで戻る前に別の担当者や別の会社�
     '操作の拒否' => ['invited@example.com', InviteEngineer::INVITED],
 ]);
 
+// ---- engineer leads
+
+test('見込みエンジニアの面談・期日・面談メモの誤りで戻る前に別の見込みや別の画面を開いても、前の入力と誤りの文は出ず、元の画面には残る', function (string $screen, string $method, array $input, string $message) {
+    /** @var array<string, string> $input */
+    actingAs(User::factory()->agent()->createOne());
+    [$url, $others] = oldInputLeadScreens($screen);
+
+    OldInputScreens::assertKeptOnlyOn($url, $method, str_replace('/create', '', $url), $input, $message, $others);
+})->with([
+    '面談' => ['interview', 'PUT', ['opened_interview' => 'old', 'interview_candidates' => '前の人の候補', 'interview_scheduled_at' => 'x'], '面談の確定日時は日付と時刻（例: 2027-04-01 09:00）で入力してください。'],
+    '期日' => ['next-action', 'PUT', ['opened_next_action' => 'old', 'next_action_on' => 'x'], '次のアクション期日は日付（例: 2027-04-01）で入力してください。'],
+    '面談メモ' => ['interview-notes/create', 'POST', ['content' => str_repeat('長', 5001)], '面談メモは 5000 文字以内で入力してください。'],
+]);
+
+// 誤りになる状態は選択肢に無く、欄に戻せない（今の状態で開く）ので、上の「入力が残る」の代わりに、誤りの文だけを見る
+test('見込みエンジニアの状態の誤りで戻る前に別の見込みや別の画面を開いても、誤りの文は出ず、元の画面には残る', function () {
+    actingAs(User::factory()->agent()->createOne());
+    [$url, $others] = oldInputLeadScreens('state');
+
+    foreach ($others as $other) {
+        $usual = OldInputScreens::shown($other);
+        put($url, ['opened_status' => 'old', 'status' => 'x'])->assertRedirect($url);
+        expect(OldInputScreens::shown($other))->toBe($usual, $other);
+    }
+    put($url, ['opened_status' => 'old', 'status' => 'x'])->assertRedirect($url);
+    expect(OldInputScreens::shown($url)[1])->toBe(['状態は、選択肢から選んでください。']);
+});
+
+/**
+ * 見込みエンジニアの1つの画面と、その間に開く画面（別の見込みの同じ画面を含む全部と、同じ見込みのほかの画面）
+ *
+ * @return array{string, list<string>}
+ */
+function oldInputLeadScreens(string $screen): array
+{
+    [$lead, $other] = EngineerLead::factory()->count(2)->create();
+    $others = [];
+    foreach (['', '/state', '/interview', '/next-action', '/interview-notes/create', '/first-contact', '/invitations/create'] as $name) {
+        $others[] = "/agent/engineer-leads/{$other->id}{$name}";
+        if ($name !== "/{$screen}") {
+            $others[] = "/agent/engineer-leads/{$lead->id}{$name}";
+        }
+    }
+
+    return ["/agent/engineer-leads/{$lead->id}/{$screen}", $others];
+}
+
 // ---- without input
 
 test('何も無い送信の誤りで戻る前に別の契約の画面を開いても、誤りの文は出ず、元の画面には残る', function () {
@@ -304,6 +352,7 @@ const OLD_INPUT_SCREENS_WITHOUT_FIELDS = [
     'agent.clients.contracts.show' => '見るだけ',
     'agent.engineers.show' => '見るだけ',
     'agent.engineers.leads.deletion.show' => '確かめて消すボタンだけ',
+    'agent.engineers.leads.interview-notes.erasure.show' => '確かめて面談メモの本文を消すボタンだけ',
     'client.dashboard' => '見るだけ',
     'engineer.dashboard' => '作業開始と作業終了のボタンだけ',
     'engineer.contracts.index' => '見るだけ',
@@ -333,9 +382,10 @@ test('欄のあるどの画面も、別の画面の直前の入力と誤りの�
     ClientContact::factory()->for($client)->for($contact)->createOne();
     $invitation = Invitation::factory()->withToken($token = str_repeat('a', 43))->createOne();
     // ルートの変数の値。ルートごとに違う値が要るものは、下に名前で書く
+    $lead = EngineerLead::factory()->createOne();
     $values = [
         'client' => $client->id, 'clientContact' => ClientContact::factory()->for($client)->createOne()->id, 'project' => $contract->project_id, 'contract' => $contract->id, 'engineer' => $engineer->id, 'month' => '2027-01',
-        'engineerLead' => EngineerLead::factory()->createOne()->id, 'invitation' => $invitation->uuid, 'token' => $token, 'workRecord' => $record->id, 'workReport' => $report->id,
+        'engineerLead' => $lead->id, 'interviewNote' => InterviewNote::factory()->for($lead)->for($agent, 'author')->createOne()->id, 'invitation' => $invitation->uuid, 'token' => $token, 'workRecord' => $record->id, 'workReport' => $report->id,
     ];
     $special = [
         'agent.clients.contracts.edit' => ['contract' => Contract::factory()->createOne(['start_date' => '2027-05-01'])->id],
