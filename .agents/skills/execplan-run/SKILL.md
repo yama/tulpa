@@ -27,7 +27,7 @@ description: 了承済みの ExecPlan を単位ごとに自律実行する（選
 
 - 検証・レビュー・修正のループは1単位あたり3回まで。検証（`verify.sh` と受け入れ条件のコマンド）の失敗で直させた回も、レビューの修正必須で直させた回も数える。3回直しても検証が落ちるか修正必須が残れば手順 7 で `paused`・`human — <収束しない理由>`
 - 完了時の独立レビュー（手順 6）も、合格の後にコミットを足してやり直すのは3回まで。超えたら人に渡す
-- 次のときは推測で進めず、手順 7 で止める: 状態の表に無い組・遷移が要る、単位の開始コミットを求められない（`unit-start.sh` が非ゼロ）、作業中かを判定できない（`plans.py ready --exclude-in-flight` が終了コード 2）、`Scope`・`Excluded`・受け入れ条件を変えたい（再了承。`.agents/PLANS.md`「了承の効力」）、権限規定を変えたくなった
+- 次のときは推測で進めず、手順 7 で止める: 状態の表に無い組・遷移が要る、単位の開始コミットを求められない（`unit-start.sh` が非ゼロ）、作業中かを判定できない（`plans.py ready --exclude-in-flight` が終了コード 2）、`Scope`・`Excluded`・受け入れ条件を変えたい（再了承。`.agents/PLANS.md`「了承の効力」。PoC の自走の間は止めず、理由を残して AI が再了承し、独立レビューに見せる。`agent-authority.md`「PoC の自走」）、権限規定を変えたくなった
 - フックに止められたら、理由を読んで別の安全な方法を取る。フックを外さない。`main` への push・force push・rebase をしない
 - 人の判断が要る点は止める前に手順 7a で扱う（その場で聞かない）
 
@@ -104,7 +104,7 @@ description: 了承済みの ExecPlan を単位ごとに自律実行する（選
 3. `gh pr ready <番号>` で Ready for review にする（Codex と CodeRabbit の自動レビューが始まる）
 4. 自動レビューの指摘は、Codex が終わってから（待つ上限は `agent-authority.md`「自律マージの条件」4。CodeRabbit は待たない）、その時点で届いているものを1回で仕分ける。直すのは `.claude/agents/reviewer.md`「修正必須にするもの」に当たるものと、同じ箇所を数行で直せるもの。まとめて1つのコミットにし（コミット → `verify.sh` → push は1回）、返信してスレッドを resolved にする。計画への細部の指摘は、計画を直さず「実装で確かめる」と返信して閉じる。直さないものは理由を返信してから閉じる。`agent-authority.md`「人が決めること」に当たる指摘だけ手順 7a で人に渡す
 5. 最後の head で独立レビューを行う: レビュー役に PR 全体の差分（base..head）と、閉じたスレッドとその対応（直した／直さない理由）を渡す（不当な見送りは修正必須にさせる）。修正必須があれば直して 4 から。合格なら結果を PR のコメントに残す（書式は `agent-authority.md`「自律マージの条件」の 6。1行目の SHA は `git rev-parse HEAD` の40桁）。**合格の後にコミットを足さない**（足したらこの手順をやり直す。3回まで）
-6. `bash scripts/merge-pr.sh <番号>` でマージする（`gh pr merge` を直接使わない。フックが止める）。終了コード 1 なら欠けた条件を読む: 待てば満たすもの（チェックの実行中・Codex のレビュー待ち）は待って再実行する。push の後の再レビューの依頼は `merge-pr.sh` が要るときだけ書くので、自分で `@codex review` を書かない。厳格の ExecPlan・守りのパスを変える PR・条件 7 が欠けた PR（重要の PR と計画の PR）も、人に頼む前に同じように実行し、欠けが人の指示（`--human-instructed`）だけになったら、依存しない次の着手できる ExecPlan へ進み、進められる作業が尽きたら `agent-authority.md`「自律マージの条件」の「指示の受け方」で実行する（確認の画面で作業が止まるので最後にする。画面が出ない環境では手順 7a の「決めてほしいこと」に入れる）（`merge-pr.sh` や守りのパスを変える PR は `main` のワークツリーから）。終了コード 3 はマージ済みでラベルが付いていないので `gh pr edit <番号> --add-label ai-merged` で付ける
+6. `bash scripts/merge-pr.sh <番号>` でマージする（`gh pr merge` を直接使わない。フックが止める）。`main` に `.agents/poc-self-run.md` がある間は、厳格でも指示を待たずにこの形で通る（`agent-authority.md`「PoC の自走」。再了承も AI が行う）。終了コード 1 なら欠けた条件を読む: 待てば満たすもの（チェックの実行中・Codex のレビュー待ち）は待って再実行する。push の後の再レビューの依頼は `merge-pr.sh` が要るときだけ書くので、自分で `@codex review` を書かない。厳格の ExecPlan・守りのパスを変える PR・条件 7 が欠けた PR（重要の PR と計画の PR）も、人に頼む前に同じように実行し、欠けが人の指示（`--human-instructed`）だけになったら、依存しない次の着手できる ExecPlan へ進み、進められる作業が尽きたら `agent-authority.md`「自律マージの条件」の「指示の受け方」で実行する（確認の画面で作業が止まるので最後にする。画面が出ない環境では手順 7a の「決めてほしいこと」に入れる）（`merge-pr.sh` や守りのパスを変える PR は `main` のワークツリーから）。終了コード 3 はマージ済みでラベルが付いていないので `gh pr edit <番号> --add-label ai-merged` で付ける
 7. マージ後、手元の `main` を最新にし、マージ済みの自分の作業ブランチとワークツリーを消してよい。手順 1 に戻り、次の着手できる ExecPlan があれば続ける
 
 3〜6 のあいだに `origin/main` と衝突したら（`gh pr view <番号> --json mergeable`）、`.agents/PLANS.md`「状態の表」の「`main` と衝突した」に従い、直前に `git fetch origin` を実行して成功を確かめてから（失敗したらマージしない）`git merge refs/remotes/origin/main` で解く（rebase・force push をしない）。手順 3 の 5 の判定（範囲は `refs/remotes/origin/main...HEAD`）で `verify.sh` を通して push し、この手順の 4〜5 をやり直す（マージで head が変わり、前の独立レビューの合格は使えない）。
