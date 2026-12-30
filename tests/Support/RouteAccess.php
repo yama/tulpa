@@ -102,6 +102,9 @@ final class RouteAccess
             'POST /login' => self::guestOnly(),
             'GET|HEAD /invitations/{token}' => self::guestOnly(),
             'POST /invitations/{token}' => self::guestOnly(),
+            'GET|HEAD /interview-supplements/received' => self::guestOnly(),
+            'GET|HEAD /interview-supplements/{token}' => self::guestOnly(),
+            'POST /interview-supplements/{token}' => self::guestOnly(),
             'GET|HEAD /forgot-password' => self::guestOnly(),
             'POST /forgot-password' => self::guestOnly(),
             'GET|HEAD /reset-password/{token}' => self::guestOnly(),
@@ -174,6 +177,8 @@ final class RouteAccess
             'DELETE /agent/engineer-leads/{engineerLead}/deletion' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/engineer-leads/{engineerLead}/invitations/create' => self::roles(UserRole::Agent, UserRole::Owner),
             'POST /agent/engineer-leads/{engineerLead}/invitations/create' => self::roles(UserRole::Agent, UserRole::Owner),
+            'GET|HEAD /agent/engineer-leads/{engineerLead}/supplement-link/create' => self::roles(UserRole::Agent, UserRole::Owner),
+            'POST /agent/engineer-leads/{engineerLead}/supplement-link/create' => self::roles(UserRole::Agent, UserRole::Owner),
 
             'GET|HEAD /owner/agents' => self::roles(UserRole::Owner),
             'GET|HEAD /owner/agents/invitations/create' => self::roles(UserRole::Owner),

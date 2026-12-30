@@ -15,7 +15,7 @@ use Illuminate\Support\Carbon;
 
 // 面談の補足。正式登録したエンジニア本人がログインして書いた文（ExecPlan 034 U3。access-control-and-roles.md「6.16」）と、正式登録の前にリンクから
 // 届いた文（ExecPlan 036。同「6.18」）を持ち、どちらかは source で見分ける。本人の画面と操作には、前者だけを出す（writtenByEngineer・isFromLink）。
-// 内部メモ（InterviewNote）とは分ける。書く操作（WriteInterviewSupplement）だけが作り、直さない。
+// 内部メモ（InterviewNote）とは分ける。書く操作（WriteInterviewSupplement・SendInterviewSupplement）だけが作り、直さない。
 // ログインして書いた文の本文は本人が消せて、行と日時が残る（EraseInterviewSupplement）。一括代入できる列を持たない。本文は、配列と JSON にも出さない
 /**
  * キャストした値（Larastan はマイグレーションから文字列と読むので、型を明示する）

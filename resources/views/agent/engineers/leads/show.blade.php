@@ -18,6 +18,7 @@
         <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadInterviewController::ERROR" />
         <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadNextActionController::ERROR" />
         <x-form-error :name="\App\Http\Controllers\Agent\InterviewNoteErasureController::ERROR" />
+        <x-form-error :name="\App\Http\Controllers\Agent\InterviewSupplementLinkController::ERROR" />
         <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadDeletionController::ERROR" />
         @include('agent.engineers.leads.duplicates')
         <x-section heading="担当者">

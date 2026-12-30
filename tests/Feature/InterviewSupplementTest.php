@@ -168,7 +168,7 @@ test('[U3-3] 見込みに結ばれていないエンジニアの詳細には見�
     supplementLogin(UserRole::Agent);
 
     expect(supplementSection("/agent/engineers/{$unlinked->id}", '本人の補足'))->toBeNull()
-        ->and(supplementSection("/agent/engineer-leads/{$lead->id}", '本人の補足'))->toBe([SUPPLEMENT_NONE])
+        ->and(supplementSection("/agent/engineer-leads/{$lead->id}", '本人の補足'))->toContain(SUPPLEMENT_NONE)
         ->and(implode(supplementSection("/agent/engineer-leads/{$lead->id}", '正式登録') ?? []))->toContain('招待から登録した人は、ログインした後、')->toContain('面談の補足を書けます。どちらも、招待のメールアドレスが下の「登録内容」と同じときだけです。');
     get("/agent/engineers/{$unlinked->id}")->assertDontSee('本人の補足');
 });
@@ -277,7 +277,7 @@ test('[U3-6] オーナー・エージェント・クライアント担当者は�
     expect(storedSupplements())->toBe($stored);
 });
 
-test('[U3-6][U4-2] 補足のルートは、本人が書く画面と送信、本文を消す確認と操作の4つだけで、直すルートと、担当者が書く・消すルートは無い', function () {
+test('[U3-6][U4-2] 補足のルートは、本人が書く画面と送信、本文を消す確認と操作、リンクを受け取った人の3つと、担当者がリンクを出す2つだけで、直すルートと、担当者が書く・消すルートは無い', function () {
     $routes = [];
     foreach (Route::getRoutes()->getRoutes() as $route) {
         if (str_contains($route->uri().$route->getActionName(), 'supplement') || str_contains($route->getActionName(), 'Supplement')) {
@@ -285,7 +285,7 @@ test('[U3-6][U4-2] 補足のルートは、本人が書く画面と送信、本�
         }
     }
 
-    expect($routes)->toBe(['GET|HEAD engineer/profile/interview-supplements/create', 'POST engineer/profile/interview-supplements', 'GET|HEAD engineer/profile/interview-supplements/{interviewSupplement}/erasure', 'DELETE engineer/profile/interview-supplements/{interviewSupplement}/erasure']);
+    expect($routes)->toBe(['GET|HEAD interview-supplements/received', 'GET|HEAD interview-supplements/{token}', 'POST interview-supplements/{token}', 'GET|HEAD agent/engineer-leads/{engineerLead}/supplement-link/create', 'POST agent/engineer-leads/{engineerLead}/supplement-link/create', 'GET|HEAD engineer/profile/interview-supplements/create', 'POST engineer/profile/interview-supplements', 'GET|HEAD engineer/profile/interview-supplements/{interviewSupplement}/erasure', 'DELETE engineer/profile/interview-supplements/{interviewSupplement}/erasure']);
 });
 
 test('[U3-6] Policy: 自分の登録への読み書きだけを許し、ほかのエンジニアは 404、ほかのロールは 403。一覧はオーナーとエージェントだけ。直す・消す操作は無い', function () {

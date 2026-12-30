@@ -23,6 +23,7 @@ use App\Http\Controllers\Agent\EngineerLeadNextActionController;
 use App\Http\Controllers\Agent\EngineerLeadStatusController;
 use App\Http\Controllers\Agent\InterviewNoteController;
 use App\Http\Controllers\Agent\InterviewNoteErasureController;
+use App\Http\Controllers\Agent\InterviewSupplementLinkController as AgentInterviewSupplementLinkController;
 use App\Http\Controllers\Agent\InvitationReissueController;
 use App\Http\Controllers\Agent\ProjectController;
 use App\Http\Controllers\Agent\WorkReportConfirmController as AgentWorkReportConfirmController;
@@ -55,6 +56,7 @@ use App\Http\Controllers\Engineer\WorkStartController;
 use App\Http\Controllers\EngineerRegistrationController;
 use App\Http\Controllers\EngineerRegistrationReceivedController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\InterviewSupplementLinkController;
 use App\Http\Controllers\Owner\AgentController;
 use App\Http\Controllers\Owner\AgentDeactivationController;
 use App\Http\Controllers\Owner\AgentInvitationController;
@@ -88,6 +90,14 @@ Route::middleware([
     Route::middleware('throttle:30,1,invitations')->group(function () {
         Route::get('/invitations/{token}', [InvitationController::class, 'show'])->name('invitations.show');
         Route::post('/invitations/{token}', [InvitationController::class, 'store'])->name('invitations.store');
+    });
+
+    // 面談の補足を書くリンク（ExecPlan 036 U2）。{token} は行に結び付けず、使えない値の応答をどれも同じにする（UnusableInterviewSupplementLinkException）。
+    // 開くことと送ることを合わせて、同じ IP から1分に30回まで。登録リンクとは別に数える（access-control-and-roles.md「6.18」）
+    Route::get('/interview-supplements/received', [InterviewSupplementLinkController::class, 'received'])->name('interview-supplement-links.received');
+    Route::middleware('throttle:30,1,interview-supplement-links')->group(function () {
+        Route::get('/interview-supplements/{token}', [InterviewSupplementLinkController::class, 'show'])->name('interview-supplement-links.show');
+        Route::post('/interview-supplements/{token}', [InterviewSupplementLinkController::class, 'store'])->name('interview-supplement-links.store');
     });
 
     // 再設定リンクをメールで頼む（ExecPlan 026 U3）。登録の有無が分かる制限を置かない（同じ人への間隔と上限は、応答の後に数える）
@@ -203,6 +213,9 @@ Route::middleware([
         Route::post('/agent/engineer-leads/{engineerLead}/interview-notes', [InterviewNoteController::class, 'store'])->name('agent.engineers.leads.interview-notes.store');
         Route::get('/agent/engineer-leads/{engineerLead}/interview-notes/{interviewNote}/erasure', [InterviewNoteErasureController::class, 'show'])->scopeBindings()->name('agent.engineers.leads.interview-notes.erasure.show');
         Route::delete('/agent/engineer-leads/{engineerLead}/interview-notes/{interviewNote}/erasure', [InterviewNoteErasureController::class, 'destroy'])->scopeBindings()->name('agent.engineers.leads.interview-notes.erasure.destroy');
+        // 正式登録の前の人に渡す、面談の補足を書くリンクを出す（ExecPlan 036 U2）。入力の画面と送信を同じ URI にする理由は、エンジニアの招待と同じ
+        Route::get('/agent/engineer-leads/{engineerLead}/supplement-link/create', [AgentInterviewSupplementLinkController::class, 'create'])->name('agent.engineers.leads.supplement-link.create');
+        Route::post('/agent/engineer-leads/{engineerLead}/supplement-link/create', [AgentInterviewSupplementLinkController::class, 'store'])->name('agent.engineers.leads.supplement-link.store');
         // 見込みエンジニアの削除（ExecPlan 028 U4）。確認の画面を挟む。どちらも見込みの delete で判定する
         Route::get('/agent/engineer-leads/{engineerLead}/deletion', [EngineerLeadDeletionController::class, 'show'])->name('agent.engineers.leads.deletion.show');
         Route::delete('/agent/engineer-leads/{engineerLead}/deletion', [EngineerLeadDeletionController::class, 'destroy'])->name('agent.engineers.leads.deletion.destroy');

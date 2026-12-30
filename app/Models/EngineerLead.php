@@ -78,6 +78,16 @@ class EngineerLead extends Model
     }
 
     /**
+     * 正式登録の前に渡す、面談の補足を書くリンク（見込み1人に1つ。ExecPlan 036 U2）
+     *
+     * @return HasOne<InterviewSupplementLink, $this>
+     */
+    public function interviewSupplementLink(): HasOne
+    {
+        return $this->hasOne(InterviewSupplementLink::class);
+    }
+
+    /**
      * 登録フォームで添えられたファイル（スキルシートか職務経歴書。ExecPlan 031 U1）
      *
      * @return HasOne<EngineerLeadFile, $this>

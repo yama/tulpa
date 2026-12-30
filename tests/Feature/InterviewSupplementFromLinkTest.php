@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\PolicyProbe;
+use Tests\Support\RegistrationForm;
 use Tests\Support\TraceLog;
 
 use function Pest\Laravel\actingAs;
@@ -34,9 +35,14 @@ use function Pest\Laravel\travelTo;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => travelTo(CarbonImmutable::parse('2027-02-01 10:00:00', 'Asia/Tokyo')));
+beforeEach(function () {
+    travelTo(CarbonImmutable::parse('2027-02-01 10:00:00', 'Asia/Tokyo'));
+    // 補足を書くリンクを出す入口を、いつも同じ形で出す
+    RegistrationForm::config();
+});
 
 const LINK_SUPPLEMENT_TEXT = 'チームの設計を2年まとめた経験を話せませんでした';
+const LINK_SUPPLEMENT_ENTRY = '補足を書くリンクを出す画面へ進む';
 const LINK_SUPPLEMENT_MARK = 'リンクから届いた文です。本人が書いたかは確かめていません。';
 
 function linkSupplementLead(): EngineerLead
@@ -93,7 +99,7 @@ test('[U1-1] 正常系の通し: 正式登録の前の見込みの詳細に、�
     $rows = linkSupplementRows();
     actingAs(User::factory()->createOne(['role' => $role]));
 
-    expect(linkSupplementSection($lead))->toBe([LINK_SUPPLEMENT_MARK, '届いた日時', '2027-02-01 09:00', '本文', LINK_SUPPLEMENT_TEXT])
+    expect(linkSupplementSection($lead))->toBe([LINK_SUPPLEMENT_ENTRY, LINK_SUPPLEMENT_MARK, '届いた日時', '2027-02-01 09:00', '本文', LINK_SUPPLEMENT_TEXT])
         ->and(linkSupplementSection($lead, '面談メモ'))->toBe(['面談メモを書く', '面談メモはまだありません。']);
 
     put("/agent/engineer-leads/{$lead->id}/state", ['opened_status' => 'on_hold', 'status' => 'follow_up'])->assertSessionHasNoErrors();
@@ -119,7 +125,7 @@ test('[U1-2] 補足の無い、正式登録の前の見込みの詳細にも見�
     InterviewSupplement::factory()->fromLink()->createOne();
     actingAs(User::factory()->agent()->createOne());
 
-    expect(linkSupplementSection($lead))->toBe(['本人の補足はまだありません。']);
+    expect(linkSupplementSection($lead))->toBe(['本人の補足はまだありません。', LINK_SUPPLEMENT_ENTRY]);
 });
 
 test('[U1-3] 正式登録の後に花子が書くと、担当者の詳細に2通が新しい順に並び、印はリンクの分にだけ付く。プロフィールには、ログインして書いた1通だけが出る', function () {
@@ -175,7 +181,7 @@ test('[U1-3] 本文を消してあるリンクの文は、「本人が消した�
     InterviewSupplement::factory()->for($lead)->fromLink()->erased()->createOne();
     actingAs(User::factory()->agent()->createOne());
 
-    expect(linkSupplementSection($lead))->toBe([LINK_SUPPLEMENT_MARK, '本文は 2027-02-01 10:00 に消した']);
+    expect(linkSupplementSection($lead))->toBe([LINK_SUPPLEMENT_ENTRY, LINK_SUPPLEMENT_MARK, '本文は 2027-02-01 10:00 に消した']);
 });
 
 test('[U1-4] 花子が、リンクから届いた補足の番号で消す確認を開いても、消す操作を送っても、無い番号と1字も違わない 404 で、行は変わらない', function (bool $isErased) {
@@ -252,7 +258,7 @@ test('[U1-6] 補足2通（1通は本文を消してある）と面談メモ1件�
     expect(trim($log))->toEndWith('見込みエンジニアを消した {"user_id":'.$agent->id.',"engineer_lead_id":'.$lead->id.',"interview_note_count":1,"interview_supplement_count":2}')
         ->and($log)->not->toContain('Naiyou')
         // 補足は、面談メモの後、添付と見込みの前
-        ->and($tables)->toBe(['interview_notes', 'interview_supplements', 'engineer_lead_files', 'engineer_leads'])
+        ->and($tables)->toBe(['interview_notes', 'interview_supplements', 'interview_supplement_links', 'engineer_lead_files', 'engineer_leads'])
         ->and(InterviewSupplement::query()->sole()->id)->toBe($kept->id)
         ->and(InterviewNote::query()->count())->toBe(0)
         ->and(EngineerLead::query()->whereKey($lead->id)->exists())->toBeFalse();
