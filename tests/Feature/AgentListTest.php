@@ -407,7 +407,7 @@ test('本番で APP_URL が http:// なら、一覧に理由が出て再発行�
 
 test('一覧に出るのは、ロールがエージェントのユーザーと、エージェントの招待だけ', function () {
     agentListInvitation();
-    User::factory()->agent()->createOne(['name' => '登録済みの担当', 'email' => 'registered@example.com']);
+    $agent = User::factory()->agent()->createOne(['name' => '登録済みの担当', 'email' => 'registered@example.com']);
     actingAs(User::factory()->owner()->createOne(['name' => 'オーナーの人', 'email' => 'owner@example.com']));
     Engineer::factory()->createOne(['user_id' => User::factory()->engineerRoleOnly()->createOne(['email' => 'engineer@example.com'])->id]);
     User::factory()->clientContact()->createOne(['email' => 'contact@example.com']);
@@ -422,7 +422,9 @@ test('一覧に出るのは、ロールがエージェントのユーザーと�
     preg_match_all('/[\w-]+@example\.com/', $registered, $emails);
     expect($emails[0])->toBe(['registered@example.com'])
         ->and($registered)->toContain('登録済みの担当')
-        ->and($registered)->not->toContain('<form');
+        // 登録済みの人への操作は、その人を無効にすることだけ（ExecPlan 032 U1）。招待の再発行と取り消しは出ない
+        ->and(substr_count($registered, '<form'))->toBe(1)
+        ->and($registered)->toContain('<form method="POST" action="'.url("/owner/agents/{$agent->id}/deactivation").'">');
 });
 
 test('一覧は、招待中と登録済みの人数が増えても問い合わせの数が変わらず、users と招待の表を全列で読まない', function () {
