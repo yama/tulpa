@@ -5,36 +5,32 @@ namespace App\Http\Controllers\Agent;
 use App\Actions\CancelInvitation;
 use App\Actions\InvitationRules;
 use App\Actions\InviteEngineer;
+use App\Enums\InvitationType;
 use App\Exceptions\EngineerLeadExistsException;
 use App\Exceptions\InvitationGoneException;
-use App\Exceptions\InvitationRefusedException;
-use App\Exceptions\LinkNotIssuableException;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\IssuesInvitations;
 use App\Http\Requests\InviteEngineerRequest;
 use App\Models\EngineerLead;
 use App\Models\Invitation;
 use App\Services\LinkIssuance;
 use App\View\Notice;
 use App\View\OldInputScreen;
-use App\View\OneTimeForm;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\ValidationException;
 
 /**
  * エンジニアの招待と取り消し（ExecPlan 023 U1・U2。access-control-and-roles.md「6.7」）。招待中の一覧は、エンジニアの一覧の画面に並べる。
  *
- * - 登録リンクは、送信への応答の画面にそのまま出す。ほかの画面のように保存の後に別の画面へ送ると、元の値をセッションに入れることになり、
- *   セッションを DB に置く構成では DB に残る（ExecPlan 023 の Decision Log）
- * - 応答の画面を読み込み直すと同じ送信がもう一度届くので、送信は画面を開くたびに1回だけ受け付ける（OneTimeForm）。招待の有無では
- *   見分けられない（取り消した後だと、取り消したはずの招待がもう一度できる）
- * - 登録リンクを出せない設定では、入力欄の代わりに理由を出す（LinkIssuance）
+ * - 登録リンクの出し方と、送信を1回だけ受け付けることは IssuesInvitations
  * - 見込みエンジニアからの招待は EngineerLeadInvitationController
  */
 final class EngineerInvitationController extends Controller
 {
+    use IssuesInvitations;
+
     /** 送り直しを断ったときの誤りの名前（欄に結び付かない） */
     public const RESENT_ERROR = 'resent';
 
@@ -51,42 +47,25 @@ final class EngineerInvitationController extends Controller
 
     public function create(Request $request, LinkIssuance $links): Response
     {
-        Gate::authorize('create', Invitation::class);
+        Gate::authorize('create', [Invitation::class, InvitationType::Engineer]);
         OldInputScreen::keepOnlyFor($request, route('agent.engineers.invitations.create'));
 
-        // 「戻る」で、使い終えた印の入った画面が出ないよう、残させない
-        return response()->view('agent.engineers.invitations.create', [
+        return self::invitationForm($request, $links, 'agent.engineers.invitations.create', [
             // 直前の送信を、同じメールアドレスの見込みがいて断ったときの、その見込み
             'leads' => EngineerLead::query()->whereKey($request->session()->get(self::LEAD_IDS, []))->orderBy('id')->get(['id', 'name', 'created_at']),
-            'linkRefusal' => $links->refusal(),
-            'formKey' => OneTimeForm::open($request->session()),
-        ], headers: ['Cache-Control' => 'no-store']);
+        ]);
     }
 
     public function store(InviteEngineerRequest $request, InviteEngineer $invite): Response|RedirectResponse
     {
-        $formKey = $request->input(OneTimeForm::FIELD);
-
-        if (! OneTimeForm::isOpen($request->session(), $formKey)) {
-            return redirect()->route('agent.engineers.invitations.create')->withErrors([self::RESENT_ERROR => self::RESENT]);
-        }
+        $form = route('agent.engineers.invitations.create');
 
         try {
-            $issued = $invite->handle($request->string('name')->value(), $request->string('email')->value());
-        } catch (LinkNotIssuableException) {
-            // 理由は、移った先の画面に出る
-            return redirect()->route('agent.engineers.invitations.create');
+            return self::issueInvitation($request, $form, fn () => redirect($form)->withErrors([self::RESENT_ERROR => self::RESENT]), $invite->handle(...));
         } catch (EngineerLeadExistsException $exception) {
-            return redirect()->route('agent.engineers.invitations.create')->withInput($request->safe(['name', 'email']))
+            return redirect($form)->withInput($request->safe(['name', 'email']))
                 ->withErrors([self::LEAD_ERROR => $exception->getMessage()])->with(self::LEAD_IDS, $exception->leadIds);
-        } catch (InvitationRefusedException $exception) {
-            throw ValidationException::withMessages(['email' => $exception->getMessage()])
-                ->redirectTo(route('agent.engineers.invitations.create'));
         }
-
-        OneTimeForm::close($request->session(), $formKey);
-
-        return response()->view('agent.invitations.issued', ['issued' => $issued], headers: ['Cache-Control' => 'no-store']);
     }
 
     public function destroy(string $invitation, CancelInvitation $cancel): RedirectResponse

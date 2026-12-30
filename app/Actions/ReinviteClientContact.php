@@ -8,8 +8,6 @@ use App\Exceptions\InvitationRefusedException;
 use App\Exceptions\LinkNotIssuableException;
 use App\Models\ClientContact;
 use App\Models\Invitation;
-use App\Services\LinkIssuance;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
@@ -17,7 +15,7 @@ use LogicException;
  * 未招待のクライアント担当者（招待を取り消した人など）を招待する。行は増やさず、氏名とメールアドレスを直した値に揃える
  * （ExecPlan 024 U2。access-control-and-roles.md「6.8」）
  *
- * - 登録リンクを出せない設定（LinkIssuance）なら、何も変えない
+ * - 登録リンクを出せない設定なら、何も変えない（IssueInvitation）
  * - 登録済み・無効・招待中の担当者は招待しない。画面に出したときと変わっていることがあるので、担当者の行をロックしてから読み直す
  * - メールアドレスの確かめと、会社の行をロックする理由は InviteClientContact と同じ。ロックは会社 → 担当者の行の順に取り、招待はその後に作る。
  *   外側のトランザクションの中から呼ばない（ContractRules）
@@ -30,7 +28,7 @@ final class ReinviteClientContact
 
     public const INVITED = 'この担当者は、既に招待しています。新しい登録リンクが要るときは、再発行してください。';
 
-    public function __construct(private readonly LinkIssuance $links) {}
+    public function __construct(private readonly IssueInvitation $issue) {}
 
     /**
      * @throws LinkNotIssuableException 登録リンクを出せない設定
@@ -39,20 +37,13 @@ final class ReinviteClientContact
      */
     public function handle(ClientContact $contact, string $name, string $email): IssuedInvitation
     {
-        $this->links->assertIssuable();
-        self::assertInvitable($contact);
-        InvitationEmail::assertAvailable($email);
-
-        $token = InvitationRules::newToken();
-        $invitation = InvitationRules::newInvitation(InvitationType::ClientContact, $name, $email, $token);
-
-        try {
-            DB::transaction(fn () => self::save($contact, $invitation));
-        } catch (UniqueConstraintViolationException) {
-            throw InvitationEmail::interrupted($email);
-        }
-
-        return new IssuedInvitation($invitation, $token);
+        return $this->issue->handle(
+            InvitationType::ClientContact,
+            $name,
+            $email,
+            fn (Invitation $invitation) => DB::transaction(fn () => self::save($contact, $invitation)),
+            fn () => self::assertInvitable($contact),
+        );
     }
 
     /**
