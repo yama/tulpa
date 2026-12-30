@@ -4,13 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Services\EngineerRegistrationGuard;
 use App\Services\EngineerRegistrationSettings;
+use App\Services\MailSettings;
 use App\View\FrameDenial;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
- * エンジニアの登録を受け付けたことの画面（ExecPlan 028 U2）。受け付けていない人が URL を直に開いたら、受け付けたと読めないよう、フォームへ送る
+ * エンジニアの登録を受け付けたことの画面（ExecPlan 028 U2）。受付のメールの文は、メールを送れる設定かだけで変える
+ * （ExecPlan 033 U2。上限・送信の失敗・前の登録の有無では変えない。access-control-and-roles.md「6.15」）。受け付けていない人が URL を直に開いたら、受け付けたと読めないよう、フォームへ送る
  */
 final class EngineerRegistrationReceivedController extends Controller
 {
@@ -21,7 +23,7 @@ final class EngineerRegistrationReceivedController extends Controller
 
     public const WITHOUT_FILE = 'without_file';
 
-    public function __invoke(Request $request, EngineerRegistrationSettings $settings, EngineerRegistrationGuard $guard): Response|RedirectResponse
+    public function __invoke(Request $request, EngineerRegistrationSettings $settings, EngineerRegistrationGuard $guard, MailSettings $mail): Response|RedirectResponse
     {
         $guard->ensureOpen();
 
@@ -32,6 +34,10 @@ final class EngineerRegistrationReceivedController extends Controller
         // 読み込み直しても、受け付けた画面のままにする
         $request->session()->keep([self::ACCEPTED]);
 
-        return response()->view('engineer-registration.received', ['settings' => $settings, 'hasFile' => $request->session()->get(self::ACCEPTED) === self::WITH_FILE], headers: FrameDenial::HEADERS);
+        return response()->view('engineer-registration.received', [
+            'settings' => $settings,
+            'hasFile' => $request->session()->get(self::ACCEPTED) === self::WITH_FILE,
+            'isMailSendable' => $mail->isSendable(),
+        ], headers: FrameDenial::HEADERS);
     }
 }

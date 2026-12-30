@@ -11,6 +11,7 @@ use App\Models\EngineerLead;
 use App\Models\EngineerLeadFile;
 use App\Models\EngineerLeadMail;
 use App\Services\EngineerRegistrationSettings;
+use App\Services\RegistrationAcknowledgementLimit;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -32,7 +33,10 @@ use Throwable;
  *   ロックを外した後に消す。ロックの中は DB の読み書きだけにし、待たせる時間がファイルの大きさで変わらないようにする。上限は置く前にも見て、
  *   ロックの中で数え直す
  * - 同意の日時と、そのとき示した文は、送られた値でなくここで決める
- * - 新規登録の通知の「送信前」の記録を、見込みと同じトランザクションで残す（ExecPlan 033 U1。同「6.15」）。送るのは、応答を返した後（SendRegistrationNotice）
+ * - 新規登録の通知と受付完了メールの「送信前」の記録を、見込みと同じトランザクションで残す（ExecPlan 033。同「6.15」）。送るのは、応答を返した後
+ *   （SendRegistrationNotice・SendRegistrationAcknowledgement）
+ * - 受付完了メールの回数は、確定した後、ロックを外す前に数える（RegistrationAcknowledgementLimit）。確定の前に数えると、保存できなかった登録も
+ *   数える。ロックの外で数えると、同時の登録で数え落とす
  */
 final class RegisterEngineerLead
 {
@@ -45,20 +49,19 @@ final class RegisterEngineerLead
     /** 順番を待つ上限。待つあいだワーカーと DB の接続を占めるので短くする */
     private const MUTEX_WAIT_SECONDS = 3;
 
-    public function __construct(private readonly EngineerRegistrationSettings $settings) {}
+    public function __construct(private readonly EngineerRegistrationSettings $settings, private readonly RegistrationAcknowledgementLimit $acknowledgementLimit) {}
 
     /**
      * トランザクションの外から呼ぶ。中から呼ぶと、保存が確定する前にロックが外れ、上限を超えうる
      *
      * @param  array{name: string, email: string, residence: ?string, years_of_experience: ?int, skills: string, desired_work_style: ?string, profile_text: ?string}  $content
      * @param  EngineerLeadUpload|null  $upload  添えられたファイル（無ければ null）
-     * @return EngineerLeadMail 新規登録の通知の、「送信前」の記録
      *
      * @throws RegistrationRefusedException 件数の上限・混雑・ファイルの合計の上限で受け付けない
      * @throws EngineerLeadFileNotStoredException ファイルを保存できなかった
      * @throws EngineerLeadNotSavedException
      */
-    public function handle(array $content, #[SensitiveParameter] string $ip, ?EngineerLeadUpload $upload = null): EngineerLeadMail
+    public function handle(array $content, #[SensitiveParameter] string $ip, ?EngineerLeadUpload $upload = null): RegisteredLeadMails
     {
         // RateLimiter はキーの記号を変換して縮めるので、英数字だけのハッシュにして渡す（LoginRequest::throttleKey() と同じ）
         $addressKey = 'engineer-registration|'.hash('sha256', $ip);
@@ -97,21 +100,23 @@ final class RegisterEngineerLead
      * @param  bool  $isWritten  戻す値。行を書き終えて、確定へ進んだか。true なのに例外になったら、確定したかは分からない。置いたファイルを消してよいかを
      *                           決めるためのもので、ファイルが無ければ要らない
      */
-    private function registerInTurn(array $content, #[SensitiveParameter] string $addressKey, ?EngineerLeadFile $stored = null, bool &$isWritten = false): EngineerLeadMail
+    private function registerInTurn(array $content, #[SensitiveParameter] string $addressKey, ?EngineerLeadFile $stored = null, bool &$isWritten = false): RegisteredLeadMails
     {
         $isLocked = false;
         try {
-            return DB::transaction(function () use ($content, $addressKey, $stored, &$isLocked, &$isWritten): EngineerLeadMail {
+            [$notice, $acknowledgement] = DB::transaction(function () use ($content, $addressKey, $stored, &$isLocked, &$isWritten): array {
                 // 数を文字列で返す DB の構成もある
                 $isLocked = in_array(DB::scalar('select get_lock(?, ?)', [self::mutexName(), self::MUTEX_WAIT_SECONDS]), [1, '1'], true);
                 if (! $isLocked) {
                     throw new RegistrationRefusedException(RegistrationRefusal::Busy);
                 }
-                $notice = $this->register($content, $addressKey, $stored);
+                $mails = $this->register($content, $addressKey, $stored);
                 $isWritten = true;
 
-                return $notice;
+                return $mails;
             });
+
+            return new RegisteredLeadMails($notice, $acknowledgement, $this->acknowledgementLimit->count($content['email']));
         } finally {
             if ($isLocked) {
                 // 外せないのは接続が切れたときで、ロックも残らない。保存した後にエラーの画面を出すと、送り直しで2件になるので、記録だけする
@@ -165,8 +170,9 @@ final class RegisterEngineerLead
      * 上限の確認と保存。registerInTurn() のロックとトランザクションの中で呼ぶ
      *
      * @param  array{name: string, email: string, residence: ?string, years_of_experience: ?int, skills: string, desired_work_style: ?string, profile_text: ?string}  $content
+     * @return array{EngineerLeadMail, EngineerLeadMail} 新規登録の通知と、受付完了メールの「送信前」の記録
      */
-    private function register(array $content, #[SensitiveParameter] string $addressKey, ?EngineerLeadFile $stored): EngineerLeadMail
+    private function register(array $content, #[SensitiveParameter] string $addressKey, ?EngineerLeadFile $stored): array
     {
         if (RateLimiter::tooManyAttempts($addressKey, self::ADDRESS_LIMIT)) {
             throw new RegistrationRefusedException(RegistrationRefusal::AddressLimit);
@@ -181,13 +187,16 @@ final class RegisterEngineerLead
         try {
             $lead->save();
             $stored?->engineerLead()->associate($lead)->save();
-            $notice = EngineerLeadMail::recordPending($lead, EngineerLeadMailType::RegistrationNotice);
+            $mails = [
+                EngineerLeadMail::recordPending($lead, EngineerLeadMailType::RegistrationNotice),
+                EngineerLeadMail::recordPending($lead, EngineerLeadMailType::RegistrationAcknowledgement),
+            ];
         } catch (QueryException $exception) {
             throw EngineerLeadNotSavedException::from($exception);
         }
         // 数えられなければ、例外で保存も取り消す（保存したのにエラーの画面を出すと、送り直しで2件になる）
         RateLimiter::hit($addressKey, self::ADDRESS_DECAY_SECONDS);
 
-        return $notice;
+        return $mails;
     }
 }

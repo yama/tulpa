@@ -13,10 +13,13 @@ enum EngineerLeadMailReason: string
     case Undelivered = 'undelivered';
     case Unencrypted = 'unencrypted';
     case Error = 'error';
-    // 送らなかった: 共有アドレスが無い、共有アドレスの形が違う、メールを送れない設定（MailSettings）
+    // 送らなかった: 共有アドレスが無い、共有アドレスの形が違う、メールを送れない設定（MailSettings）、
+    // 同じメールアドレスへの上限に達した、その回数を数えられなかった（RegistrationAcknowledgementLimit）
     case AddressMissing = 'address_missing';
     case AddressInvalid = 'address_invalid';
     case MailUnsendable = 'mail_unsendable';
+    case LimitReached = 'limit_reached';
+    case Uncounted = 'uncounted';
 
     public static function fromFailure(MailFailureKind $kind): self
     {
@@ -41,6 +44,8 @@ enum EngineerLeadMailReason: string
             self::AddressMissing => '共有アドレスの設定がありません',
             self::AddressInvalid => '共有アドレスの形が違います',
             self::MailUnsendable => 'メールを送れない設定です',
+            self::LimitReached => '同じメールアドレスへ送る上限（24時間に2通）に達しています',
+            self::Uncounted => '同じメールアドレスへ送った回数を数えられませんでした',
         };
     }
 }

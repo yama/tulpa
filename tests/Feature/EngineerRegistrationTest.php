@@ -170,7 +170,7 @@ test('[U2] 未ログインで開くと、会社名・利用目的・プライバ
     $client->post(REGISTRATION, RegistrationForm::input())->assertRedirect(url(REGISTRATION_RECEIVED));
     foreach (['送った直後', '読み込み直し'] as $_) {
         $client->get(REGISTRATION_RECEIVED)->assertOk()
-            ->assertSeeInOrder(['登録を受け付けました', '担当者から連絡します', '受付のメールは届きません', '問い合わせ先: contact@example.com'])
+            ->assertSeeInOrder(['登録を受け付けました', '担当者から連絡します', '受付のメールを送ります。届かないことがありますが、登録は済んでいます。', '問い合わせ先: contact@example.com'])
             ->assertDontSee('hanako@example.com')
             ->assertDontSee('山田 花子');
     }
@@ -476,7 +476,14 @@ test('[U2] 同じメールアドレスの見込みか User があっても無く
 
     $reads = array_values(array_filter($queries, fn (string $sql): bool => str_starts_with($sql, 'select')));
     expect($second)->toBe($first)
-        ->and($reads)->toBe(['select get_lock(?, ?)', 'select count(*) as `aggregate` from `engineer_leads` where `created_at` > ?', 'select release_lock(?)'])
+        ->and($reads)->toBe([
+            'select get_lock(?, ?)',
+            'select count(*) as `aggregate` from `engineer_leads` where `created_at` > ?',
+            'select release_lock(?)',
+            // 応答の後に受付完了メールを送る処理（ExecPlan 033 U2）。どちらも、いま登録した行を id で読む
+            'select exists(select * from `engineer_lead_mails` where `engineer_lead_mails`.`id` = ? and `result` = ?) as `exists`',
+            'select `email` from `engineer_leads` where `engineer_leads`.`id` = ? limit 1',
+        ])
         ->and(EngineerLead::query()->count())->toBe($lead ? 2 : 1)
         ->and($existing?->fresh()?->getAttributes())->toBe($existing?->getAttributes());
 })->with(['見込みだけ' => [true, false], 'User だけ' => [false, true], '両方' => [true, true]]);

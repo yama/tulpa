@@ -30,6 +30,14 @@ class EngineerLeadMailFactory extends Factory
         ];
     }
 
+    /**
+     * 受付完了メール
+     */
+    public function acknowledgement(): static
+    {
+        return $this->state(['type' => EngineerLeadMailType::RegistrationAcknowledgement]);
+    }
+
     public function pending(): static
     {
         return $this->state(['result' => EngineerLeadMailResult::Pending]);

@@ -5,6 +5,7 @@ use App\Actions\RegisterEngineerLead;
 use App\Actions\SendRegistrationNotice;
 use App\Enums\EngineerLeadMailReason;
 use App\Enums\EngineerLeadMailResult;
+use App\Enums\EngineerLeadMailType;
 use App\Enums\MailFailureKind;
 use App\Enums\UserRole;
 use App\Exceptions\MailSendFailedException;
@@ -21,7 +22,6 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Events\MessageSending;
-use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Defer\DeferredCallbackCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -30,13 +30,12 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Mailer\SentMessage;
-use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\Header\HeaderInterface;
 use Tests\Support\EngineerLeadFiles;
 use Tests\Support\FakeSmtpServer;
 use Tests\Support\MailConfig;
 use Tests\Support\RegistrationForm;
+use Tests\Support\RegistrationMails;
 use Tests\Support\RegistrationUploads;
 use Tests\Support\TraceLog;
 use Tests\Support\WorkReportUploads;
@@ -50,6 +49,7 @@ use function Pest\Laravel\withHeaders;
 
 // 登録があると、共有アドレスに通知が届き、その結果を見込みの詳細で見られる（ExecPlan 033 U1。access-control-and-roles.md「6.15」、open-questions.md「2.20」）。
 // メールは Mail::fake()・array か、127.0.0.1 の偽の送信先だけへ渡す。テストの名前の先頭の [U1-n] は、受け入れ条件の [U1] の n 行目。
+// 登録した人への受付完了メール（U2）も一緒に送られるので、ここでは通知の分だけを取り出して見る（受付完了メールは RegistrationAcknowledgementTest）。
 // 本当に確定させないと確かめられないもの（ロック・トランザクション・確定の失敗）は RegistrationNoticeCommitTest
 
 uses(RefreshDatabase::class);
@@ -77,15 +77,6 @@ function noticeAt(string $time): void
 }
 
 /**
- * Mail::fake() をやめ、実際のメーラーで送る（送信先は、この後に決める array か 127.0.0.1 の偽の送信先だけ）
- */
-function noticeRealMailer(): void
-{
-    app()->forgetInstance('mail.manager');
-    Mail::clearResolvedInstance('mail.manager');
-}
-
-/**
  * 登録し、受け付けた応答を返す
  *
  * @param  array<string, string|list<string>|null>  $values
@@ -97,32 +88,13 @@ function noticeRegister(array $values = []): TestResponse
 }
 
 /**
- * array のメーラーに送られた、実際に組み立てられたメール（送った順）
- *
- * @return list<Email>
- */
-function noticeMessages(): array
-{
-    $transport = Mail::mailer('array')->getSymfonyTransport();
-    if (! $transport instanceof ArrayTransport) {
-        throw new LogicException('array のメーラーでない');
-    }
-
-    $messages = [];
-    foreach ($transport->messages() as $sent) {
-        $message = $sent instanceof SentMessage ? $sent->getOriginalMessage() : null;
-        $messages[] = $message instanceof Email ? $message : throw new LogicException('組み立てられたメールでない');
-    }
-
-    return $messages;
-}
-
-/**
- * 詳細の「登録のメール」の節の文字（空白をまとめる）
+ * 詳細の「登録のメール」の節の文字（空白をまとめ、受付完了メールの記録を除く）
  */
 function noticeSection(EngineerLead $lead): string
 {
-    return noticeText((string) get(route('agent.engineers.leads.show', $lead))->assertOk()->getContent(), '//main//section[h2="登録のメール"]');
+    $text = noticeText((string) get(route('agent.engineers.leads.show', $lead))->assertOk()->getContent(), '//main//section[h2="登録のメール"]');
+
+    return (string) preg_replace('/ 種類 受付完了メール 日時 \S+ \S+ 結果 .*?(?= 種類 |$)/u', '', $text);
 }
 
 function noticeText(string $html, string $path): string
@@ -142,22 +114,22 @@ function noticeAgent(string $name = '佐藤'): User
 }
 
 /**
- * 記録の、結果と理由の種類（作った順）
+ * 通知の記録の、結果と理由の種類（作った順）
  *
  * @return list<array{string, string|null}>
  */
 function noticeResults(): array
 {
-    return array_values(EngineerLeadMail::query()->orderBy('id')->get()->map(fn (EngineerLeadMail $mail): array => [$mail->result->value, $mail->reason?->value])->all());
+    return RegistrationMails::results('registration_notice');
 }
 
 test('[U1-1] 正常系の通し: 登録すると受付の画面が出て、共有アドレスに通知が1通だけ届き、そのリンクの詳細に、日時と「送った」が出る', function () {
     noticeRegister();
     get('/engineer-registration/received')->assertOk()
-        ->assertSeeInOrder(['登録を受け付けました', '担当者から連絡します', '受付のメールは届きません', '問い合わせ先: contact@example.com']);
+        ->assertSeeInOrder(['登録を受け付けました', '担当者から連絡します', '受付のメールを送ります。届かないことがありますが、登録は済んでいます。', '問い合わせ先: contact@example.com']);
 
     $lead = EngineerLead::query()->sole();
-    Mail::assertSentCount(1);
+    Mail::assertSent(RegistrationNoticeMail::class, 1);
     $mail = Mail::sent(RegistrationNoticeMail::class)->sole();
     $link = "https://tulpa.example.com/agent/engineer-leads/{$lead->id}";
     expect($mail)->toBeInstanceOf(RegistrationNoticeMail::class);
@@ -171,11 +143,11 @@ test('[U1-1] 正常系の通し: 登録すると受付の画面が出て、共�
     get($link)->assertRedirect();
     noticeAgent();
     $html = (string) get($link)->assertOk()->getContent();
-    expect(noticeText($html, '//main//section[h2="登録のメール"]'))->toBe('登録のメール 種類 新規登録の通知 日時 2027-01-05 10:00 結果 送った');
+    expect(noticeText($html, '//main//section[h2="登録のメール"]'))->toBe('登録のメール 種類 受付完了メール 日時 2027-01-05 10:00 結果 送った 種類 新規登録の通知 日時 2027-01-05 10:00 結果 送った');
 });
 
 test('[U1-2] 通知の件名・本文・ヘッダーに入力した値が無く、添付も無い。同じメールアドレスの登録かファイルがあっても、日時とリンクのほかは同じ', function () {
-    noticeRealMailer();
+    RegistrationMails::useRealMailer();
     MailConfig::use('array', environment: 'testing', url: 'https://tulpa.example.com');
     Storage::fake(EngineerLeadFile::DISK);
 
@@ -186,7 +158,7 @@ test('[U1-2] 通知の件名・本文・ヘッダーに入力した値が無く�
     post(NOTICE_FORM, [...RegistrationForm::input(), 'file' => WorkReportUploads::upload('職務経歴書.pdf', EngineerLeadFiles::content())])->assertSessionHasNoErrors();
 
     $leads = EngineerLead::query()->orderBy('id')->get(['id'])->map(fn (EngineerLead $lead): string => (string) $lead->id)->all();
-    $messages = noticeMessages();
+    $messages = RegistrationMails::messages(RegistrationMails::NOTICE);
     expect($messages)->toHaveCount(3)->and(EngineerLeadFile::query()->count())->toBe(1);
     $shapes = [];
     foreach ($messages as $index => $message) {
@@ -232,7 +204,7 @@ test('[U1-4] 共有アドレスが無い・空・形が違う・2つ以上なら
     get(NOTICE_FORM)->assertOk();
     noticeRegister();
 
-    Mail::assertNothingSent();
+    Mail::assertNotSent(RegistrationNoticeMail::class);
     expect(noticeResults())->toBe([['skipped', $reason]]);
     noticeAgent();
     expect(noticeSection(EngineerLead::query()->sole()))->toBe("登録のメール 種類 新規登録の通知 日時 2027-01-05 10:00 結果 送らなかった（{$label}）");
@@ -290,14 +262,14 @@ test('[U1-5] http:// の本番では、フォームが閉じる前に受けた�
     // http:// の本番ではフォームも開かないので、登録の操作から通す
     MailConfig::use('smtp', url: 'http://tulpa.example.com');
 
-    app(SendRegistrationNotice::class)->handle(app(RegisterEngineerLead::class)->handle(RegistrationUploads::content(), '192.0.2.1'));
+    app(SendRegistrationNotice::class)->handle(app(RegisterEngineerLead::class)->handle(RegistrationUploads::content(), '192.0.2.1')->notice);
 
     Mail::assertNothingSent();
     expect(noticeResults())->toBe([['skipped', 'mail_unsendable']]);
 });
 
 test('[U1-5] 本番以外で MAIL_MAILER=smtp のとき、送信先に接続が来ない', function () {
-    noticeRealMailer();
+    RegistrationMails::useRealMailer();
     $server = FakeSmtpServer::start();
     MailConfig::use('smtp', environment: 'local', url: 'https://tulpa.example.com', port: $server->port);
 
@@ -368,11 +340,11 @@ test('[U1-7] 応答を作り終えるまでに、送信も、送るかの判断�
 
     expect($early)->toBe([[0, [['pending', null]]]])
         ->and(noticeResults())->toBe([['sent', null]]);
-    Mail::assertSentCount(1);
+    Mail::assertSent(RegistrationNoticeMail::class, 1);
 });
 
 test('[U1-7] キューの設定によらず、溜めずにその場で送る', function () {
-    noticeRealMailer();
+    RegistrationMails::useRealMailer();
     MailConfig::use('array', environment: 'testing', url: 'https://tulpa.example.com');
     config(['queue.default' => 'database']);
     Queue::fake();
@@ -380,13 +352,13 @@ test('[U1-7] キューの設定によらず、溜めずにその場で送る', f
     noticeRegister();
 
     Queue::assertNothingPushed();
-    expect(noticeMessages())->toHaveCount(1);
+    expect(RegistrationMails::messages(RegistrationMails::NOTICE))->toHaveCount(1);
 });
 
 test('[U1-8][U1-11] 送信先が、つながらない・宛先を断る・認証を断る・応答しない・暗号化に対応していないとき、登録は残り、応答は変わらず、詳細に「送れなかった」と理由が出る。ログは id と種類だけで、宛先・入力・応答の文はどこにも残らない', function (string $mode, string $reason, string $label) {
     $sent = noticeRegister();
     $shape = fn (TestResponse $response): array => [$response->getStatusCode(), $response->getContent(), $response->headers->get('Location'), array_keys($response->headers->all())];
-    noticeRealMailer();
+    RegistrationMails::useRealMailer();
     $server = $mode === 'closed' || $mode === 'broken' ? null : match ($mode) {
         'auth', 'silent' => FakeSmtpServer::start($mode),
         'plain' => FakeSmtpServer::start('accept', 'none'),
@@ -397,16 +369,19 @@ test('[U1-8][U1-11] 送信先が、つながらない・宛先を断る・認証
 
     [$response, $log] = TraceLog::capture(fn (): TestResponse => noticeRegister());
 
-    expect((hrtime(true) - $started) / 1e9)->toBeLessThan(15.0)
+    // 1通ごとに15秒までで諦め、続けて受付完了メールを送る
+    expect((hrtime(true) - $started) / 1e9)->toBeLessThan(30.0)
         ->and($shape($response))->toBe($shape($sent))
         ->and(noticeResults())->toBe([['sent', null], ['failed', $reason]])
         ->and(EngineerLead::query()->count())->toBe(2);
     if ($server !== null) {
         expect($server->received())->toContain('接続');
     }
-    $record = EngineerLeadMail::query()->orderByDesc('id')->firstOrFail();
+    $record = EngineerLeadMail::query()->where('type', EngineerLeadMailType::RegistrationNotice)->orderByDesc('id')->firstOrFail();
     expect($log)->toContain('登録のメールを送れなかった {"engineer_lead_id":'.$record->engineer_lead_id.',"engineer_lead_mail_id":'.$record->id.',"type":"registration_notice","reason":"'.$reason.'"}')
-        ->and(substr_count(trim($log), "\n"))->toBe(0);
+        ->and(substr_count($log, '"type":"registration_notice"'))->toBe(1)
+        // もう1行は、受付完了メールの分
+        ->and(substr_count(trim($log), "\n"))->toBe(1);
     $row = json_encode(DB::table('engineer_lead_mails')->get(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
     foreach ([...NOTICE_SECRETS, 'leads@', 'example.com', 'unknown', 'denied', '550', '535', '127.0.0.1', 'himitsu'] as $secret) {
         expect(strtolower($log))->not->toContain(strtolower($secret))
@@ -424,7 +399,7 @@ test('[U1-8][U1-11] 送信先が、つながらない・宛先を断る・認証
 ]);
 
 test('[U1-11] 送信の例外の文とトレースにも、宛先と入力した値は無い', function () {
-    noticeRealMailer();
+    RegistrationMails::useRealMailer();
     MailConfig::use('smtp', url: 'https://tulpa.example.com', port: ($server = FakeSmtpServer::start('reject'))->port);
     [$exception] = TraceLog::capture(function (): ?MailSendFailedException {
         try {
@@ -454,9 +429,10 @@ test('[U1-8][U1-11] 結果を書けないか、記録を読めなくても、応
         app(SendRegistrationNotice::class)->handle(EngineerLeadMail::factory()->pending()->createOne());
     });
 
-    Mail::assertSentCount($sent);
+    Mail::assertSent(RegistrationNoticeMail::class, $sent);
     expect(noticeResults())->toBe([['pending', null], ['pending', null]])
-        ->and(substr_count($log, '登録のメールの処理に失敗した'))->toBe(2)
+        ->and(substr_count($log, '登録のメールの処理に失敗した {"engineer_lead_id":'))->toBe(3)
+        ->and(substr_count($log, '"type":"registration_notice"'))->toBe(2)
         ->and($log)->toContain('"exception_type":"RuntimeException"');
     foreach ([...NOTICE_SECRETS, 'leads@'] as $secret) {
         expect($log)->not->toContain($secret);
@@ -596,7 +572,7 @@ test('[U1-13] 応答の後の処理が動く前に見込みが消されていた
 })->with(['送るとき' => [NOTICE_ADDRESS], '送らないとき' => [null]]);
 
 test('[U1-13] 送信サーバーと通信している間に見込みが消されても、送れても送れなくても、例外にならず、記録は作り直されない', function (bool $isAccepted) {
-    noticeRealMailer();
+    RegistrationMails::useRealMailer();
     $server = FakeSmtpServer::start($isAccepted ? 'accept' : 'reject');
     MailConfig::use('smtp', url: 'https://tulpa.example.com', port: $server->port);
     $isDeleted = false;
@@ -633,12 +609,14 @@ test('登録と応答の後の処理は、メールアドレスで engineer_lead
 
     noticeRegister();
 
-    Mail::assertSentCount(1);
+    Mail::assertSentCount(2);
     expect(array_values(array_filter($queries, fn (string $sql): bool => str_starts_with($sql, 'select'))))->toBe([
         'select get_lock(?, ?)',
         'select count(*) as `aggregate` from `engineer_leads` where `created_at` > ?',
         'select release_lock(?)',
         'select exists(select * from `engineer_lead_mails` where `engineer_lead_mails`.`id` = ? and `result` = ?) as `exists`',
+        'select exists(select * from `engineer_lead_mails` where `engineer_lead_mails`.`id` = ? and `result` = ?) as `exists`',
+        'select `email` from `engineer_leads` where `engineer_leads`.`id` = ? limit 1',
     ]);
 });
 

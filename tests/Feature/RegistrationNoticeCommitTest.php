@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\EngineerLeadMailResult;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadMail;
 use App\Models\User;
@@ -34,7 +35,7 @@ afterEach(function () {
     RefreshDatabaseState::$migrated = false;
 });
 
-test('[U1-7] 送信サーバーと通信する間、登録のロックは誰も持っておらず、トランザクションも開いておらず、登録は確定している', function () {
+test('[U1-7][U2] 送信サーバーと通信する間、登録のロックは誰も持っておらず、トランザクションも開いておらず、登録は確定している', function () {
     $seen = [];
     Event::listen(MessageSending::class, function () use (&$seen): void {
         $seen[] = [
@@ -47,8 +48,8 @@ test('[U1-7] 送信サーバーと通信する間、登録のロックは誰も�
 
     post('/engineer-registration', RegistrationForm::input())->assertRedirect(url('/engineer-registration/received'));
 
-    expect($seen)->toBe([[true, 0, 1, ['pending']]])
-        ->and(EngineerLeadMail::query()->sole()->result->value)->toBe('sent');
+    expect($seen)->toBe([[true, 0, 1, ['pending', 'pending']], [true, 0, 1, ['sent', 'pending']]])
+        ->and(EngineerLeadMail::query()->pluck('result')->all())->toBe([EngineerLeadMailResult::Sent, EngineerLeadMailResult::Sent]);
 });
 
 test('[U1-10] 登録の確定が失敗したら、通知は送られず、記録も残らない', function () {

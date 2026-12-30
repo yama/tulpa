@@ -5,14 +5,18 @@ use App\Models\EngineerLead;
 use App\Models\EngineerLeadMail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\BrowserActions;
+use Tests\Support\BrowserUploads;
 use Tests\Support\MailConfig;
 use Tests\Support\PageSmoke;
 use Tests\Support\Readability;
 use Tests\Support\RegistrationForm;
+use Tests\Support\RegistrationMails;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\assertDatabaseCount;
 
-// 新規登録の通知の結果と宛先を、狭い画面で読める（ExecPlan 033 U1）。登録から送り直しまでの通しは U4
+// 新規登録の通知と受付完了メールの結果・宛先・受付の画面を、狭い画面で読める（ExecPlan 033 U1・U2）。登録から送り直しまでの通しは U4
 
 uses(RefreshDatabase::class);
 
@@ -34,3 +38,35 @@ test('狭い画面で、見込みの詳細の「登録のメール」の結果�
     '送れなかった・長い共有アドレス' => [str_repeat('a', 64).'@example.com', fn (EngineerLead $lead) => EngineerLeadMail::factory()->for($lead)->failed(EngineerLeadMailReason::Undelivered)->createOne(), '送れなかった（送信サーバーへ渡せませんでした）', 'へメールで送ります。'],
     '送らなかった' => ['leads', fn (EngineerLead $lead) => EngineerLeadMail::factory()->for($lead)->skipped(EngineerLeadMailReason::AddressInvalid)->createOne(), '送らなかった（共有アドレスの形が違います）', '通知のメールを送りません。'],
 ]);
+
+test('狭い画面で登録すると、受付の画面に受付のメールのことが出て、詳細に2通の結果が並び、上限の理由も読めて、横にはみ出さない', function () {
+    RegistrationForm::config(['notification_address' => 'leads@example.com']);
+    MailConfig::use('array', environment: 'testing', url: 'https://tulpa.example.com');
+
+    // フォームはファイルを含む形で送るので、Pest のサーバに本文を読ませる
+    BrowserUploads::accept();
+    $page = visit('/engineer-registration');
+    $page->resize(375, 800);
+    BrowserActions::enter($page, ['name' => '山田 花子', 'email' => 'hanako@example.com', 'skills' => 'PHP']);
+    $page->check('consent');
+    BrowserActions::press($page, 'main button[type=submit]');
+    $page->assertPathIs('/engineer-registration/received')
+        ->assertSee('入力されたメールアドレスへ、受付のメールを送ります。届かないことがありますが、登録は済んでいます。')
+        ->assertScript('document.documentElement.scrollWidth <= innerWidth');
+    PageSmoke::assertClean($page);
+    Readability::assertClean($page);
+
+    assertDatabaseCount('engineer_lead_mails', 2);
+    $lead = EngineerLead::query()->sole();
+    actingAs(User::factory()->agent()->createOne(['name' => '佐藤']));
+    expect(RegistrationMails::shown($lead))->toBe(['受付完了メール' => '送った', '新規登録の通知' => '送った']);
+    $url = route('agent.engineers.leads.show', $lead, absolute: false);
+    $detail = visit($url);
+    $detail->resize(375, 800)->assertSee('受付完了メール')->assertSee('新規登録の通知');
+
+    EngineerLeadMail::query()->where('type', 'registration_acknowledgement')->update(['result' => 'skipped', 'reason' => 'limit_reached']);
+    $limited = visit($url);
+    $limited->resize(375, 800)->assertSee('送らなかった（同じメールアドレスへ送る上限（24時間に2通）に達しています）')->assertScript('document.documentElement.scrollWidth <= innerWidth');
+    PageSmoke::assertClean($limited);
+    Readability::assertClean($limited);
+});

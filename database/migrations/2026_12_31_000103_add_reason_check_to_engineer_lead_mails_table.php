@@ -11,7 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        DB::statement("ALTER TABLE engineer_lead_mails ADD CONSTRAINT engineer_lead_mails_reason_check CHECK (CAST(reason AS BINARY) IN ('refused', 'undelivered', 'unencrypted', 'error', 'address_missing', 'address_invalid', 'mail_unsendable'))");
+        DB::statement("ALTER TABLE engineer_lead_mails ADD CONSTRAINT engineer_lead_mails_reason_check CHECK (CAST(reason AS BINARY) IN ('refused', 'undelivered', 'unencrypted', 'error', 'address_missing', 'address_invalid', 'mail_unsendable', 'limit_reached', 'uncounted'))");
     }
 
     /**
