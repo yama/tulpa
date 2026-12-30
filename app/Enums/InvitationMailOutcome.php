@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Enums;
+
+/**
+ * 登録リンクのメールを送った結果（ExecPlan 035 U1。access-control-and-roles.md「6.17」）。送れなかったものは MailFailureKind の種類ごとに分ける。
+ * 送信サーバーの応答の文と宛先は持たない
+ */
+enum InvitationMailOutcome
+{
+    // 送信サーバーが受け取った（届いたかは分からない）
+    case Sent;
+    // 送ろうとして、送れなかった
+    case Refused;
+    case Undelivered;
+    case Unencrypted;
+    case Error;
+    // 送ろうとしなかった: 送れない設定（MailSettings）、同じメールアドレスへの上限、回数を数えられない
+    case Unsendable;
+    case LimitReached;
+    case Uncountable;
+
+    public static function fromFailure(MailFailureKind $kind): self
+    {
+        return match ($kind) {
+            MailFailureKind::Refused => self::Refused,
+            MailFailureKind::Undelivered => self::Undelivered,
+            MailFailureKind::Unencrypted => self::Unencrypted,
+            MailFailureKind::Error => self::Error,
+        };
+    }
+
+    /**
+     * 画面に出す、起きたこと
+     */
+    public function summary(): string
+    {
+        return match ($this) {
+            self::Sent => '登録リンクのメールを、本人へ送りました。',
+            self::Refused, self::Undelivered, self::Unencrypted, self::Error => '登録リンクのメールを送れませんでした。',
+            self::Unsendable, self::LimitReached, self::Uncountable => '登録リンクのメールは送っていません。',
+        };
+    }
+
+    /**
+     * 画面に出す、送れなかったか送らなかった理由。送ったなら null
+     */
+    public function reason(): ?string
+    {
+        return match ($this) {
+            self::Sent => null,
+            self::Refused => '送信サーバーが断りました（メールアドレスが無い、認証が通らないなど）。',
+            self::Undelivered => '送信サーバーへ渡せませんでした（つながらない、応答が無いなど）。',
+            self::Unencrypted => '送信サーバーと、暗号化した通信を始められませんでした。',
+            self::Error => 'メールを作れませんでした（メールアドレスの形が合わないなど）。',
+            self::Unsendable => 'メールを送れない設定です。',
+            self::LimitReached => '同じメールアドレスへ送れるのは、1時間に5通までです。',
+            self::Uncountable => '送った回数を数えられませんでした（上限を超えて送らないよう、止めました）。',
+        };
+    }
+}

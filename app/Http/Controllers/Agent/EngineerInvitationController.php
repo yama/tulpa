@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Agent;
 use App\Actions\CancelInvitation;
 use App\Actions\InvitationRules;
 use App\Actions\InviteEngineer;
+use App\Actions\SendInvitationMail;
 use App\Enums\InvitationType;
 use App\Exceptions\EngineerLeadExistsException;
 use App\Http\Controllers\Controller;
@@ -14,6 +15,7 @@ use App\Http\Requests\InviteEngineerRequest;
 use App\Models\EngineerLead;
 use App\Models\Invitation;
 use App\Services\LinkIssuance;
+use App\Services\MailSettings;
 use App\View\OldInputScreen;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -44,23 +46,23 @@ final class EngineerInvitationController extends Controller
     /** 招待が残っていても、取り消されていても、登録が済んでいても合う文にする */
     public const RESENT = 'この送信は既に受け付けたか、画面が古くなっているので、招待は作っていません。前に作った登録リンクが要るときは、エンジニアの一覧の「招待中」を確かめてください。もう一度招待するなら、入力し直してください。';
 
-    public function create(Request $request, LinkIssuance $links): Response
+    public function create(Request $request, LinkIssuance $links, MailSettings $mail): Response
     {
         Gate::authorize('create', [Invitation::class, InvitationType::Engineer]);
         OldInputScreen::keepOnlyFor($request, route('agent.engineers.invitations.create'));
 
-        return self::invitationForm($request, $links, 'agent.engineers.invitations.create', [
+        return self::invitationForm($request, $links, $mail, 'agent.engineers.invitations.create', [
             // 直前の送信を、同じメールアドレスの見込みがいて断ったときの、その見込み
             'leads' => EngineerLead::query()->whereKey($request->session()->get(self::LEAD_IDS, []))->orderBy('id')->get(['id', 'name', 'created_at']),
         ]);
     }
 
-    public function store(InviteEngineerRequest $request, InviteEngineer $invite): Response|RedirectResponse
+    public function store(InviteEngineerRequest $request, InviteEngineer $invite, SendInvitationMail $mail): Response|RedirectResponse
     {
         $form = route('agent.engineers.invitations.create');
 
         try {
-            return self::issueInvitation($request, $form, fn () => redirect($form)->withErrors([self::RESENT_ERROR => self::RESENT]), $invite->handle(...));
+            return self::issueInvitation($request, $mail, $form, fn () => redirect($form)->withErrors([self::RESENT_ERROR => self::RESENT]), $invite->handle(...));
         } catch (EngineerLeadExistsException $exception) {
             return redirect($form)->withInput($request->safe(['name', 'email']))
                 ->withErrors([self::LEAD_ERROR => $exception->getMessage()])->with(self::LEAD_IDS, $exception->leadIds);

@@ -3,8 +3,8 @@
 --}}
 <x-layouts::app title="エンジニアの招待">
     <x-page heading="エンジニアの招待">
-        <x-invitation-form :action="route('agent.engineers.invitations.store')" :$linkRefusal :$formKey>
-            <p>本人が登録に使う、登録リンクを作ります。リンクは次の画面に出るので、普段の連絡手段で本人に送ってください。</p>
+        <x-invitation-form :action="route('agent.engineers.invitations.store')" :$linkRefusal :$mailRefusals :$formKey>
+            <p>本人が登録に使う、登録リンクを作ります。</p>
             <x-form-error :name="\App\Http\Controllers\Agent\EngineerInvitationController::RESENT_ERROR" />
             <x-form-error :name="\App\Http\Controllers\Agent\EngineerInvitationController::LEAD_ERROR" />
             @foreach ($leads as $lead)
