@@ -6,8 +6,10 @@ use App\Actions\SaveSkillSheet;
 use App\Exceptions\StaleSkillSheetException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SkillSheetRequest;
+use App\Models\EngineerLead;
 use App\Models\SkillSheet;
 use App\Models\User;
+use App\Services\OwnEngineerLead;
 use App\View\Notice;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -22,6 +24,7 @@ use LogicException;
  * - どのスキルシートかは、送られた値でなくログインしている人から決める。Engineer の無いエンジニアのロールのユーザーは、見られるが登録・編集できない
  * - 別の画面の変更が先に入っていて拒否したら、登録からでも編集の画面へ送り、今の内容と、入力した文の入った入力欄を並べる。
  *   拒否された画面を読み込み直すと、入力した文の無い、ふつうの編集の画面になる（ほかの入力の誤りの画面と同じ）
+ * - 登録フォームで送った内容も読める（ExecPlan 034 U1）。どの登録かは、ログインしている人から決める（OwnEngineerLead）
  */
 final class ProfileController extends Controller
 {
@@ -30,7 +33,7 @@ final class ProfileController extends Controller
 
     public function show(#[CurrentUser] User $user): View
     {
-        return view('engineer.profile.show', ['skillSheet' => self::skillSheet($user)]);
+        return view('engineer.profile.show', ['skillSheet' => self::skillSheet($user), 'submitted' => self::submitted($user)]);
     }
 
     /**
@@ -138,5 +141,19 @@ final class ProfileController extends Controller
         }
 
         return $skillSheet;
+    }
+
+    /**
+     * ログインしているエンジニアが登録フォームで送った内容（自分の登録が無ければ null）
+     */
+    private static function submitted(User $user): ?EngineerLead
+    {
+        $lead = OwnEngineerLead::find($user);
+
+        if ($lead !== null) {
+            Gate::authorize('viewSubmitted', $lead);
+        }
+
+        return $lead;
     }
 }
