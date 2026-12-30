@@ -605,7 +605,8 @@ elif case.startswith("diff-"):
                 files[-1].update(status="renamed", previous_filename=names[0])
     # その後ろの語は、ほかの条件の欠け（チェックの失敗・未解決のスレッド・古い head の合格）
     _, strength, *broken = case.split("-")
-    line = {"important": "強度: 重要", "standard": "強度: 標準", "strict": "強度: 厳格", "none": "範囲の説明だけ"}[strength]
+    line = {"important": "強度: 重要", "standard": "強度: 標準", "strict": "強度: 厳格", "none": "範囲の説明だけ",
+            "unknown": "強度: 不明", "empty": "強度:"}[strength]
     comments[1]["body"] = judge("合格", "1" * 40 if broken == ["old"] else head, line)
     if broken == ["failed"]: pr["statusCheckRollup"][0]["conclusion"] = "FAILURE"
     elif broken == ["thread"]: threads["first"]["nodes"].append({"isResolved": False})
@@ -621,6 +622,7 @@ elif case == "pass-trailing-later":
 elif case == "rollup-null-item": pr["statusCheckRollup"].append(None)
 elif case == "threads-nodes-null": threads["first"]["nodes"] = None
 elif case == "strength-strict": comments[1]["body"] = judge("合格", head, "強度: 厳格")
+elif case == "strength-unknown": comments[1]["body"] = judge("合格", head, "強度: 不明")
 elif case == "strength-missing": comments[1]["body"] = judge("合格", head, "範囲の説明だけ")
 elif case in ("ref-fail", "ref-other", "post-fail"): open(os.path.join(out, case), "w").close()
 elif case not in ("ok", "strict-branch", "times-repo-null"):
@@ -1223,6 +1225,53 @@ for s in 重要 厳格; do
   human_case "$s: 同じ PR で、分岐の後に main で計画が了承し直された" diff-important "$sha" "$br" "$want"
   g revert --no-edit HEAD >/dev/null; g push -q origin main
 done
+
+echo "== PoC の自走: origin/main に .agents/poc-self-run.md がある間だけ、強度・了承・認証のパスで人を待たない"
+POC=.agents/poc-self-run.md BY_AI="AI が PoC の自走で了承した ExecPlan に結び付く"
+AI_STRICT=$(gplan 厳格 todo "2026-12-30 AI（PoCの自走）") AI_IMP=$(gplan 重要 todo "2026-12-30 AI（PoCの自走）")
+plan_stop "自分で $POC を足す PR" "守りのパスを変える（$POC）" "$POC=x"
+plan_stop "自走でない間の、AI が了承した厳格の計画" "$BY_AI" "$NEW=$AI_STRICT"
+plan_stop "自走でない間の、AI が了承した重要の計画" "$BY_AI" "$NEW=$AI_IMP"
+plan_stop "自走でない間の、認証のパス" "守りのパスを変える（app/Http/Middleware/X.php）" app/Http/Middleware/X.php=x
+g checkout -q main; mkdir -p "$repo/.agents"; echo on >"$repo/$POC"; g add "$POC"; g commit -qm "poc on"; g push -q origin main
+run imp-strict "$SHA_IMP_STRICT" plan/004-strict 5;  expect_merge "自走: 厳格の ExecPlan の実装" "$SHA_IMP_STRICT"
+if grep -qF "注: PoC の自走（$POC）: 人の指示を待たない理由（レビュー強度が厳格の ExecPlan に結び付く" <<<"$out"; then ok "自走: 外した理由を表示する"; else ng "自走で外した理由の表示が無い" "$out"; fi
+run strict-relax "$SHA_RELAX" feature/relax 5;       expect_merge "自走: 強度を変える" "$SHA_RELAX"
+run strength-strict "$SHA_X" feature/x 5;            expect_merge "自走: ExecPlan の無い、合格コメントが厳格の PR" "$SHA_X"
+run strength-important "$SHA_X" feature/x 5;         expect_merge "自走: ExecPlan の無い、合格コメントが重要の PR" "$SHA_X"
+human_case "自走でも、着手後の ExecPlan の Excluded のファイル" imp-out "$SHA_IMP_OUT" plan/004-out "head の Scope の外か Excluded のファイルを変えている（docs/a.md）"
+human_case "自走でも、着手後の ExecPlan の Scope の外のファイル" imp-lang "$SHA_IMP_LANG" plan/004-lang "head の Scope の外か Excluded のファイルを変えている（lang/ja.php）"
+human_case "自走でも、main で人の判断を待つ ExecPlan" imp-waitbase "$SHA_IMP_WAITBASE" plan/021-w "人の判断を待っている"
+run imp-donebase "$SHA_IMP_DONEBASE" plan/017-d 5;   expect_merge "自走: 終わった ExecPlan に結び付く PR" "$SHA_IMP_DONEBASE"
+plan_ok "自走: AI が了承した厳格の計画" "$NEW=$AI_STRICT" "$DOC=$DESIGN"
+plan_ok "自走: AI が了承した重要の計画" "$NEW=$AI_IMP"
+plan_ok "自走: 認証・ロールのパス" app/Http/Middleware/X.php=x bootstrap/app.php=x config/auth.php=x app/Enums/UserRole.php=x tests/Feature/UserRoleTest.php=x
+plan_stop "自走でも、着手前の厳格の計画に実装を混ぜる" "の外の変更を混ぜている（app/x.php）" "$NEW=$AI_STRICT" app/x.php=x
+plan_stop "自走でも、着手前の重要の計画に範囲の外の変更を混ぜる" "の外の変更を混ぜている（lang/ja.php）" "$NEW=$AI_IMP" lang/ja.php=x
+plan_stop "自走でも、厳格の計画を消す" "ExecPlan を head から消している（$P43）" "-$P43"
+plan_stop "自走でも、重要の計画を消す" "ExecPlan を head から消している（$P42）" "-$P42"
+plan_stop "自走でも、$POC を消す PR" "守りのパスを変える（$POC）" "-$POC"
+for path in scripts/verify.sh scripts/merge-pr.sh .claude/hooks/x.sh .claude/settings.json .github/workflows/x.yml .agents/knowledge/agent-authority.md .agents/PLANS.md docs/requirements.md; do
+  plan_stop "自走でも、認証のパスと一緒に $path を変える PR" "守りのパスを変える（$path）" app/Http/Middleware/X.php=x "$path=x"
+done
+human_case "自走でも、合格コメントに強度: の行が無い" strength-missing "$SHA_X" feature/x "合格コメントに「強度:」の行が無い"
+human_case "自走でも、読めない ExecPlan" imp-unit-drop "$SHA_IMP_UNIT_DROP" plan/004-unit-drop "plans.py で読めない"
+human_case "自走でも、合格コメントの強度が不明" strength-unknown "$SHA_X" feature/x "標準・重要・厳格のどれでもない"
+for change in "$NEW=$AI_STRICT" "$NEW=$AI_IMP" "$PL/plan-044-imp-paused.md=$(gplan 重要 in_progress "$OK_DATE")"; do
+  plan_pr "$change"
+  human_case "自走でも、計画に結び付く PR の合格コメントの強度が不明（${change%%=*}）" diff-unknown "$SHA" "$BR" "標準・重要・厳格のどれでもない"
+  human_case "自走でも、計画に結び付く PR の合格コメントの強度が空（${change%%=*}）" diff-empty "$SHA" "$BR" "標準・重要・厳格のどれでもない"
+done
+plan_pr "$NEW=$AI_STRICT"
+run diff-important-failed "$SHA" "$BR" 5;            expect_stop "自走でも、チェックの失敗" "成功していないチェック"
+run diff-important-thread "$SHA" "$BR" 5;            expect_stop "自走でも、未解決のスレッド" "スレッド"
+run diff-important-old "$SHA" "$BR" 5;               expect_stop "自走でも、古い head の合格" "独立レビュー"
+g checkout -q main; g rm -q "$POC"; printf '%s\n' "$AI_STRICT" >"$repo/$NEW"; g add -A; g commit -qm "poc off"; g push -q origin main
+plan_ok "自走の後、AI が了承した計画を人が了承し直す" "$NEW=$(gplan 厳格 todo "$NEW_DATE")"
+plan_stop "自走の後、AI が了承した計画のまま実装する" "$BY_AI" "$NEW=$(gplan 厳格 done "2026-12-30 AI（PoCの自走）")"
+plan_stop "自走の後、main で AI が了承した計画を、head で了承者だけ人に書き換えて実装する" "$BY_AI" "$NEW=$(gplan 厳格 done "$NEW_DATE")"
+g rm -q "$NEW"; g commit -qm "計画を戻す"; g push -q origin main
+run strict-branch "$SHA_PLAN" plan/032-strict 5;     expect_stop "$POC を消せば、厳格は人の指示が要る形に戻る" "レビュー強度が厳格の ExecPlan に結び付く"
 
 echo "== origin/main の plans.py が読めなければ、厳格も重要も人のマージ"
 for broken in missing no-view syntax exit late-error; do
