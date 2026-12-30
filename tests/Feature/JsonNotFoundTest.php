@@ -43,7 +43,7 @@ const JSON_NOT_FOUND_MISSING = ['invitation' => '00000000-0000-4000-8000-0000000
 const JSON_NOT_FOUND_BODY = "{\n    \"message\": \"Not Found\"\n}";
 
 /**
- * もう無い招待を、404 でなく理由を付けて送る先（ExecPlan 023 U2、024 U2）。招待の uuid を受けるルートを全部並べる。
+ * もう無い招待を、404 でなく理由を付けて送る先（ExecPlan 023 U2、024 U2、030 U2）。招待の uuid を受けるルートを全部並べる。
  * 担当者の招待のルートは、担当者がいるときの行き先（いなければ 404）
  */
 const JSON_NOT_FOUND_REDIRECTS = [
@@ -53,6 +53,9 @@ const JSON_NOT_FOUND_REDIRECTS = [
     'GET|HEAD /agent/engineers/invitations/{invitation}/reissue' => 'agent.engineers.index',
     'POST /agent/engineers/invitations/{invitation}/reissue' => 'agent.engineers.index',
     'DELETE /agent/engineers/invitations/{invitation}' => 'agent.engineers.index',
+    'GET|HEAD /owner/agents/invitations/{invitation}/reissue' => 'owner.agents.index',
+    'POST /owner/agents/invitations/{invitation}/reissue' => 'owner.agents.index',
+    'DELETE /owner/agents/invitations/{invitation}' => 'owner.agents.index',
 ];
 
 /**
@@ -107,9 +110,9 @@ function answered(TestResponse $response): array
 /**
  * 回すときの登場人物と、番号のあるもの。
  * hidden は、そのロールの人が開いてよくない番号の組（ルートの { } の名前 => 番号）。visible は、エージェントとオーナーが開いてよい番号
- * （招待はエンジニアのもの。担当者のルートへは visibleTo() が担当者の招待を入れる）。wrongInvitations は、その担当者のルートに合わない招待
+ * （招待はエンジニアのもの。担当者のルートへは visibleTo() が担当者の招待を、オーナーだけのルートへはエージェントの招待を入れる）。wrongInvitations は、その担当者のルートに合わない招待
  *
- * @return array{users: array<string, User>, hidden: array<string, list<array<string, int|string>>>, visible: array<string, int|string>, contactInvitation: string, wrongInvitations: array<string, string>}
+ * @return array{users: array<string, User>, hidden: array<string, list<array<string, int|string>>>, visible: array<string, int|string>, contactInvitation: string, agentInvitation: string, wrongInvitations: array<string, string>}
  */
 function numberedData(): array
 {
@@ -142,6 +145,7 @@ function numberedData(): array
     $invited = ClientContact::factory()->createOne();
     $contactInvitation = fn (ClientContact $contact): string => Invitation::factory()->forContact($contact)->createOne()->uuid;
     $engineerInvitation = Invitation::factory()->createOne()->uuid;
+    $agentInvitation = Invitation::factory()->forAgent()->createOne()->uuid;
     // 面談メモの本文は、書いた人とオーナーが消せる
     $lead = EngineerLead::factory()->createOne();
     $note = InterviewNote::factory()->for($lead)->for($users[UserRole::Agent->value], 'author')->createOne();
@@ -166,10 +170,12 @@ function numberedData(): array
             'invitation' => $engineerInvitation,
         ],
         'contactInvitation' => $contactInvitation($invited),
+        'agentInvitation' => $agentInvitation,
         'wrongInvitations' => [
             '同じ会社の別の担当者' => $contactInvitation(ClientContact::factory()->createOne(['client_id' => $invited->client_id])),
             '別の会社の担当者' => $contactInvitation(ClientContact::factory()->createOne()),
             'エンジニア' => $engineerInvitation,
+            'エージェント' => $agentInvitation,
         ],
     ];
 }
@@ -177,12 +183,24 @@ function numberedData(): array
 /**
  * このルートで、エージェントとオーナーが開いてよい番号
  *
- * @param  array{visible: array<string, int|string>, contactInvitation: string, ...}  $data
+ * @param  array{visible: array<string, int|string>, contactInvitation: string, agentInvitation: string, ...}  $data
  * @return array<string, int|string>
  */
 function visibleTo(string $key, array $data): array
 {
-    return str_contains($key, '{clientContact}') ? [...$data['visible'], 'invitation' => $data['contactInvitation']] : $data['visible'];
+    return match (true) {
+        str_contains($key, '{clientContact}') => [...$data['visible'], 'invitation' => $data['contactInvitation']],
+        str_contains($key, ' /owner/') => [...$data['visible'], 'invitation' => $data['agentInvitation']],
+        default => $data['visible'],
+    };
+}
+
+/**
+ * エージェントとオーナーのルートか（オーナーだけのルートを含む）
+ */
+function isForAgency(string $key): bool
+{
+    return preg_match('# /(agent|owner)/#', $key) === 1;
 }
 
 /**
@@ -209,7 +227,7 @@ test('番号を受けるどのルートでも、無い番号と、開いてよ�
             if ([$missing[0], $missing[1]] !== [404, JSON_NOT_FOUND_BODY]) {
                 $differences[] = "{$role->value} {$key} 無い番号: {$missing[0]} {$missing[1]}";
             }
-            if (str_contains($key, ' /agent/') && ! hidesFromAgency($key)) {
+            if (isForAgency($key) && ! hidesFromAgency($key)) {
                 continue;
             }
             foreach ($data['hidden'][$role->value] as $values) {
@@ -227,7 +245,7 @@ test('番号を受けるどのルートでも、無い番号と、開いてよ�
     }
 
     // 開いてよくない番号のありうるルートを、1つも飛ばさずに比べた
-    $comparable = array_values(array_filter(array_keys(numberedRoutes()), fn (string $key): bool => ! str_contains($key, ' /agent/') || hidesFromAgency($key)));
+    $comparable = array_values(array_filter(array_keys(numberedRoutes()), fn (string $key): bool => ! isForAgency($key) || hidesFromAgency($key)));
     expect($differences)->toBe([])
         ->and($comparable)->not->toBeEmpty()
         ->and(array_keys($compared))->toBe($comparable);
@@ -240,7 +258,7 @@ test('もう無い招待は、JSON を求めても、ルートごとの一覧か
     expect(array_keys(JSON_NOT_FOUND_REDIRECTS))->toEqualCanonicalizing($withInvitation);
 
     foreach (JSON_NOT_FOUND_REDIRECTS as $key => $route) {
-        foreach ([UserRole::Agent, UserRole::Owner] as $role) {
+        foreach (numberedRoutes()[$key]->roles as $role) {
             askJson($data['users'][$role->value], $key, [...$data['visible'], 'invitation' => JSON_NOT_FOUND_MISSING['invitation']])
                 ->assertRedirect(route($route, $route === 'agent.clients.show' ? $clientId : []));
         }
@@ -254,10 +272,14 @@ test('別の担当者の招待・別の種類の招待を渡した再発行と�
     $keys = array_filter(array_keys(JSON_NOT_FOUND_REDIRECTS), fn (string $key): bool => ! str_starts_with($key, 'GET|HEAD '));
 
     foreach ($keys as $key) {
-        $wrong = str_contains($key, '{clientContact}') ? $data['wrongInvitations'] : ['担当者' => $data['contactInvitation']];
-        foreach ([UserRole::Agent, UserRole::Owner] as $role) {
+        $wrong = match (true) {
+            str_contains($key, '{clientContact}') => $data['wrongInvitations'],
+            str_contains($key, ' /owner/') => ['担当者' => $data['contactInvitation'], 'エンジニア' => $data['visible']['invitation']],
+            default => ['担当者' => $data['contactInvitation'], 'エージェント' => $data['agentInvitation']],
+        };
+        foreach (numberedRoutes()[$key]->roles as $role) {
             $user = $data['users'][$role->value];
-            // エンジニアの招待のルートは、無い番号が 404 にならないので、ほかのルートの 404 と比べる
+            // エンジニアとエージェントの招待のルートは、無い番号が 404 にならないので、ほかのルートの 404 と比べる
             $missing = answered(askJson($user, str_contains($key, '{clientContact}') ? $key : 'GET|HEAD /agent/clients/{client}'));
             foreach ($wrong as $whose => $uuid) {
                 $answered = answered(askJson($user, $key, [...$data['visible'], 'invitation' => $uuid]));
@@ -269,7 +291,7 @@ test('別の担当者の招待・別の種類の招待を渡した再発行と�
     }
 
     expect($differences)->toBe([])
-        ->and($keys)->toHaveCount(4)
+        ->and($keys)->toHaveCount(6)
         ->and(DB::table('invitations')->orderBy('id')->get()->toJson())->toBe($before);
 });
 
@@ -301,7 +323,7 @@ test('番号を受けるエージェント用のほかのルートは、どの�
 
     foreach (numberedRoutes() as $key => $access) {
         foreach ($access->roles as $role) {
-            if (! str_contains($key, ' /agent/') || hidesFromAgency($key)) {
+            if (! isForAgency($key) || hidesFromAgency($key)) {
                 continue;
             }
             // 送信で消えたり変わったりしたものを、次のルートへ持ち越さない
