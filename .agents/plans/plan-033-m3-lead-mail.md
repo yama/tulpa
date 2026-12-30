@@ -3,7 +3,7 @@
 Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `.env.example`・`app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/EngineerRegistrationController.php`・`app/Http/Controllers/EngineerRegistrationReceivedController.php`・`app/Http/Requests/`・`app/Mail/`・`app/Models/EngineerLead.php`・`app/Models/EngineerLeadMail.php`・`app/Notifications/`・`app/Services/`・`app/View/`・`config/engineer_registration.php`・`database/factories/`・`database/migrations/`・`database/seeders/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
-Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeliverPasswordResetMail.php`・`app/Actions/InviteEngineer.php`・`app/Actions/PasswordResetRules.php`・`app/Actions/RegisterInvitedEngineer.php`・`app/Actions/SendPasswordChangedNotice.php`・`app/Actions/SendPasswordResetMail.php`・`app/Enums/MailFailureKind.php`・`app/Enums/UserRole.php`・`app/Exceptions/MailSendFailedException.php`・`app/Exceptions/OutboundMailBlockedException.php`・`app/Http/Requests/LoginRequest.php`・`app/Policies/`・`app/Services/LinkIssuance.php`・`app/Services/MailFailureLogger.php`・`app/Services/MailSecrets.php`・`app/Services/MailSettings.php`・`app/Services/OutboundMailManager.php`・`config/mail.php`・`resources/views/auth/`・`resources/views/client/`・`resources/views/engineer/`・`tests/Feature/UserRoleTest.php`
+Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeliverPasswordResetMail.php`・`app/Actions/InviteEngineer.php`・`app/Actions/PasswordResetRules.php`・`app/Actions/RegisterInvitedEngineer.php`・`app/Actions/SendPasswordChangedNotice.php`・`app/Actions/SendPasswordResetMail.php`・`app/Enums/MailFailureKind.php`・`app/Enums/UserRole.php`・`app/Exceptions/MailSendFailedException.php`・`app/Exceptions/OutboundMailBlockedException.php`・`app/Http/Requests/LoginRequest.php`・`app/Policies/`・`app/Services/LinkIssuance.php`・`app/Services/MailFailureLogger.php`・`app/Services/MailSecrets.php`・`app/Services/MailSettings.php`・`app/Services/OutboundMailManager.php`・`app/Services/SmtpEncryption.php`・`config/mail.php`・`resources/views/auth/`・`resources/views/client/`・`resources/views/engineer/`・`tests/Feature/UserRoleTest.php`
 レビュー強度: 重要 — 未ログインの人の操作で外へメールを送り、見込みエンジニアの個人情報に送信の記録を足し、設計書どおりに送り直しのルートを足すため（`.agents/PLANS.md`「レビュー強度」の重要の 1・3・5）。厳格の項目には触れない（理由は `Decision Log`）
 Milestone: M3
 Depends On: 026, 028, 029
@@ -104,7 +104,7 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 
 ## Progress
 
-- [ ] U1: 登録があると、共有アドレスに通知が届き、その結果を見込みの詳細で見られる
+- [x] U1: （2026-12-31 06:44 JST）登録があると、共有アドレスに通知が届き、その結果を見込みの詳細で見られる。検証: 029d0fa で全19スイートが通過。MariaDB 10.6 と CI と同じ PHP の値での pest の全件は、U2 で `main` を取り込んだ版でまとめて流す。レビュー: 独立レビューで合格（修正必須0。推奨は U2 の最初の取り込みで直す）
 - [ ] U2: 登録した人に、受付完了メールが届く。同じメールアドレスへは、続けて何通も送らない
 - [ ] U3: 送れなかったことにダッシュボードで気づき、受付完了メールを送り直せる
 - [ ] U4: 導入者が手順を読んで受付を始められ、登録から通知・送り直しまでを、狭い画面のブラウザで通す
@@ -113,6 +113,8 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 
 - Observation: ログインの処理は、ログインの後に元の画面へ戻さず、いつもロールの入口へ送る。通知のリンクを未ログインで開いた人は、ログインの後にダッシュボードに着く。
   Evidence: 計画の作成時に、`app/Http/Controllers/Auth/LoginController.php` と `bootstrap/` に `intended` が無いことを見た。
+- Observation: 計画が求める追加（見出し「登録のメール」と、記録を消す順）で、並びを完全一致で見る前からのテスト2件が落ちた。計画の一覧に無かった。
+  Evidence: `EngineerLeadContactTest` と `EngineerLeadFileTest`。並びに1項目ずつ足した（029d0fa）。確かめる強さは変わらない。
 
 ## Decision Log
 
@@ -157,6 +159,9 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 - Decision: 並行する計画の今の状態。026・030・031・032 は `main` にある。034 と 037 は実装中、035・036 は未着手。
   Rationale: `Interfaces and Dependencies` の「着手中」は、この行で読み替える。
   Date/Author: 2026-12-31 AI
+- Decision: `Excluded` に `app/Services/SmtpEncryption.php` を足して、AI が再了承する（PoC の自走。U2 の独立レビューの合格を条件とする）。U2 に、暗号化を始められないときの理由と、詳細に出す種類を絞る条件を足す。
+  Rationale: 着手の後に `main` へ入った PR #105 の守りのファイルで、この計画が変える必要は無い。条件の2つは、#105 で増えた失敗の種類と、ExecPlan 038 からの頼みを受ける。弱さ: 守りの側に不具合が見つかると、この計画では直せず、止まって別の PR にする。覆すと変わるもの: この1ファイルに触れるかだけ。
+  Date/Author: 2026-12-31 AI（U1 の独立レビューの指摘への対応）
 
 ## Outcomes & Retrospective
 
@@ -231,6 +236,8 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 - [U2] 送れない設定では、受付の画面に、今までどおり「受付のメールは届きません」と問い合わせ先が出る。共有アドレスだけが無いときは、受付完了メールは届く
 - [U2] 受付の画面を、送信せずに直接開いたときと読み込み直したときの動きは、028 のまま
 - [U2] 断られた登録（入力の誤り・件数の上限・保存の失敗など）は、同じメールアドレスの受付完了メールの回数に数えない
+- [U2] 本番で、送信サーバーが暗号化を始められないときは、2種類のメールとも「送れなかった」になり、詳細の理由が「ほかの理由」でなく、暗号化を始められないことだと分かる
+- [U2] 詳細の「登録のメール」に出るのは、登録の2種類（新規登録の通知・受付完了）の記録だけ。後の計画が同じ表に別の種類を足しても、ここに混ざらない
 - [U3] 正常系の通し: 受付完了メールの送信に失敗した見込みがあるとき、佐藤のダッシュボードの「初回連絡が未実施の登録者」の「山田 花子」の行に、受付のメールを送れなかったことが出る。送信先を直してから、詳細で「受付完了メールを送り直す」を押すと、`hanako@example.com` に1通届き、詳細に、佐藤が送った日時と「送った」が、前の「送れなかった」と並んで新しい順に出る。ダッシュボードの行の表示は消える
 - [U3] 受付完了メールが「送れたか分からない」（10分たった「送信前」）の人も、「送れなかった」人と同じに、ダッシュボードの行に出る。10分以内の「送信前」は出ない
 - [U3] 上の権限の表の「送り直す」のとおりに応答する。`EngineerPolicyTest` の期待は変わらない。担当者でない鈴木と、高橋も送り直せる
