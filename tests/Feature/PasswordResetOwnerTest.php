@@ -424,17 +424,21 @@ test('https:// の本番なら、メールを送れない設定でも出せる�
     '送信元が見本' => ['smtp', 'hello@example.com', false],
 ]);
 
-test('ハッシュの設定が合わなければ、ボタンの代わりに理由が出て、直接送っても何も作られない', function () {
+test('ハッシュの設定が合わなければ、ボタンの代わりに理由が出て、直接送っても何も作られない', function (array $config, string $name, string $message) {
     $hanako = resetListHanako();
     $owner = resetListOwner();
     $rows = resetListRows();
-    config(['hashing.bcrypt.rounds' => 'x']);
+    /** @var array<string, string> $config */
+    config($config);
 
-    resetListGet($owner)->assertOk()->assertSee('BCRYPT_ROUNDS')->assertDontSee(RESET_LIST_BUTTON, false);
+    resetListGet($owner)->assertOk()->assertSee($name)->assertSee('role="alert" class="alert alert-error">'.$message.'</p>', false)->assertDontSee(RESET_LIST_BUTTON, false);
     resetListPost($owner, resetListPath($hanako), ['version' => ''])->assertRedirect(RESET_LIST);
 
     expect(resetListRows())->toBe($rows);
-});
+})->with([
+    '方式が bcrypt でない' => [['hashing.driver' => 'argon2id'], 'HASH_DRIVER', 'ハッシュの方式が bcrypt でないので、リンクを出せません。Tulpa を導入した人が、.env の HASH_DRIVER を bcrypt に直すと、出せるようになります。'],
+    '重さが数でない' => [['hashing.bcrypt.rounds' => 'x'], 'BCRYPT_ROUNDS', 'ハッシュの重さが数でないので、リンクを出せません。Tulpa を導入した人が、.env の BCRYPT_ROUNDS を数に直すと、出せるようになります。'],
+]);
 
 // ---- together with the mail
 

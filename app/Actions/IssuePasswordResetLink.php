@@ -73,7 +73,7 @@ final class IssuePasswordResetLink
      */
     public function screenRefusal(): ?string
     {
-        return $this->links->localhostRefusal() ?? $this->links->refusal() ?? PasswordResetRules::refusal();
+        return $this->links->localhostRefusal() ?? $this->links->refusal() ?? PasswordResetRules::screenRefusal();
     }
 
     /**

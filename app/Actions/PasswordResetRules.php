@@ -34,18 +34,41 @@ final class PasswordResetRules
     private const MAIL_INTERVAL_SECONDS = 60;
 
     /**
-     * 今の設定では再設定を使えない理由と直し方。使えるなら null。照合の重さをそろえられるのは bcrypt だけ
+     * 今の設定では再設定を使えない理由と直し方。使えるなら null。端末とログに出す
      */
     public static function refusal(): ?string
     {
-        // 登録のある人だけが動く形にせず、誰でも断る
-        if (Hash::getDefaultDriver() !== 'bcrypt') {
-            return 'パスワードの再設定は、ハッシュの方式が bcrypt のときだけ使える。.env の HASH_DRIVER を bcrypt にする';
-        }
+        return match (self::wrongSetting()) {
+            'HASH_DRIVER' => 'パスワードの再設定は、ハッシュの方式が bcrypt のときだけ使える。.env の HASH_DRIVER を bcrypt にする',
+            'BCRYPT_ROUNDS' => 'ハッシュの重さが数でないので、パスワードの再設定を使えない。.env の BCRYPT_ROUNDS を数にする',
+            null => null,
+        };
+    }
 
-        return self::rounds() === null
-            ? 'ハッシュの重さが数でないので、パスワードの再設定を使えない。.env の BCRYPT_ROUNDS を数にする'
-            : null;
+    /**
+     * 同じ理由を、オーナーの画面に出す文にしたもの（LinkIssuance の理由と同じ調子）
+     */
+    public static function screenRefusal(): ?string
+    {
+        return match (self::wrongSetting()) {
+            'HASH_DRIVER' => 'ハッシュの方式が bcrypt でないので、リンクを出せません。Tulpa を導入した人が、.env の HASH_DRIVER を bcrypt に直すと、出せるようになります。',
+            'BCRYPT_ROUNDS' => 'ハッシュの重さが数でないので、リンクを出せません。Tulpa を導入した人が、.env の BCRYPT_ROUNDS を数に直すと、出せるようになります。',
+            null => null,
+        };
+    }
+
+    /**
+     * 再設定を使えなくしている .env の項目。照合の重さをそろえられるのは bcrypt だけなので、ほかの方式では、登録のある人だけが動く形にせず、誰でも断る
+     *
+     * @return 'HASH_DRIVER'|'BCRYPT_ROUNDS'|null
+     */
+    private static function wrongSetting(): ?string
+    {
+        return match (true) {
+            Hash::getDefaultDriver() !== 'bcrypt' => 'HASH_DRIVER',
+            self::rounds() === null => 'BCRYPT_ROUNDS',
+            default => null,
+        };
     }
 
     /**
