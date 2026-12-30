@@ -88,24 +88,6 @@ function assertFileJourneyAction(PendingAwaitablePage $page, string $label, bool
 }
 
 /**
- * 名前が $name のリンク（上から $index 番目）を開くと、開かずに保存する応答で、中身が $content と同じになる。リンクを押しても、画面は移らない
- */
-function assertFileJourneyDownload(PendingAwaitablePage $page, string $name, string $content, int $index = 0): void
-{
-    $quoted = json_encode($name, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-    BrowserMemory::forget();
-    $page->assertScript(<<<JS
-        (async () => {
-            const link = [...document.querySelectorAll('main a')].filter((element) => element.textContent.trim() === {$quoted})[{$index}];
-            const response = await fetch(link.href);
-            const bytes = new Uint8Array(await response.arrayBuffer());
-
-            return [response.status, response.headers.get('Content-Disposition').split(';')[0], btoa(String.fromCharCode(...bytes))];
-        })()
-        JS, [200, 'attachment', base64_encode($content)]);
-}
-
-/**
  * ログインしたままの画面から $url を読むと $status で、ファイルとして渡されず、本文に $hidden（ファイルの名前）が出ない
  */
 function assertFileJourneyRefused(PendingAwaitablePage $page, string $url, int $status, string $hidden): void
@@ -236,7 +218,7 @@ test('[U5] 狭い画面で、エンジニアがファイルと合計で提出し
         ['案件', $project], ['クライアント', $client], ['状態', '提出済み'], ['報告の合計', '160時間30分'], ['現場指定のファイル', $pdfName],
         ['稼働記録の合計', '3時間0分'], ['提出日時', $at('9:00')], $record,
     ], notice: "{$month}の稼働報告を提出しました");
-    assertFileJourneyDownload($engineer, $pdfName, $pdf);
+    BrowserUploads::assertDownload($engineer, $pdfName, $pdf);
 
     // エージェントが、ダッシュボードから開き、ファイルを取り出して差し戻す
     travelTo(CarbonImmutable::today()->setTime(9, 20));
@@ -250,7 +232,7 @@ test('[U5] 狭い画面で、エンジニアがファイルと合計で提出し
     $event = fn (string $label, string $time, string $name, string $total): array => [['操作', $label], ['日時', $at($time)], ['行った人', $name], ['合計', $total]];
     $firstSubmission = [...$event('提出', '9:00', $engineerName, '160時間30分'), ['現場指定のファイル', $pdfName]];
     assertFileJourneyScreen($agent, $agentPath, $heading, [...$summary('提出済み', '160時間30分', $pdfName, $at('9:00')), ...$firstSubmission]);
-    assertFileJourneyDownload($agent, $pdfName, $pdf);
+    BrowserUploads::assertDownload($agent, $pdfName, $pdf);
     // リンクを押しても、保存するだけで画面は移らない
     BrowserActions::press($agent, "main a:text-is(\"{$pdfName}\") >> nth=0");
     assertFileJourneyScreen($agent, $agentPath, $heading);
@@ -282,7 +264,7 @@ test('[U5] 狭い画面で、エンジニアがファイルと合計で提出し
         ['案件', $project], ['クライアント', $client], ['状態', '提出済み'], ['報告の合計', '158時間0分'], ['現場指定のファイル', $xlsxName],
         ['稼働記録の合計', '3時間0分'], ['提出日時', $at('9:40')], $record,
     ], notice: "{$month}の稼働報告を提出しました");
-    assertFileJourneyDownload($engineer, $xlsxName, $xlsx);
+    BrowserUploads::assertDownload($engineer, $xlsxName, $xlsx);
 
     // クライアント担当者が確認する。今のファイルの名前が出て（ExecPlan 025 U1）、稼働記録の合計は出ない
     travelTo(CarbonImmutable::today()->setTime(10, 0));
@@ -312,8 +294,8 @@ test('[U5] 狭い画面で、エンジニアがファイルと合計で提出し
         ...$event('差戻し', '9:20', $agentName, '160時間30分'), ['コメント', '合計とファイルを確かめてください'],
         ...$firstSubmission,
     ]);
-    assertFileJourneyDownload($agent, $xlsxName, $xlsx, 1);
-    assertFileJourneyDownload($agent, $pdfName, $pdf);
+    BrowserUploads::assertDownload($agent, $xlsxName, $xlsx, 1);
+    BrowserUploads::assertDownload($agent, $pdfName, $pdf);
     assertFileJourneyAction($agent, '差し戻す', scrolls: true);
 })->with(['明るい表示' => [false], '暗い表示' => [true]]);
 
@@ -409,7 +391,7 @@ test('[025 U4] 狭い画面で、エンジニアが提出したファイルを�
     $fileItem = fn (string $name): string => "{$name} 月の合計を確かめるためのファイルです。確定するのは、この画面の月の合計です。";
     assertFileJourneyScreen($contact, $clientPath, $heading, $clientItems('確認待ち', '160時間30分', $fileItem($pdfName), $at('9:00')));
     $contact->assertScript('[...document.querySelectorAll("main dd a")].map((link) => new URL(link.href).pathname)', [$downloadPath]);
-    assertFileJourneyDownload($contact, $pdfName, $pdf);
+    BrowserUploads::assertDownload($contact, $pdfName, $pdf);
     // リンクを押しても、保存するだけで画面は移らない
     BrowserActions::press($contact, "main a:text-is(\"{$pdfName}\")");
     assertFileJourneyScreen($contact, $clientPath, $heading);
@@ -463,7 +445,7 @@ test('[025 U4] 狭い画面で、エンジニアが提出したファイルを�
     assertFileJourneyScreen($contact, $clientPath, $heading, $resubmittedItems('確認待ち'));
     $contact->assertDontSee($pdfName)
         ->assertScript('[...document.querySelectorAll("main dd a")].map((link) => new URL(link.href).pathname)', [$downloadPath]);
-    assertFileJourneyDownload($contact, $xlsxName, $xlsx);
+    BrowserUploads::assertDownload($contact, $xlsxName, $xlsx);
     $previous = WorkReportEvent::query()->whereNotNull('work_report_file_id')->orderBy('id')->firstOrFail()->work_report_file_id;
     assertFileJourneyRefused($contact, "{$downloadPath}/{$previous}", 404, $pdfName);
     assertFileJourneyRefused($contact, "{$agentPath}/files/{$previous}", 403, $pdfName);
@@ -472,7 +454,7 @@ test('[025 U4] 狭い画面で、エンジニアが提出したファイルを�
     BrowserActions::press($contact, 'main button:text-is("確認する")');
     assertFileJourneyScreen($contact, $clientPath, $heading, $resubmittedItems('確認済み'), notice: "{$month}の稼働報告を確認しました");
     $contact->assertDontSee($pdfName);
-    assertFileJourneyDownload($contact, $xlsxName, $xlsx);
+    BrowserUploads::assertDownload($contact, $xlsxName, $xlsx);
 
     // エージェントが、契約の月の一覧から、確認済みと、担当者が取り出せるファイルと取り出せないファイルを見る
     $agent = loginOnFileJourney('agent@tulpa.test', $dark);
@@ -495,8 +477,8 @@ test('[025 U4] 狭い画面で、エンジニアが提出したファイルを�
     ]);
     $agent->assertSee($available)
         ->assertScript('[...document.querySelectorAll("main .card")].filter((card) => card.textContent.includes("このファイルは、クライアント担当者は取り出せません。")).map((card) => card.querySelector("dd a").textContent.trim())', [$pdfName]);
-    assertFileJourneyDownload($agent, $xlsxName, $xlsx);
-    assertFileJourneyDownload($agent, $pdfName, $pdf);
+    BrowserUploads::assertDownload($agent, $xlsxName, $xlsx);
+    BrowserUploads::assertDownload($agent, $pdfName, $pdf);
     assertFileJourneyAction($agent, '差し戻す', scrolls: true);
 })->with(['明るい表示' => [false], '暗い表示' => [true]]);
 
@@ -526,7 +508,7 @@ test('[025 U4] ファイルの名前に空白の無い長い文字が入って�
     $clientPath = '/client/work-reports/'.WorkReport::query()->sole()->id;
     assertFileJourneyScreen($contact, $clientPath, $heading);
     assertFileJourneyNameShown($contact, $name, 1);
-    assertFileJourneyDownload($contact, $name, $pdf);
+    BrowserUploads::assertDownload($contact, $name, $pdf);
     assertFileJourneyAction($contact, '確認する', scrolls: true);
     BrowserActions::enter($contact, ['comment' => 'ファイルの名前を短くしてください']);
     BrowserActions::press($contact, 'main button:text-is("差し戻す")');
