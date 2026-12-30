@@ -16,8 +16,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class FakePushBrowser
 {
-    /** 許しの状態・押したときの答え・配信先・この API があるか・iPhone か・購読を失敗させるか・答えないままにするもの（permission・ready・subscribe・late・server。late は、画面が待つのをやめた後に答える） */
-    private const DEFAULTS = ['permission' => 'default', 'answer' => 'granted', 'endpoint' => 'https://fcm.googleapis.com/fcm/send/browser', 'supported' => true, 'userAgent' => null, 'standalone' => false, 'subscribeFails' => false, 'hangs' => null];
+    /** 許しの状態・押したときの答え・配信先・この API があるか・iPhone か・購読と、その解除を失敗させるか・答えないままにするもの（permission・ready・subscribe・late・server。late は、画面が待つのをやめた後に答える） */
+    private const DEFAULTS = ['permission' => 'default', 'answer' => 'granted', 'endpoint' => 'https://fcm.googleapis.com/fcm/send/browser', 'supported' => true, 'userAgent' => null, 'standalone' => false, 'subscribeFails' => false, 'unsubscribeFails' => false, 'hangs' => null];
 
     private const SCRIPT = <<<'JS'
         (() => {
@@ -54,7 +54,7 @@ final class FakePushBrowser
                     endpoint: saved.endpoint,
                     options: { applicationServerKey: decode(saved.key).buffer },
                     toJSON: () => ({ endpoint: saved.endpoint, keys: OPTIONS.keys }),
-                    unsubscribe: async () => { called('unsubscribe'); write((now) => now.subscription = null); return true; },
+                    unsubscribe: async () => { called('unsubscribe'); if (OPTIONS.unsubscribeFails) throw new Error('解けない'); write((now) => now.subscription = null); return true; },
                 };
             };
             const registration = {

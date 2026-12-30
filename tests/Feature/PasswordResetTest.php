@@ -413,7 +413,7 @@ test('照合した後、ロックの前にリンクが出し直されたら、�
     expect($updates)->toBe(0);
 });
 
-test('照合はロックの前に済ませ、本人の行を主キーでロックしてから、パスワード・リンクの消し込み・記録の順に書く', function () {
+test('照合はロックの前に済ませ、本人の行を主キーでロックしてから、パスワード・リンクと通知の登録の消し込み・記録の順に書く', function () {
     $spy = HashCheckSpy::install(rounds: 4);
     $user = resetHanako();
     $path = ResetLink::path('hanako@example.com');
@@ -434,7 +434,7 @@ test('照合はロックの前に済ませ、本人の行を主キーでロッ�
     post($path, RESET_INPUT)->assertRedirect('/login');
 
     expect(array_slice($steps, (int) array_search('照合', $steps, true)))
-        ->toBe(['照合', '開始', 'ロック', 'select `token`', 'update `users`', 'delete from', 'insert `password_reset_events`', 'insert `password_reset_events`']); // 最後は、応答の後に書く、知らせの記録
+        ->toBe(['照合', '開始', 'ロック', 'select `token`', 'update `users`', 'delete from', 'delete from', 'insert `password_reset_events`', 'insert `password_reset_events`']); // 最後は、応答の後に書く、知らせの記録
 });
 
 test('決め直せない要求は、ロックもトランザクションも始めない（同時に送ったときの待ち時間から、登録の有無が分からない）', function () {

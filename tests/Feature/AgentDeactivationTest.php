@@ -315,12 +315,13 @@ test('ログイン中に無効になった A は、ログインの要る全ル�
     $file = WorkReportFile::factory()->createOne();
     $contract = Contract::factory()->createOne(['start_date' => '2026-10-01', 'end_date' => '2027-06-30']);
     $report = WorkReport::factory()->for($contract)->createOne(['target_month' => '2027-02-01', 'work_report_file_id' => $file->id]);
-    $requests = inactiveRequests([
+    // ログアウトはログインの要るルートではないが（ExecPlan 037 U3）、無効になった人には同じに見える
+    $requests = [['POST', '/logout'], ...inactiveRequests([
         'client' => $contact->client_id, 'clientContact' => $contact->id, 'project' => $contract->project_id, 'contract' => $contract->id, 'engineer' => $contract->engineer_id,
         'engineerLead' => $lead->id, 'interviewNote' => InterviewNote::factory()->for($lead)->for($a, 'author')->createOne()->id,
         'interviewSupplement' => InterviewSupplement::factory()->for($lead)->createOne()->id,
         'invitation' => Invitation::factory()->createOne()->uuid, 'agent' => $b->id, 'user' => $b->id, 'workReport' => $report->id, 'workRecord' => 1, 'file' => $file->id,
-    ]);
+    ])];
     $input = ['assigned_agent_id' => (string) $b->id, 'name' => '佐藤 次郎', 'email' => 'jiro@example.com', 'address' => '', 'notes' => '', 'content' => '本文', 'comment' => '差戻しの理由', 'version' => '1'];
     $passed = [];
 

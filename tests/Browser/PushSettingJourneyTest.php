@@ -15,6 +15,7 @@ use Tests\Support\PushDevices;
 use Tests\Support\Readability;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\travel;
 
 // 「プロフィール」で差戻しの通知を受け取る・やめるときの、画面の中の動き（ExecPlan 037 U2。access-control-and-roles.md「6.19」）。
 // ブラウザのプッシュ通知の API は偽物に差し替え（FakePushBrowser）、本物の配信サービスとは通信しない
@@ -210,6 +211,50 @@ test('鍵を作り直した後は、前の鍵の購読を解いてから、新�
 
     assertPushScreen($page, 'この端末で、受け取っています。', false);
     FakePushBrowser::assertCalled($page, [...PUSH_REGISTERED, 'requestPermission', 'register /push-worker.js /', 'unsubscribe', 'subscribe']);
+    expect(PushSubscription::query()->count())->toBe(1);
+});
+
+test('ログアウトの直後のログイン画面で、ブラウザの購読も解かれる。セッションが切れた後に押したときと、解くのに失敗したときも、ログインできる', function (bool $isExpired, bool $fails) {
+    $page = openPushSetting(['unsubscribeFails' => $fails]);
+    NarrowJourney::press($page, PUSH_RECEIVE, tabs: true);
+    assertPushScreen($page, 'この端末で、受け取っています。', false);
+    BrowserMemory::forget();
+    if ($isExpired) {
+        travel(121)->minutes();
+    }
+
+    BrowserActions::press($page, 'header button:text-is("ログアウト")');
+
+    $page->assertPathIs('/login');
+    FakePushBrowser::assertCalled($page, [...PUSH_REGISTERED, 'unsubscribe']);
+    expect(PushSubscription::query()->count())->toBe(0);
+    PageSmoke::assertClean($page);
+    BrowserMemory::forget();
+    BrowserActions::enter($page, ['email' => User::query()->sole()->email, 'password' => 'password']);
+    BrowserActions::press($page, 'ログイン');
+    $page->assertPathIs('/engineer');
+    // 入口を開いても、もう一度解くことは無い
+    FakePushBrowser::assertCalled($page, [...PUSH_REGISTERED, 'unsubscribe']);
+})->with(['ログイン中' => [false, false], 'セッションが切れた後' => [true, false], '解くのに失敗' => [false, true]]);
+
+test('セッションが切れて出たログイン画面では購読を解かず、本人がログインし直すと、受け取っているまま', function () {
+    $page = openPushSetting();
+    NarrowJourney::press($page, PUSH_RECEIVE, tabs: true);
+    assertPushScreen($page, 'この端末で、受け取っています。', false);
+    BrowserMemory::forget();
+    travel(121)->minutes();
+
+    $page->navigate('/engineer/profile')->assertPathIs('/login')->assertScript('document.readyState', 'complete');
+    FakePushBrowser::assertCalled($page, PUSH_REGISTERED);
+    BrowserMemory::forget();
+    BrowserActions::enter($page, ['email' => User::query()->sole()->email, 'password' => 'password']);
+    BrowserActions::press($page, 'ログイン');
+    $page->assertPathIs('/engineer');
+    BrowserMemory::forget();
+    $page->navigate('/engineer/profile');
+
+    assertPushScreen($page, 'この端末で、受け取っています。', false);
+    FakePushBrowser::assertCalled($page, PUSH_REGISTERED);
     expect(PushSubscription::query()->count())->toBe(1);
 });
 

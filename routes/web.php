@@ -108,6 +108,10 @@ Route::middleware($doNotStore)->group(function () {
     Route::get('/engineer-registration/received', EngineerRegistrationReceivedController::class)->name('engineer-registration.received');
 });
 
+// ログアウト。ログインの有無を問わず動く。セッションが切れた後に押したときも、その端末の通知の登録を消すため（ExecPlan 037 U3。
+// access-control-and-roles.md「6.19」）。CSRF の検査（web）は外さない。誰が押しても、することは自分のセッションを捨ててログイン画面へ送ることだけ
+Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
+
 // ログインの後にパスワードが変わった人（auth.session。ExecPlan 026 U1）と、無効にしたクライアント担当者とエージェント（ExecPlan 024 U3、032 U1）は、ログイン中でもここで止める。
 // ログインの要るルートは、どれもこのまとまりの中に置く
 Route::middleware([
@@ -118,8 +122,6 @@ Route::middleware([
 ])->group(function () {
     // トップページ。ロールの入口へ送る
     Route::get('/', HomeController::class)->name('home');
-
-    Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
     // ロールごとの入口と、ナビゲーション（App\View\Navigation）の行き先。オーナーはエージェント用を使う（UserRole::homeRouteName()）。
     Route::middleware(EnsureUserHasRole::any(UserRole::Agent, UserRole::Owner))->group(function () {
