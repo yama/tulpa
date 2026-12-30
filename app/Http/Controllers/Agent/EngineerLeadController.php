@@ -7,7 +7,9 @@ use App\Http\Controllers\Controller;
 use App\Models\EngineerLead;
 use App\Models\User;
 use App\Services\EngineerLeadDuplicates;
+use App\View\OldInputScreen;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -18,9 +20,10 @@ use Illuminate\View\View;
  */
 final class EngineerLeadController extends Controller
 {
-    public function show(EngineerLead $engineerLead, EngineerLeadDuplicates $duplicates): View
+    public function show(Request $request, EngineerLead $engineerLead, EngineerLeadDuplicates $duplicates): View
     {
         Gate::authorize('view', $engineerLead);
+        OldInputScreen::keepOnlyFor($request, route('agent.engineers.leads.show', $engineerLead));
 
         return view('agent.engineers.leads.show', [
             'lead' => $engineerLead,

@@ -410,3 +410,64 @@ test('<b> と " を含む氏名が、見込みからの招待の画面と発行�
     $issued->assertSee('<b>次郎</b> "引用"')->assertDontSee('<b>', false);
     NarrowSelect::assertNarrow(fn () => get(leadPath($lead))->assertOk(), ['invitations', 'engineers']);
 });
+
+/**
+ * 招待の画面に出ている、氏名・メールアドレス・誤りの文・同じメールアドレスの見込みへのリンクの数
+ *
+ * @return array{string, string, list<string>, int}
+ */
+function leadInviteShown(string $path): array
+{
+    $page = get($path)->assertOk();
+    preg_match_all('/role="alert"[^>]*>([^<]*)</', (string) $page->getContent(), $errors);
+
+    return [leadInputValue($page, 'name'), leadInputValue($page, 'email'), array_map(trim(...), $errors[1]), substr_count((string) $page->getContent(), '（登録フォームの入力 ')];
+}
+
+// 入力を持って招待の画面へ戻る送信の全部: 入力の検査、登録済みか招待中の拒否、同じメールアドレスの見込みがいる拒否（見込みを選ばない招待だけ）
+dataset('招待の誤りの戻し方', [
+    '見込みから、入力の検査' => [true, 'not-an-address', 'メールアドレスの形が正しくありません。', 0],
+    '見込みから、招待中のメールアドレス' => [true, 'invited@example.com', InviteEngineer::INVITED, 0],
+    '見込みを選ばず、入力の検査' => [false, 'not-an-address', 'メールアドレスの形が正しくありません。', 0],
+    '見込みを選ばず、招待中のメールアドレス' => [false, 'invited@example.com', InviteEngineer::INVITED, 0],
+    '見込みを選ばず、見込みのいるメールアドレス' => [false, 'jiro@example.com', 'このメールアドレスの見込みエンジニアがいるので、招待は作っていません。下の詳細を開いて、そこから招待してください。', 1],
+]);
+
+test('招待の誤りで戻る前に別の招待の画面を開いても、前の入力・誤りの文・見込みへのリンクは出ず、その画面の値で開く', function (bool $isFromLead, string $email) {
+    leadInviteLogin();
+    Invitation::factory()->createOne(['email' => 'invited@example.com']);
+    $lead = invitableLead();
+    $failed = $isFromLead ? leadInvitePath($lead) : LEAD_INVITE_FROM_LIST;
+    $other = EngineerLead::factory()->createOne(['name' => '鈴木 三郎', 'email' => 'saburo@example.com']);
+
+    leadInvitePost($failed, ['name' => '前の 入力', 'email' => $email])->assertRedirect($failed);
+    expect(leadInviteShown(leadInvitePath($other)))->toBe(['鈴木 三郎', 'saburo@example.com', [], 0]);
+
+    if ($isFromLead) {
+        leadInvitePost($failed, ['name' => '前の 入力', 'email' => $email])->assertRedirect($failed);
+        expect(leadInviteShown(LEAD_INVITE_FROM_LIST))->toBe(['', '', [], 0]);
+    }
+})->with('招待の誤りの戻し方');
+
+test('招待の誤りで元の画面へ戻ると、入力・誤りの文・見込みへのリンクが残る', function (bool $isFromLead, string $email, string $message, int $links) {
+    leadInviteLogin();
+    Invitation::factory()->createOne(['email' => 'invited@example.com']);
+    $lead = invitableLead();
+    $path = $isFromLead ? leadInvitePath($lead) : LEAD_INVITE_FROM_LIST;
+
+    leadInvitePost($path, ['name' => '前の 入力', 'email' => $email])->assertRedirect($path);
+    expect(leadInviteShown($path))->toBe(['前の 入力', $email, [$message], $links]);
+})->with('招待の誤りの戻し方');
+
+test('見込みがいて断られた後に、別の招待の画面を開くか、別の招待も断られると、見込みを選ばない画面に見込みへのリンクだけが残らない', function (bool $isRefusedAgain) {
+    leadInviteLogin();
+    invitableLead();
+    $path = leadInvitePath(EngineerLead::factory()->createOne());
+    $again = InviteForm::key(get($path)->assertOk());
+
+    leadInvitePost(LEAD_INVITE_FROM_LIST, ['name' => '前の 入力', 'email' => 'jiro@example.com'])->assertRedirect(LEAD_INVITE_FROM_LIST);
+    $isRefusedAgain
+        ? post($path, ['name' => '次の 入力', 'email' => 'not-an-address', ...$again])->assertRedirect($path)
+        : get($path)->assertOk();
+    expect(leadInviteShown(LEAD_INVITE_FROM_LIST))->toBe(['', '', [], 0]);
+})->with(['開いただけ' => [false], '別の招待も断られた' => [true]]);
