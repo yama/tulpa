@@ -1,6 +1,8 @@
 <?php
 
+use App\Actions\ActivateClientContact;
 use App\Actions\ChangeAgentActivation;
+use App\Actions\DeactivateClientContact;
 use App\Actions\InviteAgent;
 use App\Actions\InviteClientContact;
 use App\Actions\InviteEngineer;
@@ -45,6 +47,7 @@ use Tests\Support\InviteForm;
 use Tests\Support\LivewireProbe;
 use Tests\Support\NarrowSelect;
 use Tests\Support\ProductionBoot;
+use Tests\Support\ResetLink;
 use Tests\Support\RouteAccess;
 use Tests\Support\SessionClient;
 
@@ -356,7 +359,7 @@ test('別々のブラウザの2つのログインが、どちらも止まる', f
     }
 });
 
-test('ログイン中に無効になった A がログイン画面か登録リンクを開いても、転送は繰り返されず、2回でログイン画面に着く', function (string $path) {
+test('ログイン中に無効になった A がログイン画面・登録リンク・再設定の画面を開いても、転送は繰り返されず、2回でログイン画面に着く', function (string $path) {
     $a = inactiveA();
     $client = inactiveLogin('saburo@example.com');
     deactivateAgent($a);
@@ -364,7 +367,7 @@ test('ログイン中に無効になった A がログイン画面か登録リ�
     $client->get($path)->assertRedirect('/');
     $client->get('/')->assertRedirect('/login');
     $client->get('/login')->assertOk()->assertDontSee('無効');
-})->with(['/login', '/invitations/'.INACTIVE_TOKEN]);
+})->with(['/login', '/invitations/'.INACTIVE_TOKEN, '/reset-password/'.str_repeat('0123456789abcdef', 4)]);
 
 /**
  * ログインの失敗の応答と、続けて開いた画面から、毎回変わる値と入力したメールアドレスを除いたもの
@@ -522,7 +525,7 @@ test('無効かは、DB が数を文字列で返す構成でも判定でき、�
         ->and(User::factory()->agent()->createOne()->isDeactivated())->toBeFalse();
 });
 
-test('エージェントとオーナーのどのルートでも、認証・セッションの確認（あれば）・無効の判定・ロールの制限・モデルの結び付けが、この順にかかる', function () {
+test('エージェントとオーナーのどのルートでも、認証・セッションの確認・無効の判定・ロールの制限・モデルの結び付けが、この順にかかる', function () {
     $router = app('router');
     $expected = [Authenticate::class, AuthenticateSession::class, EnsureContactIsActive::class, EnsureUserHasRole::class, SubstituteBindings::class];
     $checked = 0;
@@ -532,8 +535,7 @@ test('エージェントとオーナーのどのルートでも、認証・セ�
         }
         $checked++;
         $order = array_values(array_intersect(array_map(fn (string $name): string => explode(':', $name, 2)[0], array_filter($router->gatherRouteMiddleware($route), 'is_string')), $expected));
-        $wanted = in_array(AuthenticateSession::class, $order, true) ? $expected : array_values(array_diff($expected, [AuthenticateSession::class]));
-        expect($order)->toBe($wanted, RouteAccess::key($route));
+        expect($order)->toBe($expected, RouteAccess::key($route));
     }
 
     expect($checked)->toBeGreaterThan(60);
@@ -613,7 +615,7 @@ test('有効なエージェントが A だけでも無効にでき、オーナ�
     expect($lead->refresh()->assigned_agent_id)->toBe($ownerId);
 });
 
-// 再設定の画面（ExecPlan 026）からの確かめは、026 と合わせるときに足す。ここでは値を直に変える
+// 値を直に変えたとき。再設定の画面を通したときは、次のテスト
 test('無効の間にパスワードが変わっても、新しいパスワードでログインできない。有効に戻すと、新しいパスワードで入れ、古いパスワードでは入れない', function () {
     $a = inactiveA();
     deactivateAgent($a);
@@ -628,6 +630,68 @@ test('無効の間にパスワードが変わっても、新しいパスワー�
     expect($client->isAuthenticated())->toBeFalse();
     $client->post('/login', ['email' => 'saburo@example.com', 'password' => 'atarashii-aikotoba'])->assertRedirect('/');
 });
+
+test('[U3-2] 無効の間に再設定の画面で決め直しても、有効には戻らず、ログインの応答はパスワード違いと同じ。有効に戻すと、新しいパスワードで入れ、前のパスワードでは入れない', function (UserRole $role) {
+    $user = User::factory()->createOne(['name' => '高橋 三郎', 'email' => 'saburo@example.com', 'role' => $role]);
+    $contact = $role === UserRole::ClientContact ? ClientContact::factory()->for($user)->createOne()->refresh() : null;
+    $change = fn (bool $isActive) => match (true) {
+        $contact === null => app(ChangeAgentActivation::class)->handle($user, $isActive),
+        $isActive => app(ActivateClientContact::class)->handle($contact),
+        default => app(DeactivateClientContact::class)->handle($contact),
+    };
+    $change(false);
+    $before = $user->refresh()->password;
+
+    // 端末で出したリンクを開き、画面のフォームのとおりに送る
+    $client = new SessionClient('10.0.0.1');
+    $path = ResetLink::path('saburo@example.com');
+    $html = (string) $client->get($path)->assertOk()->assertDontSee('無効')->getContent();
+    expect($html)->toContain('action="'.url($path).'"')->toContain('name="email"')->toContain('name="password"')->toContain('name="password_confirmation"');
+    $client->post($path, ['email' => 'saburo@example.com', 'password' => 'atarashii-aikotoba', 'password_confirmation' => 'atarashii-aikotoba'])->assertRedirect('/login');
+    $client->get('/login')->assertOk()->assertSee('パスワードを決め直しました。')->assertDontSee('無効');
+    expect($user->refresh()->password)->not->toBe($before)
+        ->and($user->isDeactivated())->toBeTrue()
+        ->and($client->isAuthenticated())->toBeFalse();
+
+    $failed = inactiveFailure('10.0.0.2', 'saburo@example.com', 'atarashii-aikotoba');
+    expect($failed[0])->toBe(302)
+        ->and($failed[2])->toContain(INACTIVE_FAILED)
+        ->and($failed[2])->not->toContain('無効')
+        ->and(inactiveFailure('10.0.0.3', 'saburo@example.com', 'wrong-password'))->toBe($failed)
+        ->and(inactiveFailure('10.0.0.4', 'saburo@example.com', 'password'))->toBe($failed);
+
+    $change(true);
+    expect(inactiveFailure('10.0.0.5', 'saburo@example.com', 'password'))->toBe($failed);
+    $entry = $contact === null ? '/agent' : '/client';
+    $loggedIn = inactiveLogin('saburo@example.com', '10.0.0.6', 'atarashii-aikotoba');
+    $loggedIn->get('/')->assertRedirect($entry);
+    $loggedIn->get($entry)->assertOk();
+})->with([UserRole::Agent, UserRole::ClientContact]);
+
+test('[U3-1] ログインの後にパスワードが変わった無効の人は、無効の判定より先に、パスワードの確認で切れる。画面でも Livewire の更新の通信でも、users の行は変わらない', function (UserRole $role) {
+    // 無効の判定が先だと、そのログアウトが users の remember_token を書き換える（auth.session は、そのブラウザのログインだけを切る）
+    $user = User::factory()->createOne(['email' => 'saburo@example.com', 'role' => $role, 'remember_token' => 'inactive-token']);
+    $contact = $role === UserRole::ClientContact ? ClientContact::factory()->for($user)->createOne()->refresh() : null;
+    [$route, $entry] = $contact === null ? ['agent.dashboard', '/agent'] : ['client.dashboard', '/client'];
+    $payload = LivewireProbe::incrementPayload(LivewireProbe::snapshotOnRouteLike($route, $user->refresh()));
+    $update = fn (SessionClient $client): TestResponse => $client->postJson(EndpointResolver::updatePath(), $payload, ['X-Livewire' => 'true']);
+    [$opening, $updating] = [inactiveLogin('saburo@example.com'), inactiveLogin('saburo@example.com', '10.0.0.2')];
+    $opening->get($entry)->assertOk();
+    $update($updating)->assertOk();
+    Livewire::flushState();
+
+    $contact === null ? deactivateAgent($user) : app(DeactivateClientContact::class)->handle($contact);
+    (new SessionClient('10.0.0.3'))->post(ResetLink::path('saburo@example.com'), ['email' => 'saburo@example.com', 'password' => 'atarashii-aikotoba', 'password_confirmation' => 'atarashii-aikotoba'])->assertRedirect('/login');
+    $user->refresh()->forceFill(['remember_token' => 'inactive-token'])->save();
+    $before = inactiveRows('users');
+
+    $opening->get($entry)->assertRedirect('/login');
+    $update($updating)->assertUnauthorized();
+    expect(inactiveRows('users'))->toBe($before);
+    foreach ([$opening, $updating] as $client) {
+        expect($client->isAuthenticated())->toBeFalse();
+    }
+})->with([UserRole::Agent, UserRole::ClientContact]);
 
 test('A が確認・差戻しした履歴と、書いた・消した面談メモには、無効にした後も氏名だけが出て、A の面談メモの本文を消せるのはオーナーだけになる', function () {
     $a = inactiveA();
