@@ -1,6 +1,6 @@
 # 登録する人が、スキルシートか職務経歴書を登録フォームに添えられるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/`・`app/Http/Requests/`・`app/Models/EngineerLead.php`・`app/Models/EngineerLeadFile.php`・`app/Models/WorkReportFile.php`・`app/Services/`・`app/View/`・`database/factories/`・`database/migrations/`・`database/seeders/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/InviteEngineer.php`・`app/Actions/RegisterInvitedEngineer.php`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Policies/`・`app/Services/LinkIssuance.php`・`resources/views/auth/`・`resources/views/client/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/InviteEngineer.php`�
 Milestone: M3
 Depends On: 022, 025, 028
 Approved: 2026-12-30 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -111,7 +111,7 @@ AI が決めてよいこと: 操作・部品の分け方と名前、022 の部�
 - [x] U2: （2026-12-30 19:00 JST）登録の操作が、ファイルを1つ一緒に保存できる。合計の上限を超えず、断る・失敗する道では、登録もファイルも残らない（フォームには、まだ欄が無い）。検証: 2f48fb9 で全19スイートと MariaDB 10.6 の pest（3492件）が通過。レビュー: 独立レビューで合格（修正必須0。推奨2件は U3 で直す）
 - [x] U3: （2026-12-30 21:43 JST）登録する人が、ファイルを1つ添えて登録できる。受け取れないファイルは、理由が出て断られる。検証: ab92719 で全19スイートと MariaDB 10.6 の pest（3582件）が通過。レビュー: 独立レビューで合格（修正必須0。推奨は、下の記録と U4 のテスト1件で直す）
 - [x] U4: （2026-12-30 22:49 JST）大きすぎる送信と、合計の上限に達したことが、登録する人と担当者に分かる。導入者が、設定の手順を読める。検証: 73627d9 で全19スイートと MariaDB 10.6 の pest（3610件）が通過。レビュー: 独立レビューで合格（修正必須0。推奨の文の直しは U5 で行う）
-- [ ] U5: 添えて登録し、取り出し、消すまでを、狭い画面のブラウザで通す
+- [x] U5: （2026-12-30 23:54 JST）添えて登録し、取り出し、消すまでを、狭い画面のブラウザで通す。検証: 091420a（032 までを取り込んだ版）で全19スイートと MariaDB 10.6 の pest（3769件）が通過。レビュー: PR 全体の独立レビューで兼ねる（結果は PR のコメント）
 
 ## Surprises & Discoveries
 
@@ -129,6 +129,8 @@ AI が決めてよいこと: 操作・部品の分け方と名前、022 の部�
   Evidence: `DeleteEngineerLead` が両方を断る。5MB のファイルなら 204 人以上の分で、PoC では起きにくいので弱さとして残す。導入手順に、正式登録済みの人のファイルは消せないことを書く（U5）。
 - Observation: 受け取りが止まるのは、合計が 1GB に達したときでなく、残りが 5MB を切ったとき。
   Evidence: 次の1つが入り切らない時点で止める作り。ダッシュボードと一覧の「上限の1GBに達しました」は実際と少し違うので、U5 で文を合わせる。
+- Observation: 長い名前の折り返しは、項目の部品と、画面の外枠の2か所で守られている。
+  Evidence: 部品の側だけを外しても、狭い画面のテストは落ちない。両方を外すと落ちる。
 
 ## Decision Log
 
@@ -182,7 +184,17 @@ AI が決めてよいこと: 操作・部品の分け方と名前、022 の部�
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- できたこと: 登録する人が、登録フォームで PDF・Excel・Word を1つ（5MB まで）添えられる。添えなくても登録できる。エージェントとオーナーが見込みの詳細から取り出せ、見込みを消すとファイルも消える。大きすぎるファイルは送る前に気づけ、合計の上限に近づくと、ダッシュボードと一覧に出る
+- 残る弱さ:
+  - ウイルスの検査はしない（詳細の画面に出す）。マクロは、ファイルの中の部品の名前だけで見分ける。埋め込まれた別のファイルや、名前を変えたマクロは見つけられない
+  - 正式登録済みの人のファイルは消せない。その分だけで合計の上限に近づくと、見込みを消しても受け取りは戻らない
+  - PHP がアプリへ渡す前に捨てたファイルは、断れない（手で作った送信だけ）
+  - Office で新しく保存したものと、Google ドキュメントの書き出しは試していない。本物のスマホでも試していない
+- 後の計画が使うもの:
+  - 033: メールの回数は、`RegisterEngineerLead::register()` のロックの中に足す。確定の後に送る
+  - 034: 本人の画面に、添付の名前・大きさ・有無を出さない。漏れの検査に添付の値を足し、`submittedLead()` にファイルを添える
+  - ブラウザのテストは `BrowserUploads`（選ぶ・取り出しの中身を比べる）を使う
+- 学び: 前からの道具が、画面に欄を1つ足しただけで落ちた（`registrationFields()`）。画面の欄を集める道具は、新しい種類の欄を黙って拾うか飛ばすかを、計画を作るときに見ておく
 
 ## Context and Orientation
 
