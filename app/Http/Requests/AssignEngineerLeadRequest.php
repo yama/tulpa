@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\EngineerLead;
 use App\Models\User;
+use App\View\ReturnsToOwnScreen;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Foundation\Http\FormRequest;
@@ -18,6 +19,8 @@ use LogicException;
  */
 final class AssignEngineerLeadRequest extends FormRequest
 {
+    use ReturnsToOwnScreen;
+
     private const MESSAGE = '担当者は、エージェントかオーナーから選んでください。';
 
     public function authorize(): Response
