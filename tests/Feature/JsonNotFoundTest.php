@@ -57,7 +57,7 @@ const JSON_NOT_FOUND_REDIRECTS = [
 
 /**
  * 番号を受けるルート（キーは RouteAccess の表のもの）。ロールの制限のあるものだけ。ほかで { を含むのは、登録リンク（guest。どの値も同じ HTML の画面。
- * UnusableInvitationException）と、Livewire のファイル（公開。DB を見ない）
+ * UnusableInvitationException）・再設定リンク（guest。どの値でも同じ 200 の画面。PasswordResetTest）と、Livewire のファイル（公開。DB を見ない）
  *
  * @return array<string, RouteAccess>
  */

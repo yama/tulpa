@@ -6,11 +6,11 @@ use App\Actions\InvitationRules;
 use App\Actions\RegisterInvitedClientContact;
 use App\Actions\RegisterInvitedEngineer;
 use App\Enums\InvitationType;
-use App\Exceptions\UnusableInvitationException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\RegisterInvitedUserRequest;
 use App\View\Notice;
 use App\View\OldInputScreen;
+use App\View\SecretUrlScreen;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -34,7 +34,7 @@ final class InvitationController extends Controller
         return response()->view('auth.invitation', [
             'invitation' => $invitation,
             'token' => $token,
-        ], headers: UnusableInvitationException::HEADERS);
+        ], headers: SecretUrlScreen::HEADERS);
     }
 
     public function store(
