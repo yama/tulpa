@@ -89,9 +89,11 @@ Route::middleware($doNotStore)->group(function () {
     Route::get('/engineer-registration/received', EngineerRegistrationReceivedController::class)->name('engineer-registration.received');
 });
 
-// 無効にしたクライアント担当者は、ログイン中でもここで止める（ExecPlan 024 U3）。ログインの要るルートは、どれもこのまとまりの中に置く
+// ログインの後にパスワードが変わった人（auth.session。ExecPlan 026 U1）と、無効にしたクライアント担当者（ExecPlan 024 U3）は、ログイン中でもここで止める。
+// ログインの要るルートは、どれもこのまとまりの中に置く
 Route::middleware([
     'auth',
+    'auth.session',
     EnsureContactIsActive::class,
     $doNotStore,
 ])->group(function () {

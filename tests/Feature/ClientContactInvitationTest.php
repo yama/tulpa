@@ -354,8 +354,10 @@ test('1つの会社に2人を続けて招待でき、2つのリンクでそれ�
         }
     }
     expect(ClientContact::query()->where('client_id', $client->id)->whereNotNull('user_id')->count())->toBe(2);
-    actingAs($outsider);
-    get("/client/work-reports/{$report->id}")->assertNotFound();
+    // actingAs だと、前の人のクッキーのセッションを引き継ぎ、パスワードのハッシュが違うので auth.session が切る。自分でログインする
+    $guest = new SessionClient;
+    $guest->post('/login', ['email' => $outsider->email, 'password' => 'password'])->assertRedirect('/');
+    $guest->get("/client/work-reports/{$report->id}")->assertNotFound();
 });
 
 test('登録済み・エンジニアとして招待中・担当者として招待中・その会社に既にいる担当者のメールアドレスは、大文字と前後の空白が違っても、理由を出して、担当者の行も招待も増やさない', function (string $existing, string $email) {
