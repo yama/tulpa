@@ -6,10 +6,14 @@ use App\Actions\SaveSkillSheet;
 use App\Exceptions\StaleSkillSheetException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SkillSheetRequest;
+use App\Models\EngineerLead;
+use App\Models\InterviewSupplement;
 use App\Models\SkillSheet;
 use App\Models\User;
+use App\Services\OwnEngineerLead;
 use App\View\Notice;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -22,6 +26,7 @@ use LogicException;
  * - どのスキルシートかは、送られた値でなくログインしている人から決める。Engineer の無いエンジニアのロールのユーザーは、見られるが登録・編集できない
  * - 別の画面の変更が先に入っていて拒否したら、登録からでも編集の画面へ送り、今の内容と、入力した文の入った入力欄を並べる。
  *   拒否された画面を読み込み直すと、入力した文の無い、ふつうの編集の画面になる（ほかの入力の誤りの画面と同じ）
+ * - 登録フォームで送った内容と、自分が書いた面談の補足も読める（ExecPlan 034 U1・U3。書くのは InterviewSupplementController）。どの登録かは、ログインしている人から決める（OwnEngineerLead）
  */
 final class ProfileController extends Controller
 {
@@ -30,10 +35,19 @@ final class ProfileController extends Controller
 
     public function show(#[CurrentUser] User $user): View
     {
-        return view('engineer.profile.show', ['skillSheet' => self::skillSheet($user)]);
+        $submitted = self::submitted($user);
+
+        return view('engineer.profile.show', [
+            'skillSheet' => self::skillSheet($user),
+            'submitted' => $submitted,
+            'supplements' => $submitted === null ? null : self::supplements($submitted),
+        ]);
     }
 
     /**
+     * 自分の登録があれば、フォームで送ったスキルを最初の値として入れ、送った内容を並べる（ExecPlan 034 U2。access-control-and-roles.md「6.16」）。
+     * 入力を持って戻ったときは、空にした欄も含めて、送った値を出す（最初の値に戻さない）。
+     *
      * 登録済みなら「プロフィール」へ送る。ただし、登録の入力の誤りで戻る間に別の画面で登録されていたら、入力した文を持ったまま編集へ送る
      */
     public function create(Request $request, #[CurrentUser] User $user): View|RedirectResponse
@@ -41,7 +55,10 @@ final class ProfileController extends Controller
         Gate::authorize('create', SkillSheet::class);
 
         if (self::skillSheet($user) === null) {
-            return view('engineer.profile.create');
+            $isFresh = self::forgetInputOfOtherScreen($request);
+            $submitted = self::submitted($user);
+
+            return view('engineer.profile.create', ['submitted' => $submitted, 'initialSkills' => $isFresh ? $submitted?->skills : null]);
         }
 
         if (self::resubmittedKey($request) === null) {
@@ -127,6 +144,26 @@ final class ProfileController extends Controller
     }
 
     /**
+     * 登録の画面を、送り直しでなく開いたか。ほかの画面の直前の入力が残っていれば捨てる（残すと、最初の値が入らず、空の欄になる。App\View\FieldValue）。
+     * 欄が1つも無い送信も、送り直しとして扱う。スキルの欄はほかの画面（登録フォーム）にもあるので、見分けに使わない
+     */
+    private static function forgetInputOfOtherScreen(Request $request): bool
+    {
+        $old = $request->session()->get('_old_input');
+
+        if ($old === null) {
+            return true;
+        }
+        if ($old === [] || (is_array($old) && array_intersect_key($old, [SkillSheetRequest::OPENED_KEY => true, 'ai_skills' => true, 'experience' => true]) !== [])) {
+            return false;
+        }
+
+        $request->session()->forget('_old_input');
+
+        return true;
+    }
+
+    /**
      * ログインしているエンジニアの今のスキルシート（無ければ null）
      */
     private static function skillSheet(User $user): ?SkillSheet
@@ -138,5 +175,31 @@ final class ProfileController extends Controller
         }
 
         return $skillSheet;
+    }
+
+    /**
+     * ログインしているエンジニアが登録フォームで送った内容（自分の登録が無ければ null）
+     */
+    private static function submitted(User $user): ?EngineerLead
+    {
+        $lead = OwnEngineerLead::find($user);
+
+        if ($lead !== null) {
+            Gate::authorize('viewSubmitted', $lead);
+        }
+
+        return $lead;
+    }
+
+    /**
+     * 自分の登録に書いた面談の補足（新しい順）
+     *
+     * @return Collection<int, InterviewSupplement>
+     */
+    private static function supplements(EngineerLead $lead): Collection
+    {
+        Gate::authorize('viewOwn', [InterviewSupplement::class, $lead]);
+
+        return $lead->interviewSupplements()->newestFirst()->get();
     }
 }

@@ -10,8 +10,11 @@ use Illuminate\Support\Str;
  */
 final class EngineerRegistrationSettings
 {
+    /** 利用目的の文の、使い道の部分。本人が面談の補足を書く画面（ExecPlan 034 U3）も同じものを示す */
+    public const USES = '案件の紹介、面談の日程の連絡、エンジニアとしての登録の手続き';
+
     /** 利用目的の文。正本は access-control-and-roles.md「6.10」の「利用目的の文」で、変えるときは先にそちらを決める */
-    private const PURPOSE = '入力された情報と添付されたファイルは、（会社名）が、案件の紹介、面談の日程の連絡、エンジニアとしての登録の手続きのために使います。くわしくはプライバシーポリシー（URL）を見てください。問い合わせ先:（問い合わせ先）';
+    private const PURPOSE = '入力された情報と添付されたファイルは、（会社名）が、'.self::USES.'のために使います。くわしくはプライバシーポリシー（URL）を見てください。問い合わせ先:（問い合わせ先）';
 
     /**
      * フォームを公開しているか
