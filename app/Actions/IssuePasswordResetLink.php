@@ -8,6 +8,7 @@ use App\Exceptions\PasswordResetFailedException;
 use App\Models\PasswordResetEvent;
 use App\Models\User;
 use App\Services\LinkIssuance;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use SensitiveParameter;
@@ -35,20 +36,28 @@ final class IssuePasswordResetLink
     {
         $this->links->assertNotLocalhost();
 
-        return PasswordResetFailedException::guard(function () use ($email): ?IssuedPasswordResetLink {
+        return PasswordResetFailedException::guard(function (Closure $at) use ($email): ?IssuedPasswordResetLink {
+            $at('人を探す');
             $found = User::query()->where('email', $email)->first(['id']);
             if ($found === null) {
                 return null;
             }
 
             $expiresAt = PasswordResetRules::newExpiry();
-            $token = DB::transaction(function () use ($found): string {
+            $at('本人の行をロックする');
+            $token = DB::transaction(function () use ($at, $found): string {
+                $at('本人の行をロックする'); // やり直しでは、ここから始まる
                 $user = User::query()->whereKey($found->id)->lockForUpdate()->firstOrFail(['id', 'email']);
+                $at('リンクを作る');
                 $token = Password::createToken($user);
+                $at('記録する');
                 PasswordResetEvent::record($user, PasswordResetEventType::LinkIssued);
+                $at('確定する');
 
                 return $token;
             }, self::ATTEMPTS);
+
+            $at('リンクの URL を作る');
 
             return new IssuedPasswordResetLink($this->links->url('password.reset', ['token' => $token]), $expiresAt);
         });

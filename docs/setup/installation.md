@@ -60,6 +60,7 @@ php artisan tulpa:password-reset-link owner@example.com
 - 本番で `APP_URL` のホストが `localhost` のままだと、リンクは出ない。実際に公開している URL に直す
 - 本番で `APP_URL` が `https://` で始まらないと、注意が出る。リンクは使えるが、リンクと新しいパスワードが通信の途中で読まれうる。HTTPS を設定し、`APP_URL` を `https://` で始まる URL に直す
 - リンクを出したことと、決め直しが済んだことは、対象の人と日時が DB に残る（`password_reset_events`）。端末から出した分は、誰が出したかは残らない
+- `.env` の `HASH_DRIVER` を `bcrypt`（既定）以外にしていると、再設定は使えない。リンクは出ても、決め直しの送信がエラーになり、理由がアプリのログに出る
 
 ---
 

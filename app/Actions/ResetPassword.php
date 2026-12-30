@@ -7,6 +7,7 @@ use App\Exceptions\PasswordResetFailedException;
 use App\Exceptions\UnusableResetLinkException;
 use App\Models\PasswordResetEvent;
 use App\Models\User;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
@@ -28,23 +29,31 @@ final class ResetPassword
      */
     public function handle(#[SensitiveParameter] string $token, #[SensitiveParameter] string $email, #[SensitiveParameter] string $password): void
     {
-        PasswordResetFailedException::guard(function () use ($token, $email, $password): void {
+        PasswordResetFailedException::guard(function (Closure $at) use ($token, $email, $password): void {
+            $at('人を探す');
             $found = User::query()->where('email', $email)->first(['id', 'email']);
+            $at('リンクを読んで照合する');
             $verified = PasswordResetRules::verify($found, $token);
 
             // 時間のかかるハッシュは、ロックの前に済ませる
+            $at('パスワードのハッシュを作る');
             $passwordHash = Hash::make($password);
 
-            DB::transaction(function () use ($found, $verified, $passwordHash): void {
+            $at('本人の行をロックして確かめ直す');
+            DB::transaction(function () use ($at, $found, $verified, $passwordHash): void {
                 $user = User::query()->whereKey($found?->id)->lockForUpdate()->first(['id', 'email']);
                 if ($user === null || PasswordResetRules::usableHash($user) !== $verified) {
                     throw new UnusableResetLinkException;
                 }
 
+                $at('パスワードを保存する');
                 $user->password = $passwordHash;
                 $user->save();
+                $at('リンクを消す');
                 Password::deleteToken($user);
+                $at('記録する');
                 PasswordResetEvent::record($user, PasswordResetEventType::Completed);
+                $at('確定する');
             });
         });
     }

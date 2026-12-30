@@ -2,12 +2,12 @@
 
 namespace App\Actions;
 
+use App\Exceptions\PasswordResetFailedException;
 use App\Exceptions\UnusableResetLinkException;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use LogicException;
 use SensitiveParameter;
 
 /**
@@ -38,6 +38,7 @@ final class PasswordResetRules
      * 人がいない・使えるリンクが無いときも含め、どの場合も、同じ重さのハッシュの照合をちょうど1回行う
      *
      * @throws UnusableResetLinkException 使えない（理由は分けない）
+     * @throws PasswordResetFailedException ハッシュの設定が合わない（登録の有無によらない）
      */
     public static function verify(?User $user, #[SensitiveParameter] string $token): string
     {
@@ -79,13 +80,13 @@ final class PasswordResetRules
     {
         // bcrypt でない設定では重さをそろえられない。登録のある人だけが動く形にせず、誰でも失敗にする
         if (Hash::getDefaultDriver() !== 'bcrypt') {
-            throw new LogicException('パスワードの再設定は、ハッシュの方式が bcrypt のときだけ使える（HASH_DRIVER）');
+            throw PasswordResetFailedException::misconfigured('パスワードの再設定は、ハッシュの方式が bcrypt のときだけ使える。.env の HASH_DRIVER を bcrypt にする');
         }
 
         // .env の値は文字列で届く
         $rounds = config('hashing.bcrypt.rounds');
         if (! is_numeric($rounds)) {
-            throw new LogicException('ハッシュの重さ（BCRYPT_ROUNDS）が数でない');
+            throw PasswordResetFailedException::misconfigured('ハッシュの重さが数でないので、パスワードの再設定を使えない。.env の BCRYPT_ROUNDS を数にする');
         }
 
         return sprintf('$2y$%02d$%s', (int) $rounds, self::STAND_IN_DIGEST);

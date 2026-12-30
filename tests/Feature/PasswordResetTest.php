@@ -283,13 +283,33 @@ test('成功するときも、ハッシュの照合は1回。大文字の綴り�
     expect($spy->costs)->toBe([5]);
 });
 
-test('ハッシュの方式が bcrypt でなければ、登録の有無によらず、どれも失敗する', function (string $email) {
+test('ハッシュの設定が合わなければ、登録の有無によらず、どれも同じ応答で失敗し、直す設定の名前がログに出る。送った値は出ない', function (array $config, string $message) {
     resetHanako();
-    config(['hashing.driver' => 'argon2id']);
+    $path = ResetLink::path('hanako@example.com');
+    /** @var array<string, string> $config */
+    config(['app.debug' => false, ...$config]);
     Hash::forgetDrivers();
+    // Livewire の読み込みのタグは、同じプロセスの最初の画面にだけ出る。先に出しておき、応答の比べに混ぜない
+    get(RESET_UNKNOWN)->assertOk();
+    $bodies = [];
 
-    post(RESET_UNKNOWN, [...RESET_INPUT, 'email' => $email])->assertServerError();
-})->with(['hanako@example.com', 'nobody@example.com']);
+    foreach ([[$path, 'hanako@example.com'], [RESET_UNKNOWN, 'hanako@example.com'], [RESET_UNKNOWN, 'nobody@example.com']] as [$url, $email]) {
+        [$response, $log] = TraceLog::capture(fn (): TestResponse => post($url, [...RESET_INPUT, 'email' => $email]));
+
+        $bodies[] = $response->assertServerError()->getContent();
+        expect($log)->toContain($message)
+            ->and($log)->toContain('ResetPassword->handle(Object(SensitiveParameterValue), Object(SensitiveParameterValue), Object(SensitiveParameterValue))')
+            ->and(strtolower($log))->not->toContain('hanako')
+            ->and(strtolower($log))->not->toContain('nobody')
+            ->and($log)->not->toContain('himitsu')
+            ->and($log)->not->toContain(substr(ResetLink::token($path), 0, 12))
+            ->and($log)->not->toContain('$2y$');
+    }
+    expect(array_unique($bodies))->toHaveCount(1);
+})->with([
+    'bcrypt でない' => [['hashing.driver' => 'argon2id'], '.env の HASH_DRIVER を bcrypt にする'],
+    '重さが数でない' => [['hashing.bcrypt.rounds' => 'abc'], '.env の BCRYPT_ROUNDS を数にする'],
+]);
 
 test('パスワードが条件に合わなければ、理由を日本語で出し、メールアドレスだけを残し、同じリンクで続けて決め直せる', function (string $password, string $confirmation, string $message) {
     $user = resetHanako();
@@ -449,7 +469,7 @@ test('パスワードを保存した後で記録に失敗したら、パスワ�
     expect(Hash::check(RESET_PASSWORD, $user->refresh()->password))->toBeTrue();
 });
 
-test('処理の途中で例外が起きても、ログとトレースに、リンクの元の値・パスワード・メールアドレス・ハッシュが無い', function (Closure $break) {
+test('処理の途中で例外が起きても、ログとトレースに、リンクの元の値・パスワード・メールアドレス・ハッシュが無く、どの段で落ちたかは分かる', function (Closure $break, string $step) {
     resetHanako();
     $path = ResetLink::path('hanako@example.com');
     // 有効だと、開発のためのエラーの画面が、送った入力を出す（導入ガイドのとおり、本番では切る）
@@ -462,6 +482,7 @@ test('処理の途中で例外が起きても、ログとトレースに、リ�
     // 引数が残る設定で動いたことと、値が伏せられたこと。トレースは文字列の先頭だけを残すので、先頭で探す
     expect($log)->toContain('ResetPassword->handle(Object(SensitiveParameterValue), Object(SensitiveParameterValue), Object(SensitiveParameterValue))')
         ->and($log)->toContain('PasswordResetController->store(')
+        ->and($log)->toContain('段: '.$step.'、')
         ->and(strtolower($log))->not->toContain('hanako')
         ->and($log)->not->toContain('himitsu')
         ->and($log)->not->toContain(substr(ResetLink::token($path), 0, 12))
@@ -469,15 +490,15 @@ test('処理の途中で例外が起きても、ログとトレースに、リ�
 })->with([
     '人を探せない' => [fn () => DB::beforeExecuting(function (string $sql, array $bindings): void {
         str_contains($sql, 'from `users`') && throw new RuntimeException($sql.json_encode($bindings));
-    })],
-    'リンクの表を読めない' => [fn () => config(['auth.passwords.users.table' => 'no_such_table'])],
+    }), '人を探す'],
+    'リンクの表を読めない' => [fn () => config(['auth.passwords.users.table' => 'no_such_table']), 'リンクを読んで照合する'],
     'パスワードを保存できない' => [fn () => DB::beforeExecuting(function (string $sql, array $bindings): void {
         str_starts_with($sql, 'update `users`') && throw new RuntimeException($sql.json_encode($bindings));
-    })],
+    }), 'パスワードを保存する'],
     'リンクを消せない' => [fn () => DB::beforeExecuting(function (string $sql, array $bindings): void {
         str_starts_with($sql, 'delete from `password_reset_tokens`') && throw new RuntimeException($sql.json_encode($bindings));
-    })],
-    '記録できない' => [fn () => Event::listen('eloquent.creating: '.PasswordResetEvent::class, fn () => throw new RuntimeException('記録の失敗（テスト）'))],
+    }), 'リンクを消す'],
+    '記録できない' => [fn () => Event::listen('eloquent.creating: '.PasswordResetEvent::class, fn () => throw new RuntimeException('記録の失敗（テスト）')), '記録する'],
 ]);
 
 test('決め直せないときと入力の誤りは、ログに何も書かない', function (array $input) {

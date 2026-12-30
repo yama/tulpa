@@ -151,7 +151,7 @@ test('出したことを記録できなければ、リンクは出ず、前の�
         ->and(resetLinkRows())->toBe($before);
 });
 
-test('処理の途中で例外が起きても、ログとトレースに、リンクの元の値とメールアドレスが無い', function (Closure $break) {
+test('処理の途中で例外が起きても、ログとトレースに、リンクの元の値とメールアドレスが無く、どの段で落ちたかは分かる', function (Closure $break, string $step) {
     User::factory()->engineer()->createOne(['email' => 'hanako@example.com']);
     $break();
 
@@ -165,19 +165,20 @@ test('処理の途中で例外が起きても、ログとトレースに、リ�
 
     // 引数が残る設定で動いたことと、値が伏せられたこと。トレースは文字列の先頭だけを残すので、先頭で探す
     expect($log)->toContain('IssuePasswordResetLink->handle(Object(SensitiveParameterValue))')
+        ->and($log)->toContain('段: '.$step.'、')
         ->and(strtolower($log))->not->toContain('hanako')
         ->and($log)->not->toMatch('/[0-9a-f]{12}/')
         ->and($log)->not->toContain('$2y$');
 })->with([
-    '表を読めない' => [fn () => config(['auth.passwords.users.table' => 'no_such_table'])],
+    '表を読めない' => [fn () => config(['auth.passwords.users.table' => 'no_such_table']), 'リンクを作る'],
     '人を探せない' => [fn () => DB::beforeExecuting(function (string $sql, array $bindings): void {
         str_contains($sql, 'from `users`') && throw new RuntimeException($sql.json_encode($bindings));
-    })],
+    }), '人を探す'],
     'リンクの行を作れない' => [fn () => DB::beforeExecuting(function (string $sql, array $bindings): void {
         str_starts_with($sql, 'insert into `password_reset_tokens`') && throw new RuntimeException($sql.json_encode($bindings));
-    })],
+    }), 'リンクを作る'],
     'ハッシュを作れない' => [function (): void {
         config(['hashing.bcrypt.rounds' => 99]);
         Hash::forgetDrivers();
-    }],
+    }, 'リンクを作る'],
 ]);
