@@ -53,19 +53,29 @@ final class LinkIssuance
     }
 
     /**
-     * 再設定リンクを出す操作（Action）が、何かを変える前に呼ぶ。本番で APP_URL のホストが localhost なら、https:// でも出さない。
+     * 本番で APP_URL のホストが localhost のときの理由と直し方（https:// でも）。そうでなければ null。
      * 登録リンクには使わない（open-questions.md「2.15」）
-     *
-     * @throws LinkNotIssuableException 出せない
      */
-    public function assertNotLocalhost(): void
+    public function localhostRefusal(): ?string
     {
         $url = config()->string('app.url');
         // スキームの無い URL は、// を補わないとホストを読めない
         $host = parse_url(str_contains($url, '//') ? $url : '//'.$url, PHP_URL_HOST);
 
-        if ($this->isProduction() && is_string($host) && strtolower($host) === 'localhost') {
-            throw new LinkNotIssuableException(self::LOCALHOST_REFUSAL);
+        return $this->isProduction() && is_string($host) && strtolower($host) === 'localhost' ? self::LOCALHOST_REFUSAL : null;
+    }
+
+    /**
+     * 再設定リンクを出す操作（Action）が、何かを変える前に呼ぶ
+     *
+     * @throws LinkNotIssuableException APP_URL のホストが localhost の本番
+     */
+    public function assertNotLocalhost(): void
+    {
+        $refusal = $this->localhostRefusal();
+
+        if ($refusal !== null) {
+            throw new LinkNotIssuableException($refusal);
         }
     }
 
@@ -83,6 +93,17 @@ final class LinkIssuance
             return $this->urls->route($route, $parameters);
         }
 
+        return $this->publicUrl($route, $parameters);
+    }
+
+    /**
+     * メールに書くリンクの URL。本番かによらず APP_URL から作る。
+     * 頼む人はログインしていないので、開いている URL から作ると、要求の Host しだいで、別のサイトへ誘うリンクを本人へ送れるため
+     *
+     * @param  array<string, string>  $parameters
+     */
+    public function publicUrl(string $route, #[SensitiveParameter] array $parameters): string
+    {
         return rtrim(config()->string('app.url'), '/').$this->urls->route($route, $parameters, absolute: false);
     }
 

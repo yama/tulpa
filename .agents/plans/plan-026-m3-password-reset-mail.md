@@ -1,6 +1,6 @@
 # パスワードを忘れた人が、メールか代わりのリンクから自分で決め直せるようにする
 
-Status: paused
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `.env.example`・`app/Actions/`・`app/Console/Commands/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/`・`app/Http/Requests/`・`app/Mail/`・`app/Models/`・`app/Notifications/`・`app/Policies/`・`app/Providers/AppServiceProvider.php`・`app/Services/`・`app/View/`・`config/mail.php`・`database/factories/`・`database/migrations/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Actions/CreateFirstOwner.php`・`app/Console/Commands/CreateOwnerCommand.php`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/LoginController.php`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Models/User.php`・`bootstrap/`・`compose.yaml`・`composer.json`・`composer.lock`・`config/auth.php`・`config/session.php`・`database/seeders/`・`docs/architecture/`・`docs/requirements.md`・`package.json`・`package-lock.json`・`scripts/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Actio
 Milestone: M3
 Depends On: 007, 023, 024
 Approved: 2026-12-29 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -103,10 +103,10 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 ## Progress
 
 - [x] U1: （2026-12-30 17:44 JST）サーバーの端末で出した再設定リンクから、パスワードを決め直してログインでき、ほかのログインが切れる。検証: 6a1c530（ExecPlan 030 を取り込んだ版）で `verify.sh` 全19スイートと MariaDB 10.6 の pest（3501件）が通過。レビュー: PR1 はこの単位だけなので、PR 全体の独立レビューで見る（結果は PR のコメント）。ここで PR1 を区切る。PR2（U2〜U5）は PR1 のマージ後に始める。
-- [ ] U2: 導入者がメールの設定を確かめられ、送れない設定と本番以外では外へ送らない
-- [ ] U3: ログイン画面から頼むと、再設定リンクがメールで届く
-- [ ] U4: オーナーが画面で、再設定の記録と送信の失敗を見て、代わりにリンクを出せる
-- [ ] U5: 忘れてからログインするまでを、狭い画面のブラウザで通す
+- [x] U2: （2026-12-30 21:08 JST）導入者がメールの設定を確かめられ、送れない設定と本番以外では外へ送らない。検証: 7e5e7e4 で全19スイートと MariaDB 10.6 の pest（3635件）が通過。レビュー: 独立レビューで合格（修正必須0。推奨は U3 の最初のコミットで直す）
+- [x] U3: （2026-12-30 23:05 JST）ログイン画面から頼むと、再設定リンクがメールで届く。検証: 99cd301 で全19スイートと MariaDB 10.6 の pest（3677件）が通過。レビュー: 独立レビューで合格（修正必須0。推奨3件は U4 で直す）
+- [x] U4: （2026-12-31 00:35 JST）オーナーが画面で、再設定の記録と送信の失敗を見て、代わりにリンクを出せる。検証: 06423fa（032 を取り込んだ版）で全19スイートと MariaDB 10.6 の pest（3798件）が通過。レビュー: 独立レビューで合格（修正必須0。推奨は下の記録で直した）
+- [x] U5: （2026-12-31 03:41 JST）忘れてからログインするまでを、狭い画面のブラウザで通す。検証: 3521bf0（PR #98・#99 を取り込んだ版）で全19スイート、MariaDB 10.6 の pest、CI と同じ PHP の値での pest（各3994件）が通過。レビュー: PR2 全体の独立レビューで見る（結果は PR のコメント）
 
 ## Surprises & Discoveries
 
@@ -122,6 +122,10 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
   Evidence: larastan は契約の実体をコンテナから取り出して型を補うので、`.env`（`APP_KEY`）が無い CI では `Password::broker()` のメソッドが未定義になった。`.env` の有無だけを変えて再現した。型が宣言されているファサードのメソッドを直接呼ぶ形に直した。手元の `verify.sh` は `.env` ありで動くので、同じ種類の差は手元では見つからない。
 - Observation: `HASH_DRIVER` が bcrypt 以外でも、端末のコマンドはリンクを出す。失敗するのは、本人が送信したとき。
   Evidence: ログに直し方の文が残り、導入手順にも書いた。コマンドの時点で断るかは、PR2 で「送れる設定」の判定を作るときに合わせて決める。
+- Observation: 本番以外でも、ログの送り先（`LOG_CHANNEL`・`MAIL_LOG_CHANNEL`）を外部のサービスにして debug まで送ると、`log` のメールの本文（再設定リンクを含む）が外へ出る。
+  Evidence: `[U2]` は `log` を送れる設定としている。メールの本文は debug で書くので、初期の定義の Slack（critical 以上）には流れない。止めずに弱さとし、導入手順に注意を書く。
+- Observation: 送信サーバーが対応していなければ、SMTP は暗号化せずに送る。
+  Evidence: 587番は、サーバーが STARTTLS を名乗れば使うだけで、必須ではない（`require_tls` の既定は偽）。通信の途中で消されると、認証の値とリンクが平文で流れる。必須にするかは 2.12 の規則を足すことになるので、区切りで人に聞く。導入手順には、465番（`smtps`）なら最初から暗号化されることを書く。
 
 ## Decision Log
 
@@ -205,10 +209,24 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - Decision: ログを集めるテストの部品（`tests/Support/TraceLog.php`）が、同じテストの2回目からも普通のログを捕まえるように、PR1 で直す。
   Rationale: 前からある部品で、2回目からは出力先が前のファイルのままになり、普通のログに値が漏れても見つけられなかった。例外の文とトレースは別に集めていたので、今までの検査が全部空振りだったわけではない。
   Date/Author: 2026-12-30 AI（PR #94 の CodeRabbit の指摘への対応）
+- Decision: `HASH_DRIVER` が bcrypt でないか `BCRYPT_ROUNDS` が数でないときは、リンクを出す時点で断る。U3 で、設定だけを確かめるメソッドを `PasswordResetRules` に作り、リンクを出す共通の操作の最初で呼ぶ。
+  Rationale: 今は、リンクを出せても、本人が送信したときに失敗する。出す前に断れば、前のリンクも消えない。端末・ログイン画面・オーナーの画面の3つに同じように効く。ログイン画面の応答は、登録の有無によらず今までの約束どおり同じにする。
+  Date/Author: 2026-12-30 AI
+- Decision: 済んだことを知らせるメールは、送れたことも記録する。受け入れ条件を3行足す。
+  Rationale: 2.12 は、リンクを出した人のなりすましに気づく手段として本人への知らせを挙げている。失敗だけの記録では、「送れた」と「設定のために送らなかった」がオーナーから見分けられない。U3 が成功を残さなかった理由は、前からのテストの件数を変えないためで、設計の理由ではなかった。無効のエージェントの1行は、`main` に入った 032 と合わせた確認。弱さ: 記録が無いときは、送らなかったのか途中で止まったのかは分からない。覆すと変わるもの: 種類を1つと、一覧の表示を外す。
+  期待を変えてよい前からのテスト: `PasswordResetTest` の記録の一覧（知らせの成功が1件増える所だけ）。`AgentInvitationTest` の `/owner` のルートの数（この計画の画面で増える数だけ）。実装中に、次の2つも同じ理由で必ず変わると分かり、足した: `PasswordResetMailTest` の正常系の通し（種類の並びの最後に `notice_mail_sent` を1つ、件数を 3 から 4）、`PasswordResetTest` の SQL の順（応答の後の記録の `insert` を最後に1つ。ロックと、それまでの書き込みの順は変えない）。画面を足す分として、`OldInputScreenTest` の `$redirected` の一覧に、この計画の画面の行を足してよい。期待は変えず、新しい画面・ルートの分の行や値だけを足したもの: `OldInputScreenTest`（対象外の入力の表、見る画面、`{user}` の値）、`JsonNotFoundTest` と `AgentDeactivationTest`（`{user}` の値）。ほかは変えない。
+  Alternatives: 見分けられないことを弱さとして残す（一覧を作った後に直すと、制約と画面を2度変える）。
+  Date/Author: 2026-12-30 AI（U3 の独立レビューの推奨への対応）
+- Decision: `Approved` を、メンテナの了承（2026-12-29）に戻す。
+  Rationale: 上の3行は受け入れ条件を厳しくする追加で、`.agents/PLANS.md`「了承の効力」では了承の範囲内。再了承は要らないのに、AI が `Approved` を自分の名前に書き換えていた（5a4db58）。`Scope`・`Excluded`・止める条件・強度・条件の削除や緩和は無い。
+  Date/Author: 2026-12-31 AI（U4 の独立レビューの指摘への対応）
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- できたこと: パスワードを忘れた人が、ログイン画面から頼んで届いたメールのリンクで、自分で決め直してログインできる。メールを使えない環境では、オーナーが画面で、サーバーを扱う人が端末で、代わりにリンクを出せる。決め直すと、ほかの端末のログインが切れ、本人に知らせのメールが届く。導入者は、送れる設定かを試しのコマンドで確かめられる
+- 目的との比較: 要件のパスワード再設定と、ほかの計画（033・035）が使うメールの土台がそろった。本物の送信サーバーへは一度も送っていない。リリースの前に、実際の設定で人が確かめる
+- 残したこと: 招待の登録リンクのメール（ExecPlan 035）、登録のメール（033）、本番で暗号化できない送信サーバーへ送らないこと（2026-12-31 のメンテナ決定。別の PR）、再設定の一覧のページ分け。受け入れた弱さは `docs/architecture/open-questions.md` 2.12 と PR の本文
+- 学んだこと: PR を2つに分けると、間に入ったほかの計画の取り込みと検証のやり直しに時間がかかった。知らせの成功も記録すると決めたのが実装の途中になり、前からのテストの期待が変わった。後の計画では、確定の後の書き込みで変わるテストを、計画の作成のときに洗い出す（035 に反映した）
 
 ## Context and Orientation
 
@@ -300,6 +318,9 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - [U4] 花子へのメールが 10:00:00 に送られた直後の 10:00:30 でも、1時間の5通に達した後でも、オーナーの画面と端末のコマンドはリンクを出せる。そのリンクで決め直せて、メールの5通には数えない
 - [U4] `APP_URL` が `https://` で始まり、ホストが `localhost` でない本番なら、メーラーか送信元のために送れない設定でもリンクを出せる。送れる設定なら、オーナーが出したリンクで済んだときも、花子に知らせるメールが届く
 - [U4] 送信に失敗した記録は、失敗の種類と日時が一覧の本人の行に出る。オーナーの行には記録だけが出て、リンクを出すボタンは無い。`<b>` を含む氏名は文字として出る。`users` を全列で読まない
+- [U4] 済んだことを知らせるメールを送れたら、その成功も記録に残り、一覧の本人の行に、知らせを送れた・送れなかった・送った記録が無い、のどれかが分かる。送れない設定で送らなかったときは、記録を作らない
+- [U4] 知らせの成否の記録を書けなくても、再設定は成功のままで、例外は外へ出ず、ログに氏名・メールアドレス・リンクが無い
+- [U4] 無効のエージェント（032）にも、再設定のメールと知らせが届く。決め直してもログインできず、有効に戻すと新しいパスワードで入れる
 - [U5] 狭い画面で、ログイン画面から頼み、送られたメールのリンクを開いて決め直し、ログインするまでを通す。もう1本、オーナーがリンクを出し、別の人として開いて決め直すまでを通す。通った各画面で `PageSmoke` と `Readability` の検査が通り、リンクを出した画面が横にはみ出さない
 - [U5] `bash scripts/verify.sh` が全スイート通過で終了コード 0。PR の CI の全チェックが成功する
 

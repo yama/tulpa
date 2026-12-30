@@ -317,7 +317,7 @@ test('ログイン中に無効になった A は、ログインの要る全ル�
     $requests = inactiveRequests([
         'client' => $contact->client_id, 'clientContact' => $contact->id, 'project' => $contract->project_id, 'contract' => $contract->id, 'engineer' => $contract->engineer_id,
         'engineerLead' => $lead->id, 'interviewNote' => InterviewNote::factory()->for($lead)->for($a, 'author')->createOne()->id,
-        'invitation' => Invitation::factory()->createOne()->uuid, 'agent' => $b->id, 'workReport' => $report->id, 'workRecord' => 1, 'file' => $file->id,
+        'invitation' => Invitation::factory()->createOne()->uuid, 'agent' => $b->id, 'user' => $b->id, 'workReport' => $report->id, 'workRecord' => 1, 'file' => $file->id,
     ]);
     $input = ['assigned_agent_id' => (string) $b->id, 'name' => '佐藤 次郎', 'email' => 'jiro@example.com', 'address' => '', 'notes' => '', 'content' => '本文', 'comment' => '差戻しの理由', 'version' => '1'];
     $passed = [];

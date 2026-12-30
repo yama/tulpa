@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Actions\IssuePasswordResetLink;
+use App\Actions\PasswordResetRules;
 use App\Exceptions\LinkNotIssuableException;
 use App\Models\User;
 use App\Services\LinkIssuance;
@@ -38,6 +39,13 @@ final class PasswordResetLinkCommand extends Command
             foreach ($validator->errors()->all() as $message) {
                 $this->error($message);
             }
+
+            return self::FAILURE;
+        }
+
+        $refusal = PasswordResetRules::refusal();
+        if ($refusal !== null) {
+            $this->error($refusal);
 
             return self::FAILURE;
         }

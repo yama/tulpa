@@ -25,11 +25,13 @@ use SensitiveParameter;
 final class ResetPassword
 {
     /**
+     * @return User 決め直した人（知らせのメールは、確定した後に呼ぶ側が送る。SendPasswordChangedNotice）
+     *
      * @throws UnusableResetLinkException リンクとメールアドレスの組が使えない
      */
-    public function handle(#[SensitiveParameter] string $token, #[SensitiveParameter] string $email, #[SensitiveParameter] string $password): void
+    public function handle(#[SensitiveParameter] string $token, #[SensitiveParameter] string $email, #[SensitiveParameter] string $password): User
     {
-        PasswordResetFailedException::guard(function (Closure $at) use ($token, $email, $password): void {
+        return PasswordResetFailedException::guard(function (Closure $at) use ($token, $email, $password): User {
             $at('人を探す');
             $found = User::query()->where('email', $email)->first(['id', 'email']);
             $at('リンクを読んで照合する');
@@ -40,7 +42,8 @@ final class ResetPassword
             $passwordHash = Hash::make($password);
 
             $at('本人の行をロックして確かめ直す');
-            DB::transaction(function () use ($at, $found, $verified, $passwordHash): void {
+
+            return DB::transaction(function () use ($at, $found, $verified, $passwordHash): User {
                 $user = User::query()->whereKey($found?->id)->lockForUpdate()->first(['id', 'email']);
                 if ($user === null || PasswordResetRules::usableHash($user) !== $verified) {
                     throw new UnusableResetLinkException;
@@ -54,6 +57,8 @@ final class ResetPassword
                 $at('記録する');
                 PasswordResetEvent::record($user, PasswordResetEventType::Completed);
                 $at('確定する');
+
+                return $user;
             });
         });
     }
