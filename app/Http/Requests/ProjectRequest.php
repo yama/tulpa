@@ -6,6 +6,7 @@ use App\Enums\ProjectStatus;
 use App\Models\Client;
 use App\Models\Project;
 use App\View\ProjectDisplay;
+use App\View\ReturnsToOwnScreen;
 use Closure;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
@@ -25,6 +26,8 @@ use LogicException;
  */
 final class ProjectRequest extends FormRequest
 {
+    use ReturnsToOwnScreen;
+
     /** 単価レンジの列（unsignedInteger）の下限。業務の規則ではなく保存の制約（負の値を保存できない） */
     public const RATE_MIN = 0;
 
@@ -121,5 +124,17 @@ final class ProjectRequest extends FormRequest
             'utilization_rate' => '稼働率',
             ProjectDisplay::STATE_FIELD => '状態',
         ];
+    }
+
+    /**
+     * 検査に通らないときは、送った画面へ戻す（直前の URL に左右されない）。操作が断ったときにコントローラーが戻す先も、同じ画面にする
+     */
+    protected function getRedirectUrl(): string
+    {
+        $project = $this->route('project');
+
+        return $project === null
+            ? route('agent.clients.projects.create', $this->route('client'))
+            : route('agent.clients.projects.edit', $project);
     }
 }

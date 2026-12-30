@@ -15,11 +15,8 @@
         <x-section heading="招待中">
             @if ($invitations->isEmpty())
                 <x-empty-state>招待中の人はいません。</x-empty-state>
-            @elseif ($linkRefusal !== null)
-                <x-form-error name="link" :text="$linkRefusal" />
-                <p>それまでは再発行できません。渡した登録リンクは、期限まで使えます。取り消すと、使えなくなります。</p>
             @else
-                <p>登録リンクを見失ったときや期限が切れたときは、再発行できます。再発行するか取り消すと、前のリンクは使えなくなります。</p>
+                @include('agent.invitations.notice')
             @endif
             @foreach ($invitations as $invitation)
                 @include('agent.engineers.invitations.listed')
@@ -40,10 +37,12 @@
         <x-section heading="見込みエンジニア">
             <p>登録フォームから入った、正式登録の前の人です。</p>
             @include('agent.engineers.leads.registration-form-state')
-            <x-table :headings="['氏名', 'メールアドレス', '登録日時']" empty="正式登録の前の見込みエンジニアはいません。" wide>
+            <x-table :headings="['氏名', '状態', EngineerLeadDisplay::NEXT_ACTION, 'メールアドレス', '登録日時']" empty="正式登録の前の見込みエンジニアはいません。" wide>
                 @foreach ($leads as $lead)
                     <tr>
                         <td><x-link :href="route('agent.engineers.leads.show', $lead)">{{ $lead->name }}</x-link>@if (in_array($lead->id, $duplicateLeadIds, true))<p>重複の候補あり</p>@endif</td>
+                        <td>{{ EngineerLeadDisplay::stateLabel($lead) }}</td>
+                        <td>{{ $lead->next_action_on === null ? '' : EngineerLeadDisplay::date($lead->next_action_on) }}</td>
                         <td>{{ $lead->email }}</td>
                         <td>{{ EngineerLeadDisplay::dateTime($lead->created_at) }}</td>
                     </tr>

@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\ReviewWorkReportRequest;
 use App\Models\WorkReport;
 use App\Models\WorkReportEvent;
+use App\View\OldInputScreen;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -69,6 +70,8 @@ final class WorkReportController extends Controller
                 $canDownloadFile,
             ];
         });
+
+        OldInputScreen::keepOnlyFor($request, route('client.work-reports.show', $report));
 
         return view('client.work-reports.show', [
             'report' => $report,

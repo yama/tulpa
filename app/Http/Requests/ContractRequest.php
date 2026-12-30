@@ -7,6 +7,7 @@ use App\Enums\ContractPartyType;
 use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\Project;
+use App\View\ReturnsToOwnScreen;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
@@ -26,6 +27,8 @@ use LogicException;
  */
 final class ContractRequest extends FormRequest
 {
+    use ReturnsToOwnScreen;
+
     /** 単価の列（unsignedInteger）の上限。業務の規則ではなく保存の制約 */
     public const RATE_MAX = 4294967295;
 
@@ -219,5 +222,13 @@ final class ContractRequest extends FormRequest
             'end_date' => '終了日',
             ...self::termAttributes(),
         ];
+    }
+
+    /**
+     * 検査に通らないときは、送った画面へ戻す（直前の URL に左右されない）。操作が断ったときにコントローラーが戻す先も、同じ画面にする
+     */
+    protected function getRedirectUrl(): string
+    {
+        return route('agent.clients.contracts.create', $this->route('project'));
     }
 }

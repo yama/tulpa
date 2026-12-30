@@ -11,6 +11,7 @@ use App\Http\Requests\InviteEngineerRequest;
 use App\Models\EngineerLead;
 use App\Models\Invitation;
 use App\Services\LinkIssuance;
+use App\View\OldInputScreen;
 use App\View\OneTimeForm;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,6 +35,7 @@ final class EngineerLeadInvitationController extends Controller
     {
         Gate::authorize('view', $engineerLead);
         Gate::authorize('create', Invitation::class);
+        OldInputScreen::keepOnlyFor($request, route('agent.engineers.leads.invitations.create', $engineerLead));
 
         try {
             InviteEngineer::assertLeadInvitable($engineerLead);
@@ -73,7 +75,7 @@ final class EngineerLeadInvitationController extends Controller
 
         OneTimeForm::close($request->session(), $formKey);
 
-        return response()->view('agent.engineers.invitations.issued', ['issued' => $issued], headers: ['Cache-Control' => 'no-store']);
+        return response()->view('agent.invitations.issued', ['issued' => $issued], headers: ['Cache-Control' => 'no-store']);
     }
 
     private static function backToLead(EngineerLead $lead, string $message): RedirectResponse

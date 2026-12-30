@@ -7,7 +7,9 @@ use App\Http\Requests\ProjectRequest;
 use App\Models\Client;
 use App\Models\Project;
 use App\View\Notice;
+use App\View\OldInputScreen;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -19,9 +21,10 @@ use Illuminate\View\View;
  */
 final class ProjectController extends Controller
 {
-    public function create(Client $client): View
+    public function create(Request $request, Client $client): View
     {
         Gate::authorize('create', Project::class);
+        OldInputScreen::keepOnlyFor($request, route('agent.clients.projects.create', $client));
 
         return view('agent.projects.create', ['client' => $client]);
     }
@@ -51,9 +54,10 @@ final class ProjectController extends Controller
         return view('agent.projects.show', ['project' => $project]);
     }
 
-    public function edit(Project $project): View
+    public function edit(Request $request, Project $project): View
     {
         Gate::authorize('update', $project);
+        OldInputScreen::keepOnlyFor($request, route('agent.clients.projects.edit', $project));
 
         $project->load(['client' => fn ($query) => $query->select(['id', 'name'])]);
 

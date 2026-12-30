@@ -10,6 +10,7 @@ use App\Exceptions\WorkReportFileNotStoredException;
 use App\Http\Requests\WorkReportFileRequest;
 use App\Models\WorkReport;
 use App\View\Notice;
+use App\View\OldInputScreen;
 use App\View\WorkRecordDisplay;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -58,6 +59,7 @@ final class WorkReportFileController extends WorkRecordController
             return [$model, SubmitWorkReport::records($model->id, $target), SubmitWorkReport::report($model->id, $target)?->load('file:id,name')];
         });
         $rejection = SubmitWorkReportWithFile::rejection($model, $target, $report, $records, CarbonImmutable::today());
+        OldInputScreen::keepOnlyFor($request, route('engineer.contracts.work-report-files.create', [$model, WorkRecordDisplay::monthValue($target)]));
         // 欄の誤りで開き直したときは、最初に開いた時点の値のまま送る（今の値に替えると、間に入った変更に気づかずに提出できてしまう）
         $opened = $request->old(WorkReportFileRequest::OPENED_KEY);
 
