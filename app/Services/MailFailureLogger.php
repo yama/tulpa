@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\MailSendFailedException;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
 use Stringable;
@@ -22,9 +23,10 @@ final class MailFailureLogger extends AbstractLogger
     public function log($level, string|Stringable $message, array $context = []): void
     {
         $exception = $context['exception'] ?? null;
+        $exception = $exception instanceof Throwable ? SmtpEncryption::cause($exception) : null;
 
-        $this->logger->log($level, $message, $exception instanceof Throwable
-            ? ['type' => $exception::class, 'code' => $exception->getCode()]
+        $this->logger->log($level, $message, $exception !== null
+            ? ['type' => $exception::class, 'code' => $exception->getCode(), 'kind' => MailSendFailedException::kindOf($exception)->name]
             : []);
     }
 }
