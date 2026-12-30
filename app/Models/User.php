@@ -7,7 +7,10 @@ use App\Enums\UserRole;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -66,6 +69,16 @@ class User extends Authenticatable
     }
 
     /**
+     * 担当している見込みエンジニア
+     *
+     * @return HasMany<EngineerLead, $this>
+     */
+    public function assignedLeads(): HasMany
+    {
+        return $this->hasMany(EngineerLead::class, 'assigned_agent_id');
+    }
+
+    /**
      * クライアント担当者として所属する会社（Client）の id。ClientContact の無いユーザーと、無効の担当者は null
      * （無効の人は EnsureContactIsActive が先に止める。かけ忘れたルートへの備え。ExecPlan 024 U3）。
      * 氏名とメールアドレスは要らないので読まない（ExecPlan 017 U2）
@@ -83,6 +96,8 @@ class User extends Authenticatable
      * - エージェント: is_active が true と読めたときだけ有効。列の取り忘れ（本番では null）で、無効の人を通さない
      * - クライアント担当者: ClientContact の行が無効なら無効。行の無い人は止めない。前に読んだ値を使わず、呼ぶたびに DB を読む
      * - オーナーとエンジニアは、無効にできない
+     *
+     * 列を絞って読むときは、role と is_active の両方を取り出す（role が無いと、本番では有効と扱う）。問い合わせで絞る条件は、下の withoutDeactivatedAgents()
      */
     public function isDeactivated(): bool
     {
@@ -91,6 +106,17 @@ class User extends Authenticatable
             UserRole::ClientContact => $this->load(self::CONTACT_COLUMNS)->clientContact?->is_active === false,
             default => false,
         };
+    }
+
+    /**
+     * 無効のエージェントを除く（isDeactivated() のエージェントの分と同じ条件）。無効のクライアント担当者は除かない
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function withoutDeactivatedAgents(Builder $query): void
+    {
+        $query->where(fn (Builder $either) => $either->where('role', '!=', UserRole::Agent)->orWhere('is_active', true));
     }
 
     /**

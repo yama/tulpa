@@ -14,9 +14,10 @@ use Illuminate\Support\Facades\Gate;
  */
 final class AgentDeactivationController extends Controller
 {
-    /** 無効にした人が渡した登録リンクは止まらないので、招待中の人を確かめる場所も伝える（open-questions.md「2.19」） */
-    public const DEACTIVATED = 'エージェントを無効にしました。有効に戻すまで、ログインできません。この人が渡した登録リンクは止まりません。'
-        .'招待中の人は、エンジニアの一覧・クライアントの詳細・エージェントの一覧の「招待中」で確かめて、取り消せます。';
+    public const DEACTIVATED = 'エージェントを無効にしました。有効に戻すまで、ログインできません。この人が渡した登録リンクは止まりません。';
+
+    /** 無効にした直後の一覧に、招待中の人を確かめる場所を出すためのセッション（1回だけの値）のキー。登録リンクは止まらないため（open-questions.md「2.19」） */
+    public const GUIDE_KEY = 'invited_people_guide';
 
     public const ACTIVATED = 'エージェントを有効に戻しました。無効にする前と同じように、ログインできます。';
 
@@ -28,7 +29,7 @@ final class AgentDeactivationController extends Controller
         Gate::authorize('changeActivation', $agent);
         $change->handle($agent, isActive: false);
 
-        return self::backToList(self::DEACTIVATED);
+        return self::backToList(self::DEACTIVATED)->with(self::GUIDE_KEY, true);
     }
 
     /**
