@@ -16,6 +16,7 @@ use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\InterviewNote;
+use App\Models\InterviewSupplement;
 use App\Models\Invitation;
 use App\Models\Project;
 use App\Models\User;
@@ -406,6 +407,7 @@ const OLD_INPUT_SCREENS_WITHOUT_FIELDS = [
     'agent.engineers.show' => '見るだけ',
     'agent.engineers.leads.deletion.show' => '確かめて消すボタンだけ',
     'agent.engineers.leads.interview-notes.erasure.show' => '確かめて面談メモの本文を消すボタンだけ',
+    'engineer.profile.interview-supplements.erasure.show' => '確かめて補足の本文を消すボタンだけ',
     'client.dashboard' => '見るだけ',
     'engineer.dashboard' => '作業開始と作業終了のボタンだけ',
     'engineer.contracts.index' => '見るだけ',
@@ -442,7 +444,7 @@ test('欄のあるどの画面も、別の画面の直前の入力と誤りの�
     $lead = EngineerLead::factory()->createOne();
     $values = [
         'client' => $client->id, 'clientContact' => ClientContact::factory()->for($client)->createOne()->id, 'project' => $contract->project_id, 'contract' => $contract->id, 'engineer' => $engineer->id, 'month' => '2027-01',
-        'engineerLead' => $lead->id, 'interviewNote' => InterviewNote::factory()->for($lead)->for($agent, 'author')->createOne()->id, 'invitation' => $invitation->uuid, 'token' => $token, 'workRecord' => $record->id, 'workReport' => $report->id,
+        'engineerLead' => $lead->id, 'interviewNote' => InterviewNote::factory()->for($lead)->for($agent, 'author')->createOne()->id, 'interviewSupplement' => InterviewSupplement::factory()->for($engineer->engineerLead()->sole())->createOne()->id, 'invitation' => $invitation->uuid, 'token' => $token, 'workRecord' => $record->id, 'workReport' => $report->id,
     ];
     $special = [
         'owner.agents.invitations.reissue.show' => ['invitation' => $agentInvitation->uuid],

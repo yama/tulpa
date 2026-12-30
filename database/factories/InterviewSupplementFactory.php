@@ -24,4 +24,12 @@ class InterviewSupplementFactory extends Factory
             'logged_at' => now(),
         ];
     }
+
+    /**
+     * 本文を消した跡
+     */
+    public function erased(): static
+    {
+        return $this->state(['content' => null, 'erased_at' => now()]);
+    }
 }

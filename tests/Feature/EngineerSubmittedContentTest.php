@@ -213,15 +213,16 @@ test('[U1-1] 正常系の通し: 見込みから招待されて登録した花�
 
 test('[U1-2] 花子が開ける画面と応答のどれにも、担当者の付けた値と同意の記録が出ない', function (string $path) {
     $lead = submittedLead();
-    InterviewSupplement::factory()->for($lead)->create(['content' => '本人が書いた補足']);
+    InterviewSupplement::factory()->for($lead)->erased()->create();
+    $supplement = InterviewSupplement::factory()->for($lead)->createOne(['content' => '本人が書いた補足']);
     actingAs(submittedUser($lead));
 
-    $response = get($path)->assertOk();
+    $response = get(str_replace('{interviewSupplement}', (string) $supplement->id, $path))->assertOk();
 
     expect(submittedLeaks((string) $response->baseResponse))->toBe([])
         // 有無は、どんな書き方の文でも出さない（同意の文にも入る語なので、上の表には入れない）
         ->and(submittedFound((string) $response->getContent(), ['添付', 'ファイル']))->toBe([]);
-})->with(['ホーム' => '/engineer', 'プロフィール' => '/engineer/profile', 'スキルシートの登録' => '/engineer/profile/skill-sheet/create', '面談の補足を書く' => '/engineer/profile/interview-supplements/create']);
+})->with(['ホーム' => '/engineer', 'プロフィール' => '/engineer/profile', 'スキルシートの登録' => '/engineer/profile/skill-sheet/create', '面談の補足を書く' => '/engineer/profile/interview-supplements/create', '面談の補足の本文を消す' => '/engineer/profile/interview-supplements/{interviewSupplement}/erasure']);
 
 /**
  * 漏れの検査を確かめる画面に足す値（SUBMITTED_SECRETS と同じ名前 => その値の、画面での書き方）

@@ -9,6 +9,7 @@ use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadFile;
 use App\Models\InterviewNote;
+use App\Models\InterviewSupplement;
 use App\Models\Invitation;
 use App\Models\Project;
 use App\Models\User;
@@ -143,6 +144,8 @@ function numberedData(): array
             'workRecord' => WorkRecord::factory()->for($contract)->createOne()->id,
             'workReport' => $report->id,
             'file' => $file->id,
+            // ほかの人の、面談の補足
+            'interviewSupplement' => InterviewSupplement::factory()->createOne()->id,
         ];
     };
     $others = $belongings(Contract::factory()->createOne());

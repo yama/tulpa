@@ -6,6 +6,7 @@
 --}}
 <x-layouts::app title="プロフィール">
     <x-page heading="プロフィール">
+        <x-form-error :name="\App\Http\Controllers\Engineer\InterviewSupplementErasureController::ERROR" />
         <x-section heading="スキルシート">
             @if ($skillSheet !== null)
                 @can('update', $skillSheet)

@@ -4,13 +4,14 @@ namespace App\Policies;
 
 use App\Enums\UserRole;
 use App\Models\EngineerLead;
+use App\Models\InterviewSupplement;
 use App\Models\User;
 use App\Services\OwnEngineerLead;
 use Illuminate\Auth\Access\Response;
 
 /**
- * 本人の補足を読み・書いてよい範囲（ExecPlan 034 U3。access-control-and-roles.md「4」「6.16」）。使う操作だけを書く（書かない操作は、Laravel が
- * すべて拒否する。直す操作は無い）。オーナーとエージェントの全員は、viewAny で読むだけ
+ * 本人の補足を読み・書き・本文を消してよい範囲（ExecPlan 034 U3・U4。access-control-and-roles.md「4」「6.16」）。使う操作だけを書く（書かない操作は、Laravel が
+ * すべて拒否する。直す・行ごと消す操作は無い）。オーナーとエージェントの全員は、viewAny で読むだけ
  */
 class InterviewSupplementPolicy extends EngineerDataPolicy
 {
@@ -28,6 +29,14 @@ class InterviewSupplementPolicy extends EngineerDataPolicy
     public function create(User $user, EngineerLead $lead): Response
     {
         return $this->allowOwn($user, $lead);
+    }
+
+    /**
+     * 本人が、自分の補足の本文を消す。もう消してあることは、操作（EraseInterviewSupplement）が確かめる
+     */
+    public function erase(User $user, InterviewSupplement $supplement): Response
+    {
+        return $this->allowOwn($user, $supplement->engineerLead()->sole(['id', 'email']));
     }
 
     /**

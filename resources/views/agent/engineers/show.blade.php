@@ -1,7 +1,7 @@
 {{--
     エンジニアの詳細（ExecPlan 011 U7。requirements.md「5.3.3」）。基本情報・スキルシート・契約（agent_client を含む全組み合わせ。
     project-contract-lifecycle.md「7」のエンジニアから契約を辿る）を出す。作成・編集は作らない（M3）。
-    見込みに結ばれた人には、本人の補足の件数といちばん新しい日時を出す（ExecPlan 034 U3）。書けない人には、「まだありません」でなくその理由を出す
+    見込みに結ばれた人には、本人の補足の件数といちばん新しい日時を出す（ExecPlan 034 U3。本文を消したものは数えない）。書けない人には、「まだありません」でなくその理由を出す
 --}}
 @use('App\View\EngineerLeadDisplay')
 <x-layouts::app :title="$engineer->user->name">

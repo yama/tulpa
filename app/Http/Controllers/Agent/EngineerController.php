@@ -86,8 +86,8 @@ final class EngineerController extends Controller
         return view('agent.engineers.show', [
             'engineer' => $engineer,
             'canWriteSupplement' => $user !== null && $lead !== null && OwnEngineerLead::isOwn($user, $lead),
-            'supplementCount' => $lead?->interviewSupplements()->count() ?? 0,
-            'latestSupplement' => $lead?->interviewSupplements()->newestFirst()->first(['logged_at']),
+            'supplementCount' => $lead?->interviewSupplements()->notErased()->count() ?? 0,
+            'latestSupplement' => $lead?->interviewSupplements()->notErased()->newestFirst()->first(['logged_at']),
         ]);
     }
 }

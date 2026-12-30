@@ -1,9 +1,11 @@
 <?php
 
 use App\Actions\DeleteEngineerLead;
+use App\Actions\EraseInterviewSupplement;
 use App\Actions\WriteInterviewSupplement;
 use App\Enums\EngineerLeadStatus;
 use App\Enums\UserRole;
+use App\Exceptions\InterviewSupplementAlreadyErasedException;
 use App\Exceptions\InterviewSupplementNotSavedException;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
@@ -12,6 +14,8 @@ use App\Models\InterviewSupplement;
 use App\Models\User;
 use App\View\EngineerLeadDisplay;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -30,8 +34,8 @@ use function Pest\Laravel\post;
 use function Pest\Laravel\put;
 use function Pest\Laravel\travelTo;
 
-// 正式登録した本人が書く面談の補足（ExecPlan 034 U3。access-control-and-roles.md「6.16」、open-questions.md「2.21」）。
-// テストの名前の先頭の [U3-n] は、受け入れ条件の [U3] の n 行目。本人の画面に担当者の付けた値が出ないことは EngineerSubmittedContentTest、
+// 正式登録した本人が書き、本文を消せる面談の補足（ExecPlan 034 U3・U4。access-control-and-roles.md「6.16」、open-questions.md「2.21」）。
+// テストの名前の先頭の [U3-n]・[U4-n] は、受け入れ条件の [U3]・[U4] の n 行目。本人の画面に担当者の付けた値が出ないことは EngineerSubmittedContentTest、
 // 別の画面の直前の入力の扱いの全部は OldInputScreenTest、行のある表でのマイグレーションは InterviewSupplementMigrationTest
 
 uses(RefreshDatabase::class);
@@ -42,6 +46,7 @@ const SUPPLEMENT_TEXT = 'チームの設計を2年まとめた経験を話せま
 const SUPPLEMENT_CREATE = '/engineer/profile/interview-supplements/create';
 const SUPPLEMENT_STORE = '/engineer/profile/interview-supplements';
 const SUPPLEMENT_NONE = '本人の補足はまだありません。';
+const SUPPLEMENT_ERASED = 'この補足の本文は、もう消してあります。最初に消した日時は、下の「面談の補足」に出ています。';
 
 /**
  * 見込みから正式登録した花子（まだログインしない）
@@ -273,7 +278,7 @@ test('[U3-6] オーナー・エージェント・クライアント担当者は�
     expect(storedSupplements())->toBe($stored);
 });
 
-test('[U3-6] 補足のルートは、本人が書く画面と送信の2つだけで、直すルートと担当者が書くルートは無い', function () {
+test('[U3-6][U4-2] 補足のルートは、本人が書く画面と送信、本文を消す確認と操作の4つだけで、直すルートと、担当者が書く・消すルートは無い', function () {
     $routes = [];
     foreach (Route::getRoutes()->getRoutes() as $route) {
         if (str_contains($route->uri().$route->getActionName(), 'supplement') || str_contains($route->getActionName(), 'Supplement')) {
@@ -281,7 +286,7 @@ test('[U3-6] 補足のルートは、本人が書く画面と送信の2つだけ
         }
     }
 
-    expect($routes)->toBe(['GET|HEAD engineer/profile/interview-supplements/create', 'POST engineer/profile/interview-supplements']);
+    expect($routes)->toBe(['GET|HEAD engineer/profile/interview-supplements/create', 'POST engineer/profile/interview-supplements', 'GET|HEAD engineer/profile/interview-supplements/{interviewSupplement}/erasure', 'DELETE engineer/profile/interview-supplements/{interviewSupplement}/erasure']);
 });
 
 test('[U3-6] Policy: 自分の登録への読み書きだけを許し、ほかのエンジニアは 404、ほかのロールは 403。一覧はオーナーとエージェントだけ。直す・消す操作は無い', function () {
@@ -491,4 +496,209 @@ test('<b> と URL を含む本文は、本人と担当者のどちらの画面�
     supplementLogin(UserRole::Agent);
     $check(supplementLeadUrl($engineer));
     expect(EngineerLeadDisplay::SUPPLEMENTS)->toBe('本人の補足');
+});
+
+function supplementErasure(InterviewSupplement|int $supplement): string
+{
+    return SUPPLEMENT_STORE.'/'.(is_int($supplement) ? $supplement : $supplement->id).'/erasure';
+}
+
+/**
+ * 花子の補足（まだログインしない）
+ */
+function supplementOf(Engineer $engineer, string $content = SUPPLEMENT_TEXT): InterviewSupplement
+{
+    return InterviewSupplement::factory()->for($engineer->engineerLead()->sole())->createOne(['content' => $content]);
+}
+
+test('[U4-1] 正常系の通し: 花子が2件のうち1件を、本文の出る確認の画面を挟んで消すと、花子には書いた日時と消した日時、佐藤には本人が消したことと日時だけが残り、本文はどこにも無い', function () {
+    $engineer = supplementEngineer();
+    $erased = supplementOf($engineer);
+    supplementOf($engineer, '残す補足');
+    supplementLogin($engineer);
+    get('/engineer/profile')->assertSee('href="'.url(supplementErasure($erased)).'"', false);
+    travelTo(CarbonImmutable::parse('2027-02-01 15:00:00', 'Asia/Tokyo'));
+
+    $confirm = get(supplementErasure($erased))->assertOk()->assertSee(SUPPLEMENT_TEXT)->assertSee('2027-02-01 10:00')->assertSee('元に戻せません')->assertDontSee('残す補足');
+    PageHeading::assertOne((string) $confirm->getContent(), '面談の補足の本文の削除');
+    // ログアウトの後に「戻る」で本文を出さない
+    expect((string) $confirm->headers->get('Cache-Control'))->toContain('no-store');
+    // 確認の画面を開いただけでは消えない
+    expect(storedSupplements()[0]['content'])->toBe(SUPPLEMENT_TEXT);
+
+    $response = delete(supplementErasure($erased))->assertRedirect('/engineer/profile')->assertSessionHas('notice', '面談の補足の本文を消しました。');
+    expect((string) $response->baseResponse)->not->toContain(SUPPLEMENT_TEXT);
+    expect(storedSupplements()[0])->toBe(['id' => $erased->id, 'engineer_lead_id' => $engineer->engineer_lead_id, 'content' => null, 'logged_at' => '2027-02-01 10:00:00', 'erased_at' => '2027-02-01 15:00:00'])
+        ->and(storedSupplements()[1])->toMatchArray(['content' => '残す補足', 'erased_at' => null])
+        ->and(json_encode(session()->all(), JSON_UNESCAPED_UNICODE))->not->toContain(SUPPLEMENT_TEXT);
+
+    expect(array_slice(supplementSection('/engineer/profile', '面談の補足') ?? [], 2))->toBe(['2027-02-01 10:00', '残す補足', '2027-02-01 10:00', '2027-02-01 15:00']);
+    // 消したものには、空の「本文」も、消す入口も出ない
+    $profile = (string) get('/engineer/profile')->assertDontSee(SUPPLEMENT_TEXT)->assertDontSee(supplementErasure($erased))->getContent();
+    expect(substr_count($profile, '本文を消した日時</dt>'))->toBe(1)->and(substr_count($profile, '本文</dt>'))->toBe(1);
+    get(supplementErasure($erased))->assertDontSee(SUPPLEMENT_TEXT);
+
+    foreach ([UserRole::Agent, UserRole::Owner] as $role) {
+        supplementLogin($role);
+        expect(supplementSection(supplementLeadUrl($engineer), '本人の補足'))->toBe(['2027-02-01 10:00', '残す補足', '本人が 2027-02-01 15:00 に消した']);
+        foreach ([supplementLeadUrl($engineer), "/agent/engineers/{$engineer->id}"] as $url) {
+            get($url)->assertDontSee(SUPPLEMENT_TEXT);
+        }
+    }
+});
+
+test('[U4-2] オーナー・エージェント・クライアント担当者は、消す確認も操作も、id の有無によらず 403、未ログインは /login。担当者の画面に消す入口は無い', function () {
+    $engineer = supplementEngineer();
+    $supplement = supplementOf($engineer);
+    $stored = storedSupplements();
+    $sends = [];
+    foreach ([$supplement->id, $supplement->id + 1000] as $id) {
+        $sends[] = fn (): TestResponse => get(supplementErasure($id));
+        $sends[] = fn (): TestResponse => delete(supplementErasure($id));
+    }
+
+    foreach ($sends as $send) {
+        $send()->assertRedirect('/login');
+    }
+    foreach ([UserRole::Agent, UserRole::Owner, UserRole::ClientContact] as $role) {
+        supplementLogin($role);
+        foreach ($sends as $send) {
+            $send()->assertForbidden()->assertDontSee(SUPPLEMENT_TEXT);
+        }
+        if ($role !== UserRole::ClientContact) {
+            expect(implode(supplementSection(supplementLeadUrl($engineer), '本人の補足') ?? []))->not->toContain('消す');
+            foreach ([supplementLeadUrl($engineer), "/agent/engineers/{$engineer->id}"] as $url) {
+                get($url)->assertOk()->assertDontSee('interview-supplements');
+            }
+        }
+    }
+    expect(storedSupplements())->toBe($stored);
+});
+
+test('[U4-2] 鈴木 次郎が花子の補足を消そうとすると、無い id と同じ 404 で、本文は残る。もう消してあるものでも、消してあるとは分からない', function (bool $erased) {
+    $supplement = supplementOf(supplementEngineer());
+    if ($erased) {
+        (new EraseInterviewSupplement)->handle($supplement);
+    }
+    $stored = storedSupplements();
+    // 次郎も、自分の登録のある人
+    $lead = EngineerLead::factory()->createOne(['email' => 'jiro@example.com']);
+    $jiro = Engineer::factory()->for(User::factory()->engineerRoleOnly()->state(['email' => 'jiro@example.com']))->for($lead)->createOne();
+    supplementLogin($jiro);
+
+    foreach ([$supplement->id, $supplement->id + 1000] as $id) {
+        get(supplementErasure($id))->assertNotFound()->assertDontSee(SUPPLEMENT_TEXT);
+        delete(supplementErasure($id))->assertNotFound()->assertSessionMissing('errors');
+    }
+    expect(storedSupplements())->toBe($stored);
+})->with(['本文がある' => [false], 'もう消してある' => [true]]);
+
+test('[U4-2] 見込みとメールアドレスが違う人は、自分の見込みの補足でも消せず 404', function () {
+    $engineer = supplementEngineer(['email' => 'hanako@example.net']);
+    $supplement = supplementOf($engineer);
+    $stored = storedSupplements();
+    supplementLogin($engineer);
+
+    get(supplementErasure($supplement))->assertNotFound();
+    delete(supplementErasure($supplement))->assertNotFound();
+    expect(storedSupplements())->toBe($stored);
+});
+
+test('[U4-2] Policy: 本文を消せるのは、自分の補足だけ。ほかのエンジニアは 404、ほかのロールは 403。Policy が拒否すれば、確認も操作も 403', function () {
+    $engineer = supplementEngineer();
+    $supplement = supplementOf($engineer);
+    $hanako = User::query()->findOrFail($engineer->user_id);
+    $status = fn (User $user): int => PolicyProbe::status($user, 'erase', $supplement);
+
+    expect($status($hanako))->toBe(200)
+        ->and($status(User::factory()->engineer()->createOne()))->toBe(404)
+        ->and($status(User::factory()->agent()->createOne()))->toBe(403)
+        ->and($status(User::factory()->owner()->createOne()))->toBe(403)
+        ->and($status(User::factory()->clientContact()->createOne()))->toBe(403);
+
+    actingAs($hanako);
+    Gate::before(fn (User $user, string $ability): ?bool => $ability === 'erase' ? false : null);
+    get(supplementErasure($supplement))->assertForbidden();
+    delete(supplementErasure($supplement))->assertForbidden();
+    expect(storedSupplements()[0]['content'])->toBe(SUPPLEMENT_TEXT);
+});
+
+test('[U4-3] もう消してある補足は、確認の画面も消す操作も、もう消してあることを出し、最初に消した日時は変わらない', function () {
+    $engineer = supplementEngineer();
+    $supplement = supplementOf($engineer);
+    supplementLogin($engineer);
+    delete(supplementErasure($supplement))->assertSessionHasNoErrors();
+    $stored = storedSupplements();
+    travelTo(CarbonImmutable::parse('2027-02-03 09:00:00', 'Asia/Tokyo'));
+
+    foreach ([fn (): TestResponse => get(supplementErasure($supplement)), fn (): TestResponse => delete(supplementErasure($supplement))] as $send) {
+        $send()->assertRedirect('/engineer/profile')->assertSessionHasErrors(['interview_supplement_erasure' => SUPPLEMENT_ERASED])->assertSessionMissing('notice');
+        // assertSessionHasErrors の後では、JSON で持つセッションの誤りの文が次の画面に渡らないので、送り直してから開く
+        $send();
+        get('/engineer/profile')->assertOk()->assertSee(SUPPLEMENT_ERASED)->assertSee('2027-02-01 10:00');
+    }
+    expect(storedSupplements())->toBe($stored);
+});
+
+test('[U4-3] 2つの要求が同時に届いても、後のほうはロックして読み直した今の行を見て断り、最初に消した日時は変わらない', function () {
+    // $stale は、もう一方の要求が消す前に読んだもの
+    $stale = supplementOf(supplementEngineer());
+    (new EraseInterviewSupplement)->handle($stale);
+    $stored = storedSupplements();
+    travelTo(CarbonImmutable::parse('2027-02-03 09:00:00', 'Asia/Tokyo'));
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = $query->sql;
+    });
+
+    expect(fn () => (new EraseInterviewSupplement)->handle($stale))->toThrow(InterviewSupplementAlreadyErasedException::class)
+        ->and($queries)->toHaveCount(1)
+        ->and($queries[0])->toContain('from `interview_supplements`')->toEndWith('for update')
+        ->and(storedSupplements())->toBe($stored);
+});
+
+test('[U4-3] 要求が補足を読んだ直後に、もう一方の要求が消し終えても、500 にならず、もう消してあることを出す', function () {
+    $engineer = supplementEngineer();
+    $supplement = supplementOf($engineer);
+    supplementLogin($engineer);
+    $raced = false;
+    // ルートが補足を読んだ直後に、もう一方の要求が消す
+    InterviewSupplement::retrieved(function () use (&$raced, $supplement): void {
+        if (! $raced) {
+            $raced = true;
+            DB::table('interview_supplements')->where('id', $supplement->id)->update(['content' => null, 'erased_at' => '2027-02-01 09:59:59']);
+        }
+    });
+
+    delete(supplementErasure($supplement))->assertRedirect('/engineer/profile')->assertSessionHasErrors(['interview_supplement_erasure' => SUPPLEMENT_ERASED]);
+
+    expect($raced)->toBeTrue()->and(storedSupplements()[0]['erased_at'])->toBe('2027-02-01 09:59:59');
+});
+
+test('[U4-3] 本文を空にして消した日時を入れるのは1つの更新で、本文が空なのに日時の無い行と、日時があるのに本文の残る行は、DB が拒否する', function () {
+    $supplement = supplementOf(supplementEngineer());
+    foreach ([['content' => null], ['erased_at' => '2027-02-01 10:00:00']] as $half) {
+        expect(fn () => DB::table('interview_supplements')->where('id', $supplement->id)->update($half))->toThrow(QueryException::class, 'interview_supplements_erasure_check');
+    }
+    expect(fn () => InterviewSupplement::factory()->create(['content' => null]))->toThrow(QueryException::class, 'interview_supplements_erasure_check');
+
+    (new EraseInterviewSupplement)->handle($supplement);
+    expect(storedSupplements()[0]['content'])->toBeNull();
+});
+
+test('[U4-4] エンジニアの詳細の件数といちばん新しい日時は、本文のある補足だけのもの。全部消してあれば「まだありません」と出て、リンクも出ない', function () {
+    $engineer = supplementEngineer();
+    $older = supplementOf($engineer);
+    travelTo(CarbonImmutable::parse('2027-02-02 15:30:00', 'Asia/Tokyo'));
+    $newer = supplementOf($engineer, '2件目');
+    supplementLogin(UserRole::Agent);
+    $url = "/agent/engineers/{$engineer->id}";
+
+    (new EraseInterviewSupplement)->handle($newer);
+    expect(supplementSection($url, '本人の補足'))->toBe(['本人の補足 1件（いちばん新しいもの: 2027-02-01 10:00）', '見込みエンジニアの詳細で読む']);
+
+    (new EraseInterviewSupplement)->handle($older);
+    expect(supplementSection($url, '本人の補足'))->toBe([SUPPLEMENT_NONE])
+        // 見込みの詳細には、消した跡が残る
+        ->and(supplementSection(supplementLeadUrl($engineer), '本人の補足'))->toBe(['本人が 2027-02-02 15:30 に消した', '本人が 2027-02-02 15:30 に消した']);
 });
