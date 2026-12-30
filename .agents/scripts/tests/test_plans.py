@@ -181,6 +181,20 @@ class LintStrictApprovalTest(RepoTestCase):
                 self.write("plan-003-a.md", self.plan("重要 — テスト用", f"2026-12-16 {approver}"))
                 self.assert_lint_fails("重要の ExecPlan を AI が了承している")
 
+    def test_poc_approver_passes_only_with_exact_name(self) -> None:
+        # PoC の自走の了承者だけを通す（効くかどうかは merge-pr.sh が main の印で決める。agent-authority.md「PoC の自走」）
+        for strength in ("重要", "厳格"):
+            with self.subTest(strength=strength):
+                self.write("plan-003-a.md", self.plan(f"{strength} — テスト用", f"2026-12-30 {plans.POC_APPROVER}"))
+                rc, out, err = self.run_cli("lint")
+                self.assertEqual(rc, 0, out + err)
+                self.write("plan-003-a.md", self.plan(f"{strength} — テスト用", f"2026-12-30 {plans.POC_APPROVER}続き"))
+                self.assert_lint_fails(f"{strength}の ExecPlan を AI が了承している")
+
+    def test_poc_approver_is_same_in_merge_pr(self) -> None:
+        text = (Path(__file__).resolve().parents[3] / "scripts/merge-pr.sh").read_text(encoding="utf-8")
+        self.assertIn(f'POC_APPROVER = "{plans.POC_APPROVER}"', text)
+
     def test_standard_approved_by_ai_and_strict_by_human_pass(self) -> None:
         for strength, approver in (("標準 — テスト用", "AI（独立レビュー合格）"), ("重要 — テスト用", "someone"),
                                    ("厳格 — テスト用", "someone")):

@@ -123,6 +123,8 @@ AUTONOMY_RE = re.compile(r"^[ABC](（.+）)?$")
 STRENGTH_RE = re.compile(r"^(標準|重要|厳格) — \S.*$")
 MILESTONE_RE = re.compile(r"^M\d+$")
 DEPENDS_RE = re.compile(r"^\d{3}(, \d{3})*$")
+# PoC の自走で AI が了承した重要・厳格の ExecPlan の了承者（agent-authority.md「PoC の自走」。効くかは merge-pr.sh が決める）
+POC_APPROVER = "AI（PoCの自走）"
 APPROVED_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \S+$")
 NEXT_HUMAN_RE = re.compile(r"^human — (\S.*)$")
 GITHUB_RE = re.compile(r"^Issue #(\d+)$")
@@ -389,9 +391,10 @@ def check_header(plan: Plan) -> None:
         if not ok:
             plan.add(ln["Approved"], RULE_HEADER, "Approved は `未` か `YYYY-MM-DD 了承者`（実在する日付）")
         elif (APPROVED_RE.match(ap) and ap.split(" ", 1)[1].startswith("AI")
+              and ap.split(" ", 1)[1] != POC_APPROVER
               and h.get("レビュー強度", "").startswith(("重要", "厳格"))):
             plan.add(ln["Approved"], RULE_STRENGTH,
-                     "%sの ExecPlan を AI が了承している（重要・厳格の了承・再了承は人だけ）" % h["レビュー強度"][:2])
+                     "%sの ExecPlan を AI が了承している（重要・厳格の了承・再了承は人だけ。PoC の自走の間は `%s`）" % (h["レビュー強度"][:2], POC_APPROVER))
     if "Next Actor" in h:
         na = h["Next Actor"]
         if not (na in ("AI", "なし") or NEXT_HUMAN_RE.match(na)):

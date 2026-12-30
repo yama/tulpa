@@ -14,6 +14,8 @@
 #   `--human-instructed` でマージするときは、`origin/main` まで最新にした `main` のワークツリーから実行する
 # - 比較先: fetch した `origin/main` が、gh の向き先（origin の URL から求めた owner/name）の main と
 #   同じコミットでなければ止まる（insteadOf で fetch の取得先だけを別のリポジトリへ向けさせないため）
+# - PoC の自走: `origin/main` に `.agents/poc-self-run.md` がある間は、「人が決めること」1 と、2 のうち認証・ロールの
+#   パスでは人の指示を待たない（agent-authority.md「PoC の自走」）。規則・フック・CI・要件のパスは待つ
 # - `--human-instructed` は「人が決めること」1・2 と条件 7（人の了承の確かめ）の判定だけを外す。条件 2〜6 は確かめる
 # - 計画の PR（重要・厳格の ExecPlan を作る・了承する・着手前に変える PR）は、人の了承がその PR で新しく書かれていれば
 #   AI がマージする（条件 7 の後半。plan_pr_problems）。了承の転記が本物かは機械では確かめられない
@@ -58,6 +60,7 @@ import types
 # 守りのパス（agent-authority.md「人が決めること」2）。`/` で終わるものは配下すべて
 PROTECTED_PATHS = [
     ".agents/knowledge/agent-authority.md",
+    ".agents/poc-self-run.md",
     ".agents/PLANS.md",
     ".agents/skills/",
     ".claude/skills",
@@ -90,6 +93,26 @@ PROTECTED_PATHS = [
     "app/Console/Commands/CreateOwnerCommand.php",
     "tests/Feature/UserRoleTest.php",
 ]
+
+# PoC の自走（agent-authority.md「PoC の自走」）。このファイルが origin/main にある間だけ、下のパスと、
+# 強度・了承の範囲の理由では人の指示を待たない。残りの守りのパス（規則・フック・CI・要件）は、この間も人がマージする
+POC_FILE = ".agents/poc-self-run.md"
+POC_OPEN_PATHS = [
+    "app/Http/Middleware/",
+    "app/Http/Controllers/Auth/",
+    "app/Http/Requests/LoginRequest.php",
+    "app/Providers/",
+    "bootstrap/",
+    "config/auth.php",
+    "config/session.php",
+    "app/Enums/UserRole.php",
+    "app/Actions/CreateFirstOwner.php",
+    "app/Console/Commands/CreateOwnerCommand.php",
+    "tests/Feature/UserRoleTest.php",
+]
+assert set(POC_OPEN_PATHS) < set(PROTECTED_PATHS)
+# PoC の自走で AI が了承した重要・厳格の ExecPlan の了承者（plans.py の POC_APPROVER と同じ）
+POC_APPROVER = "AI（PoCの自走）"
 
 # 期待するチェック（agent-authority.md「自律マージの条件」3）
 # harness は harness.yml、ほかは ci.yml のジョブ（行列は「name (値)」）。ci.yml との一致は scripts/tests/test-ci-coverage.sh が確かめる
@@ -728,8 +751,8 @@ def check_independent_review():
 
 # --- 1. 人の指示が要る PR ----------------------------------------------------------------
 
-def protected(path):
-    for entry in PROTECTED_PATHS:
+def protected(path, entries=PROTECTED_PATHS):
+    for entry in entries:
         if entry.endswith("/"):
             if path.startswith(entry):
                 return True
@@ -844,7 +867,9 @@ def plan_pr_problems(paths, plans, views, gated):
 
 
 def check_human_needed():
-    reasons = []
+    # reasons は人の指示が要る理由。eased は、PoC の自走の間だけ人の指示を待たない理由（終われば reasons と同じ）
+    reasons, eased = [], []
+    poc = file_at(COMPARE_REF, POC_FILE) is not None
     files = paged_list("repos/%s/pulls/%s/files?per_page=100" % (REPO, NUMBER), "変更ファイル")
     if len(files) >= FILES_LIMIT:
         raise Stop("変更ファイルが %d 件以上あり全件を確かめられない" % FILES_LIMIT)
@@ -856,8 +881,12 @@ def check_human_needed():
             if f.get(key):
                 paths.append(f[key])
     guarded = sorted({p for p in paths if protected(p)})
-    if guarded:
-        reasons.append("守りのパスを変える（%s）" % "、".join(guarded))
+    kept = [p for p in guarded if not protected(p, POC_OPEN_PATHS)]
+    opened = [p for p in guarded if p not in kept]
+    if kept:
+        reasons.append("守りのパスを変える（%s）" % "、".join(kept))
+    if opened:
+        eased.append("守りのパスを変える（%s）" % "、".join(opened))
 
     fetch_head()
     plans = {p for p in paths if PLAN_FILE.match(p)}
@@ -880,17 +909,22 @@ def check_human_needed():
     problems = plan_pr_problems(paths, plans, views, gated) if pending else []
     plan_pr = bool(pending) and not problems
     if problems:
-        reasons.append("計画の PR の条件を満たさない（%s）" % "／".join(problems))
+        eased.append("計画の PR の条件を満たさない（%s）" % "／".join(problems))
     if strict and not plan_pr:
-        reasons.append("レビュー強度が厳格の ExecPlan に結び付く（%s）" % "、".join(strict))
+        eased.append("レビュー強度が厳格の ExecPlan に結び付く（%s）" % "、".join(strict))
     important = sorted(p for p in plans if "重要" in strengths[p] and p not in strict and p not in unreadable)
     # 強度を変える PR は、変更前と変更後のどちらかが重要なら人がマージする（agent-authority.md「人が決めること」1。厳格は上で止まる）
     changed = sorted(p for p in important if all(isinstance(v, dict) for v in views[p])
                      and views[p][0]["strength"] != views[p][1]["strength"])
     if changed:
-        reasons.append("ExecPlan のレビュー強度を変えている（%s）" % "、".join(changed))
+        eased.append("ExecPlan のレビュー強度を変えている（%s）" % "、".join(changed))
     for plan in (p for p in important if p not in pending):
-        reasons.extend(check_important(plan, views[plan][0], paths, plans))
+        eased.extend(check_important(plan, views[plan][0], paths, plans))
+    # PoC の自走が終わった後に、AI の了承だけで進めさせない（人が了承し直す）
+    by_ai = sorted(p for p in gated if any(isinstance(v, dict) and (v["approved"] or "").endswith(" " + POC_APPROVER)
+                                           for v in views[p]))
+    if by_ai:
+        eased.append("AI が PoC の自走で了承した ExecPlan に結び付く（%s）" % "、".join(by_ai))
 
     # 合格が無いときは独立レビューの欠けとして表示済み。強度は合格コメントからだけ読む。
     # 重要の ExecPlan の PR は、独立レビューも 重要 と判定したときだけ AI がマージする（範囲から出ていれば厳格と書く）。
@@ -900,14 +934,18 @@ def check_human_needed():
     if STRENGTH["passed"] and strength is None:
         reasons.append("合格コメントに「強度:」の行が無い")
     elif STRENGTH["passed"] and plan_pr and strength != "重要":
-        reasons.append("計画の PR なのに、合格コメントの強度が %s" % strength)
+        eased.append("計画の PR なのに、合格コメントの強度が %s" % strength)
     elif STRENGTH["passed"] and important and strength != "重要":
-        reasons.append("重要の ExecPlan に結び付くのに、合格コメントの強度が %s" % strength)
+        eased.append("重要の ExecPlan に結び付くのに、合格コメントの強度が %s" % strength)
     elif STRENGTH["passed"] and strength == "重要" and not important and not plan_pr:
-        reasons.append("合格コメントの強度が 重要 で、人が了承した重要の ExecPlan に結び付かない")
+        eased.append("合格コメントの強度が 重要 で、人が了承した重要の ExecPlan に結び付かない")
     elif STRENGTH["passed"] and strength not in ("標準", "重要"):
-        reasons.append("合格コメントの強度が %s" % strength)
+        (eased if strength == "厳格" else reasons).append("合格コメントの強度が %s" % strength)
 
+    if poc and eased:
+        notes.append("PoC の自走（%s）: 人の指示を待たない理由（%s）" % (POC_FILE, "／".join(eased)))
+    elif not poc:
+        reasons += eased
     if not reasons:
         return
     if human:
