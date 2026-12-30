@@ -10,7 +10,6 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use League\Flysystem\FilesystemException;
 use Throwable;
 
 /**
@@ -101,7 +100,7 @@ final readonly class WorkReportUpload
         $stored->path = WorkReportFile::DIRECTORY.'/'.Str::random(40).'.'.$this->type->value;
         $stored->type = $this->type;
         $stored->size = max(0, (int) $this->file->getSize());
-        $size = $this->write($stored->path);
+        $size = StoredFile::put(WorkReportFile::DISK, $stored->path, $this->file);
 
         if ($size !== $stored->size) {
             Log::error('現場指定のファイルを保存できなかった', ['path' => $stored->path, 'size' => $stored->size, 'stored_size' => $size]);
@@ -127,21 +126,6 @@ final readonly class WorkReportUpload
 
         if (! $deleted) {
             Log::error('提出できなかった稼働報告のファイルを消せなかった', ['path' => $stored->path]);
-        }
-    }
-
-    /**
-     * 書いて、置かれた大きさを返す（書けなければ null）。容量が足りないときなどは、途中まで書いて成功を返すことがあるので、置かれたものを測る
-     */
-    private function write(string $path): ?int
-    {
-        try {
-            $disk = Storage::disk(WorkReportFile::DISK);
-
-            return $disk->putFileAs(dirname($path), $this->file, basename($path)) === false ? null : $disk->size($path);
-        } catch (FilesystemException) {
-            // ルート（ディスクを用意するとき）やその下のディレクトリを作れないときと、置いたものを測れないときは、戻り値でなく例外になる
-            return null;
         }
     }
 

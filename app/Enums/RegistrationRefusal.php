@@ -12,6 +12,7 @@ enum RegistrationRefusal: string
     case HiddenFieldFilled = 'hidden_field_filled';
     case AddressLimit = 'address_limit';
     case DailyLimit = 'daily_limit';
+    case FileTotalLimit = 'file_total_limit';
     case Busy = 'busy';
 
     public function logMessage(): string
@@ -21,6 +22,7 @@ enum RegistrationRefusal: string
             self::HiddenFieldFilled => '登録フォームの送信を断った: 人には見えない欄が埋まっていた',
             self::AddressLimit => '登録フォームの送信を断った: 同じ IP アドレスからの件数が上限に達した',
             self::DailyLimit => '登録フォームの送信を断った: 直近の24時間の件数が上限に達した',
+            self::FileTotalLimit => '登録フォームの送信を断った: 添えられたファイルの合計が上限に達した',
             self::Busy => '登録フォームの送信を断った: 同時の送信が続き、順番が来なかった',
         };
     }

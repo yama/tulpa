@@ -31,6 +31,12 @@ class EngineerLeadFile extends Model
     /** ディスクの中のディレクトリ */
     public const DIRECTORY = 'engineer-lead-files';
 
+    /** 1つの大きさの上限（5MB。Laravel の検査に合わせて、1024 バイトを1とする） */
+    public const MAX_KILOBYTES = 5120;
+
+    /** 全部の見込みの合計の上限（1GB。hosting-and-operations-constraints.md「3.3」） */
+    public const TOTAL_MAX_KILOBYTES = 1048576;
+
     /** 作った日時は見込みと同じなので持たない */
     public $timestamps = false;
 

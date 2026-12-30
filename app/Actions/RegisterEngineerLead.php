@@ -3,14 +3,18 @@
 namespace App\Actions;
 
 use App\Enums\RegistrationRefusal;
+use App\Exceptions\EngineerLeadFileNotStoredException;
 use App\Exceptions\EngineerLeadNotSavedException;
 use App\Exceptions\RegistrationRefusedException;
 use App\Models\EngineerLead;
+use App\Models\EngineerLeadFile;
 use App\Services\EngineerRegistrationSettings;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use SensitiveParameter;
+use Throwable;
 
 /**
  * 登録フォームから入った人を、見込みエンジニアとして保存する（ExecPlan 028 U2。access-control-and-roles.md「6.10」）。
@@ -22,6 +26,9 @@ use SensitiveParameter;
  *   見て上限を超えるため。このロックには期限が無く、処理が長く止まっても外れない。処理が落ちて接続が切れれば外れる
  * - ロックはトランザクションの中で取る。途中で接続が切れたとき、Laravel が黙ってつなぎ直し、ロックの無いまま保存するのを防ぐ
  * - 同じ IP アドレスの上限は、順番を待つ前にも見る。上限に達した送信が待ち続けて、ほかの人を「混雑」にしないため
+ * - 添えられたファイル（ExecPlan 031 U2。同「6.13」、hosting-and-operations-constraints.md「3.3」）は、ロックを取る前に置き、断るか失敗したら
+ *   ロックを外した後に消す。ロックの中は DB の読み書きだけにし、待たせる時間がファイルの大きさで変わらないようにする。上限は置く前にも見て、
+ *   ロックの中で数え直す
  * - 同意の日時と、そのとき示した文は、送られた値でなくここで決める
  */
 final class RegisterEngineerLead
@@ -41,11 +48,13 @@ final class RegisterEngineerLead
      * トランザクションの外から呼ぶ。中から呼ぶと、保存が確定する前にロックが外れ、上限を超えうる
      *
      * @param  array{name: string, email: string, residence: ?string, years_of_experience: ?int, skills: string, desired_work_style: ?string, profile_text: ?string}  $content
+     * @param  EngineerLeadUpload|null  $upload  添えられたファイル（無ければ null）
      *
-     * @throws RegistrationRefusedException 件数の上限か混雑で受け付けない
+     * @throws RegistrationRefusedException 件数の上限・混雑・ファイルの合計の上限で受け付けない
+     * @throws EngineerLeadFileNotStoredException ファイルを保存できなかった
      * @throws EngineerLeadNotSavedException
      */
-    public function handle(array $content, #[SensitiveParameter] string $ip): void
+    public function handle(array $content, #[SensitiveParameter] string $ip, ?EngineerLeadUpload $upload = null): void
     {
         // RateLimiter はキーの記号を変換して縮めるので、英数字だけのハッシュにして渡す（LoginRequest::throttleKey() と同じ）
         $addressKey = 'engineer-registration|'.hash('sha256', $ip);
@@ -55,15 +64,47 @@ final class RegisterEngineerLead
             throw new RegistrationRefusedException(RegistrationRefusal::AddressLimit);
         }
 
+        $isWritten = false;
+        if ($upload === null) {
+            $this->registerInTurn($content, $addressKey, null, $isWritten);
+
+            return;
+        }
+
+        self::ensureRoom(hasFile: true);
+        $stored = $upload->store();
+        try {
+            $this->registerInTurn($content, $addressKey, $stored, $isWritten);
+        } catch (Throwable $exception) {
+            if ($isWritten) {
+                // 確定（COMMIT）の所で失敗した。DB の側では確定していることがあるので消さず、場所だけを残す
+                Log::error('登録の確定に失敗した。このファイルを指す行が無ければ、ファイルは消してよい', ['path' => $stored->path]);
+            } else {
+                EngineerLeadUpload::discard($stored);
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * 順番を待ち、ロックとトランザクションの中で register() を行う。戻るか例外を投げたとき、ロックは外れている
+     *
+     * @param  array{name: string, email: string, residence: ?string, years_of_experience: ?int, skills: string, desired_work_style: ?string, profile_text: ?string}  $content
+     * @param  bool  $isWritten  行を書き終えて、確定へ進んだか。true なのに例外になったら、確定したかは分からない
+     */
+    private function registerInTurn(array $content, #[SensitiveParameter] string $addressKey, ?EngineerLeadFile $stored, bool &$isWritten): void
+    {
         $isLocked = false;
         try {
-            DB::transaction(function () use ($content, $addressKey, &$isLocked): void {
+            DB::transaction(function () use ($content, $addressKey, $stored, &$isLocked, &$isWritten): void {
                 // 数を文字列で返す DB の構成もある
                 $isLocked = in_array(DB::scalar('select get_lock(?, ?)', [self::mutexName(), self::MUTEX_WAIT_SECONDS]), [1, '1'], true);
                 if (! $isLocked) {
                     throw new RegistrationRefusedException(RegistrationRefusal::Busy);
                 }
-                $this->register($content, $addressKey);
+                $this->register($content, $addressKey, $stored);
+                $isWritten = true;
             });
         } finally {
             if ($isLocked) {
@@ -90,19 +131,42 @@ final class RegisterEngineerLead
     }
 
     /**
-     * 上限の確認と保存。handle() のロックとトランザクションの中で呼ぶ
+     * 添えられたファイルの合計が上限に達しているか。残りが1つの上限（5MB）を切ったら、送られた大きさによらず受けない
+     */
+    public static function hasReachedFileTotalLimit(): bool
+    {
+        // 合計は、DB の種類によって文字列で返る
+        return (int) EngineerLeadFile::query()->sum('size') > (EngineerLeadFile::TOTAL_MAX_KILOBYTES - EngineerLeadFile::MAX_KILOBYTES) * 1024;
+    }
+
+    /**
+     * 全体の件数と、ファイルがあればその合計が、上限に達していないことを確かめる
+     *
+     * @throws RegistrationRefusedException
+     */
+    private static function ensureRoom(bool $hasFile): void
+    {
+        if (self::hasReachedDailyLimit()) {
+            throw new RegistrationRefusedException(RegistrationRefusal::DailyLimit);
+        }
+
+        if ($hasFile && self::hasReachedFileTotalLimit()) {
+            throw new RegistrationRefusedException(RegistrationRefusal::FileTotalLimit);
+        }
+    }
+
+    /**
+     * 上限の確認と保存。registerInTurn() のロックとトランザクションの中で呼ぶ
      *
      * @param  array{name: string, email: string, residence: ?string, years_of_experience: ?int, skills: string, desired_work_style: ?string, profile_text: ?string}  $content
      */
-    private function register(array $content, #[SensitiveParameter] string $addressKey): void
+    private function register(array $content, #[SensitiveParameter] string $addressKey, ?EngineerLeadFile $stored): void
     {
         if (RateLimiter::tooManyAttempts($addressKey, self::ADDRESS_LIMIT)) {
             throw new RegistrationRefusedException(RegistrationRefusal::AddressLimit);
         }
 
-        if (self::hasReachedDailyLimit()) {
-            throw new RegistrationRefusedException(RegistrationRefusal::DailyLimit);
-        }
+        self::ensureRoom(hasFile: $stored !== null);
 
         $lead = new EngineerLead($content);
         $lead->consented_at = now();
@@ -110,6 +174,7 @@ final class RegisterEngineerLead
 
         try {
             $lead->save();
+            $stored?->engineerLead()->associate($lead)->save();
         } catch (QueryException $exception) {
             throw EngineerLeadNotSavedException::from($exception);
         }

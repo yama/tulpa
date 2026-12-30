@@ -12,8 +12,6 @@ use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
-use Throwable;
 
 /**
  * 見込みエンジニアを消す（ExecPlan 028 U4。access-control-and-roles.md「6.10」）。行ってよい人かは、呼ぶ側が先に確かめる（EngineerLeadPolicy::delete）
@@ -69,7 +67,7 @@ final class DeleteEngineerLead
                 throw new EngineerLeadNotDeletableException(self::blockedReason($current) ?? self::REFERENCED);
             }
 
-            if ($file !== null && ! self::deleteStored($file->path)) {
+            if ($file !== null && ! StoredFile::delete(EngineerLeadFile::DISK, $file->path)) {
                 Log::error('見込みエンジニアに添えられたファイルを消せなかった', ['path' => $file->path]);
 
                 throw new EngineerLeadNotDeletableException(self::FILE_NOT_DELETED);
@@ -77,36 +75,6 @@ final class DeleteEngineerLead
 
             Log::warning('見込みエンジニアを消した', ['user_id' => $actor->id, 'engineer_lead_id' => $current->id, 'interview_note_count' => $noteCount]);
         });
-    }
-
-    /**
-     * ファイルを消し、無くなったと言えるか。Laravel の local のディスクは、置き場所のディレクトリに入れずファイルが見えないときも
-     * 消せたと返すので、入れるかも見る
-     */
-    private static function deleteStored(string $path): bool
-    {
-        try {
-            $disk = Storage::disk(EngineerLeadFile::DISK);
-
-            return $disk->delete($path) && self::canEnterDirectoryOf($disk->path($path));
-        } catch (Throwable) {
-            // 置き場所のルートを用意できないときなどは、例外になる
-            return false;
-        }
-    }
-
-    /**
-     * $path の有無を確かめられるか。上へたどって最初に見えたディレクトリに入れれば、その下に見えないものは、本当に無い。
-     * 入れないディレクトリの中は、ディレクトリも見えない
-     */
-    private static function canEnterDirectoryOf(string $path): bool
-    {
-        clearstatcache();
-        do {
-            $path = dirname($path);
-        } while (! is_dir($path) && $path !== dirname($path));
-
-        return is_executable($path);
     }
 
     /**
