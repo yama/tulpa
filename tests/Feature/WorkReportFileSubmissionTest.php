@@ -952,6 +952,18 @@ test('[U2-5] ファイルを保存できなければ、入力の画面へ戻っ�
     '保存された大きさを読めない' => [true, null, true],
 ]);
 
+test('[U2-5] ファイルを保存できなかったことを記録できなくても、書きかけのファイルは消え、報告もファイルの行も残らない', function () {
+    [, , $c] = fileReportWorld();
+    $input = fileReportInput($c);
+    $real = WorkReportUploads::cutOffDisk();
+    Log::listen(fn () => throw new RuntimeException('ログに書けない'));
+    withoutExceptionHandling();
+
+    expect(fn () => post(fileReportUrl($c), $input))->toThrow(RuntimeException::class, 'ログに書けない');
+    expect($real->allFiles())->toBe([])
+        ->and(fileReportCountsWithoutDisk())->toBe([0, 0, 0]);
+});
+
 test('[U2-5] 置き場所のディレクトリを作れないときも、入力の画面へ戻って伝える', function () {
     [, , $c] = fileReportWorld();
     // 同じ名前のファイルがあると、ディレクトリを作れない（権限で止める形は、root で動く環境では効かない）

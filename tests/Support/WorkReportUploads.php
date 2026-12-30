@@ -3,8 +3,11 @@
 namespace Tests\Support;
 
 use App\Models\WorkReportFile;
+use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Mockery;
 use RuntimeException;
 
 /**
@@ -108,6 +111,23 @@ final class WorkReportUploads
         }
 
         return $body.$directory."PK\x05\x06".pack('vvvvVVv', 0, 0, count($parts), count($parts), strlen($directory), strlen($body), 0);
+    }
+
+    /**
+     * 置き場所（現場指定のファイルと、登録フォームの添付で同じディスク）を、4バイトまでしか書けない状態にする。消すことはできる。
+     * 残ったファイルを確かめるための、本物の置き場所を返す
+     */
+    public static function cutOffDisk(): Filesystem
+    {
+        $real = Storage::disk(WorkReportFile::DISK);
+        $disk = Mockery::mock(FilesystemAdapter::class);
+        $disk->shouldReceive('putFileAs')->once()->andReturnUsing(fn (string $directory, UploadedFile $file, string $name): string|bool => $real->put("{$directory}/{$name}", '%PDF'));
+        $disk->shouldReceive('size')->andReturn(4);
+        $disk->shouldReceive('delete')->once()->andReturnUsing(fn (string $path): bool => $real->delete($path));
+        $disk->shouldReceive('path')->andReturnUsing(fn (string $path): string => $real->path($path));
+        Storage::set(WorkReportFile::DISK, $disk);
+
+        return $real;
     }
 
     /**
