@@ -1,6 +1,6 @@
 # パスワードを忘れた人が、メールか代わりのリンクから自分で決め直せるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `.env.example`・`app/Actions/`・`app/Console/Commands/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/`・`app/Http/Requests/`・`app/Mail/`・`app/Models/`・`app/Notifications/`・`app/Policies/`・`app/Providers/AppServiceProvider.php`・`app/Services/`・`app/View/`・`config/mail.php`・`database/factories/`・`database/migrations/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Actions/CreateFirstOwner.php`・`app/Console/Commands/CreateOwnerCommand.php`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/LoginController.php`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Models/User.php`・`bootstrap/`・`compose.yaml`・`composer.json`・`composer.lock`・`config/auth.php`・`config/session.php`・`database/seeders/`・`docs/architecture/`・`docs/requirements.md`・`package.json`・`package-lock.json`・`scripts/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Actio
 Milestone: M3
 Depends On: 007, 023, 024
 Approved: 2026-12-29 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -106,7 +106,7 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - [x] U2: （2026-12-30 21:08 JST）導入者がメールの設定を確かめられ、送れない設定と本番以外では外へ送らない。検証: 7e5e7e4 で全19スイートと MariaDB 10.6 の pest（3635件）が通過。レビュー: 独立レビューで合格（修正必須0。推奨は U3 の最初のコミットで直す）
 - [x] U3: （2026-12-30 23:05 JST）ログイン画面から頼むと、再設定リンクがメールで届く。検証: 99cd301 で全19スイートと MariaDB 10.6 の pest（3677件）が通過。レビュー: 独立レビューで合格（修正必須0。推奨3件は U4 で直す）
 - [x] U4: （2026-12-31 00:35 JST）オーナーが画面で、再設定の記録と送信の失敗を見て、代わりにリンクを出せる。検証: 06423fa（032 を取り込んだ版）で全19スイートと MariaDB 10.6 の pest（3798件）が通過。レビュー: 独立レビューで合格（修正必須0。推奨は下の記録で直した）
-- [ ] U5: 忘れてからログインするまでを、狭い画面のブラウザで通す
+- [x] U5: （2026-12-31 03:41 JST）忘れてからログインするまでを、狭い画面のブラウザで通す。検証: 3521bf0（PR #98・#99 を取り込んだ版）で全19スイート、MariaDB 10.6 の pest、CI と同じ PHP の値での pest（各3994件）が通過。レビュー: PR2 全体の独立レビューで見る（結果は PR のコメント）
 
 ## Surprises & Discoveries
 
@@ -223,7 +223,10 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- できたこと: パスワードを忘れた人が、ログイン画面から頼んで届いたメールのリンクで、自分で決め直してログインできる。メールを使えない環境では、オーナーが画面で、サーバーを扱う人が端末で、代わりにリンクを出せる。決め直すと、ほかの端末のログインが切れ、本人に知らせのメールが届く。導入者は、送れる設定かを試しのコマンドで確かめられる
+- 目的との比較: 要件のパスワード再設定と、ほかの計画（033・035）が使うメールの土台がそろった。本物の送信サーバーへは一度も送っていない。リリースの前に、実際の設定で人が確かめる
+- 残したこと: 招待の登録リンクのメール（ExecPlan 035）、登録のメール（033）、本番で暗号化できない送信サーバーへ送らないこと（2026-12-31 のメンテナ決定。別の PR）、再設定の一覧のページ分け。受け入れた弱さは `docs/architecture/open-questions.md` 2.12 と PR の本文
+- 学んだこと: PR を2つに分けると、間に入ったほかの計画の取り込みと検証のやり直しに時間がかかった。知らせの成功も記録すると決めたのが実装の途中になり、前からのテストの期待が変わった。後の計画では、確定の後の書き込みで変わるテストを、計画の作成のときに洗い出す（035 に反映した）
 
 ## Context and Orientation
 
