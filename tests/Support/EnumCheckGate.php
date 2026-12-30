@@ -56,6 +56,14 @@ final class EnumCheckGate
             'integers' => ['client_contact_id', 'engineer_lead_id'],
             'expression' => "(CAST(type AS BINARY) = 'client_contact') = (client_contact_id IS NOT NULL) AND (engineer_lead_id IS NULL OR CAST(type AS BINARY) = 'engineer')",
         ],
+        // 無効にできるのは、エージェントの行だけ（ExecPlan 032 U1）
+        [
+            'table' => 'users',
+            'name' => 'users_deactivation_check',
+            'strings' => ['role'],
+            'integers' => ['is_active'],
+            'expression' => "is_active = 1 OR CAST(role AS BINARY) = 'agent'",
+        ],
     ];
 
     /** 表と列の名前として受け付ける形（SQL に埋め込むため） */
