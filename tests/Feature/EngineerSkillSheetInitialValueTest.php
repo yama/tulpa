@@ -25,7 +25,7 @@ uses(RefreshDatabase::class);
 
 const INITIAL_CREATE = '/engineer/profile/skill-sheet/create';
 const INITIAL_STORE = '/engineer/profile/skill-sheet';
-const INITIAL_FILLED = '「スキル」の欄には、登録フォームで送ったスキル（登録時のスキル）が入っています。直してから登録できます。';
+const INITIAL_FILLED = '「スキル」の欄には、登録フォームで送ったスキル（登録時のスキル）が入っています。そのままでも、直してからでも登録できます。';
 const INITIAL_UNSAVED = '「登録する」を押すまで、スキルシートは登録されません。';
 
 /**
