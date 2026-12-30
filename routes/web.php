@@ -53,6 +53,7 @@ use App\Http\Controllers\EngineerRegistrationController;
 use App\Http\Controllers\EngineerRegistrationReceivedController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Owner\AgentController;
+use App\Http\Controllers\Owner\AgentDeactivationController;
 use App\Http\Controllers\Owner\AgentInvitationController;
 use App\Http\Controllers\Owner\AgentInvitationReissueController;
 use App\Http\Controllers\WebAppManifestController;
@@ -101,7 +102,7 @@ Route::middleware($doNotStore)->group(function () {
     Route::get('/engineer-registration/received', EngineerRegistrationReceivedController::class)->name('engineer-registration.received');
 });
 
-// ログインの後にパスワードが変わった人（auth.session。ExecPlan 026 U1）と、無効にしたクライアント担当者（ExecPlan 024 U3）は、ログイン中でもここで止める。
+// ログインの後にパスワードが変わった人（auth.session。ExecPlan 026 U1）と、無効にしたクライアント担当者とエージェント（ExecPlan 024 U3、032 U1）は、ログイン中でもここで止める。
 // ログインの要るルートは、どれもこのまとまりの中に置く
 Route::middleware([
     'auth',
@@ -222,6 +223,9 @@ Route::middleware([
         Route::get('/owner/agents/invitations/{invitation}/reissue', [AgentInvitationReissueController::class, 'show'])->whereUuid('invitation')->name('owner.agents.invitations.reissue.show');
         Route::post('/owner/agents/invitations/{invitation}/reissue', [AgentInvitationReissueController::class, 'store'])->whereUuid('invitation')->name('owner.agents.invitations.reissue.store');
         Route::delete('/owner/agents/invitations/{invitation}', [AgentInvitationController::class, 'destroy'])->whereUuid('invitation')->name('owner.agents.invitations.destroy');
+        // 登録済みのエージェントを無効にする・有効に戻す（ExecPlan 032 U1）。エージェントでない人の id は 404（UserPolicy）
+        Route::post('/owner/agents/{agent}/deactivation', [AgentDeactivationController::class, 'store'])->whereNumber('agent')->name('owner.agents.deactivation.store');
+        Route::delete('/owner/agents/{agent}/deactivation', [AgentDeactivationController::class, 'destroy'])->whereNumber('agent')->name('owner.agents.deactivation.destroy');
     });
 
     Route::middleware(EnsureUserHasRole::any(UserRole::Engineer))->group(function () {

@@ -46,7 +46,8 @@ final class NarrowJourney
 
     /**
      * 押す先（$target のセレクタ）が1つだけあり、送れば、下部のタブにも、ほかの要素にも隠れずに押せることを、座標で確かめる。
-     * 画面の最後にあるものは、送り切ったところで見ることになる。$tabs は下部のタブのある画面（エージェントかオーナーのログイン後）か
+     * 画面の最後にあるものは、送り切ったところで見ることになる。
+     * 折り返したリンクは、枠の中央が行の間（押せない所）になりうるので、どの行も押せることを見る。$tabs は下部のタブのある画面（エージェントかオーナーのログイン後）か
      */
     public static function assertAction(PendingAwaitablePage $page, string $target, string $label, bool $tabs): void
     {
@@ -55,12 +56,12 @@ final class NarrowJourney
             (() => {
                 const actions = [...document.querySelectorAll({$target})].filter((element) => element.textContent.trim() === {$label});
                 actions[0]?.scrollIntoView({ block: 'center', behavior: 'instant' });
-                const action = actions[0]?.getBoundingClientRect();
+                const lines = [...(actions[0]?.getClientRects() ?? [])];
                 const tabs = document.querySelector('.dock')?.getBoundingClientRect();
 
-                return actions.length === 1 && action.height > 0 && action.top >= 0 && action.left >= 0 && action.right <= innerWidth
-                    && action.bottom <= (tabs?.top ?? innerHeight)
-                    && actions[0].contains(document.elementFromPoint(action.left + action.width / 2, action.top + action.height / 2))
+                return actions.length === 1 && lines.length > 0 && lines.every((line) => line.height > 0 && line.top >= 0 && line.left >= 0 && line.right <= innerWidth
+                    && line.bottom <= (tabs?.top ?? innerHeight)
+                    && actions[0].contains(document.elementFromPoint(line.left + line.width / 2, line.top + line.height / 2)))
                     && (tabs ? tabs.height > 0 && tabs.bottom === innerHeight : 'none');
             })()
             JS, $tabs ? true : 'none');

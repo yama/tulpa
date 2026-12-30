@@ -4,6 +4,7 @@
     どれも無ければ「今日は対応不要です」だけを出す
 --}}
 @use('App\Actions\RegisterEngineerLead')
+@use('App\View\AgentDisplay')
 @use('App\View\EngineerLeadDisplay')
 @use('App\View\WorkRecordDisplay')
 <x-layouts::app title="ダッシュボード">
@@ -40,7 +41,7 @@
                         <tr>
                             <td><x-link :href="route('agent.engineers.leads.show', $lead)">{{ $lead->name }}</x-link></td>
                             <td>{{ EngineerLeadDisplay::dateTime($lead->created_at) }}</td>
-                            <td>{{ $lead->assignedAgent->name ?? EngineerLeadDisplay::UNASSIGNED }}</td>
+                            <td>{{ $lead->assignedAgent === null ? EngineerLeadDisplay::UNASSIGNED : AgentDisplay::name($lead->assignedAgent) }}</td>
                         </tr>
                     @endforeach
                 </x-table>
