@@ -68,6 +68,16 @@ class EngineerLead extends Model
     }
 
     /**
+     * 正式登録した本人が書いた、面談の補足（ExecPlan 034 U3）
+     *
+     * @return HasMany<InterviewSupplement, $this>
+     */
+    public function interviewSupplements(): HasMany
+    {
+        return $this->hasMany(InterviewSupplement::class);
+    }
+
+    /**
      * 担当者（初回連絡を受け持つ、エージェントかオーナー）
      *
      * @return BelongsTo<User, $this>

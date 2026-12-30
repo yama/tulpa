@@ -41,7 +41,7 @@ test('[U4-5] engineer_leads を指す外部キーは、どれも見込みの削�
         expect(Artisan::call('migrate:fresh'))->toBe(0);
 
         $keys = leadForeignKeys();
-        expect($keys)->toHaveKeys(['engineers.engineer_lead_id', 'invitations.engineer_lead_id', 'interview_notes.engineer_lead_id']);
+        expect($keys)->toHaveKeys(['engineers.engineer_lead_id', 'invitations.engineer_lead_id', 'interview_notes.engineer_lead_id', 'interview_supplements.engineer_lead_id']);
         foreach ($keys as $name => $onDelete) {
             // MySQL と MariaDB では、restrict と no action はどちらもその場で拒否する
             expect($onDelete)->toBeIn(['restrict', 'no action'], "{$name} が、見込みの削除を拒否しない");

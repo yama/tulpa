@@ -6,10 +6,12 @@ use App\Enums\InvitationType;
 use App\Http\Controllers\Controller;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
+use App\Models\InterviewSupplement;
 use App\Models\Invitation;
 use App\Services\EngineerLeadDuplicates;
 use App\Services\EngineerRegistrationSettings;
 use App\Services\LinkIssuance;
+use App\Services\OwnEngineerLead;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -55,11 +57,14 @@ final class EngineerController extends Controller
     public function show(Engineer $engineer): View
     {
         Gate::authorize('view', $engineer);
+        Gate::authorize('viewAny', InterviewSupplement::class);
 
+        // 見込みは、本人が補足を書けるか（OwnEngineerLead）を見る列だけを読む（ExecPlan 034 U3）。
         // 契約は agent_client を含む全組み合わせ（エージェントとオーナーは全件を見る。access-control-and-roles.md「4」）。
         // 出す列だけを取り出す
         $engineer->load([
             'user' => fn ($query) => $query->select(['id', 'name', 'email']),
+            'engineerLead' => fn ($query) => $query->select(['id', 'email']),
             'skillSheet' => fn ($query) => $query->select(['id', 'engineer_id', 'skills', 'ai_skills', 'experience']),
             'contracts' => fn ($query) => $query
                 ->select(['id', 'project_id', 'engineer_id', 'contract_party_type', 'start_date', 'end_date'])
@@ -69,6 +74,15 @@ final class EngineerController extends Controller
             'contracts.project.client' => fn ($query) => $query->select(['id', 'name']),
         ]);
 
-        return view('agent.engineers.show', ['engineer' => $engineer]);
+        $lead = $engineer->engineerLead;
+        // isOwn() が、読み込み済みの Engineer を使う（もう一度問い合わせない）
+        $user = $engineer->user?->setRelation('engineer', $engineer);
+
+        return view('agent.engineers.show', [
+            'engineer' => $engineer,
+            'canWriteSupplement' => $user !== null && $lead !== null && OwnEngineerLead::isOwn($user, $lead),
+            'supplementCount' => $lead?->interviewSupplements()->count() ?? 0,
+            'latestSupplement' => $lead?->interviewSupplements()->newestFirst()->first(['logged_at']),
+        ]);
     }
 }

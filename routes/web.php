@@ -38,6 +38,7 @@ use App\Http\Controllers\Client\WorkReportReturnController;
 use App\Http\Controllers\Engineer\AnnualCalendarController;
 use App\Http\Controllers\Engineer\ContractController as EngineerContractController;
 use App\Http\Controllers\Engineer\HomeController as EngineerHomeController;
+use App\Http\Controllers\Engineer\InterviewSupplementController;
 use App\Http\Controllers\Engineer\ManualWorkRecordController;
 use App\Http\Controllers\Engineer\ProfileController;
 use App\Http\Controllers\Engineer\WorkEndController;
@@ -263,6 +264,9 @@ Route::middleware([
         Route::post('/engineer/profile/skill-sheet', [ProfileController::class, 'store'])->name('engineer.profile.store');
         Route::get('/engineer/profile/skill-sheet/edit', [ProfileController::class, 'edit'])->name('engineer.profile.edit');
         Route::put('/engineer/profile/skill-sheet', [ProfileController::class, 'update'])->name('engineer.profile.update');
+        // 本人の面談の補足（ExecPlan 034 U3）。どの見込みへの補足かは、ログインしている人から決める。自分の登録の無い人は 404。直すルートは作らない
+        Route::get('/engineer/profile/interview-supplements/create', [InterviewSupplementController::class, 'create'])->name('engineer.profile.interview-supplements.create');
+        Route::post('/engineer/profile/interview-supplements', [InterviewSupplementController::class, 'store'])->name('engineer.profile.interview-supplements.store');
     });
 
     Route::middleware(EnsureUserHasRole::any(UserRole::ClientContact))->group(function () {

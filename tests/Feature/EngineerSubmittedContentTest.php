@@ -6,6 +6,7 @@ use App\Enums\FirstContactMethod;
 use App\Enums\UserRole;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
+use App\Models\InterviewSupplement;
 use App\Models\SkillSheet;
 use App\Models\User;
 use App\Services\OwnEngineerLead;
@@ -201,12 +202,14 @@ test('[U1-1] 正常系の通し: 見込みから招待されて登録した花�
 });
 
 test('[U1-2] 花子が開ける画面と応答のどれにも、担当者の付けた値と同意の記録が出ない', function (string $path) {
-    actingAs(submittedUser(submittedLead()));
+    $lead = submittedLead();
+    InterviewSupplement::factory()->for($lead)->create(['content' => '本人が書いた補足']);
+    actingAs(submittedUser($lead));
 
     $response = get($path)->assertOk();
 
     expect(submittedLeaks((string) $response->baseResponse))->toBe([]);
-})->with(['ホーム' => '/engineer', 'プロフィール' => '/engineer/profile', 'スキルシートの登録' => '/engineer/profile/skill-sheet/create']);
+})->with(['ホーム' => '/engineer', 'プロフィール' => '/engineer/profile', 'スキルシートの登録' => '/engineer/profile/skill-sheet/create', '面談の補足を書く' => '/engineer/profile/interview-supplements/create']);
 
 /**
  * 漏れの検査を確かめる画面に足す値（SUBMITTED_SECRETS と同じ名前 => その値の、画面での書き方）
@@ -236,7 +239,7 @@ test('[U1-2] 漏れの検査は、値を1つ足した画面で、その値だけ
     actingAs(submittedUser($lead));
     Route::middleware('web')->get('/leaking-profile', function () use ($lead, $value): string {
         /** @var Closure(EngineerLead): string $value */
-        $html = view('engineer.profile.show', ['skillSheet' => null, 'submitted' => $lead])->render();
+        $html = view('engineer.profile.show', ['skillSheet' => null, 'submitted' => $lead, 'supplements' => $lead->interviewSupplements()->get()])->render();
 
         return str_replace('</main>', '<p>'.e($value($lead)).'</p></main>', $html);
     });
@@ -263,7 +266,7 @@ test('[U1-3] ホームとスキルシートの登録は、見込みを読まな�
     $columns = explode(', ', implode(', ', submittedLeadColumns(fn () => get($path)->assertOk())));
 
     expect(array_values(array_diff(array_filter($columns), $allowed)))->toBe([]);
-})->with(['/engineer', '/engineer/profile/skill-sheet/create']);
+})->with(['/engineer', '/engineer/profile/skill-sheet/create', '/engineer/profile/interview-supplements/create']);
 
 test('[U1-4] 見込みのメールアドレスの大文字と小文字だけが違っても、本人に内容が出て、担当者の画面に、見せていないとは出ない', function () {
     $lead = submittedLead(['email' => 'Hanako@Example.com']);

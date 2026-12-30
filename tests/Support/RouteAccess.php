@@ -207,6 +207,8 @@ final class RouteAccess
             'POST /engineer/profile/skill-sheet' => self::roles(UserRole::Engineer),
             'GET|HEAD /engineer/profile/skill-sheet/edit' => self::roles(UserRole::Engineer),
             'PUT /engineer/profile/skill-sheet' => self::roles(UserRole::Engineer),
+            'GET|HEAD /engineer/profile/interview-supplements/create' => self::roles(UserRole::Engineer),
+            'POST /engineer/profile/interview-supplements' => self::roles(UserRole::Engineer),
             'GET|HEAD /client' => self::roles(UserRole::ClientContact),
             'GET|HEAD /client/work-reports/{workReport}' => self::roles(UserRole::ClientContact),
             'GET|HEAD /client/work-reports/{workReport}/file' => self::roles(UserRole::ClientContact),
