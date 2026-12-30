@@ -271,6 +271,42 @@ test('担当者の招待の誤りで戻る前に別の担当者や別の会社�
     '操作の拒否' => ['invited@example.com', InviteEngineer::INVITED],
 ]);
 
+// ---- agents
+
+test('エージェントの招待の誤りで戻る前に別の招待の画面を開いても、前の入力と誤りの文は出ず、元の画面には残る', function (string $email, string $message) {
+    actingAs(User::factory()->owner()->createOne());
+    Invitation::factory()->createOne(['email' => 'invited@example.com']);
+    $screen = '/owner/agents/invitations/create';
+    $contact = ClientContact::factory()->createOne();
+
+    OldInputScreens::assertKeptOnlyOn($screen, 'POST', $screen, ['name' => '前の 入力', 'email' => $email, ...InviteForm::key(get($screen)->assertOk())], $message, [
+        '/agent/engineers/invitations/create', "/agent/clients/{$contact->client_id}/contacts/invitations/create", "/agent/client-contacts/{$contact->id}/invitations/create",
+    ]);
+})->with([
+    '入力の検査' => ['not-an-address', 'メールアドレスの形が正しくありません。'],
+    '操作の拒否' => ['invited@example.com', InviteEngineer::INVITED],
+]);
+
+test('ほかの招待の誤りで戻る前にエージェントの招待の画面を開いても、前の入力と誤りの文は出ず、元の画面には残る', function (string $email, string $message) {
+    actingAs(User::factory()->owner()->createOne());
+    Invitation::factory()->createOne(['email' => 'invited@example.com']);
+    $screen = '/agent/engineers/invitations/create';
+
+    OldInputScreens::assertKeptOnlyOn($screen, 'POST', $screen, ['name' => '前の 入力', 'email' => $email, ...InviteForm::key(get($screen)->assertOk())], $message, ['/owner/agents/invitations/create']);
+})->with([
+    '入力の検査' => ['not-an-address', 'メールアドレスの形が正しくありません。'],
+    '操作の拒否' => ['invited@example.com', InviteEngineer::INVITED],
+]);
+
+test('エージェントの登録の誤りで戻る前に別の登録リンクを開いても、前の人の氏名と誤りの文は出ず、元の画面には残る', function () {
+    [$agent, $otherAgent, $engineer] = [str_repeat('a', 43), str_repeat('b', 43), str_repeat('c', 43)];
+    Invitation::factory()->forAgent()->withToken($agent)->createOne(['name' => '佐藤 次郎']);
+    Invitation::factory()->forAgent()->withToken($otherAgent)->createOne(['name' => '鈴木 三郎']);
+    Invitation::factory()->withToken($engineer)->createOne(['name' => '田中 四郎']);
+
+    OldInputScreens::assertKeptOnlyOn("/invitations/{$agent}", 'POST', "/invitations/{$agent}", ['name' => '直した 氏名'], 'パスワードを入力してください。', ["/invitations/{$otherAgent}", "/invitations/{$engineer}"]);
+});
+
 // ---- engineer leads
 
 test('見込みエンジニアの面談・期日・面談メモの誤りで戻る前に別の見込みや別の画面を開いても、前の入力と誤りの文は出ず、元の画面には残る', function (string $screen, string $method, array $input, string $message) {
@@ -389,6 +425,7 @@ const OLD_INPUT_EXEMPT_REQUESTS = [
 
 test('欄のあるどの画面も、別の画面の直前の入力と誤りの文を出さない', function () {
     $agent = User::factory()->agent()->createOne();
+    $owner = User::factory()->owner()->createOne();
     $engineer = Engineer::factory()->createOne();
     $contract = Contract::factory()->for($engineer)->createOne();
     $record = WorkRecord::factory()->for($contract)->createOne(['work_date' => '2027-02-01']);
@@ -397,6 +434,8 @@ test('欄のあるどの画面も、別の画面の直前の入力と誤りの�
     $contact = User::factory()->clientContact()->createOne();
     ClientContact::factory()->for($client)->for($contact)->createOne();
     $invitation = Invitation::factory()->withToken($token = str_repeat('a', 43))->createOne();
+    // エージェントの一覧に、招待中の人の欄（隠した版）を出す
+    $agentInvitation = Invitation::factory()->forAgent()->createOne();
     // ルートの変数の値。ルートごとに違う値が要るものは、下に名前で書く
     $lead = EngineerLead::factory()->createOne();
     $values = [
@@ -404,6 +443,7 @@ test('欄のあるどの画面も、別の画面の直前の入力と誤りの�
         'engineerLead' => $lead->id, 'interviewNote' => InterviewNote::factory()->for($lead)->for($agent, 'author')->createOne()->id, 'invitation' => $invitation->uuid, 'token' => $token, 'workRecord' => $record->id, 'workReport' => $report->id,
     ];
     $special = [
+        'owner.agents.invitations.reissue.show' => ['invitation' => $agentInvitation->uuid],
         'agent.clients.contracts.edit' => ['contract' => Contract::factory()->createOne(['start_date' => '2027-05-01'])->id],
         'engineer.work-records.close.edit' => ['workRecord' => WorkRecord::factory()->for($contract)->inProgress()->createOne(['work_date' => '2027-02-10'])->id],
         'engineer.contracts.work-report-files.create' => ['contract' => Contract::factory()->for($engineer)->createOne()->id],
@@ -428,6 +468,7 @@ test('欄のあるどの画面も、別の画面の直前の入力と誤りの�
             'agent' => actingAs($agent),
             'engineer' => actingAs($engineer->user()->sole()),
             'client' => actingAs($contact),
+            'owner' => actingAs($owner),
             default => null,
         };
 
@@ -454,8 +495,8 @@ test('欄のあるどの画面も、別の画面の直前の入力と誤りの�
     // 欄の無かった画面。欄のある画面がここに入ったら、欄が出る値を上の $special に足す
     expect($withoutFields)->toEqualCanonicalizing(array_keys(OLD_INPUT_SCREENS_WITHOUT_FIELDS));
     // 開くとほかの画面へ送るもの。欄のある画面がここに入ったら、開ける値を上の $special に足す
-    expect($redirected)->toEqualCanonicalizing(['agent.engineers.invitations.reissue.show', 'agent.clients.contacts.invitations.reissue.show']);
-    expect($checked)->toContain('agent.clients.contracts.terms.edit')->toContain('client.work-reports.show')->toContain('engineer.work-records.close.edit')->toContain('invitations.show')->toContain('password.reset');
+    expect($redirected)->toEqualCanonicalizing(['agent.engineers.invitations.reissue.show', 'agent.clients.contacts.invitations.reissue.show', 'owner.agents.invitations.reissue.show']);
+    expect($checked)->toContain('agent.clients.contracts.terms.edit')->toContain('client.work-reports.show')->toContain('engineer.work-records.close.edit')->toContain('invitations.show')->toContain('password.reset')->toContain('owner.agents.index')->toContain('owner.agents.invitations.create');
 });
 
 test('どの入力も、戻る先の画面を覚える', function () {

@@ -786,7 +786,7 @@ test('招待の種類は、知らない値・大文字・空を DB が受け付�
 })->with(['owner', 'ENGINEER', 'engineer ', 'client_contact ', '', null]);
 
 test('モデルが知らない種類の招待を読むと、例外になる', function () {
-    $invitation = (new Invitation)->setRawAttributes(['type' => 'agent']);
+    $invitation = (new Invitation)->setRawAttributes(['type' => 'owner']);
 
     expect(fn () => $invitation->type)->toThrow(ValueError::class);
 });

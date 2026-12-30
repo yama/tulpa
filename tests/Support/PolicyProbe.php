@@ -20,9 +20,9 @@ final class PolicyProbe
     /**
      * ユーザーでログインし、操作を Gate::authorize() に通したときの応答の番号
      *
-     * @param  Model|class-string<Model>  $target
+     * @param  Model|class-string<Model>|array{class-string<Model>, mixed}  $target  Policy が値も受け取るなら、クラス名と値の組
      */
-    public static function status(User $user, string $ability, Model|string $target): int
+    public static function status(User $user, string $ability, Model|string|array $target): int
     {
         Route::get('/policy-probe', function () use ($ability, $target): string {
             Gate::authorize($ability, $target);

@@ -44,6 +44,14 @@ class InvitationFactory extends Factory
     }
 
     /**
+     * エージェントの招待にする
+     */
+    public function forAgent(): static
+    {
+        return $this->state(['type' => InvitationType::Agent]);
+    }
+
+    /**
      * 登録リンクの値を決める
      */
     public function withToken(string $token): static
