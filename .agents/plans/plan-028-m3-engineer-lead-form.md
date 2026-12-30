@@ -114,7 +114,7 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
   Evidence: ff44aa3、`tests/Browser/EngineerLeadListTest.php`。
 - Observation: Laravel の `env()` は、`TRUE`・`(true)` を `true` に、`null`・`empty`・`(false)` などを空や偽に読み替える。フォームを開く切り替えは、`TRUE` と `(true)` でも開き、`null` などは値の誤りと出さずに閉じる。U2 で、この扱いをテストで固定し、`docs/setup/` に書く。
   Evidence: U1 の実装役の報告と独立レビュー（0308337）。
-- Observation: 本番で、CSRF の印の無い送信（画面を通さない送信）は、フォームの開閉によらず 419 になる。`[U2]` の「閉じていれば送信も 404」は、CSRF の検査を通った送信のこと。検査がコントローラーより先に動くためで、変えるには `Excluded` の `bootstrap/` か CSRF の検査に触れる。見込みは増えず、応答から開閉も分からないので、そのままにする。
+- Observation: 本番で、同一オリジンと判定されず（`Sec-Fetch-Site` が `same-origin` でない）、CSRF の印も無い送信は、フォームの開閉によらず 419 になる。`[U2]` の「閉じていれば送信も 404」は、CSRF の検査を通った送信のこと。検査がコントローラーより先に動くためで、変えるには `Excluded` の `bootstrap/` か CSRF の検査に触れる。見込みは増えず、応答から開閉も分からないので、そのままにする。
   Evidence: `tests/Feature/EngineerRegistrationTest.php`（a0c3008）と独立レビュー。
 - Observation: `SESSION_DRIVER=database` でセッションの保存に失敗すると、フレームワークの例外の文に、誤りで戻るときの入力が入りうる（コードを読んだ見立てで、試していない）。ログインなど今の画面にも共通で、この計画で生まれる弱さではない。既定は `file`。
   Evidence: U2 の実装役の報告と独立レビュー（bff30ac）。

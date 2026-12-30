@@ -11,6 +11,7 @@ use App\Http\Requests\InviteEngineerRequest;
 use App\Models\EngineerLead;
 use App\Models\Invitation;
 use App\Services\LinkIssuance;
+use App\View\OldInputScreen;
 use App\View\OneTimeForm;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,6 +35,7 @@ final class EngineerLeadInvitationController extends Controller
     {
         Gate::authorize('view', $engineerLead);
         Gate::authorize('create', Invitation::class);
+        OldInputScreen::keepOnlyFor($request, route('agent.engineers.leads.invitations.create', $engineerLead));
 
         try {
             InviteEngineer::assertLeadInvitable($engineerLead);
