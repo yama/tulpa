@@ -7,6 +7,7 @@ use App\Models\ClientContact;
 use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
+use App\Models\InterviewNote;
 use App\Models\Invitation;
 use App\Models\Project;
 use App\Models\User;
@@ -141,6 +142,9 @@ function numberedData(): array
     $invited = ClientContact::factory()->createOne();
     $contactInvitation = fn (ClientContact $contact): string => Invitation::factory()->forContact($contact)->createOne()->uuid;
     $engineerInvitation = Invitation::factory()->createOne()->uuid;
+    // 面談メモの本文は、書いた人とオーナーが消せる
+    $lead = EngineerLead::factory()->createOne();
+    $note = InterviewNote::factory()->for($lead)->for($users[UserRole::Agent->value], 'author')->createOne();
 
     return [
         'users' => $users,
@@ -156,7 +160,8 @@ function numberedData(): array
             'client' => Client::factory()->createOne()->id,
             'project' => Project::factory()->createOne()->id,
             'engineer' => Engineer::factory()->createOne()->id,
-            'engineerLead' => EngineerLead::factory()->createOne()->id,
+            'engineerLead' => $lead->id,
+            'interviewNote' => $note->id,
             'clientContact' => $invited->id,
             'invitation' => $engineerInvitation,
         ],
@@ -266,6 +271,28 @@ test('別の担当者の招待・別の種類の招待を渡した再発行と�
     expect($differences)->toBe([])
         ->and($keys)->toHaveCount(4)
         ->and(DB::table('invitations')->orderBy('id')->get()->toJson())->toBe($before);
+});
+
+test('別の見込みエンジニアの面談メモは、無い番号と同じ JSON の 404 で、消えない', function () {
+    $data = numberedData();
+    $others = InterviewNote::factory()->for($data['users'][UserRole::Agent->value], 'author')->createOne();
+    $keys = array_values(array_filter(array_keys(numberedRoutes()), fn (string $key): bool => str_contains($key, '{interviewNote}')));
+    $differences = [];
+
+    foreach ($keys as $key) {
+        foreach ([UserRole::Agent, UserRole::Owner] as $role) {
+            $user = $data['users'][$role->value];
+            $missing = answered(askJson($user, $key));
+            $answered = answered(askJson($user, $key, [...$data['visible'], 'interviewNote' => $others->id]));
+            if ($answered !== $missing || $answered[0] !== 404) {
+                $differences[] = "{$role->value} {$key}: {$answered[0]} {$answered[1]} / 無い番号: {$missing[0]} {$missing[1]}";
+            }
+        }
+    }
+
+    expect($differences)->toBe([])
+        ->and($keys)->toHaveCount(2)
+        ->and($others->refresh()->isErased())->toBeFalse();
 });
 
 test('番号を受けるエージェント用のほかのルートは、どの番号も開いてよいので、ある番号は 404 にならない（404 なら、上のテストの開いてよくない番号に足す）', function () {
