@@ -45,8 +45,9 @@ final class WorkReportUploads
      * Excel（.xlsx）の中身。シートの中身は空
      *
      * @param  self::TYPES_*  $types  種類を書いた部品の場所
+     * @param  array<string, string>  $extra  足すか差し替える部品（マクロの部品や、セルに文字のあるシート。ExecPlan 025 U3）
      */
-    public static function xlsx(string $types = self::TYPES_FIRST): string
+    public static function xlsx(string $types = self::TYPES_FIRST, array $extra = [], bool $compress = false): string
     {
         $contentTypes = ['[Content_Types].xml' => '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'];
         $parts = [
@@ -54,9 +55,10 @@ final class WorkReportUploads
             'docProps/app.xml' => '<Properties/>',
             'xl/workbook.xml' => '<workbook/>',
             'xl/worksheets/sheet1.xml' => '<worksheet/>',
+            ...$extra,
         ];
 
-        return self::zip($types === self::TYPES_FIRST ? [...$contentTypes, ...$parts] : [...$parts, ...$contentTypes]);
+        return self::zip($types === self::TYPES_FIRST ? [...$contentTypes, ...$parts] : [...$parts, ...$contentTypes], $compress);
     }
 
     /**
@@ -84,19 +86,20 @@ final class WorkReportUploads
     }
 
     /**
-     * 部品を渡した順に並べた、圧縮しない zip
+     * 部品を渡した順に並べた zip。$compress を渡さなければ、圧縮しない
      *
      * @param  array<string, string>  $parts  部品の名前 => 中身
      */
-    public static function zip(array $parts): string
+    public static function zip(array $parts, bool $compress = false): string
     {
         $body = '';
         $directory = '';
         foreach ($parts as $name => $content) {
             // 版・印・圧縮の方法・時刻・日付・検査の値・圧縮後と前の大きさ・名前の長さ・追加の欄の長さ
-            $header = pack('vvvvvVVVvv', 20, 0, 0, 0, 0x5A21, crc32($content), strlen($content), strlen($content), strlen($name), 0);
+            $data = $compress ? (string) gzdeflate($content) : $content;
+            $header = pack('vvvvvVVVvv', 20, 0, $compress ? 8 : 0, 0, 0x5A21, crc32($content), strlen($data), strlen($content), strlen($name), 0);
             $directory .= "PK\x01\x02".pack('v', 20).$header.pack('vvvVV', 0, 0, 0, 0, strlen($body)).$name;
-            $body .= "PK\x03\x04".$header.$name.$content;
+            $body .= "PK\x03\x04".$header.$name.$data;
         }
 
         return $body.$directory."PK\x05\x06".pack('vvvvVVv', 0, 0, count($parts), count($parts), strlen($directory), strlen($body), 0);

@@ -4,6 +4,8 @@
     エンジニア本人の画面へのリンクは置かない。確認済みを差戻しに戻せるのは、この画面だけ。
     現場指定のファイルで出した月には、報告の合計と稼働記録の合計を並べ、ファイルを取り出せるようにする。差し替える前のファイルは、履歴の提出ごとに出す
     （ExecPlan 022 U3。同「7」）。月の全部が契約の期間の外になった報告には、確認できない理由を出す（同 U4）。
+    今の提出がファイルなら、クライアント担当者が取り出せるかと、取り出せる間は、差し戻す目安を出す。履歴のファイルには、担当者が取り出せないものに
+    それを出す（ExecPlan 025 U2。同「7」）。確認のボタンを画面の下へ押し出さないよう、確認の下・差戻しの上に置く。
     操作は、記録が増えても狭い画面で送らずに押せるよう、記録の上に置く
 --}}
 @use('App\Http\Requests\ClientRequest')
@@ -14,6 +16,7 @@
 @use('App\View\WorkReportDisplay')
 @php($fileUrl = fn (WorkReportFile $file): string => route('agent.clients.contracts.work-reports.files.show', [$contract, WorkRecordDisplay::monthValue($month), $file]))
 @php($heading = WorkRecordDisplay::month($month).'の稼働報告')
+@php($clientFileAccess = WorkReportDisplay::clientFileAccess($report))
 <x-layouts::app :title="$heading">
     <x-page :heading="$heading">
         <x-form-error :name="WorkRecordDisplay::RULE_ERROR" />
@@ -49,6 +52,9 @@
                     <x-button>確認する</x-button>
                 </x-stack>
             </form>
+        @endif
+        @if ($clientFileAccess !== null)
+            <p>{{ $clientFileAccess }}{{ $report->isFileAvailableToClient() ? '単価・ほかの案件・報告に要らない個人情報が書かれていれば、差し戻してください。' : '' }}</p>
         @endif
         @if ($canReturn)
             <x-section heading="差戻し">
@@ -90,6 +96,9 @@
                                 <x-description-list.item term="コメント" multiline>{{ $event->comment }}</x-description-list.item>
                             @endif
                         </x-description-list>
+                        @if ($event->file !== null && WorkReportDisplay::isHiddenFromClient($report, $event->file))
+                            <p>このファイルは、クライアント担当者は取り出せません。</p>
+                        @endif
                     </x-card>
                 @endforeach
             </x-section>

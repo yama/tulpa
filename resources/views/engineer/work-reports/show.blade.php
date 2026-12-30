@@ -5,6 +5,7 @@
     同じ日に時間の重なる記録が残る月には、どの記録かを、直す画面へのリンクと一緒に出す（ExecPlan 021 U2。同「3.7」）。
     現場指定のファイルで出した月には、手で入れた報告の合計・取り出せるファイル（今の提出のものだけ）・稼働記録の合計を並べる（work-report-totals）。
     出せる月には、その入口を置く（ExecPlan 022 U1・U3。同「7」）。前の提出がファイルの差し戻された月では、出し直し方を分けて伝える（同 U4）。
+    今の提出がファイルなら、クライアント担当者が取り出せるかを出す。稼働記録の和で出し直した月には、何も出さない（ExecPlan 025 U2）。
     提出のボタンは、記録が増えても狭い画面で送らずに押せるよう、記録の上に置く
 --}}
 @use('App\View\ContractDisplay')
@@ -12,6 +13,7 @@
 @use('App\View\WorkReportDisplay')
 @php($heading = WorkRecordDisplay::month($month).'の稼働報告')
 @php($fixedReason = WorkReportDisplay::fixedReason($report))
+@php($clientFileAccess = WorkReportDisplay::clientFileAccess($report))
 <x-layouts::app :title="$heading">
     <x-page :heading="$heading">
         <x-form-error :name="WorkRecordDisplay::RULE_ERROR" />
@@ -30,6 +32,9 @@
                 @endif
             </x-description-list>
         </x-card>
+        @if ($clientFileAccess !== null)
+            <p>{{ $clientFileAccess }}</p>
+        @endif
         @if ($rejection === null)
             <form method="POST" action="{{ route('engineer.contracts.work-reports.store', [$contract, WorkRecordDisplay::monthValue($month)]) }}">
                 @csrf
