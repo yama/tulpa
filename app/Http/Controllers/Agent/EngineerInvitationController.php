@@ -15,6 +15,7 @@ use App\Models\EngineerLead;
 use App\Models\Invitation;
 use App\Services\LinkIssuance;
 use App\View\Notice;
+use App\View\OldInputScreen;
 use App\View\OneTimeForm;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -51,6 +52,7 @@ final class EngineerInvitationController extends Controller
     public function create(Request $request, LinkIssuance $links): Response
     {
         Gate::authorize('create', Invitation::class);
+        OldInputScreen::keepOnlyFor($request, route('agent.engineers.invitations.create'));
 
         // 「戻る」で、使い終えた印の入った画面が出ないよう、残させない
         return response()->view('agent.engineers.invitations.create', [

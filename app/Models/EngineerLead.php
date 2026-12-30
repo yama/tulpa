@@ -70,14 +70,15 @@ class EngineerLead extends Model
     }
 
     /**
-     * 初回連絡が未実施の人だけにする。正式登録済みの人は除く（ui-and-screen-design.md「3.2」）
+     * 初回連絡が未実施の人だけにする。正式登録済みの人と、期限の切れていない招待がある人は除く（ui-and-screen-design.md「3.2」）
      *
      * @param  Builder<self>  $query
      */
     #[Scope]
     protected function awaitingFirstContact(Builder $query): void
     {
-        $query->whereNull('first_contacted_at')->whereDoesntHave('engineer');
+        $query->whereNull('first_contacted_at')->whereDoesntHave('engineer')
+            ->whereDoesntHave('invitation', fn (Builder $invitation) => $invitation->unexpired());
     }
 
     /**
