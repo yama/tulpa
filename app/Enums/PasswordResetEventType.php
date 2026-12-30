@@ -19,6 +19,8 @@ enum PasswordResetEventType: string
     case LinkMailRefused = 'link_mail_refused';
     case LinkMailUndelivered = 'link_mail_undelivered';
     case LinkMailError = 'link_mail_error';
+    // 決め直したことを知らせるメールを、送信サーバーが受け取った
+    case NoticeMailSent = 'notice_mail_sent';
     // 決め直したことを知らせるメールを送れなかった（同じく種類ごと）
     case NoticeMailRefused = 'notice_mail_refused';
     case NoticeMailUndelivered = 'notice_mail_undelivered';

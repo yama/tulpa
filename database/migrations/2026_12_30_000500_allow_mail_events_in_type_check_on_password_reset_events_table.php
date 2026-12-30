@@ -10,7 +10,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        DB::statement("ALTER TABLE password_reset_events DROP CONSTRAINT password_reset_events_type_check, ADD CONSTRAINT password_reset_events_type_check CHECK (CAST(type AS BINARY) IN ('link_issued', 'completed', 'link_requested', 'link_mail_sent', 'link_mail_refused', 'link_mail_undelivered', 'link_mail_error', 'notice_mail_refused', 'notice_mail_undelivered', 'notice_mail_error'))");
+        DB::statement("ALTER TABLE password_reset_events DROP CONSTRAINT password_reset_events_type_check, ADD CONSTRAINT password_reset_events_type_check CHECK (CAST(type AS BINARY) IN ('link_issued', 'completed', 'link_requested', 'link_mail_sent', 'link_mail_refused', 'link_mail_undelivered', 'link_mail_error', 'notice_mail_sent', 'notice_mail_refused', 'notice_mail_undelivered', 'notice_mail_error'))");
     }
 
     /**

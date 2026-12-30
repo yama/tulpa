@@ -22,12 +22,12 @@ final class DeliverPasswordResetMail
     public function __construct(private readonly Factory $mail) {}
 
     /**
-     * @param  PasswordResetEventType|null  $sent  送れたときに残す記録（null なら、送れなかったときだけ残す）
+     * @param  PasswordResetEventType  $sent  送れたときに残す記録
      * @param  Closure(MailFailureKind): PasswordResetEventType  $failed  送れなかったときに残す記録
      *
      * @throws PasswordResetFailedException 結果を記録できない
      */
-    public function handle(User $user, Mailable $message, ?PasswordResetEventType $sent, Closure $failed): void
+    public function handle(User $user, Mailable $message, PasswordResetEventType $sent, Closure $failed): void
     {
         try {
             MailSendFailedException::guard(fn () => $this->mail->mailer()->to($user->email)->sendNow($message));
@@ -40,9 +40,7 @@ final class DeliverPasswordResetMail
             return;
         }
 
-        if ($sent !== null) {
-            $this->record($user, $sent);
-        }
+        $this->record($user, $sent);
     }
 
     private function record(User $user, PasswordResetEventType $type): PasswordResetEvent

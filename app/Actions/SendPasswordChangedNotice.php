@@ -28,7 +28,7 @@ final class SendPasswordChangedNotice
             $this->delivery->handle(
                 $user,
                 new PasswordChangedMail($changedAt),
-                null,
+                PasswordResetEventType::NoticeMailSent,
                 PasswordResetEventType::noticeMailFailed(...),
             );
         } catch (Throwable $exception) {

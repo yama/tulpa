@@ -1,7 +1,9 @@
 <?php
 
+use App\Actions\ChangeAgentActivation;
 use App\Actions\IssuePasswordResetLink;
 use App\Actions\PasswordResetRules;
+use App\Actions\SendPasswordChangedNotice;
 use App\Actions\SendPasswordResetMail;
 use App\Mail\PasswordChangedMail;
 use App\Mail\PasswordResetLinkMail;
@@ -29,6 +31,8 @@ use Tests\Support\PageHeading;
 use Tests\Support\ResetLink;
 use Tests\Support\TraceLog;
 
+use function Pest\Laravel\assertAuthenticatedAs;
+use function Pest\Laravel\assertGuest;
 use function Pest\Laravel\get;
 use function Pest\Laravel\post;
 use function Pest\Laravel\travelTo;
@@ -183,8 +187,8 @@ test('正常系の通し: ログイン画面から頼むと、日本語のメー
     foreach (['tulpa.example.com', 'reset-password', $owner->name, $owner->email, '@', FORGOT_NEW_PASSWORD] as $forbidden) {
         expect($text)->not->toContain($forbidden);
     }
-    expect(resetEventTypes())->toBe(['link_requested', 'link_mail_sent', 'completed'])
-        ->and(PasswordResetEvent::query()->where('user_id', $hanako->id)->whereNull('issued_by_user_id')->count())->toBe(3);
+    expect(resetEventTypes())->toBe(['link_requested', 'link_mail_sent', 'completed', 'notice_mail_sent'])
+        ->and(PasswordResetEvent::query()->where('user_id', $hanako->id)->whereNull('issued_by_user_id')->count())->toBe(4);
 });
 
 test('登録のある・無い・大文字の綴り・1分以内の2回目・上限を超えた・送信の失敗・ハッシュの設定の誤りの、どれでも応答は同じ。応答を作り終えるまで、登録も調べず、送りもしない', function () {
@@ -472,6 +476,42 @@ test('済んだことの知らせが送れなくても、決め直しは成功�
         ->and(strtolower($log))->not->toContain('hanako');
 });
 
+test('知らせの成否の記録を書けなくても、決め直しは成功のままで、例外は外へ出ず、ログに値が無い', function (bool $delivered, string $type) {
+    $hanako = forgotHanako();
+    $path = ResetLink::path('hanako@example.com');
+    if (! $delivered) {
+        useRealMailer();
+        MailConfig::use('smtp', url: 'https://tulpa.example.com', port: FakeSmtpServer::closedPort());
+    }
+    $broken = 0;
+    DB::beforeExecuting(function (string $query, array $bindings) use ($type, &$broken): void {
+        if (in_array($type, $bindings, true)) {
+            $broken++;
+            throw new RuntimeException($query.json_encode($bindings).'山田 花子 hanako@example.com');
+        }
+    });
+
+    [$response, $log] = TraceLog::capture(function () use ($path, $hanako): TestResponse {
+        $response = completeReset($path);
+        // 応答の後の仕組みに頼らず、操作そのものが例外を外へ投げない
+        app(SendPasswordChangedNotice::class)->handle($hanako, CarbonImmutable::now());
+
+        return $response;
+    });
+
+    $response->assertRedirect(route('login'));
+    expect($broken)->toBe(2)
+        ->and(Hash::check(FORGOT_NEW_PASSWORD, $hanako->refresh()->password))->toBeTrue()
+        ->and(resetEventTypes())->toBe(['link_issued', 'completed'])
+        ->and(substr_count($log, 'パスワードの再設定の処理に失敗した（段: 送信の結果を記録する'))->toBeGreaterThanOrEqual(2)
+        ->and(strtolower($log))->not->toContain('hanako')
+        ->and($log)->not->toContain('花子')
+        ->and($log)->not->toContain('reset-password/');
+})->with([
+    '送れた' => [true, 'notice_mail_sent'],
+    '送れなかった' => [false, 'notice_mail_undelivered'],
+]);
+
 test('知らせのメールは、決め直しが確定し、応答を作り終えた後に送る。決め直せなければ送らない', function () {
     forgotHanako();
     $path = ResetLink::path('hanako@example.com');
@@ -526,6 +566,27 @@ test('無効のクライアント担当者にも、同じように送る', funct
     askReset();
 
     expect(array_column(sentResetLinks(), 0))->toBe(['hanako@example.com']);
+});
+
+test('無効のエージェントにも、再設定のメールと知らせが届く。決め直してもログインできず、有効に戻すと新しいパスワードで入れる', function () {
+    $agent = User::factory()->agent()->createOne(['email' => 'hanako@example.com'])->refresh();
+    app(ChangeAgentActivation::class)->handle($agent, isActive: false);
+    $login = fn (string $password): TestResponse => forgotPost('/login', ['email' => 'hanako@example.com', 'password' => $password]);
+
+    askReset();
+    completeReset(lastResetPath())->assertRedirect(route('login'));
+
+    expect(sentResetLinks())->toHaveCount(1)
+        ->and(array_column(sentMails(PasswordChangedMail::class), 0))->toBe(['hanako@example.com'])
+        ->and(resetEventTypes())->toBe(['link_requested', 'link_mail_sent', 'completed', 'notice_mail_sent']);
+    $login(FORGOT_NEW_PASSWORD)->assertSessionHasErrors();
+    assertGuest();
+
+    app(ChangeAgentActivation::class)->handle($agent, isActive: true);
+    $login('password')->assertSessionHasErrors();
+    assertGuest();
+    $login(FORGOT_NEW_PASSWORD)->assertRedirect(route('home'));
+    assertAuthenticatedAs($agent);
 });
 
 test('ハッシュの設定が合わなければ、端末は理由を出して終了コード 1、画面は同じ応答でログにだけ理由を残す。登録の有無によらず、前のリンクは消えない', function (array $config, string $message) {
