@@ -16,9 +16,9 @@ final class PasswordResetDisplay
 {
     private const DATE_TIME = 'Y-m-d H:i';
 
-    private const LINK_MAIL = [Type::LinkMailSent, Type::LinkMailRefused, Type::LinkMailUndelivered, Type::LinkMailError];
+    private const LINK_MAIL = [Type::LinkMailSent, Type::LinkMailRefused, Type::LinkMailUndelivered, Type::LinkMailUnencrypted, Type::LinkMailError];
 
-    private const NOTICE_MAIL = [Type::NoticeMailSent, Type::NoticeMailRefused, Type::NoticeMailUndelivered, Type::NoticeMailError];
+    private const NOTICE_MAIL = [Type::NoticeMailSent, Type::NoticeMailRefused, Type::NoticeMailUndelivered, Type::NoticeMailUnencrypted, Type::NoticeMailError];
 
     /**
      * 氏名。無効の人には、ほかの画面と同じ言葉で、そのことを添える。User::isDeactivated() は、クライアント担当者では呼ぶたびに DB を読むので、
@@ -94,6 +94,7 @@ final class PasswordResetDisplay
             Type::LinkMailSent, Type::NoticeMailSent => self::at($event).' 送れました',
             Type::LinkMailRefused, Type::NoticeMailRefused => self::at($event).' 送れませんでした（送信サーバーが断りました）',
             Type::LinkMailUndelivered, Type::NoticeMailUndelivered => self::at($event).' 送れませんでした（送信サーバーへ渡せませんでした）',
+            Type::LinkMailUnencrypted, Type::NoticeMailUnencrypted => self::at($event).' 送れませんでした（送信サーバーと、暗号化した通信を始められませんでした）',
             default => self::at($event).' 送れませんでした（メールを作れないなど、ほかの理由です）',
         };
     }

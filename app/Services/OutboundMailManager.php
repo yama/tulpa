@@ -10,7 +10,7 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * 本番以外では、メールを外へ送らない MailManager（ExecPlan 026 U2。open-questions.md「2.12」）。
+ * 本番以外では、メールを外へ送らない MailManager（ExecPlan 026 U2。open-questions.md「2.12」）。本番では、暗号化できない送信サーバーへ送らない（同「7.31」）。
  *
  * 既定のメーラーも、名前で選んだメーラーも、failover・roundrobin の中のメーラーも、送信の仕組み（transport）は createSymfonyTransport で
  * 作られる。ここで、許した transport のほかをすべて断る（知らないものも断る）。見るのは MAIL_URL を解いた後の値
@@ -40,6 +40,18 @@ final class OutboundMailManager extends MailManager
         }
 
         return parent::createSymfonyTransport($config);
+    }
+
+    /**
+     * 送信サーバーとの暗号化を、いつも必須にする（open-questions.md「7.31」）。failover・roundrobin の中も、名前で選んだメーラーも、ここを通る。
+     * 本番以外では、上の createSymfonyTransport が smtp を断るので、ここには来ない
+     *
+     * @param  array<array-key, mixed>  $config
+     */
+    #[Override]
+    protected function createSmtpTransport(array $config)
+    {
+        return parent::createSmtpTransport([...$config, ...array_fill_keys(SmtpEncryption::OPTIONS, true)]);
     }
 
     /**
