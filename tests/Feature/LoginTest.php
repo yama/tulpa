@@ -369,6 +369,9 @@ test('User::emailRules() は、形が正しく、0x21〜0x7E だけのアドレ�
     '0x01' => ["own\x01er@example.com", false],
     '0x7F' => ["own\x7Fer@example.com", false],
     '末尾の改行' => ["owner@example.com\n", false],
+    '引用符で囲んだ名前' => ['"owner"@example.com', true],
+    '引用符の中の改行（CRLF）' => ["\"own\r\ner\"@example.com", false],
+    '引用符の中の改行（LF）' => ["\"own\ner\"@example.com", false],
     'アクセント記号' => ['ówner@example.com', false],
     '256文字' => [str_repeat('a', 244).'@example.com', false],
 ]);
