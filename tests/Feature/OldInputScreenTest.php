@@ -17,6 +17,7 @@ use App\Models\Contract;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\InterviewNote;
+use App\Models\InterviewSupplement;
 use App\Models\Invitation;
 use App\Models\Project;
 use App\Models\User;
@@ -383,7 +384,7 @@ test('入力を伴わない誤りの文は、送った画面と違う画面へ�
 const OLD_INPUT_EXEMPT_ROUTES = [
     'login' => '本人が打つ、ログインの欄だけ',
     'engineer-registration.create' => '登録する相手を選ばない1つの画面。欄の値は、送る前に本人が見る',
-    'engineer.profile.create' => '本人の1件だけの画面',
+    'engineer.profile.create' => '本人の1件だけの画面。ほかの画面の入力は、自分の印で見分けて捨てる（ProfileController）',
     'engineer.profile.edit' => '本人の1件だけの画面。ほかの画面の入力は、自分の印で見分けて捨てる（ProfileController）',
     'engineer.work-records.start.create' => '契約を選ぶボタンだけで、打つ欄が無い',
     'engineer.work-records.end.create' => '記録を選ぶボタンだけで、打つ欄が無い',
@@ -407,6 +408,7 @@ const OLD_INPUT_SCREENS_WITHOUT_FIELDS = [
     'agent.engineers.show' => '見るだけ',
     'agent.engineers.leads.deletion.show' => '確かめて消すボタンだけ',
     'agent.engineers.leads.interview-notes.erasure.show' => '確かめて面談メモの本文を消すボタンだけ',
+    'engineer.profile.interview-supplements.erasure.show' => '確かめて補足の本文を消すボタンだけ',
     'client.dashboard' => '見るだけ',
     'engineer.dashboard' => '作業開始と作業終了のボタンだけ',
     'engineer.contracts.index' => '見るだけ',
@@ -428,7 +430,8 @@ const OLD_INPUT_EXEMPT_REQUESTS = [
 test('欄のあるどの画面も、別の画面の直前の入力と誤りの文を出さない', function () {
     $agent = User::factory()->agent()->createOne();
     $owner = User::factory()->owner()->createOne();
-    $engineer = Engineer::factory()->createOne();
+    // 面談の補足は、自分の登録（招待で結ばれ、メールアドレスが同じ見込み）のある人だけが書ける
+    $engineer = Engineer::factory()->for(User::factory()->engineerRoleOnly()->state(['email' => 'hanako@example.com']))->for(EngineerLead::factory()->state(['email' => 'hanako@example.com']))->createOne();
     $contract = Contract::factory()->for($engineer)->createOne();
     $record = WorkRecord::factory()->for($contract)->createOne(['work_date' => '2027-02-01']);
     $report = WorkReport::factory()->for($contract)->createOne();
@@ -442,7 +445,7 @@ test('欄のあるどの画面も、別の画面の直前の入力と誤りの�
     $lead = EngineerLead::factory()->createOne();
     $values = [
         'client' => $client->id, 'clientContact' => ClientContact::factory()->for($client)->createOne()->id, 'project' => $contract->project_id, 'contract' => $contract->id, 'engineer' => $engineer->id, 'month' => '2027-01',
-        'engineerLead' => $lead->id, 'interviewNote' => InterviewNote::factory()->for($lead)->for($agent, 'author')->createOne()->id, 'invitation' => $invitation->uuid, 'token' => $token, 'user' => $agent->id, 'workRecord' => $record->id, 'workReport' => $report->id,
+        'engineerLead' => $lead->id, 'interviewNote' => InterviewNote::factory()->for($lead)->for($agent, 'author')->createOne()->id, 'interviewSupplement' => InterviewSupplement::factory()->for($engineer->engineerLead()->sole())->createOne()->id, 'invitation' => $invitation->uuid, 'token' => $token, 'user' => $agent->id, 'workRecord' => $record->id, 'workReport' => $report->id,
     ];
     $special = [
         'owner.agents.invitations.reissue.show' => ['invitation' => $agentInvitation->uuid],
@@ -498,7 +501,7 @@ test('欄のあるどの画面も、別の画面の直前の入力と誤りの�
     expect($withoutFields)->toEqualCanonicalizing(array_keys(OLD_INPUT_SCREENS_WITHOUT_FIELDS));
     // 開くとほかの画面へ送るもの。欄のある画面がここに入ったら、開ける値を上の $special に足す
     expect($redirected)->toEqualCanonicalizing(['agent.engineers.invitations.reissue.show', 'agent.clients.contacts.invitations.reissue.show', 'owner.agents.invitations.reissue.show', 'owner.password-resets.show']);
-    expect($checked)->toContain('agent.clients.contracts.terms.edit')->toContain('client.work-reports.show')->toContain('engineer.work-records.close.edit')->toContain('invitations.show')->toContain('password.reset')->toContain('owner.agents.index')->toContain('owner.agents.invitations.create')->toContain('owner.password-resets.index');
+    expect($checked)->toContain('agent.clients.contracts.terms.edit')->toContain('client.work-reports.show')->toContain('engineer.work-records.close.edit')->toContain('invitations.show')->toContain('password.reset')->toContain('owner.agents.index')->toContain('owner.agents.invitations.create')->toContain('owner.password-resets.index')->toContain('engineer.profile.interview-supplements.create');
 });
 
 test('どの入力も、戻る先の画面を覚える', function () {

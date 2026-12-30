@@ -42,6 +42,8 @@ test('再設定・エージェントの招待・無効化のマイグレーシ�
         // 足した表・種類・値を使う行
         Invitation::factory()->forAgent()->createOne();
         PasswordResetEvent::factory()->createOne();
+        PasswordResetEvent::factory()->createOne(['type' => 'link_mail_unencrypted']);
+        PasswordResetEvent::factory()->createOne(['type' => 'notice_mail_unencrypted']);
         User::factory()->deactivatedAgent()->createOne();
         expect(Artisan::call('migrate:reset'))->toBe(0)
             ->and(Artisan::call('migrate'))->toBe(0)

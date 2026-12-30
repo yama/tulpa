@@ -6,8 +6,10 @@ use App\Actions\DeleteEngineerLead;
 use App\Http\Controllers\Controller;
 use App\Models\EngineerLead;
 use App\Models\InterviewNote;
+use App\Models\InterviewSupplement;
 use App\Models\User;
 use App\Services\EngineerLeadDuplicates;
+use App\Services\OwnEngineerLead;
 use App\View\AgentDisplay;
 use App\View\OldInputScreen;
 use Illuminate\Http\Request;
@@ -17,7 +19,7 @@ use Illuminate\View\View;
 /**
  * 見込みエンジニアの詳細（ExecPlan 011 U7。requirements.md「5.3.3」）。一覧はエンジニアの一覧の画面に並べる。
  * ルートのロールの制限（オーナーとエージェント）に加えて、Policy を通す。招待への入口か、今の状態（招待中・正式登録済み）と（ExecPlan 023 U3）、
- * 担当者の選択肢・初回連絡の今の記録も出す（ExecPlan 028 U3）、重複の候補・消す操作か消せない理由も出す（同 U4）。面談メモも並べる（ExecPlan 029 U3）。
+ * 担当者の選択肢・初回連絡の今の記録も出す（ExecPlan 028 U3）、重複の候補・消す操作か消せない理由も出す（同 U4）。面談メモも並べる（ExecPlan 029 U3）。正式登録した本人に登録内容を見せていないときは、そのことも出す（ExecPlan 034 U1）。本人の補足も、面談メモと分けて並べる（同 U3）。
  * 添えられたファイルの名前と大きさ（ExecPlan 031 U1）と、登録のメールの記録（ExecPlan 033 U1）も出す。登録内容の編集は作らない（access-control-and-roles.md「6.10」）
  */
 final class EngineerLeadController extends Controller
@@ -26,7 +28,10 @@ final class EngineerLeadController extends Controller
     {
         Gate::authorize('view', $engineerLead);
         Gate::authorize('viewAny', InterviewNote::class);
+        Gate::authorize('viewAny', InterviewSupplement::class);
         OldInputScreen::keepOnlyFor($request, route('agent.engineers.leads.show', $engineerLead));
+
+        $registeredUser = OwnEngineerLead::registeredUser($engineerLead);
 
         return view('agent.engineers.leads.show', [
             'lead' => $engineerLead,
@@ -35,10 +40,12 @@ final class EngineerLeadController extends Controller
             'duplicateLeads' => $duplicates->leads($engineerLead),
             'duplicateAccount' => $duplicates->account($engineerLead),
             'undeletableReason' => DeleteEngineerLead::blockedReason($engineerLead),
-            'engineer' => $engineerLead->engineer()->first(['id', 'engineer_lead_id']),
+            'engineer' => $registeredUser?->engineer,
+            'isShownToEngineer' => $registeredUser !== null && OwnEngineerLead::isOwn($registeredUser, $engineerLead),
             'file' => $engineerLead->file()->first(['id', 'engineer_lead_id', 'name', 'size']),
             'interviewNotes' => $engineerLead->interviewNotes()->withNamesNewestFirst()->get(),
             'mails' => $engineerLead->mails()->newestFirst()->get(['id', 'engineer_lead_id', 'type', 'result', 'reason', 'recorded_at']),
+            'supplements' => $engineerLead->interviewSupplements()->newestFirst()->get(),
             'invitation' => $engineerLead->invitation()->first(['id', 'engineer_lead_id', 'expires_at']),
         ]);
     }

@@ -11,7 +11,7 @@ use Throwable;
  * 既定のメーラーが「送れる設定」かの判定（ExecPlan 026 U2。open-questions.md「2.12」「7.26」）。メールを送る機能は、送る前にこれを見る。
  *
  * - 見るのはメーラーの名前でなく、実際に使われる transport（MAIL_URL を解いた後。failover・roundrobin は中のメーラーを入れ子まで）
- * - 本番では、外へ届かない設定と、受け取った人が安全に開けないリンクになる設定を断る
+ * - 本番では、外へ届かない設定と、送信サーバーとの暗号化を切る設定、受け取った人が安全に開けないリンクになる設定を断る
  * - 本番以外では、外へ送らない transport だけが「送れる設定」。守りそのものは OutboundMailManager が行う
  * - 送信サーバーに届くかは確かめない（tulpa:mail-test で確かめる）
  */
@@ -96,6 +96,10 @@ final class MailSettings
         }
         if ($this->isProduction() && in_array($kind, OutboundMailManager::LOCAL, true)) {
             return ["メーラー {$name} は、メールを外へ送りません（{$kind}）。本番で使うと、届かないうえに、メールの中のリンクがログに残ることがあります。.env の MAIL_MAILER を smtp にするなど、送信サーバーへ渡すメーラーだけを使ってください。"];
+        }
+        $disabled = $kind === 'smtp' ? SmtpEncryption::disabledOptions($config) : [];
+        if ($disabled !== []) {
+            return ["メーラー {$name} に、送信サーバーとの暗号化か証明書の確かめを切る設定（".implode('・', $disabled).'）があります。本番では、暗号化しない通信では送りません。.env の MAIL_URL か config/mail.php から、その設定を消し、暗号化に対応した送信サーバーを使ってください。'];
         }
 
         return [];

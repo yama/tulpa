@@ -64,6 +64,14 @@ final class EnumCheckGate
             'integers' => ['is_active'],
             'expression' => "is_active = 1 OR CAST(role AS BINARY) = 'agent'",
         ],
+        // 本人の補足は、本文が空なのと、消した日時があるのが、いつも一緒（ExecPlan 034 U4）
+        [
+            'table' => 'interview_supplements',
+            'name' => 'interview_supplements_erasure_check',
+            'strings' => ['content'],
+            'integers' => ['erased_at'],
+            'expression' => '(content IS NULL) = (erased_at IS NOT NULL)',
+        ],
     ];
 
     /** 表と列の名前として受け付ける形（SQL に埋め込むため） */

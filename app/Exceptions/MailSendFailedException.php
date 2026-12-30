@@ -4,6 +4,7 @@ namespace App\Exceptions;
 
 use App\Enums\MailFailureKind;
 use App\Services\MailSecrets;
+use App\Services\SmtpEncryption;
 use Closure;
 use RuntimeException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
@@ -44,15 +45,28 @@ final class MailSendFailedException extends RuntimeException
         try {
             return $send();
         } catch (Throwable $exception) {
-            $code = $exception->getCode();
-            $isTransport = $exception instanceof TransportExceptionInterface;
-            $number = $isTransport && is_int($code) && $code >= 100 && $code <= 999 ? $code : null;
+            $exception = SmtpEncryption::cause($exception);
 
-            throw new self(match (true) {
-                $number !== null => MailFailureKind::Refused,
-                $isTransport => MailFailureKind::Undelivered,
-                default => MailFailureKind::Error,
-            }, $number, $exception::class, MailSecrets::redact($exception->getMessage()));
+            throw new self(self::kindOf($exception), self::numberOf($exception), $exception::class, MailSecrets::redact($exception->getMessage()));
         }
+    }
+
+    public static function kindOf(Throwable $exception): MailFailureKind
+    {
+        $exception = SmtpEncryption::cause($exception);
+
+        return match (true) {
+            SmtpEncryption::isFailure($exception) => MailFailureKind::Unencrypted,
+            self::numberOf($exception) !== null => MailFailureKind::Refused,
+            $exception instanceof TransportExceptionInterface => MailFailureKind::Undelivered,
+            default => MailFailureKind::Error,
+        };
+    }
+
+    private static function numberOf(Throwable $exception): ?int
+    {
+        $code = $exception->getCode();
+
+        return $exception instanceof TransportExceptionInterface && is_int($code) && $code >= 100 && $code <= 999 ? $code : null;
     }
 }

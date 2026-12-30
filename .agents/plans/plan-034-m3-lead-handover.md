@@ -1,6 +1,6 @@
 # 正式登録したエンジニアが、登録フォームの内容を引き継いでスキルシートを作り、面談の補足を書けるようにする
 
-Status: todo
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/Controllers/Agent/EngineerController.php`・`app/Http/Controllers/Agent/EngineerLeadController.php`・`app/Http/Controllers/Engineer/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/EngineerLeadPolicy.php`・`app/Policies/InterviewSupplementPolicy.php`・`app/Services/`・`app/View/`・`database/factories/`・`database/migrations/`・`database/seeders/`・`lang/`・`public/build/`・`resources/views/agent/engineers/`・`resources/views/components/`・`resources/views/engineer/`・`routes/web.php`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeleteEngineerLead.php`・`app/Actions/InvitationRules.php`・`app/Actions/InvitedUser.php`・`app/Actions/InviteEngineer.php`・`app/Actions/IssueInvitation.php`・`app/Actions/RegisterInvitedEngineer.php`・`app/Http/Requests/InviteEngineerRequest.php`・`app/Http/Requests/LoginRequest.php`・`app/Http/Requests/RegisterInvitedUserRequest.php`・`app/Models/InterviewNote.php`・`app/Models/User.php`・`app/Services/LinkIssuance.php`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeleteEngineerLead.p
 Milestone: M3
 Depends On: 018, 023, 028, 029
 Approved: 2026-12-30 AI（PoCの自走）
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -103,15 +103,21 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Progress
 
-- [ ] U1: 正式登録したエンジニアが、プロフィールで、自分が登録フォームで送った内容だけを読める
-- [ ] U2: まだスキルシートの無い人が、フォームで送ったスキルの入った画面から登録できる
-- [ ] U3: 本人が面談の補足を書け、エージェントとオーナーが、面談メモと分けて読める
-- [ ] U4: 本人が、自分の補足の本文を消せ、消した跡が残る
-- [ ] U5: 登録内容の確認からスキルシート・補足・担当者が読むまでを、狭い画面のブラウザで通す
+- [x] U1: （2026-12-30 23:25 JST）正式登録したエンジニアが、プロフィールで、自分が登録フォームで送った内容だけを読める。検証: ea831f7 で全19スイートと MariaDB 10.6 の pest（3609件）が通過。レビュー: 独立レビューで合格（修正必須0。推奨のテスト1件は U2 で足す）。11行目（添付ファイル）は、031 が `main` に入ってから確かめる
+- [x] U2: （2026-12-31 00:24 JST）まだスキルシートの無い人が、フォームで送ったスキルの入った画面から登録できる。検証: 4005be5 で全19スイートと MariaDB 10.6 の pest（3629件）が通過。レビュー: 独立レビューで合格（修正必須0。推奨の、対象外の表の理由の文は U3 で直す）
+- [x] U3: （2026-12-31 01:52 JST）本人が面談の補足を書け、エージェントとオーナーが、面談メモと分けて読める。検証: 2b8410d で全19スイート、MariaDB 10.6 の pest、CI と同じ PHP の値での pest（各3666件）が通過。レビュー: 独立レビューで合格（修正必須0。推奨のテスト2件は U4 で足す）
+- [x] U4: （2026-12-31 04:32 JST）本人が、自分の補足の本文を消せ、消した跡が残る。検証: c9be97d（PR #98 を取り込んだ版）で全19スイート、MariaDB 10.6 の pest、CI と同じ PHP の値での pest（各3877件）が通過。レビュー: 独立レビューで合格（修正必須0・推奨0）。`[U1]` の添付の行も、ここで満たした
+- [x] U5: （2026-12-31 05:45 JST）登録内容の確認からスキルシート・補足・担当者が読むまでを、狭い画面のブラウザで通す。検証: 8217316（PR #99・#103 を取り込んだ版）で全19スイートが通過。レビュー: 独立レビューで合格（修正必須0・推奨0）
 
 ## Surprises & Discoveries
 
 （実装中に書く）
+- Observation: 登録の画面は、ほかの画面の直前の入力が残っていると、最初の値が入らず空の欄になる作りだった。
+  Evidence: 欄の部品が、直前の入力の持ち主を見ないため。編集の画面と同じように、この画面の入力でなければ先に捨てる形にした。
+- Observation: `textarea` の先頭の改行は、ブラウザが1つ落とす。
+  Evidence: 登録フォームとスキルシートの保存は、前後の空白と改行を除くので、画面から入った値では起きない。部品は直していない。
+- Observation: 番号を受けるルートを足すと、見張りの表を4か所（`RouteAccess`・`JsonNotFoundTest`・`OldInputScreenTest`・`AgentDeactivationTest`）直す必要があり、U4 で1つを忘れて全スイートで落ちた。
+  Evidence: 72b2f45 の `verify.sh` で `AgentDeactivationTest` の1件が失敗し、c9be97d で直した。
 
 ## Decision Log
 
@@ -165,10 +171,28 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - 理由: 要件 4.4.4・4.4.5 と、設計書に前からある範囲。スキルシートを直せるのは本人だけというメンテナの決定（7.19）を守る
 - 弱さ: 登録リンクを渡す相手を間違えると、住所や経歴まで見える（メールアドレスの条件では防げない）。面談の直後の補足は、まだ書けない。ほかは 2.21
 - 覆すと変わるもの: 本人のプロフィールの画面、スキルシートの登録の最初の値、補足の表。招待・登録・面談メモは変わらない
+- Decision: 本人の画面では、登録フォームの「スキル」を「登録時のスキル」と書く。
+  Rationale: 同じ画面のスキルシートにも「スキル」があり、取り違える。覆すと変わるもの: 画面の文と、スキルシートの項目を画面全体から集めるテストの範囲。
+  Date/Author: 2026-12-30 AI
+- Decision: 「自分の登録」のメールアドレスは、DB の照合順序でなく、大文字と小文字だけをそろえて比べる。
+  Rationale: 照合順序では、全角や末尾の空白の違いまで同じになる。登録フォームもアカウントも ASCII に限っているので、正しい人が外れることは無い。古い行が外れたときは、担当者の画面に、見せていないことが出る。
+  Date/Author: 2026-12-30 AI
+- Decision: 正式登録の前の見込みの詳細には、「本人の補足」の見出しを出さず、登録した後に書けることを「正式登録」の節に書く。
+  Rationale: 条件が求めるのは、書けることが出ることだけ。見出しを常に出すと、前からの見出しの並びのテストの期待が変わる。弱さ: 正式登録の前の見込みに補足の行があっても、画面に出ない。今は書く道が無いので起きない。分割案 16 が書く道を作るときに、見出しも出す。
+  Date/Author: 2026-12-31 AI
+- Decision: 保存に失敗したときの例外を、028・029 と合わせて1つの基底（`RecordNotSavedException`）にまとめる。
+  Rationale: 個人の情報を例外の文と元の例外に残さない守りが、3か所で同じだったため。例外の文と動きは変えていない。
+  Date/Author: 2026-12-31 AI
+- Decision: 補足を消せるのも、書く・読むと同じ「自分の登録」の判定（見込みとの結び付きと、メールアドレスの一致）にする。
+  Rationale: 消す確認の画面は本文を出すので、読める人だけに開く。弱さ: 後からメールアドレスが変わると、本人が自分の補足を読めず、消せなくなる。今は登録の後にメールアドレスを変える画面が無いので起きない。その画面を足す計画で見直す。
+  Date/Author: 2026-12-31 AI
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- できたこと: 登録フォームから入って正式登録したエンジニアが、「プロフィール」で自分の送った内容を読める。スキルシートの登録の画面に、送ったスキルが最初から入る。面談の補足を書け、本文を自分で消せる。エージェントとオーナーは、補足を面談メモと別の見出しで読める
+- 目的との比較: 目的の流れを、狭い画面のブラウザテストで通した。面談の結果・面談メモ・添付は、本人の画面に出ない
+- 残したこと: 正式登録の前の人が補足を書くリンク（ExecPlan 036）。補足を直すことと、担当者が本人に見せるメモは作らない（後者は 2026-12-31 のメンテナ決定）。受け入れた弱さは `docs/architecture/open-questions.md` 2.21 と PR の本文
+- 学んだこと: 並行する計画の取り込みを単位の最初にそろえると、衝突は小さく済んだ。番号を受けるルートの見張りの表が4か所に分かれ、1つ忘れると全スイートまで分からない。表を1か所にまとめる直しを、別の候補に残す
 
 ## Context and Orientation
 
