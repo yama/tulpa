@@ -9,13 +9,14 @@ use App\Models\WorkReport;
 use Illuminate\Auth\Access\Response;
 
 /**
- * 月次稼働報告を見て・提出し・確認してよい範囲（ExecPlan 016 U1、017 U1・U3。access-control-and-roles.md「4」「6.4」）。使う操作だけを書く（書かない操作は、Laravel がすべて拒否する）。
+ * 月次稼働報告を見て・提出し・確認してよい範囲（ExecPlan 016 U1、017 U1・U3、025 U1。access-control-and-roles.md「4」「6.4」）。使う操作だけを書く（書かない操作は、Laravel がすべて拒否する）。
  *
  * - viewAny は、会社を問わない一覧（ダッシュボードの確認待ち）。オーナーとエージェントだけ
  * - view・submit は契約で判定する（提出するまで報告の行が無い。Gate::authorize('view', [WorkReport::class, $contract])）。見るのは、
  *   エンジニア本人と、オーナー・エージェント。提出はエンジニア本人だけ
  * - viewSubmitted・review は報告で判定する（提出された報告だけが対象）。viewSubmitted はクライアント担当者の画面だけが使い、
  *   確認・差戻しは、クライアント担当者と、オーナー・エージェント
+ * - downloadFile は、クライアント担当者に現場指定のファイルを渡してよいか。viewSubmitted より狭い（差戻しの間は、画面は開けるがファイルは渡さない）
  * オーナーとエージェントに許すのは、エンジニアが当事者の組み合わせのすべての契約（agent_client には記録も報告も付かないので 404）
  */
 class WorkReportPolicy
@@ -50,6 +51,19 @@ class WorkReportPolicy
     public function viewSubmitted(User $user, WorkReport $report): Response
     {
         return self::onlyOwnCompany($user, $report);
+    }
+
+    /**
+     * クライアント担当者が、今の提出の現場指定のファイルを取り出す（work-record-and-report-design.md「7」）。画面に名前とリンクを出すかも、これで決める。
+     * 渡せる状態と、ファイルがあるかは WorkReport::isFileAvailableToClient が決める（エンジニアとエージェントの画面の文も、同じもので決める）
+     *
+     * @param  WorkReport  $report  WorkReport::withClientNames と work_report_file_id を読んだもの
+     */
+    public function downloadFile(User $user, WorkReport $report): Response
+    {
+        return $report->isFileAvailableToClient()
+            ? self::onlyOwnCompany($user, $report)
+            : Response::denyAsNotFound();
     }
 
     /**
