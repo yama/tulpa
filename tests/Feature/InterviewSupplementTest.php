@@ -230,6 +230,17 @@ test('[U3-6] 見込みの無い人・メールアドレスが違う人・Enginee
     expect(storedSupplements())->toBe([]);
 })->with(['見込みが無い', 'メールアドレスが違う', 'Engineer が無い']);
 
+test('[U3-6] ほかのエンジニアの補足は、花子のプロフィールにも、花子の見込みの詳細にも出ない', function () {
+    $hanako = supplementEngineer();
+    InterviewSupplement::factory()->for($hanako->engineerLead()->sole())->create(['content' => SUPPLEMENT_TEXT]);
+    InterviewSupplement::factory()->create(['content' => '鈴木 次郎の補足']);
+
+    supplementLogin($hanako);
+    expect(array_slice(supplementSection('/engineer/profile', '面談の補足') ?? [], 2))->toBe(['2027-02-01 10:00', SUPPLEMENT_TEXT]);
+    supplementLogin(UserRole::Agent);
+    expect(supplementSection(supplementLeadUrl($hanako), '本人の補足'))->toBe(['2027-02-01 10:00', SUPPLEMENT_TEXT]);
+});
+
 test('[U3-6] オーナー・エージェント・クライアント担当者は書けず 403、未ログインは /login。担当者の詳細は、本人とクライアント担当者には 403', function () {
     $engineer = supplementEngineer();
     InterviewSupplement::factory()->for($engineer->engineerLead()->sole())->create(['content' => SUPPLEMENT_TEXT]);
