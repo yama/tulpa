@@ -11,6 +11,8 @@ enum MailFailureKind
     case Refused;
     // 送信サーバーへ渡せなかった（つながらない、応答が無い、failover のどれでも送れないなど）
     case Undelivered;
+    // 送信サーバーと、暗号化した通信を始められなかった（対応していない、証明書を確かめられないなど）。認証の値もメールも送っていない
+    case Unencrypted;
     // それ以外（送る仕組みやメールの本文を作れないなど）
     case Error;
 }

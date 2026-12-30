@@ -18,12 +18,14 @@ enum PasswordResetEventType: string
     // 再設定リンクのメールを送れなかった（理由の種類ごと。MailFailureKind）
     case LinkMailRefused = 'link_mail_refused';
     case LinkMailUndelivered = 'link_mail_undelivered';
+    case LinkMailUnencrypted = 'link_mail_unencrypted';
     case LinkMailError = 'link_mail_error';
     // 決め直したことを知らせるメールを、送信サーバーが受け取った
     case NoticeMailSent = 'notice_mail_sent';
     // 決め直したことを知らせるメールを送れなかった（同じく種類ごと）
     case NoticeMailRefused = 'notice_mail_refused';
     case NoticeMailUndelivered = 'notice_mail_undelivered';
+    case NoticeMailUnencrypted = 'notice_mail_unencrypted';
     case NoticeMailError = 'notice_mail_error';
 
     public static function linkMailFailed(MailFailureKind $kind): self
@@ -31,6 +33,7 @@ enum PasswordResetEventType: string
         return match ($kind) {
             MailFailureKind::Refused => self::LinkMailRefused,
             MailFailureKind::Undelivered => self::LinkMailUndelivered,
+            MailFailureKind::Unencrypted => self::LinkMailUnencrypted,
             MailFailureKind::Error => self::LinkMailError,
         };
     }
@@ -40,6 +43,7 @@ enum PasswordResetEventType: string
         return match ($kind) {
             MailFailureKind::Refused => self::NoticeMailRefused,
             MailFailureKind::Undelivered => self::NoticeMailUndelivered,
+            MailFailureKind::Unencrypted => self::NoticeMailUnencrypted,
             MailFailureKind::Error => self::NoticeMailError,
         };
     }

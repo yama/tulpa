@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\MailFailureKind;
 use App\Exceptions\MailSendFailedException;
 use App\Models\User;
 use App\Services\MailSettings;
@@ -21,6 +22,8 @@ final class MailTestCommand extends Command
     public const SUBJECT = 'Tulpa の試しのメール';
 
     public const BODY = 'このメールは、Tulpa のメールの設定を確かめるために、サーバーの端末から送られました。届いていれば、設定は正しく動いています。';
+
+    public const UNENCRYPTED_GUIDE = '送信サーバーと、暗号化した通信を始められませんでした。認証の情報もメールも送っていません。本番では、暗号化（STARTTLS か SMTPS）に対応し、証明書が MAIL_HOST の名前と合う送信サーバーが要ります。.env の MAIL_HOST・MAIL_PORT・MAIL_SCHEME を、送信サーバーの案内と比べてください。';
 
     /**
      * @var string
@@ -50,6 +53,9 @@ final class MailTestCommand extends Command
             }));
         } catch (MailSendFailedException $exception) {
             $this->error('試しのメールを送れませんでした。理由: '.OutputFormatter::escape($exception->detail));
+            if ($exception->kind === MailFailureKind::Unencrypted) {
+                $this->error(self::UNENCRYPTED_GUIDE);
+            }
 
             return self::FAILURE;
         }

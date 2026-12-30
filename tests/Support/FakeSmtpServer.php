@@ -16,14 +16,16 @@ final class FakeSmtpServer
 
     /**
      * @param  'accept'|'reject'|'auth'|'silent'|'hang-ehlo'|'hang-mail'  $mode  受け取る・宛先を断る・認証を断る・つながるが何も返さない・EHLO か MAIL から先に答えない
+     * @param  'starttls'|'none'|'refuse'|'hang'|'no-ehlo'|'busy'|'implicit'  $encryption  暗号化のしかた（tests/Fixtures/mail/smtp-server.php）
+     * @param  'trusted'|'untrusted'|'wrong-name'  $certificate  信じられる証明書・自己署名で知らない証明書・名前の合わない証明書
      */
-    public static function start(string $mode = 'accept'): self
+    public static function start(string $mode = 'accept', string $encryption = 'starttls', string $certificate = 'trusted'): self
     {
         $log = tempnam(sys_get_temp_dir(), 'tulpa-smtp-');
         if ($log === false) {
             throw new RuntimeException('偽の送信先の記録を作れない');
         }
-        $process = proc_open([PHP_BINARY, base_path('tests/Fixtures/mail/smtp-server.php'), $mode, $log], [1 => ['pipe', 'w']], $pipes);
+        $process = proc_open([PHP_BINARY, base_path('tests/Fixtures/mail/smtp-server.php'), $mode, $log, FakeCertificates::path($certificate), $encryption], [1 => ['pipe', 'w']], $pipes);
         if ($process === false) {
             throw new RuntimeException('偽の送信先を起動できない');
         }
