@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Actions\InvitationRules;
+use App\Actions\RegisterInvitedAgent;
 use App\Actions\RegisterInvitedClientContact;
 use App\Actions\RegisterInvitedEngineer;
 use App\Enums\InvitationType;
@@ -15,7 +16,7 @@ use Illuminate\Http\Response;
 use SensitiveParameter;
 
 /**
- * 登録リンクの画面と、招待された本人の登録（ExecPlan 023 U1、024 U1。access-control-and-roles.md「6.7」「6.8」）
+ * 登録リンクの画面と、招待された本人の登録（ExecPlan 023 U1、024 U1、030 U1。access-control-and-roles.md「6.7」「6.8」「6.12」）
  *
  * - 画面はどの種類の招待も同じで、招待した会社の名前も出さない。登録の操作だけを、招待の種類で分ける（送られた値では決めない）
  * - 開いただけでは招待は使われない
@@ -36,11 +37,13 @@ final class InvitationController extends Controller
         RegisterInvitedUserRequest $request,
         RegisterInvitedEngineer $registerEngineer,
         RegisterInvitedClientContact $registerClientContact,
+        RegisterInvitedAgent $registerAgent,
         #[SensitiveParameter] string $token,
     ): RedirectResponse {
         $register = match (InvitationRules::usable($token)->type) {
             InvitationType::Engineer => $registerEngineer,
             InvitationType::ClientContact => $registerClientContact,
+            InvitationType::Agent => $registerAgent,
         };
         $register->handle($token, $request->string('name')->value(), $request->string('password')->value());
 

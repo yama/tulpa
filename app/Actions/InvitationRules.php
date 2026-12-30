@@ -167,10 +167,10 @@ final class InvitationRules
     }
 
     /**
-     * 画面から指された、エンジニアの招待。担当者の招待は、エンジニアの画面からは無いものとして 404 にする
+     * 画面から指された、エンジニアの招待。ほかの種類の招待は、エンジニアの画面からは無いものとして 404 にする
      *
      * @throws InvitationGoneException 登録か取り消しが済んだ
-     * @throws NotFoundHttpException 担当者の招待
+     * @throws NotFoundHttpException ほかの種類の招待
      */
     public static function ofEngineer(string $uuid): Invitation
     {
@@ -180,7 +180,7 @@ final class InvitationRules
     }
 
     /**
-     * 画面から指された、その担当者の招待。エンジニアの招待と、ほかの担当者の招待は 404 にする
+     * 画面から指された、その担当者の招待。ほかの種類の招待と、ほかの担当者の招待は 404 にする
      *
      * @throws InvitationGoneException 登録か取り消しが済んだ
      * @throws NotFoundHttpException その担当者の招待でない

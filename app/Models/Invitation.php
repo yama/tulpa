@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-// エンジニアとクライアント担当者の招待（access-control-and-roles.md「6.7」「6.8」）。種類は type で決まり、DB の CHECK が相手の列との組を確かめる。
+// エンジニア・クライアント担当者・エージェントの招待（access-control-and-roles.md「6.7」「6.8」「6.12」）。種類は type で決まり、DB の CHECK が相手の列との組を確かめる。
 // 登録も取り消しもされていないものだけが行として残る。
 // uuid・type・token_hash・expires_at・version・engineer_lead_id・client_contact_id は一括代入の対象にしない（リクエストの値で決めない）
 /**

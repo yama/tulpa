@@ -49,6 +49,7 @@ use App\Http\Controllers\Engineer\WorkStartController;
 use App\Http\Controllers\EngineerRegistrationController;
 use App\Http\Controllers\EngineerRegistrationReceivedController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\Owner\AgentInvitationController;
 use App\Http\Controllers\WebAppManifestController;
 use App\Http\Middleware\EnsureContactIsActive;
 use App\Http\Middleware\EnsureUserHasRole;
@@ -72,7 +73,7 @@ Route::middleware([
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
 
-    // 登録リンク（ExecPlan 023 U1、024 U1）。どの種類の招待も同じ URI を使う。{token} は招待に結び付けず、使えない値の応答をどれも同じにする（UnusableInvitationException）。
+    // 登録リンク（ExecPlan 023 U1、024 U1、030 U1）。どの種類の招待も同じ URI を使う。{token} は招待に結び付けず、使えない値の応答をどれも同じにする（UnusableInvitationException）。
     // 開くことと送ることを合わせて、同じ IP から1分に30回まで（access-control-and-roles.md「6.7」）
     Route::middleware('throttle:30,1,invitations')->group(function () {
         Route::get('/invitations/{token}', [InvitationController::class, 'show'])->name('invitations.show');
@@ -195,6 +196,13 @@ Route::middleware([
         // 見込みエンジニアからの招待（ExecPlan 023 U3）。どの見込みかは URL で決める
         Route::get('/agent/engineer-leads/{engineerLead}/invitations/create', [EngineerLeadInvitationController::class, 'create'])->name('agent.engineers.leads.invitations.create');
         Route::post('/agent/engineer-leads/{engineerLead}/invitations/create', [EngineerLeadInvitationController::class, 'store'])->name('agent.engineers.leads.invitations.store');
+    });
+
+    // オーナーだけの画面。エージェントには 403（access-control-and-roles.md「6.4」「6.12」）。URI は /owner、名前は owner. で始める
+    Route::middleware(EnsureUserHasRole::any(UserRole::Owner))->group(function () {
+        // エージェントの招待（ExecPlan 030 U1）。入力の画面と送信を同じ URI にする理由は、エンジニアの招待と同じ
+        Route::get('/owner/agents/invitations/create', [AgentInvitationController::class, 'create'])->name('owner.agents.invitations.create');
+        Route::post('/owner/agents/invitations/create', [AgentInvitationController::class, 'store'])->name('owner.agents.invitations.store');
     });
 
     Route::middleware(EnsureUserHasRole::any(UserRole::Engineer))->group(function () {
