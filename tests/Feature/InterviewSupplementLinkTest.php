@@ -314,6 +314,7 @@ function linkUnusableReasons(): array
 {
     return [
         '期限ちょうど' => fn () => travelTo(CarbonImmutable::parse('2027-02-08 10:00:00', 'Asia/Tokyo')),
+        '期限を過ぎた後' => fn () => travelTo(CarbonImmutable::parse('2027-02-09 10:00:00', 'Asia/Tokyo')),
         '3通届いた後' => fn (EngineerLead $lead, InterviewSupplementLink $link) => $link->forceFill(['received_count' => 3])->save(),
         '正式登録済み' => fn (EngineerLead $lead) => Engineer::factory()->for($lead)->createOne(),
         '見込みが消えた' => fn (EngineerLead $lead) => app(DeleteEngineerLead::class)->handle(User::factory()->agent()->createOne(), $lead),
