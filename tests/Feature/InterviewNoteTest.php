@@ -7,6 +7,8 @@ use App\Enums\InterviewNoteAudience;
 use App\Enums\UserRole;
 use App\Exceptions\InterviewNoteAlreadyErasedException;
 use App\Exceptions\InterviewNoteNotSavedException;
+use App\Http\Middleware\EnsureContactIsActive;
+use App\Models\ClientContact;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\InterviewNote;
@@ -26,6 +28,7 @@ use Tests\Support\PolicyProbe;
 use Tests\Support\TraceLog;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\call;
 use function Pest\Laravel\delete;
 use function Pest\Laravel\from;
 use function Pest\Laravel\get;
@@ -284,6 +287,22 @@ test('[U3-5] 面談メモの画面と操作は、エンジニア（本人も）�
     foreach (array_slice($requests, 4) as $send) {
         $send()->assertNotFound();
     }
+});
+
+test('[U3-5] 見込みエンジニアの状態・面談・期日・面談メモのルートは、どれも無効の担当者を止める判定（EnsureContactIsActive）の中にあり、無効の担当者をログイン画面へ戻す', function () {
+    $names = [];
+    foreach (Route::getRoutes()->getRoutes() as $route) {
+        if (preg_match('#^agent/engineer-leads/\{engineerLead\}/(state|interview|next-action|interview-notes)(/|$)#', $route->uri()) !== 1) {
+            continue;
+        }
+        $names[] = $route->getName();
+        expect($route->gatherMiddleware())->toContain(EnsureContactIsActive::class);
+
+        $contact = ClientContact::factory()->deactivated()->for(User::factory()->clientContact())->createOne();
+        actingAs($contact->user()->sole());
+        call($route->methods()[0], route((string) $route->getName(), ['engineerLead' => 1, 'interviewNote' => 1]))->assertRedirect('/login');
+    }
+    expect($names)->toHaveCount(10);
 });
 
 test('[U3-5] Policy は、読む・書くをエージェントとオーナーに、本文を消すことを書いた人とオーナーに許し、ほかの操作はすべて拒否する', function (UserRole $role, int $record, int $eraseOwn, int $eraseOther) {
