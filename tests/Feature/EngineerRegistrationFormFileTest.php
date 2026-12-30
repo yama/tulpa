@@ -183,6 +183,8 @@ test('[U3-3] 示す文と残す文は正本と同じで、ファイルの有無�
         ->and(formFileTexts($html, '//*[@id="hint-file"]/../following-sibling::*[1]'))->toBe(['番地までの住所・生年月日・顔写真・健康状態・マイナンバーと、取引先の秘密は、消してから添えてください。'])
         ->and(formFileTexts($html, '//input[@type="file"]/@accept'))->toBe(['.pdf,.xlsx,.docx'])
         ->and(formFileTexts($html, '//form/@enctype'))->toBe(['multipart/form-data'])
+        // ファイルの欄は1つだけ（EngineerRegistrationTest は、欄の値の比べからファイルの欄を除いている）
+        ->and(formFileTexts($html, '//input[@type="file"]/@name'))->toBe(['file'])
         // 必須の欄に見えない
         ->and(formFileTexts($html, '//input[@type="file"]/@required'))->toBe([]);
 
