@@ -81,7 +81,7 @@ final class EngineerRegistrationController extends Controller
         return response()->view('engineer-registration.create', [
             'settings' => $this->settings,
             'refused' => $refused,
-            'fileLimit' => $this->fileLimit->kilobytes > 0 && ! RegisterEngineerLead::hasReachedFileTotalLimit() ? $this->fileLimit->label() : null,
+            'fileLimit' => $this->fileLimit->kilobytes > 0 && ! RegisterEngineerLead::hasReachedFileTotalLimit() ? $this->fileLimit : null,
         ], headers: FrameDenial::HEADERS);
     }
 }

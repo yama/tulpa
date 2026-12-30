@@ -139,7 +139,7 @@ final class EngineerRegistrationRequest extends FormRequest
             // 2つ以上か、ほかの名前の欄に付けたファイル
             function (Validator $validator): void {
                 if (count($this->sentFiles()) > ($this->file(self::FILE) instanceof UploadedFile ? 1 : 0) && ! $validator->errors()->has(self::FILE)) {
-                    $validator->errors()->add(self::FILE, $this->oneFile());
+                    $validator->errors()->add(self::FILE, self::oneFile());
                 }
             },
         ];
@@ -214,11 +214,21 @@ final class EngineerRegistrationRequest extends FormRequest
     /**
      * 数と、実際に送れる大きさの上限の文。ファイルを受け取れない設定なら、そのこと
      */
-    private function oneFile(): string
+    private static function oneFile(): string
     {
         $limit = app(EngineerLeadFileLimit::class);
 
         return $limit->kilobytes === 0 ? self::FILE_UNAVAILABLE : '1つ '.$limit->label().' までのファイルを1つ選んでください。';
+    }
+
+    /**
+     * 大きすぎるときの文。送る前にも、画面が同じ文を出す
+     */
+    public static function fileTooLarge(): string
+    {
+        $limit = self::oneFile();
+
+        return $limit === self::FILE_UNAVAILABLE ? $limit : 'ファイルが大きすぎます。'.$limit;
     }
 
     /**
@@ -263,14 +273,11 @@ final class EngineerRegistrationRequest extends FormRequest
      */
     public function messages(): array
     {
-        $limit = $this->oneFile();
-        $tooLarge = $limit === self::FILE_UNAVAILABLE ? $limit : 'ファイルが大きすぎます。'.$limit;
-
         return [
             'consent.accepted' => '利用目的を読み、同意の印を付けてください。',
-            self::FILE.'.file' => $limit,
-            self::FILE.'.max' => $tooLarge,
-            self::FILE.'.uploaded' => $this->receiveError() === null ? $tooLarge : 'ファイルを受け取りきれなかったので、登録していません。もう一度ファイルを選んで送るか、ファイルを付けずに登録してください。',
+            self::FILE.'.file' => self::oneFile(),
+            self::FILE.'.max' => self::fileTooLarge(),
+            self::FILE.'.uploaded' => $this->receiveError() === null ? self::fileTooLarge() : 'ファイルを受け取りきれなかったので、登録していません。もう一度ファイルを選んで送るか、ファイルを付けずに登録してください。',
         ];
     }
 

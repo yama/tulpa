@@ -13,7 +13,8 @@ use Illuminate\View\View;
 /**
  * エージェントとオーナーの入口（requirements.md「5.3.1」、ui-and-screen-design.md「3.2」）。対応が要るものだけを出す。
  * 確認待ちの稼働報告を提出の古い順に（ExecPlan 017 U3）、初回連絡が未実施の見込みエンジニアを登録の古い順に LEADS_SHOWN 人まで出し、
- * 登録フォームの受付が全体の上限で止まっていれば知らせる（ExecPlan 028 U3）
+ * 登録フォームの受付が全体の上限で止まっているか、添えるファイルの受け取りが合計の上限で
+ * 止まっていれば知らせる（ExecPlan 028 U3、031 U4）
  */
 final class DashboardController extends Controller
 {
@@ -25,6 +26,8 @@ final class DashboardController extends Controller
         Gate::authorize('viewAny', WorkReport::class);
         Gate::authorize('viewAny', EngineerLead::class);
 
+        $isOpen = $registrationSettings->isOpen();
+
         return view('agent.dashboard', [
             'waiting' => WorkReport::query()->waitingOnAgentDashboard()->get(),
             'leads' => EngineerLead::query()->awaitingFirstContact()
@@ -33,7 +36,8 @@ final class DashboardController extends Controller
                 ->limit(self::LEADS_SHOWN)
                 ->get(['id', 'name', 'created_at', 'assigned_agent_id']),
             'leadCount' => EngineerLead::query()->awaitingFirstContact()->count(),
-            'isRegistrationFull' => $registrationSettings->isOpen() && RegisterEngineerLead::hasReachedDailyLimit(),
+            'isRegistrationFull' => $isOpen && RegisterEngineerLead::hasReachedDailyLimit(),
+            'isRegistrationFileFull' => $isOpen && RegisterEngineerLead::hasReachedFileTotalLimit(),
         ]);
     }
 }
