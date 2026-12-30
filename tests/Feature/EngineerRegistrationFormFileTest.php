@@ -3,6 +3,7 @@
 use App\Actions\EngineerLeadFileLimit;
 use App\Actions\RegisterEngineerLead;
 use App\Enums\EngineerLeadFileType;
+use App\Http\Requests\ClientRequest;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadFile;
 use App\Models\User;
@@ -300,6 +301,10 @@ test('[U3-8] 上限は、5MB・upload_max_filesize・post_max_size からほか�
     'post_max_size が 5M' => ['5M', '5M', 5120 - 199, '4.8MB'],
     'ほかの欄の分しか無い' => ['5M', '199K', 0, '0KB'],
 ]);
+
+test('[U3-8] ほかの欄の分を求める文字数は、入力の検査の上限と同じ', function () {
+    expect([EngineerLeadFileLimit::TEXT_CHARACTERS, EngineerLeadFileLimit::LINE_CHARACTERS])->toBe([ClientRequest::TEXT_MAX, ClientRequest::STRING_MAX]);
+});
 
 test('[U3-8] post_max_size が 5M で、全部の欄を上限まで埋め、画面に出た上限ちょうどのファイルを付けても、413 にならず登録できる', function (string $character) {
     formFileLimit('5M', '5M');

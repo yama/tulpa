@@ -2,7 +2,6 @@
 
 namespace App\Actions;
 
-use App\Http\Requests\ClientRequest;
 use App\Models\EngineerLeadFile;
 
 /**
@@ -17,6 +16,11 @@ final readonly class EngineerLeadFileLimit
     private const TEXT_FIELDS = 3;
 
     private const LINE_FIELDS = 3;
+
+    /** その欄の文字数の上限。入力の検査（ClientRequest の TEXT_MAX・STRING_MAX）と同じ値。Actions は Requests を使えないので、同じことをテストで確かめる */
+    public const TEXT_CHARACTERS = 16000;
+
+    public const LINE_CHARACTERS = 255;
 
     /** UTF-8 の1文字の最大のバイト数 */
     private const CHARACTER_BYTES = 4;
@@ -54,7 +58,7 @@ final readonly class EngineerLeadFileLimit
      */
     private static function formKilobytes(): int
     {
-        $characters = self::TEXT_FIELDS * ClientRequest::TEXT_MAX + self::LINE_FIELDS * ClientRequest::STRING_MAX;
+        $characters = self::TEXT_FIELDS * self::TEXT_CHARACTERS + self::LINE_FIELDS * self::LINE_CHARACTERS;
 
         return intdiv($characters * self::CHARACTER_BYTES, 1024) + 1 + self::OTHERS_KILOBYTES;
     }
