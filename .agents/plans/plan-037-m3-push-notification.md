@@ -1,6 +1,6 @@
 # 稼働報告の差戻しに、スマホのプッシュ通知で気づけるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `.env.example`・`app/Actions/`・`app/Console/Commands/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/WorkReportReturnController.php`・`app/Http/Controllers/Auth/LoginController.php`・`app/Http/Controllers/Client/WorkReportReturnController.php`・`app/Http/Controllers/Engineer/`・`app/Http/Requests/`・`app/Models/PushSubscription.php`・`app/Services/`・`app/View/`・`composer.json`・`composer.lock`・`config/web_push.php`・`database/factories/`・`database/migrations/`・`docs/setup/installation.md`・`lang/`・`public/build/`・`public/push-worker.js`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/ReturnWorkReport.php`・`app/Actions/WorkReportRules.php`・`app/Console/Commands/CreateOwnerCommand.php`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/PasswordResetController.php`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Models/User.php`・`app/Policies/`・`app/Providers/`・`app/Services/LinkIssuance.php`・`bootstrap/`・`config/auth.php`・`config/session.php`・`public/app-icons/`・`resources/views/agent/`・`resources/views/client/`・`tests/Feature/UserRoleTest.php`
@@ -253,6 +253,7 @@ U1 から U5 までを1つの PR で出す。
 - [U2] 「すべての端末でやめる」で、花子の登録は0件になり、次郎の分は残る。要求に `user_id` を足しても、変わるのは本人の分だけ
 - [U2] 上の権限の表のとおりに応答する。3つのルートは CSRF の検査を通り、URL に番号が無い
 - [U2] `public/push-worker.js` は `fetch` の出来事を扱わず、Cache API と IndexedDB を使わない。画面を開いた後の `caches.keys()` は空
+- [U2] サーバーが配信先を断ったとき、ログに残るのはホスト名だけ。URL の残り（パスとクエリ）と鍵は残らない（実際の端末が返す形に、人が気づけるようにするため）
 - [U3] 正常系の通し: 花子が受け取ると選んだ端末でログアウトすると、その端末の登録だけが消え、花子の別の端末の登録は残る
 - [U3] 花子のセッションが切れた端末に、花子がまたログインすると登録は残り、次郎がログインすると花子の登録が消える。ログインに失敗したときは消えない。エージェントや担当者がログインしたときも消える
 - [U3] 花子が再設定リンクでパスワードを決め直すと、花子の登録は全部消え、次郎の分は残る。決め直せなかったときは消えない。途中で失敗したら、パスワードも登録も元のまま残る
