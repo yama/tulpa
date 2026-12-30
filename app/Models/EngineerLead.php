@@ -2,28 +2,36 @@
 
 namespace App\Models;
 
+use App\Enums\EngineerLeadStatus;
 use App\Enums\FirstContactMethod;
 use App\Enums\UserRole;
 use Database\Factories\EngineerLeadFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
-// 見込みエンジニア（登録フォームから入った、正式登録の前の人）。同意の日時と示した文はサーバーが決め、担当者と初回連絡は
-// エージェントとオーナーの操作だけが変えるので、一括代入の対象にしない（ExecPlan 028）
+// 見込みエンジニア（登録フォームから入った、正式登録の前の人）。同意の日時と示した文はサーバーが決め、担当者・初回連絡・状態・面談・
+// 次のアクション期日は、エージェントとオーナーの操作だけが変えるので、一括代入の対象にしない（ExecPlan 028・029）。
+// 面談と期日は、配列と JSON にも出さない（ログや応答に紛れないように。ExecPlan 029 U2）
 /**
  * キャストした値（Larastan はマイグレーションから文字列と読むので、型を明示する）
  *
  * @property Carbon|null $consented_at
  * @property Carbon|null $first_contacted_at 空なら、初回連絡が未実施
  * @property FirstContactMethod|null $first_contact_method
+ * @property EngineerLeadStatus|null $status 空なら、未判断
+ * @property Carbon|null $interview_scheduled_at 面談の確定日時
+ * @property Carbon|null $next_action_on 次のアクション期日
  */
 #[Fillable(['name', 'email', 'residence', 'years_of_experience', 'skills', 'desired_work_style', 'profile_text'])]
+#[Hidden(['interview_candidates', 'interview_scheduled_at', 'next_action_on'])]
 class EngineerLead extends Model
 {
     /** @use HasFactory<EngineerLeadFactory> */
@@ -50,6 +58,16 @@ class EngineerLead extends Model
     }
 
     /**
+     * 面談メモ（本文を消したものも含む。ExecPlan 029 U3）
+     *
+     * @return HasMany<InterviewNote, $this>
+     */
+    public function interviewNotes(): HasMany
+    {
+        return $this->hasMany(InterviewNote::class);
+    }
+
+    /**
      * 担当者（初回連絡を受け持つ、エージェントかオーナー）
      *
      * @return BelongsTo<User, $this>
@@ -72,6 +90,8 @@ class EngineerLead extends Model
     /**
      * 初回連絡が未実施の人だけにする。正式登録済みの人と、期限の切れていない招待がある人は除く（ui-and-screen-design.md「3.2」）
      *
+     * 状態が見送りか保留の人も除く。未判断（空）の人は、NOT IN だけでは落ちるので、空を先に許す（ExecPlan 029 U1）
+     *
      * @param  Builder<self>  $query
      */
     #[Scope]
@@ -79,6 +99,7 @@ class EngineerLead extends Model
     {
         $query->whereNull('first_contacted_at')->whereDoesntHave('engineer')
             ->whereDoesntHave('invitation', fn (Builder $invitation) => $invitation->unexpired());
+        $query->where(fn (Builder $status) => $status->whereNull('status')->orWhereNotIn('status', EngineerLeadStatus::notContacting()));
     }
 
     /**
@@ -91,6 +112,9 @@ class EngineerLead extends Model
             'consented_at' => 'datetime',
             'first_contacted_at' => 'datetime',
             'first_contact_method' => FirstContactMethod::class,
+            'status' => EngineerLeadStatus::class,
+            'interview_scheduled_at' => 'datetime',
+            'next_action_on' => 'date',
         ];
     }
 }
