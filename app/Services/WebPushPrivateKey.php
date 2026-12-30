@@ -32,10 +32,12 @@ final class WebPushPrivateKey
     }
 
     /**
+     * var_dump() と dump()・dd() に出す中身。dump() は、名前だけの鍵だと実物のプロパティも並べて出すので、非公開のプロパティの内部の名前で置き換える
+     *
      * @return array<string, string>
      */
     public function __debugInfo(): array
     {
-        return ['value' => '（出さない）'];
+        return ["\0".self::class."\0value" => '（出さない）'];
     }
 }

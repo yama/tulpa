@@ -14,8 +14,6 @@ use Tests\Support\TraceLog;
 
 // 差戻しのプッシュ通知の鍵を作るコマンド（ExecPlan 037 U1。access-control-and-roles.md「6.19」）
 
-beforeEach(fn () => config(['web_push' => ['public_key' => '', 'private_key' => new WebPushPrivateKey('')]]));
-
 /**
  * 端末と同じくカーネルを通して実行し、質問には $typed を打つ
  *

@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\Base64Url;
 use App\Services\WebPushPrivateKey;
 use App\Services\WebPushSettings;
 use Dotenv\Dotenv;
@@ -7,6 +8,8 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
 use Minishlink\WebPush\VAPID;
+use Symfony\Component\VarDumper\Cloner\VarCloner;
+use Symfony\Component\VarDumper\Dumper\CliDumper;
 use Tests\Support\TraceLog;
 
 // 差戻しのプッシュ通知を使える設定かの判定と、秘密の鍵が出ないこと（ExecPlan 037 U1。access-control-and-roles.md「6.19」）。
@@ -28,11 +31,6 @@ function useWebPushSettings(mixed $public, #[SensitiveParameter] mixed $private,
     config(['web_push' => ['public_key' => $public, 'private_key' => new WebPushPrivateKey($private)], 'app.url' => $url]);
 
     return app(WebPushSettings::class);
-}
-
-function randomBase64Url(int $bytes): string
-{
-    return rtrim(strtr(base64_encode(random_bytes(max(1, $bytes))), '+/', '-_'), '=');
 }
 
 test('コマンドと同じ作り方の鍵で、本番の APP_URL が https:// なら、使える設定で、理由は無い', function () {
@@ -59,9 +57,10 @@ test('鍵がどちらも空なら使えない。空の側ごとに、キーの�
 })->with(['キーが無い' => [null], '空文字' => ['']]);
 
 test('形の違う鍵は、公開でも秘密でも使えない。理由に鍵の値は出ない', function (Closure $break) {
-    // + / - _ の入れ替えが必ず起きる値にする（乱数では、どれも含まないことがある）
-    $public = rtrim(strtr(base64_encode("\x04".str_repeat("\xfb\xff", 32)), '+/', '-_'), '=');
-    $private = rtrim(strtr(base64_encode(str_repeat("\xfb\xff", 16)), '+/', '-_'), '=');
+    // + / - _ の入れ替えで必ず変わるよう、- と _ の両方を含む鍵が出るまで作り直す
+    do {
+        [$public, $private] = newWebPushKeys();
+    } while (! str_contains($public, '-') || ! str_contains($public, '_') || ! str_contains($private, '-') || ! str_contains($private, '_'));
     expect(useWebPushSettings($public, $private)->isUsable())->toBeTrue();
 
     $brokenPublic = $break($public);
@@ -92,14 +91,37 @@ test('形の違う鍵は、公開でも秘密でも使えない。理由に鍵�
 ]);
 
 test('長さの違う鍵は、base64url として正しくても使えない', function (int $publicBytes, int $privateBytes, int $count) {
-    expect(useWebPushSettings(randomBase64Url($publicBytes), randomBase64Url($privateBytes))->refusals())->toHaveCount($count);
+    $refusals = useWebPushSettings(Base64Url::encode(random_bytes(max(1, $publicBytes))), Base64Url::encode(random_bytes(max(1, $privateBytes))))->refusals();
+
+    expect($refusals)->toHaveCount($count)
+        ->and(implode($refusals))->toContain('の形が正しくありません');
 })->with([
-    '正しい長さ' => [65, 32, 0],
     '公開が短い' => [64, 32, 1],
     '公開が長い' => [66, 32, 1],
     '秘密が短い' => [65, 31, 1],
     '秘密が長い' => [65, 33, 1],
     '公開と秘密を取り違えた' => [32, 65, 2],
+]);
+
+test('それぞれ正しい形でも、別の回に作った鍵の組み合わせは使えない。理由に鍵の値は出ない', function () {
+    [$public, $private] = newWebPushKeys();
+    [$otherPublic, $otherPrivate] = newWebPushKeys();
+
+    foreach ([[$public, $otherPrivate], [$otherPublic, $private]] as $mixed) {
+        $settings = useWebPushSettings(...$mixed);
+        expect($settings->isUsable())->toBeFalse()
+            ->and($settings->refusals())->toBe([WebPushSettings::PAIR_REFUSAL]);
+    }
+    expect(useWebPushSettings($public, $private)->isUsable())->toBeTrue()
+        ->and(useWebPushSettings($otherPublic, $otherPrivate)->isUsable())->toBeTrue();
+});
+
+test('長さは正しくても、曲線の上に無い公開の鍵と、範囲の外の秘密の鍵は、例外にならずに使えない', function (string $publicBytes, string $privateBytes) {
+    expect(useWebPushSettings(Base64Url::encode($publicBytes), Base64Url::encode($privateBytes))->refusals())->toBe([WebPushSettings::PAIR_REFUSAL]);
+})->with([
+    '曲線の上に無い' => ["\x04".str_repeat("\xfb\xff", 32), str_repeat("\xfb\xff", 16)],
+    '先頭の印が違う' => ["\x02".str_repeat("\x01", 64), str_repeat("\x01", 32)],
+    'すべて 0' => [str_repeat("\x00", 65), str_repeat("\x00", 32)],
 ]);
 
 test('本番の APP_URL が https:// で始まらないか、ホストが localhost なら使えない', function (string $url, array $expected) {
@@ -124,7 +146,7 @@ test('本番以外では、鍵の形が正しければ、http://localhost でも
         ->and(useWebPushSettings($public, '', $environment, 'http://localhost')->isUsable())->toBeFalse();
 })->with(['local', 'testing', 'staging']);
 
-test('秘密の鍵は、config:show・ダンプ・JSON・引数を残す例外とログのどれにも出ない', function () {
+test('秘密の鍵は、config:show・dump()・var_dump()・print_r()・JSON・引数を残す例外とログのどれにも出ない', function () {
     [$public, $private] = newWebPushKeys();
     $settings = useWebPushSettings($public, $private.'=');
     $key = config('web_push.private_key');
@@ -134,9 +156,9 @@ test('秘密の鍵は、config:show・ダンプ・JSON・引数を残す例外�
     [, $log] = TraceLog::capture(function () use ($settings, $private): void {
         Log::warning('判定', ['refusals' => $settings->refusals(), 'config' => config('web_push')]);
         // 判定と包みの引数に鍵を渡した所で例外になっても、トレースに値が残らない
-        foreach (['keyRefusal' => ['WEB_PUSH_PRIVATE_KEY', $private, 'x'], 'isBase64UrlOf' => [$private, 'x']] as $method => $arguments) {
+        foreach ([[$settings, 'keyRefusal', ['WEB_PUSH_PRIVATE_KEY', $private, 'x']], [new Base64Url, 'decode', [$private, 'x']]] as [$object, $method, $arguments]) {
             try {
-                (new ReflectionMethod($settings, $method))->invokeArgs($settings, $arguments);
+                (new ReflectionMethod($object, $method))->invokeArgs($object, $arguments);
             } catch (TypeError $error) {
                 // 失敗した呼び出しそのもの（一番上の行）だけを見る。その下は、このテストが鍵を渡した行
                 Log::warning($error->getMessage()."\n".strtok($error->getTraceAsString(), "\n"));
@@ -145,9 +167,15 @@ test('秘密の鍵は、config:show・ダンプ・JSON・引数を残す例外�
         report(new RuntimeException('鍵を使う処理の失敗（テスト）'));
     });
 
+    ob_start();
+    var_dump($key);
+    $varDump = (string) ob_get_clean();
+    $dump = (string) (new CliDumper)->dump((new VarCloner)->cloneVar(['web_push' => config('web_push')]), true);
+
     expect($shown)->toContain($public)->toContain(WebPushPrivateKey::class)
+        ->and($dump)->toContain($public)->toContain('（出さない）')
         ->and($log)->toContain('WEB_PUSH_PRIVATE_KEY の形が正しくありません')->toContain('SensitiveParameterValue');
-    foreach ([$shown, $log, print_r($key, true), json_encode($key, JSON_THROW_ON_ERROR)] as $text) {
+    foreach ([$shown, $log, $dump, $varDump, print_r($key, true), json_encode($key, JSON_THROW_ON_ERROR)] as $text) {
         expect($text)->not->toContain(substr($private, 0, 15));
     }
 });
