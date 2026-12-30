@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\EnsureContactIsActive;
 use App\Http\Middleware\EnsureUserHasRole;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
@@ -39,8 +40,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // Livewire の更新の通信は画面のルートと別の URL へ届き、ここに登録したミドルウェアだけが画面のルートから
-        // もう一度かかる（標準の auth は Livewire が登録済み）。登録しないとロールの制限が素通りする（ExecPlan 007 U2）
-        Livewire::addPersistentMiddleware([EnsureUserHasRole::class]);
+        // もう一度かかる（標準の auth は Livewire が登録済み）。登録しないと、ロールの制限と、無効の担当者を止める判定が素通りする
+        // （ExecPlan 007 U2、024 U3）
+        Livewire::addPersistentMiddleware([EnsureContactIsActive::class, EnsureUserHasRole::class]);
 
         // パスワードの条件（ExecPlan 007 U4）。最初のオーナー・招待・再設定で同じものを使う（access-control-and-roles.md「6.6」）。
         // Password の max は文字数で数えるので、上限はバイト数で見る規則を足す。NUL は bcrypt が受け付けず例外になるので、ここで断る（ExecPlan 023 U1）

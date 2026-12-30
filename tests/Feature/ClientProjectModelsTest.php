@@ -135,7 +135,7 @@ test('3つのテーブルの列と、必須か任意かが、ExecPlan 010 の表
         ->and(array_keys($columns, true, true))->toEqualCanonicalizing([...$optional, 'created_at', 'updated_at']);
 })->with([
     ['clients', ['name'], ['address', 'notes']],
-    ['client_contacts', ['client_id', 'name', 'email'], ['user_id']],
+    ['client_contacts', ['client_id', 'name', 'email', 'is_active'], ['user_id']],
     ['projects', ['client_id', 'title', 'status'], ['description', 'skills', 'rate_min', 'rate_max', 'location', 'utilization_rate']],
 ]);
 

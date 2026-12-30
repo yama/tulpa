@@ -1,5 +1,5 @@
 {{--
-    見込みエンジニアからの招待（ExecPlan 023 U3。access-control-and-roles.md「6.7」）。送ると、登録リンクの画面（invitations.issued）になる。
+    見込みエンジニアからの招待（ExecPlan 023 U3。access-control-and-roles.md「6.7」）。送ると、登録リンクの画面（agent.invitations.issued）になる。
     リンクを出せない設定では、入力欄の代わりに理由と直し方を出す（App\Services\LinkIssuance）
 --}}
 <x-layouts::app title="見込みエンジニアの招待">
@@ -12,7 +12,7 @@
             <form method="POST" action="{{ route('agent.engineers.leads.invitations.store', $lead) }}" novalidate>
                 @csrf
                 <x-stack>
-                    @include('agent.engineers.invitations.fields')
+                    @include('agent.invitations.fields', ['person' => $lead])
                 </x-stack>
             </form>
         @endif

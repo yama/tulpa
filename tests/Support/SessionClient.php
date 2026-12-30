@@ -10,7 +10,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 use function Pest\Laravel\get;
 use function Pest\Laravel\post;
+use function Pest\Laravel\postJson;
 use function Pest\Laravel\withCookie;
+use function Pest\Laravel\withCredentials;
 use function Pest\Laravel\withServerVariables;
 
 /**
@@ -48,6 +50,21 @@ final class SessionClient
         $this->prepare();
 
         return $this->remember(post($uri, $data));
+    }
+
+    /**
+     * JSON の通信で送る（Livewire の更新の通信など）。テストの JSON の通信は、withCredentials() を呼ばないとクッキーを付けない
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, string>  $headers
+     * @return TestResponse<Response>
+     */
+    public function postJson(string $uri, array $data = [], array $headers = []): TestResponse
+    {
+        $this->prepare();
+        withCredentials();
+
+        return $this->remember(postJson($uri, $data, $headers));
     }
 
     /**

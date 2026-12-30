@@ -16,4 +16,20 @@ class ClientContactPolicy extends EngineerDataPolicy
     {
         return $this->allowView($user, isOwn: false);
     }
+
+    /**
+     * 作成（招待と一緒に行を作る）はオーナーとエージェントだけ（access-control-and-roles.md「6.8」。ExecPlan 024）
+     */
+    public function create(User $user): bool
+    {
+        return $this->allowEdit($user);
+    }
+
+    /**
+     * 編集はオーナーとエージェントだけ。削除は書かない（Laravel が拒否する。行と履歴を残す。同「6.8」）
+     */
+    public function update(User $user, ClientContact $clientContact): bool
+    {
+        return $this->allowEdit($user);
+    }
 }
