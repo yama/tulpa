@@ -24,13 +24,29 @@ final class MailSecrets
         // 認証の値は、SMTP では base64 で送る
         $text = (string) preg_replace_callback(
             '~[A-Za-z0-9+/]{4,}={0,2}~',
-            fn (array $matches): string => Str::contains((string) base64_decode($matches[0]), $secrets) ? self::MASK : $matches[0],
+            fn (array $matches): string => self::encodes($matches[0], $secrets) ? self::MASK : $matches[0],
             $text,
         );
         $text = str_replace($secrets, self::MASK, $text);
 
         // 応答の制御文字で、端末の表示を書き換えさせない
         return Str::limit(trim((string) preg_replace('/\p{C}+/u', ' ', mb_scrub($text))), self::MAX_CHARACTERS);
+    }
+
+    /**
+     * 直前に英数字が続くと、base64 の区切り（4文字ごと）がずれるので、始まりをずらした4通りで見る
+     *
+     * @param  list<string>  $secrets
+     */
+    private static function encodes(#[SensitiveParameter] string $text, #[SensitiveParameter] array $secrets): bool
+    {
+        foreach (range(0, 3) as $offset) {
+            if (Str::contains((string) base64_decode(substr($text, $offset)), $secrets)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

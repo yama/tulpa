@@ -2,6 +2,7 @@
 
 use App\Exceptions\MailSendFailedException;
 use App\Exceptions\OutboundMailBlockedException;
+use App\Services\MailSecrets;
 use App\Services\MailSettings;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\Mail;
@@ -212,6 +213,16 @@ test('本番以外では、log を extend で差し替えても、その場で�
 });
 
 // ---- 値を漏らさない
+
+test('base64 の認証の値は、直前と直後に英数字が続いても伏せる。関係の無い文は変えない', function (string $before, string $encoded) {
+    MailConfig::use('smtp');
+
+    expect(MailSecrets::redact("denied {$before}{$encoded}abc end"))->toStartWith('denied （伏せた値）')->toEndWith(' end')
+        ->and(MailSecrets::redact('550 5.1.1 User unknown <hanako@example.com>'))->toBe('550 5.1.1 User unknown <hanako@example.com>');
+})->with(['', 'x', 'xy', 'xyz', 'wxyz'])->with([
+    'AUTH PLAIN' => [base64_encode("tulpa-smtp\0tulpa-smtp\0".MailConfig::PASSWORD)],
+    'AUTH LOGIN' => [base64_encode(MailConfig::PASSWORD)],
+]);
 
 test('送信の失敗をログに書いても、failover の中の失敗も含めて種類と番号だけが残り、宛先・送信サーバーの応答・認証の値は残らない', function (string $default, string $expected) {
     $server = FakeSmtpServer::start('auth');
