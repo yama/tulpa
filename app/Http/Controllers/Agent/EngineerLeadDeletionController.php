@@ -28,7 +28,7 @@ final class EngineerLeadDeletionController extends Controller
 
         // 理由は、移った先の詳細に、消す操作の代わりに出る
         return DeleteEngineerLead::blockedReason($engineerLead) === null
-            ? view('agent.engineers.leads.delete', ['lead' => $engineerLead])
+            ? view('agent.engineers.leads.delete', ['lead' => $engineerLead, 'interviewNoteCount' => $engineerLead->interviewNotes()->count()])
             : redirect()->route('agent.engineers.leads.show', $engineerLead);
     }
 

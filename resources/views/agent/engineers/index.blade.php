@@ -40,10 +40,12 @@
         <x-section heading="見込みエンジニア">
             <p>登録フォームから入った、正式登録の前の人です。</p>
             @include('agent.engineers.leads.registration-form-state')
-            <x-table :headings="['氏名', 'メールアドレス', '登録日時']" empty="正式登録の前の見込みエンジニアはいません。" wide>
+            <x-table :headings="['氏名', '状態', EngineerLeadDisplay::NEXT_ACTION, 'メールアドレス', '登録日時']" empty="正式登録の前の見込みエンジニアはいません。" wide>
                 @foreach ($leads as $lead)
                     <tr>
                         <td><x-link :href="route('agent.engineers.leads.show', $lead)">{{ $lead->name }}</x-link>@if (in_array($lead->id, $duplicateLeadIds, true))<p>重複の候補あり</p>@endif</td>
+                        <td>{{ EngineerLeadDisplay::stateLabel($lead) }}</td>
+                        <td>{{ $lead->next_action_on === null ? '' : EngineerLeadDisplay::date($lead->next_action_on) }}</td>
                         <td>{{ $lead->email }}</td>
                         <td>{{ EngineerLeadDisplay::dateTime($lead->created_at) }}</td>
                     </tr>

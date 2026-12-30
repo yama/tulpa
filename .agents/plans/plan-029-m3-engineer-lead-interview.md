@@ -1,6 +1,6 @@
 # 担当者が、見込みエンジニアの状態・初回面談の日程・面談メモを記録できるようにする
 
-Status: todo
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Requests/`・`app/Models/EngineerLead.php`・`app/Models/InterviewNote.php`・`app/Policies/InterviewNotePolicy.php`・`app/Services/`・`app/View/`・`database/factories/`・`database/migrations/`・`database/seeders/`・`lang/`・`public/build/`・`resources/views/agent/`・`resources/views/components/`・`routes/web.php`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/InviteEngineer.php`・`app/Actions/RegisterInvitedEngineer.php`・`app/Enums/UserRole.php`・`app/Http/Controllers/Agent/EngineerInvitationController.php`・`app/Http/Controllers/Agent/EngineerLeadInvitationController.php`・`app/Http/Controllers/Agent/InvitationReissueController.php`・`app/Http/Requests/InviteEngineerRequest.php`・`app/Http/Requests/LoginRequest.php`・`app/Http/Requests/RegisterInvitedEngineerRequest.php`・`app/Http/Requests/RegisterInvitedUserRequest.php`・`app/Policies/EngineerDataPolicy.php`・`app/Policies/EngineerLeadPolicy.php`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/InviteEngineer.php`�
 Milestone: M3
 Depends On: 023, 028
 Approved: 2026-12-30 yamamoto
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -47,7 +47,7 @@ GitHub: 未同期
 - ファイルの添付（12）
 - 受付と通知のメール、面談のリマインダーとその方式の設定・送信の履歴（13）。最初の設定を「担当者へ知らせる」にすることは 7.27 で決まっていて、13 が作る
 - 正式登録への引き継ぎ、本人が登録内容を見る画面、本人の補足、本人に見せるメモ（14）。状態で招待を止めることも 14 で見直す
-- 期日をダッシュボードに出すこと（要件 5.3.3 と `ui-and-screen-design.md`「4.2」が Phase 2 とする側。入れるかは人が決める。2.16）。正式登録済みの人に期日を新しく入れること
+- 期日をダッシュボードに出すこと（要件 5.3.3 と `ui-and-screen-design.md`「4.2」が Phase 2 とする側。2026-12-30 に、出さないとメンテナが決めた。7.27）。正式登録済みの人に期日を新しく入れること
 - 面談を実施したかの印、2回目より後の面談、候補日時を1件ずつ持つこと、状態を変えた履歴、面談メモを直す操作
 - 正式登録済みのエンジニアの営業の履歴・選考の状況・次のアクション（要件 5.3.3 の Phase 2）。見込みの検索・絞り込み・ページ送り
 - 持つ期間での自動の削除（リリースの前に人が決める。7.25）
@@ -101,14 +101,22 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Progress
 
-- [ ] U1: 見込みの状態を記録でき、見送りと保留の人がダッシュボードの初回連絡から外れる
-- [ ] U2: 面談の候補日時・確定日時と次のアクション期日を記録でき、期日を詳細と一覧で見られる
-- [ ] U3: 面談メモを書ける・読める。書いた人とオーナーが本文を消せ、消した跡が残る。見込みを消すと、その面談メモも消える
-- [ ] U4: 面談の日程から状態を決めるまでを、狭い画面のブラウザで通す
+- [x] U1: （2026-12-30 06:47 JST）見込みの状態を記録でき、見送りと保留の人がダッシュボードの初回連絡から外れる。検証: `verify.sh` 全スイート通過（e76c1d8）。レビュー: 1回目で合格（修正必須0。推奨の直しは 0a8133b）。
+- [x] U2: （2026-12-30 08:12 JST）面談の候補日時・確定日時と次のアクション期日を記録でき、期日を詳細と一覧で見られる。検証: `verify.sh` 全スイート通過（5b0a63f）、MariaDB 10.6 の pest 通過。レビュー: 1回目で合格（修正必須0）。
+- [x] U3: （2026-12-30 08:52 JST）面談メモを書ける・読める。書いた人とオーナーが本文を消せ、消した跡が残る。見込みを消すと、その面談メモも消える。検証: `verify.sh` 全スイート通過（806878b）、MariaDB 10.6 の pest 通過。レビュー: 1回目で合格（修正必須0）。
+- [x] U4: （2026-12-30 09:20 JST）面談の日程から状態を決めるまでを、狭い画面のブラウザで通す。検証: `verify.sh` 全スイート通過（aedc23d）、MariaDB 10.6 の pest 通過。レビュー: 1回目で合格（修正必須0）。PR の CI は、この記録の時点では未確認。
 
 ## Surprises & Discoveries
 
-（実装中に書く）
+- Observation: 単位の実装とレビューは、着手の了承（2026-12-30 11時頃）より前に、手元だけで行った。push と PR は、了承の記録が `main` に入った後（PR #83）。見せた計画から、実装を変える答えは無かった。
+- Observation: PR #85 が先に入り、「初回連絡が未実施の登録者」から招待中の人を外した（`open-questions.md` 7.28）。
+  Evidence: `EngineerLead::awaitingFirstContact` を、正式登録済み・招待中・見送りと保留を外す形にそろえた。招待中・期限切れと状態の組を `[U1-3]` のテストに足した。受け入れ条件 `[U1]` の「継続フォローの人は、初回連絡が未実施なら出る」には招待中の例外が書かれていないが、了承の後なので文は変えていない。
+- Observation: 空の選択肢が無い選択欄は、直前の値が選択肢に無いと、先頭（未判断）を選んで見せていた。
+  Evidence: 共通の部品 `resources/views/components/select.blade.php` を、今の値を選ぶ形に直した（0a8133b）。稼働記録の修正の画面も、先頭の契約でなく今の契約を選ぶようになる。
+- Observation: 面談の入力の誤りで戻る前に別のタブで詳細を開くと、担当者が「未定」に見え、そのまま保存すると外れた。
+  Evidence: #85 の共通の仕組み（`ReturnsToOwnScreen`）にそろえて直り、テストを足した（e93e9b0）。
+- Observation: 幅の狭い画面で、一覧の氏名が2行に折れると、共通のブラウザの検査が、隠れていないのに落ちた。
+  Evidence: 行ごとに中央が押せるかを見る形にした。1行のときの条件は同じ。
 
 ## Decision Log
 
@@ -140,10 +148,29 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
     - 本文に書かず、PR #83 のリンクと本文に任せたもの: 見込みごと消すと面談メモも消え、跡はログに14日だけ残ること。面談が流れたことの専用の欄が無いこと。`Scope`・`Excluded` のパスの一覧
     - 実装は、了承の前に手元だけで先に作った（push と PR は、この記録が `main` に入った後）
   Date/Author: 2026-12-30 メンテナ（転記: AI）
+- Decision: 計画が実装に任せた名前と上限を、次に決めた。列は `interview_candidates`・`interview_scheduled_at`・`next_action_on`（`engineer_leads`）、`erased_by_user_id`・`erased_at`（`interview_notes`）。候補日時は500文字、面談メモは5000文字まで（改行は1文字と数える）。
+  Rationale: 候補日時は数件の日時が書ければ足り、面談メモは1回の面談の所感が入ればよい。どちらも `text` に収まり、後から広げられる。
+  Date/Author: 2026-12-30 AI（実装時）
+- Decision: 面談の日時と期日は、別の画面にする。
+  Rationale: 正式登録済みのときの規則が違い、片方の変更で、もう片方の送信を断らないため。
+  Date/Author: 2026-12-30 AI（実装時）
+- Decision: 本文を消した跡には、消した人と日時だけを出し、書いた人と書いた日時は出さない（DB には残る）。見込みを消す確認の文に、状態・初回面談・期日も消えることを足す。
+  Rationale: 前者は 6.11 の「誰がいつ消したかだけを出す」のとおり。後者は、消える物を確認の画面で分かるようにするため。
+  Date/Author: 2026-12-30 AI（実装時）
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+2026-12-30 完了。エージェントとオーナーが、見込みエンジニアごとに、状態・面談の候補日時と確定日時・次のアクション期日・面談メモを記録できる。見送りと保留の人は、ダッシュボードの初回連絡の欄から外れる。エンジニア本人とクライアント担当者には、どれも見えない。受け入れ条件は満たした。PR の CI は、この記録の時点では未確認で、マージの前に確かめる。
+
+残したこと:
+
+- 画面を見て確かめる仮決め（`docs/architecture/open-questions.md` 2.16 の「確かめ方」）。面談メモの件数に上限が無く、多い人は詳細が長くなる。幅390では、一覧の見出し「次のアクション期日」が途中で切れる（表は横に送れる）
+- 後で直す設計書の文: 2.14 の「連絡しないと決めた人も…ダッシュボードに残る（分割案 11 まで）」、2.16 の受け入れる弱さに候補日時がセッションに1回残ること、`ui-and-screen-design.md` 3.2 の期日の段落に 7.27 への参照
+- PR #79・#88 が後から入るとき、029 の10本のルートと4つの入力を、それぞれの見張りのテストに足す。#79 では、無効の担当者が10本のどのルートでも `/login` へ戻ること（`InterviewNoteTest`）。#88 では、`OldInputScreenTest` の画面の一覧とルートの値に、状態・面談・期日・面談メモの入力と、面談メモの本文を消す確認の画面を足す（面談メモは、ログイン中の人が書いたものにする。ほかの人のものだと 403 になる）
+
+学び:
+
+- 同じ画面を触る PR が並ぶときは、先に入る物と合わせた版を手元で作っておくと、食い違い（招待中の人、旧入力の扱い）がレビューの前に見つかる
 
 ## Context and Orientation
 
