@@ -4,16 +4,23 @@ use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\InterviewNote;
 use App\Models\InterviewSupplement;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-// 補足の表と、その CHECK 制約を足すマイグレーション（ExecPlan 034 U3 の受け入れ条件の [U3] の12行目、U4）を、行のある表で進めて戻す。
+// 補足の表と、その CHECK 制約を足すマイグレーション（ExecPlan 034 U3 の受け入れ条件の [U3] の12行目、U4）と、どこから届いたかの列を足すもの（ExecPlan 036 U1）を、行のある表で進めて戻す。
 // DDL がトランザクションを確定させるので、RefreshDatabase を使わない。行を残さないよう、最後に表を作り直す
 
+/** どこから届いたかの列と、その CHECK 制約（ExecPlan 036 U1） */
+const SUPPLEMENT_SOURCE_MIGRATIONS = [
+    'database/migrations/2026_12_31_000500_add_source_to_interview_supplements_table.php',
+    'database/migrations/2026_12_31_000501_add_source_check_to_interview_supplements_table.php',
+];
+
 test('[U3-12] 行がある状態で、補足の表を足して戻し、また足せる。ほかの表の行は変わらない', function () {
-    $path = ['database/migrations/2026_12_31_000000_create_interview_supplements_table.php', 'database/migrations/2026_12_31_000001_add_erasure_check_to_interview_supplements_table.php'];
+    $path = ['database/migrations/2026_12_31_000000_create_interview_supplements_table.php', 'database/migrations/2026_12_31_000001_add_erasure_check_to_interview_supplements_table.php', ...SUPPLEMENT_SOURCE_MIGRATIONS];
     $rows = fn (): array => array_map(
         fn (string $table): string => DB::table($table)->orderBy('id')->get()->toJson(),
         ['users', 'engineer_leads', 'engineers', 'interview_notes'],
@@ -43,6 +50,50 @@ test('[U3-12] 行がある状態で、補足の表を足して戻し、また足
         expect(Artisan::call('migrate:rollback', ['--path' => $path[1]]))->toBe(0)
             ->and(Artisan::call('migrate'))->toBe(0)
             ->and(DB::table('interview_supplements')->orderBy('id')->get()->toJson())->toBe($supplements);
+    } finally {
+        RefreshDatabaseState::$migrated = false;
+        Artisan::call('migrate:fresh');
+    }
+});
+
+test('[036 U1] 前からある補足は「ログインした本人」になり、ほかの値は変わらない。既定値は残らず、入れ忘れは拒否される。リンクから届いた行があれば、まとめても1つずつでも戻せず、何も変わらない', function () {
+    $rows = fn (): string => DB::table('interview_supplements')->orderBy('id')->get()->toJson();
+    // 列の並びと形・CHECK 制約の、DB が持つ定義の全文
+    $definition = fn (): string => (string) json_encode(DB::select('SHOW CREATE TABLE interview_supplements'));
+    $ran = fn (): array => DB::table('migrations')->orderBy('id')->get()->all();
+
+    try {
+        expect(Artisan::call('migrate:fresh'))->toBe(0)
+            ->and(Artisan::call('migrate:rollback', ['--path' => SUPPLEMENT_SOURCE_MIGRATIONS]))->toBe(0)
+            ->and(Schema::getColumnListing('interview_supplements'))->toBe(['id', 'engineer_lead_id', 'content', 'logged_at', 'erased_at']);
+        $lead = EngineerLead::factory()->createOne();
+        $old = ['engineer_lead_id' => $lead->id, 'logged_at' => '2027-01-20 09:00:00'];
+        DB::table('interview_supplements')->insert([...$old, 'content' => '034 で書いた補足', 'erased_at' => null]);
+        DB::table('interview_supplements')->insert([...$old, 'content' => null, 'erased_at' => '2027-01-21 09:00:00']);
+        $before = $rows();
+        $oldDefinition = $definition();
+
+        expect(Artisan::call('migrate'))->toBe(0)
+            ->and(DB::table('interview_supplements')->pluck('source')->all())->toBe(['engineer', 'engineer'])
+            ->and(DB::table('interview_supplements')->orderBy('id')->get(['id', 'engineer_lead_id', 'content', 'logged_at', 'erased_at'])->toJson())->toBe($before)
+            ->and(fn () => DB::table('interview_supplements')->insert([...$old, 'content' => '入れ忘れ']))->toThrow(QueryException::class, 'source');
+        $column = collect(Schema::getColumns('interview_supplements'))->firstWhere('name', 'source');
+        expect($column['default'] ?? null)->toBeNull()->and($column['nullable'] ?? null)->toBeFalse();
+
+        InterviewSupplement::factory()->for($lead)->fromLink()->createOne();
+        $state = fn (): array => [$rows(), $definition(), $ran()];
+        $stuck = $state();
+        foreach ([SUPPLEMENT_SOURCE_MIGRATIONS, [SUPPLEMENT_SOURCE_MIGRATIONS[0]], [SUPPLEMENT_SOURCE_MIGRATIONS[1]]] as $path) {
+            expect(fn () => Artisan::call('migrate:rollback', ['--path' => $path]))->toThrow(RuntimeException::class, 'リンクから届いた面談の補足がある');
+            expect($state())->toEqual($stuck);
+        }
+
+        DB::table('interview_supplements')->where('source', 'link')->delete();
+        expect(Artisan::call('migrate:rollback', ['--path' => SUPPLEMENT_SOURCE_MIGRATIONS]))->toBe(0)
+            ->and($rows())->toBe($before)
+            ->and(preg_replace('/ AUTO_INCREMENT=\d+/', '', $definition()))->toBe(preg_replace('/ AUTO_INCREMENT=\d+/', '', $oldDefinition))
+            ->and(Artisan::call('migrate'))->toBe(0)
+            ->and(DB::table('interview_supplements')->pluck('source')->all())->toBe(['engineer', 'engineer']);
     } finally {
         RefreshDatabaseState::$migrated = false;
         Artisan::call('migrate:fresh');

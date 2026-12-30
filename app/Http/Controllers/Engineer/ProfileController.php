@@ -192,7 +192,7 @@ final class ProfileController extends Controller
     }
 
     /**
-     * 自分の登録に書いた面談の補足（新しい順）
+     * 自分の登録に、ログインして書いた面談の補足（新しい順）。リンクから届いた文は出さない（ExecPlan 036 U1。access-control-and-roles.md「6.18」）
      *
      * @return Collection<int, InterviewSupplement>
      */
@@ -200,6 +200,6 @@ final class ProfileController extends Controller
     {
         Gate::authorize('viewOwn', [InterviewSupplement::class, $lead]);
 
-        return $lead->interviewSupplements()->newestFirst()->get();
+        return $lead->interviewSupplements()->writtenByEngineer()->newestFirst()->get();
     }
 }

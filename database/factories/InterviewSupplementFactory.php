@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\InterviewSupplementSource;
 use App\Models\EngineerLead;
 use App\Models\InterviewSupplement;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 class InterviewSupplementFactory extends Factory
 {
     /**
-     * モデルの既定の状態
+     * モデルの既定の状態（ログインした本人が書いたもの）
      *
      * @return array<string, mixed>
      */
@@ -20,9 +21,18 @@ class InterviewSupplementFactory extends Factory
     {
         return [
             'engineer_lead_id' => EngineerLead::factory(),
+            'source' => InterviewSupplementSource::Engineer,
             'content' => fake()->paragraph(),
             'logged_at' => now(),
         ];
+    }
+
+    /**
+     * リンクから届いた文
+     */
+    public function fromLink(): static
+    {
+        return $this->state(['source' => InterviewSupplementSource::Link]);
     }
 
     /**

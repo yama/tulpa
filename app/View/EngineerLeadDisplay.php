@@ -25,8 +25,11 @@ final class EngineerLeadDisplay
     /** 次のアクション期日の、詳細と一覧の見出し */
     public const NEXT_ACTION = '次のアクション期日';
 
-    /** 本人が書いた面談の補足の、見込みエンジニアの詳細とエンジニアの詳細の見出し（ExecPlan 034 U3） */
+    /** 面談の補足の、見込みエンジニアの詳細とエンジニアの詳細の見出し（ExecPlan 034 U3） */
     public const SUPPLEMENTS = '本人の補足';
+
+    /** リンクから届いた補足の1件ごとに付ける印（ExecPlan 036 U1。access-control-and-roles.md「6.18」） */
+    public const SUPPLEMENT_FROM_LINK = 'リンクから届いた文です。本人が書いたかは確かめていません。';
 
     /** 正式登録した人のメールアドレスが、登録フォームと違うとき（OwnEngineerLead）の、補足の文 */
     public const SUPPLEMENTS_NOT_WRITABLE = '登録フォームのメールアドレスと、正式登録した人のメールアドレスが違うので、本人は補足を書けません。';

@@ -32,11 +32,13 @@ class InterviewSupplementPolicy extends EngineerDataPolicy
     }
 
     /**
-     * 本人が、自分の補足の本文を消す。もう消してあることは、操作（EraseInterviewSupplement）が確かめる
+     * 本人が、自分の補足の本文を消す。リンクから届いた文は、本人のものと確かめていないので、無い番号と同じ 404（ExecPlan 036 U1。同「6.18」）。もう消してあることは、操作（EraseInterviewSupplement）が確かめる
      */
     public function erase(User $user, InterviewSupplement $supplement): Response
     {
-        return $this->allowOwn($user, $supplement->engineerLead()->sole(['id', 'email']));
+        $own = $this->allowOwn($user, $supplement->engineerLead()->sole(['id', 'email']));
+
+        return $own->allowed() && $supplement->isFromLink() ? Response::denyAsNotFound() : $own;
     }
 
     /**

@@ -116,7 +116,7 @@ test('[U3-1] 正常系の通し: 花子が書くと、本人のプロフィー�
     expect(array_slice(supplementSection('/engineer/profile', '面談の補足') ?? [], 2))->toBe(['2027-02-01 10:00', SUPPLEMENT_TEXT]);
     $stored = storedSupplements();
     expect($stored)->toHaveCount(1)
-        ->and(array_diff_key($stored[0], ['id' => true]))->toBe(['engineer_lead_id' => $engineer->engineer_lead_id, 'content' => SUPPLEMENT_TEXT, 'logged_at' => '2027-02-01 10:00:00', 'erased_at' => null]);
+        ->and(array_diff_key($stored[0], ['id' => true]))->toBe(['engineer_lead_id' => $engineer->engineer_lead_id, 'source' => 'engineer', 'content' => SUPPLEMENT_TEXT, 'logged_at' => '2027-02-01 10:00:00', 'erased_at' => null]);
 
     foreach ([UserRole::Agent, UserRole::Owner] as $role) {
         supplementLogin($role);
@@ -162,15 +162,14 @@ test('[U3-3] メールアドレスが違う人は、2つの詳細に、書けな
     }
 });
 
-test('[U3-3] 見込みに結ばれていないエンジニアの詳細には見出しが出ず、正式登録していない見込みの詳細には、正式登録の後に書けることが出る', function () {
+test('[U3-3] 見込みに結ばれていないエンジニアの詳細には見出しが出ず、正式登録していない見込みの詳細には、見出しと「まだありません」と、正式登録の後に書けることが出る', function () {
     $unlinked = Engineer::factory()->createOne();
     $lead = EngineerLead::factory()->createOne();
     supplementLogin(UserRole::Agent);
 
     expect(supplementSection("/agent/engineers/{$unlinked->id}", '本人の補足'))->toBeNull()
-        ->and(supplementSection("/agent/engineer-leads/{$lead->id}", '本人の補足'))->toBeNull()
+        ->and(supplementSection("/agent/engineer-leads/{$lead->id}", '本人の補足'))->toBe([SUPPLEMENT_NONE])
         ->and(implode(supplementSection("/agent/engineer-leads/{$lead->id}", '正式登録') ?? []))->toContain('招待から登録した人は、ログインした後、')->toContain('面談の補足を書けます。どちらも、招待のメールアドレスが下の「登録内容」と同じときだけです。');
-    get("/agent/engineer-leads/{$lead->id}")->assertDontSee(SUPPLEMENT_NONE);
     get("/agent/engineers/{$unlinked->id}")->assertDontSee('本人の補足');
 });
 
@@ -336,7 +335,7 @@ test('[U3-7] 見込みの id・日時・消した日時を送っても、見込�
     $stored = storedSupplements();
     expect($stored)->toHaveCount(1)
         ->and($stored[0]['id'])->not->toBe(999)
-        ->and(array_diff_key($stored[0], ['id' => true]))->toBe(['engineer_lead_id' => $engineer->engineer_lead_id, 'content' => SUPPLEMENT_TEXT, 'logged_at' => '2027-02-01 10:00:00', 'erased_at' => null]);
+        ->and(array_diff_key($stored[0], ['id' => true]))->toBe(['engineer_lead_id' => $engineer->engineer_lead_id, 'source' => 'engineer', 'content' => SUPPLEMENT_TEXT, 'logged_at' => '2027-02-01 10:00:00', 'erased_at' => null]);
 });
 
 test('[U3-8] 本文が空・空白だけ・長すぎる・文字でないなら、理由が出て増えず、入力は残る', function (array $input, string $message) {
@@ -441,21 +440,22 @@ test('[U3-10] 補足があっても、面談メモの並びと消す入口は変
     }
 });
 
-test('[U3-11] 正式登録済みの見込みは、補足があっても今までの理由で消せない。補足の行だけがある見込みを消そうとしても、500 にならず、理由が出て、面談メモも含めて何も消えない', function () {
+test('[U3-11] 正式登録済みの見込みは、補足があっても今までの理由で消せず、何も消えない。正式登録の前の見込みは、補足と面談メモごと消える（ExecPlan 036 U1）', function () {
     $engineer = supplementEngineer();
     $registered = $engineer->engineerLead()->sole();
     InterviewSupplement::factory()->for($registered)->create();
+    InterviewNote::factory()->for($registered)->create();
+    $read = fn (): array => [storedSupplements(), DB::table('interview_notes')->get()->toJson(), DB::table('engineer_leads')->get()->toJson()];
+    $stored = $read();
     $unregistered = EngineerLead::factory()->createOne();
     InterviewSupplement::factory()->for($unregistered)->create();
     InterviewNote::factory()->for($unregistered)->create();
-    $stored = [storedSupplements(), DB::table('interview_notes')->get()->toJson(), DB::table('engineer_leads')->get()->toJson()];
     supplementLogin(UserRole::Agent);
 
-    foreach ([[$registered, DeleteEngineerLead::REGISTERED], [$unregistered, DeleteEngineerLead::REFERENCED]] as [$lead, $reason]) {
-        delete("/agent/engineer-leads/{$lead->id}/deletion")->assertRedirect("/agent/engineer-leads/{$lead->id}")->assertSessionHasErrors(['lead_deletion' => $reason]);
-    }
-
-    expect([storedSupplements(), DB::table('interview_notes')->get()->toJson(), DB::table('engineer_leads')->get()->toJson()])->toBe($stored);
+    delete("/agent/engineer-leads/{$unregistered->id}/deletion")->assertRedirect('/agent/engineers')->assertSessionHasNoErrors();
+    expect($read())->toBe($stored);
+    delete("/agent/engineer-leads/{$registered->id}/deletion")->assertRedirect("/agent/engineer-leads/{$registered->id}")->assertSessionHasErrors(['lead_deletion' => DeleteEngineerLead::REGISTERED]);
+    expect($read())->toBe($stored);
 });
 
 test('[U3-12] 補足が増えても、見込みの詳細・エンジニアの詳細・プロフィールの問い合わせの数は変わらない', function (string $screen) {
@@ -528,7 +528,7 @@ test('[U4-1] 正常系の通し: 花子が2件のうち1件を、本文の出る
 
     $response = delete(supplementErasure($erased))->assertRedirect('/engineer/profile')->assertSessionHas('notice', '面談の補足の本文を消しました。');
     expect((string) $response->baseResponse)->not->toContain(SUPPLEMENT_TEXT);
-    expect(storedSupplements()[0])->toBe(['id' => $erased->id, 'engineer_lead_id' => $engineer->engineer_lead_id, 'content' => null, 'logged_at' => '2027-02-01 10:00:00', 'erased_at' => '2027-02-01 15:00:00'])
+    expect(storedSupplements()[0])->toBe(['id' => $erased->id, 'engineer_lead_id' => $engineer->engineer_lead_id, 'source' => 'engineer', 'content' => null, 'logged_at' => '2027-02-01 10:00:00', 'erased_at' => '2027-02-01 15:00:00'])
         ->and(storedSupplements()[1])->toMatchArray(['content' => '残す補足', 'erased_at' => null])
         ->and(json_encode(session()->all(), JSON_UNESCAPED_UNICODE))->not->toContain(SUPPLEMENT_TEXT);
 

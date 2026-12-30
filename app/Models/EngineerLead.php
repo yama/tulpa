@@ -68,7 +68,7 @@ class EngineerLead extends Model
     }
 
     /**
-     * 正式登録した本人が書いた、面談の補足（ExecPlan 034 U3）
+     * 面談の補足。リンクから届いた文も含む（ExecPlan 034 U3、036 U1）。本人に出すときは writtenByEngineer() で絞る
      *
      * @return HasMany<InterviewSupplement, $this>
      */
