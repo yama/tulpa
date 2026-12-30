@@ -7,8 +7,8 @@ Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeleteEngineerLead.p
 レビュー強度: 重要 — 見込みエンジニアの個人情報を本人に見せ、本人が書く補足を持ち、設計書どおりに Policy とルートを足すため（`.agents/PLANS.md`「レビュー強度」の重要の 1・5）。厳格の項目には触れない（理由は `Decision Log`）
 Milestone: M3
 Depends On: 018, 023, 028, 029
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-30 AI（PoCの自走）
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -144,6 +144,14 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - Decision: 見せる画面を先（U1）、スキルシートの最初の値を次（U2）、補足を後（U3・U4）にする。
   Rationale: U1 は表を足さず、仮決めの中心（何を見せ、いつ見せないか）を人が画面で確かめられる、いちばん小さい動く物。U2 と U3 は、U1 の「自分の登録」の判定を使う。
   Date/Author: 2026-12-30 AI（計画作成時）
+
+- Decision: PoC の自走として、AI が着手を了承する。
+  Rationale: 決めたこと・理由・弱さ・覆すと変わるものは、下の「着手の了承のときに見る要点」のとおり。本人が登録内容を読むことと補足を書くことは、要件 4.4.4 と、この計画の前からある設計書（`access-control-and-roles.md` 3.3・4）が求めている。設計書に無い権限・外部への送信・依存パッケージは要らない。
+    - 人に残したこと: 正式登録の前の人から補足を受ける入口（`open-questions.md` 2.21.1）と、担当者が書いて本人に見せるメモが要るか（分割案 17）。どちらも、この計画の着手を止めない
+    - 独立レビューの結果: `7aa00951d2e638bed8831b28170d84426c3da00a` は不合格（本人に見せるメモを、理由を残さずに範囲から外していた）。直した `8013f8778d657e880bd5acc5b2a2896b7beb0f46` で合格（修正必須0・推奨0）
+    - この了承を含む head は、マージの前にもう一度独立レビューを受け、結果を PR のコメントに残す
+  Alternatives: 人の了承を待つ（自走の間は求めない。`agent-authority.md`「PoC の自走」）。
+  Date/Author: 2026-12-30 AI（PoCの自走）
 
 着手の了承のときに見る要点（PoC の自走の了承に使う）:
 
