@@ -96,19 +96,35 @@ function macroPartNames(string $content): ?array
     return ZipPartNames::read(WorkReportUploads::upload('x.xlsx', $content)->getPathname());
 }
 
+/** zip の終わりの記録（コメントなし）の長さと、その中の、目次の件数・長さ・場所の欄が始まる位置 */
+const MACRO_ZIP_END_LENGTH = 22;
+const MACRO_ZIP_END_COUNT_AT = 10;
+
+/** 終わりの記録に書く、ZIP64 の記録を見よ、の印（2バイトと4バイトの欄の上限の値） */
+const MACRO_ZIP64_USE_LARGE_SHORT = 0xFFFF;
+const MACRO_ZIP64_USE_LARGE_LONG = 0xFFFFFFFF;
+
+/** ZIP64 の記録に書く「残りの長さ」（先頭の12バイトを数えない）と、ZIP64 を読める zip の版（4.5） */
+const MACRO_ZIP64_REST_LENGTH = 44;
+const MACRO_ZIP64_VERSION = 45;
+
+/** ZIP64 の zip の末尾から数えた、記録の場所の欄（終わりの記録の前にある、20バイトの部分の8バイト目）と、その欄の長さ */
+const MACRO_ZIP64_RECORD_OFFSET_AT = -(MACRO_ZIP_END_LENGTH + 20 - 8);
+const MACRO_ZIP64_RECORD_OFFSET_LENGTH = 8;
+
 /**
  * zip の終わりの記録（コメントなし）を外し、ZIP64 の記録と、上限の値を書いた終わりの記録に替える。$count は ZIP64 の側に書く件数、$small は終わりの記録に書く件数
  */
-function macroZip64(string $zip, ?int $count = null, int $small = 0xFFFF): string
+function macroZip64(string $zip, ?int $count = null, int $small = MACRO_ZIP64_USE_LARGE_SHORT): string
 {
-    $end = unpack('vcount/Vsize/Voffset', $zip, strlen($zip) - 12) ?: throw new RuntimeException('終わりの記録が無い');
+    $end = unpack('vcount/Vsize/Voffset', $zip, strlen($zip) - MACRO_ZIP_END_LENGTH + MACRO_ZIP_END_COUNT_AT) ?: throw new RuntimeException('終わりの記録が無い');
     $count ??= $end['count'];
-    $body = substr($zip, 0, -22);
+    $body = substr($zip, 0, -MACRO_ZIP_END_LENGTH);
 
     return $body
-        ."PK\x06\x06".pack('PvvVVPPPP', 44, 45, 45, 0, 0, $count, $count, $end['size'], $end['offset'])
+        ."PK\x06\x06".pack('PvvVVPPPP', MACRO_ZIP64_REST_LENGTH, MACRO_ZIP64_VERSION, MACRO_ZIP64_VERSION, 0, 0, $count, $count, $end['size'], $end['offset'])
         ."PK\x06\x07".pack('VPV', 0, strlen($body), 1)
-        ."PK\x05\x06".pack('vvvvVVv', 0, 0, $small, $small, 0xFFFFFFFF, 0xFFFFFFFF, 0);
+        ."PK\x05\x06".pack('vvvvVVv', 0, 0, $small, $small, MACRO_ZIP64_USE_LARGE_LONG, MACRO_ZIP64_USE_LARGE_LONG, 0);
 }
 
 test('[U3-1] マクロの部品がある Excel は、名前が .xlsx でも拒否し、保存し直し方を伝える。何も増えず、合計は入力欄に残る', function (string $part, bool $compress, bool $isTypesLast) {
@@ -198,7 +214,7 @@ test('中の部品を確かめられない Excel は、受け付けない種類�
 })->with(function (): array {
     $zip = WorkReportUploads::xlsx();
     $entry = "PK\x01\x02".pack('vv', 20, 20);
-    $end = strlen($zip) - 22;
+    $end = strlen($zip) - MACRO_ZIP_END_LENGTH;
     $parts = 5;
     $replaceEnd = fn (int $at, string $bytes): string => substr_replace($zip, $bytes, $end + $at, strlen($bytes));
 
@@ -214,11 +230,11 @@ test('中の部品を確かめられない Excel は、受け付けない種類�
         '目次の1件の長さが目次を超える' => [substr_replace($zip, pack('v', 0xFFFF), (int) strrpos($zip, "PK\x01\x02") + 28, 2)],
         '部品が暗号化されている' => [str_replace($entry.pack('v', 0), $entry.pack('v', 0x1), $zip)],
         '目次が暗号化されている' => [str_replace($entry.pack('v', 0), $entry.pack('v', 0x2000), $zip)],
-        'コメントの中に別の終わりの記録がある' => [$replaceEnd(20, pack('v', 22)).substr($zip, $end)],
+        'コメントの中に別の終わりの記録がある' => [$replaceEnd(20, pack('v', MACRO_ZIP_END_LENGTH)).substr($zip, $end)],
         'ZIP64 の件数と食い違う' => [macroZip64($zip, small: $parts - 1)],
         'ZIP64 の件数が目次と違う' => [macroZip64($zip, $parts + 1)],
-        'ZIP64 の記録の場所が違う' => [substr_replace(macroZip64($zip), pack('P', 0), -34, 8)],
-        'ZIP64 の場所が負の数' => [substr_replace(macroZip64($zip), pack('P', -1), -34, 8)],
+        'ZIP64 の記録の場所が違う' => [substr_replace(macroZip64($zip), pack('P', 0), MACRO_ZIP64_RECORD_OFFSET_AT, MACRO_ZIP64_RECORD_OFFSET_LENGTH)],
+        'ZIP64 の場所が負の数' => [substr_replace(macroZip64($zip), pack('P', -1), MACRO_ZIP64_RECORD_OFFSET_AT, MACRO_ZIP64_RECORD_OFFSET_LENGTH)],
     ];
 });
 

@@ -1,6 +1,7 @@
 {{--
     エージェントとオーナーの入口（requirements.md「5.3.1」、ui-and-screen-design.md「3.2」）。対応が要るものだけを出す。確認待ちの稼働報告を
-    提出の古い順に（ExecPlan 017 U3）、初回連絡が未実施の登録者を登録の古い順に、受付が上限で止まっていればそのことを出す（ExecPlan 028 U3）。
+    提出の古い順に（ExecPlan 017 U3）、初回連絡が未実施の登録者を登録の古い順に、受付かファイルの受け取りが上限で止まっていれば
+    そのことを出す（ExecPlan 028 U3、031 U4）。
     どれも無ければ「今日は対応不要です」だけを出す
 --}}
 @use('App\Actions\RegisterEngineerLead')
@@ -9,12 +10,18 @@
 @use('App\View\WorkRecordDisplay')
 <x-layouts::app title="ダッシュボード">
     <x-page heading="ダッシュボード">
-        @if ($waiting->isEmpty() && $leads->isEmpty() && ! $isRegistrationFull)
+        @if ($waiting->isEmpty() && $leads->isEmpty() && ! $isRegistrationFull && ! $isRegistrationFileFull)
             <x-empty-state>今日は対応不要です</x-empty-state>
         @endif
         @if ($isRegistrationFull)
             <x-section heading="登録フォームの受付">
                 <p>受付が止まっています。直近の24時間の登録が、上限の{{ RegisterEngineerLead::DAILY_LIMIT }}件に達しました。{{ RegisterEngineerLead::DAILY_LIMIT }}件より少なくなると、また受け付けます。</p>
+            </x-section>
+        @endif
+        @if ($isRegistrationFileFull)
+            <x-section heading="登録フォームのファイル">
+                @include('agent.engineers.leads.registration-file-full')
+                <p><x-link :href="route('agent.engineers.index')">エンジニアの一覧を開く</x-link></p>
             </x-section>
         @endif
         @if ($waiting->isNotEmpty())

@@ -155,6 +155,7 @@ final class RouteAccess
             'POST /agent/engineers/invitations/{invitation}/reissue' => self::roles(UserRole::Agent, UserRole::Owner),
             'DELETE /agent/engineers/invitations/{invitation}' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/engineer-leads/{engineerLead}' => self::roles(UserRole::Agent, UserRole::Owner),
+            'GET|HEAD /agent/engineer-leads/{engineerLead}/file' => self::roles(UserRole::Agent, UserRole::Owner),
             'PUT /agent/engineer-leads/{engineerLead}/assignee' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/engineer-leads/{engineerLead}/first-contact' => self::roles(UserRole::Agent, UserRole::Owner),
             'PUT /agent/engineer-leads/{engineerLead}/first-contact' => self::roles(UserRole::Agent, UserRole::Owner),
