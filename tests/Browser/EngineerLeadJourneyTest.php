@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Pest\Browser\Api\PendingAwaitablePage;
 use Tests\Support\BrowserActions;
 use Tests\Support\BrowserMemory;
+use Tests\Support\BrowserUploads;
 use Tests\Support\PageSmoke;
 use Tests\Support\Readability;
 use Tests\Support\RegistrationForm;
@@ -61,6 +62,8 @@ function assertLeadJourneyScreen(PendingAwaitablePage $page, string $path, strin
 }
 
 test('[028 U5] 狭い画面で、未ログインの人が登録し、エージェントがダッシュボードで気づいて、担当者を決め、初回連絡を記録すると、ダッシュボードから消える', function (bool $dark) {
+    // 登録フォームはファイルを含む形で送る（ExecPlan 031 U3）ので、Pest のサーバに本文を読ませる
+    BrowserUploads::accept();
     RegistrationForm::config();
     seed(DevelopmentUserSeeder::class);
     $agentName = User::query()->where('email', 'agent@tulpa.test')->sole()->name;

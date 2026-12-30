@@ -4,9 +4,9 @@ namespace Tests\Support;
 
 use App\Actions\EngineerLeadUpload;
 use App\Actions\RegisterEngineerLead;
-use App\Enums\EngineerLeadFileType;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
+use LogicException;
 
 /**
  * 登録の操作（RegisterEngineerLead）を、フォームを通さずに、添えられたファイルと一緒に呼ぶ道具（ExecPlan 031 U2）
@@ -28,7 +28,7 @@ final class RegistrationUploads
 
     public static function upload(string $name = '職務経歴書.pdf', ?string $content = null): EngineerLeadUpload
     {
-        return new EngineerLeadUpload(WorkReportUploads::upload($name, $content ?? EngineerLeadFiles::content()), $name, EngineerLeadFileType::Pdf);
+        return EngineerLeadUpload::check(WorkReportUploads::upload($name, $content ?? EngineerLeadFiles::content())) ?? throw new LogicException('受け取れないファイルを渡した');
     }
 
     public static function register(string $ip = '192.0.2.1', ?EngineerLeadUpload $upload = null): void

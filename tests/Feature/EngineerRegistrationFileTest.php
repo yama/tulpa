@@ -30,11 +30,10 @@ use Tests\Support\WorkReportUploads;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\get;
-use function Pest\Laravel\post;
 
 // 登録の操作（RegisterEngineerLead）が、添えられたファイルを見込みと一緒に保存することと、断る・失敗する道の後始末（ExecPlan 031 U2。
 // access-control-and-roles.md「6.13」、hosting-and-operations-constraints.md「3.3」）。操作を直に呼ぶ。テストの名前の先頭の [U2-n] は、
-// 受け入れ条件の [U2] の n 行目。本当に確定させる確かめ（重なった登録、確定の失敗）は EngineerRegistrationFileCommitTest
+// 受け入れ条件の [U2] の n 行目（2行目は U3 で受け取りに変わった。フォームからの送信は EngineerRegistrationFormFileTest）。本当に確定させる確かめ（重なった登録、確定の失敗）は EngineerRegistrationFileCommitTest
 
 uses(RefreshDatabase::class);
 
@@ -145,13 +144,6 @@ test('[U2-1] ファイルを渡さなければ、合計が上限でも、今ま�
         ->and(registrationFileCounts())->toBe([2, 1, 0]);
 });
 
-test('[U2-2] フォームからファイルを付けて送っても、登録はできて、ファイルは保存されない（U3 で受け取りに変わる）', function (string $field) {
-    $input = [...RegistrationForm::input(), $field => WorkReportUploads::upload('職務経歴書.pdf', EngineerLeadFiles::content())];
-    post('/engineer-registration', $input)->assertRedirect(url('/engineer-registration/received'));
-
-    expect(registrationFileCounts())->toBe([1, 0, 0]);
-})->with(['file', 'attachment']);
-
 test('[U2-3] 合計が 1019MB ちょうどなら受け、1バイト多ければ、何も保存せずに断る。稼働報告のファイルは数えない', function () {
     WorkReportFile::factory()->createOne(['size' => 1024 * 1024 * 1024]);
     // 2つの行の和で見る
@@ -176,9 +168,9 @@ test('[U2-3] 合計が 1019MB ちょうどなら受け、1バイト多ければ�
 });
 
 test('[U2-3] 5MB ちょうどのファイルは渡せて、超えるものは、操作へ渡せない', function () {
-    RegistrationUploads::register(upload: RegistrationUploads::upload(content: str_repeat('x', 5 * 1024 * 1024)));
+    RegistrationUploads::register(upload: RegistrationUploads::upload(content: WorkReportUploads::pdf(5 * 1024 * 1024)));
     expect(registrationFileCounts())->toBe([1, 1, 1])
-        ->and(fn () => RegistrationUploads::upload(content: str_repeat('x', 5 * 1024 * 1024 + 1)))->toThrow(LogicException::class);
+        ->and(fn () => RegistrationUploads::upload(content: WorkReportUploads::pdf(5 * 1024 * 1024 + 1)))->toThrow(LogicException::class);
 });
 
 test('[U2-4] 先に分かる件数の上限では、ファイルを置きもせず、順番も待たない', function (Closure $reach, RegistrationRefusal $reason) {
@@ -330,7 +322,7 @@ test('[U2-7] ファイルを置く所で思わぬ例外が起きても、トレ�
 test('[U2-7] 大きすぎるファイルを渡した誤りのトレースにも、名前が無い', function () {
     [, $log] = TraceLog::capture(function (): void {
         try {
-            RegistrationUploads::upload('Keirekisho.pdf', str_repeat('x', 5 * 1024 * 1024 + 1));
+            RegistrationUploads::upload('Keirekisho.pdf', WorkReportUploads::pdf(5 * 1024 * 1024 + 1));
         } catch (LogicException $exception) {
             // 道具（RegistrationUploads）の引数のトレースは見ない
             expect($exception->getTrace()[0]['class'] ?? '')->toBe(EngineerLeadUpload::class)

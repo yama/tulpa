@@ -20,22 +20,6 @@ use Throwable;
  */
 final readonly class WorkReportUpload
 {
-    /** 表示する名前の文字数の上限（work_report_files.name の長さ） */
-    private const NAME_MAX = 255;
-
-    /** Excel のブックの本体。Excel のほか、LibreOffice などの .xlsx もこの名前 */
-    private const WORKBOOK = 'xl/workbook.xml';
-
-    /** バイナリ形式の Excel（.xlsb）の本体と、Word・PowerPoint の部品を入れるディレクトリ（本体の名前は変えられるので、どの部品でも見る） */
-    private const BINARY_WORKBOOK = 'xl/workbook.bin';
-
-    private const OTHER_DOCUMENTS = ['word/', 'ppt/'];
-
-    /** マクロの部品。VBA の本体と、Excel 4.0 のマクロのシートを入れるディレクトリ */
-    private const VBA_PROJECT = 'xl/vbaProject.bin';
-
-    private const MACRO_SHEETS = 'xl/macrosheets/';
-
     private function __construct(
         private UploadedFile $file,
         public string $name,
@@ -49,7 +33,7 @@ final readonly class WorkReportUpload
      */
     public static function check(UploadedFile $file): ?self
     {
-        $name = self::displayName($file->getClientOriginalName());
+        $name = UploadedFileName::of($file);
         $type = WorkReportFileType::tryFrom(strtolower(pathinfo($name, PATHINFO_EXTENSION)));
         $isMatched = match ($type) {
             WorkReportFileType::Pdf => $file->getMimeType() === $type->mimeType(),
@@ -72,12 +56,11 @@ final readonly class WorkReportUpload
     {
         $package = OfficePackage::read($file->getPathname());
 
-        if ($package === null || ! $package->has(self::WORKBOOK) || $package->has(self::BINARY_WORKBOOK)
-            || array_filter(self::OTHER_DOCUMENTS, $package->hasInside(...)) !== []) {
+        if ($package === null || ! $package->isWorkbook()) {
             return false;
         }
 
-        if ($package->has(self::VBA_PROJECT) || $package->hasInside(self::MACRO_SHEETS)) {
+        if ($package->hasWorkbookMacro()) {
             throw new WorkReportFileMacroException;
         }
 
@@ -127,21 +110,5 @@ final readonly class WorkReportUpload
         if (! $deleted) {
             Log::error('提出できなかった稼働報告のファイルを消せなかった', ['path' => $stored->path]);
         }
-    }
-
-    /**
-     * 表示する名前。文字として正しくない並びを置き換え、制御文字・改行・文字の向きを変える記号を除き、長ければ拡張子を残して縮める
-     */
-    private static function displayName(string $original): string
-    {
-        $name = (string) preg_replace('/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u', '', mb_scrub($original, 'UTF-8'));
-
-        if (mb_strlen($name) <= self::NAME_MAX) {
-            return $name;
-        }
-
-        $extension = mb_substr('.'.pathinfo($name, PATHINFO_EXTENSION), 0, self::NAME_MAX);
-
-        return mb_substr($name, 0, self::NAME_MAX - mb_strlen($extension)).$extension;
     }
 }

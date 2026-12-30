@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\RegistrationForm;
 use Tests\Support\RegistrationUploads;
+use Tests\Support\WorkReportUploads;
 
 // ファイルを添えた登録のうち、本当に確定させないと確かめられないもの（ExecPlan 031 U2 の受け入れ条件の [U2] の3行目と8行目）。
 // ほかの接続から確定した行が見え、COMMIT が本当に走るよう、RefreshDatabase を使わない（EngineerLeadForeignKeyTest と同じ）。
@@ -39,13 +40,13 @@ test('[U2-3] もう1つで上限に達するときに2つの登録が重なっ�
         if (! $isStarted && $query->connectionName !== 'registration-file-other' && str_contains($query->sql, 'sum(`size`)')) {
             $isStarted = true;
             RegistrationUploads::otherConnection();
-            DB::usingConnection('registration-file-other', fn () => RegistrationUploads::register('192.0.2.2', RegistrationUploads::upload('2つ目.pdf', str_repeat('x', 5 * 1024 * 1024))));
+            DB::usingConnection('registration-file-other', fn () => RegistrationUploads::register('192.0.2.2', RegistrationUploads::upload('2つ目.pdf', WorkReportUploads::pdf(5 * 1024 * 1024))));
         }
     });
 
     $reason = null;
     try {
-        RegistrationUploads::register('192.0.2.1', RegistrationUploads::upload('1つ目.pdf', str_repeat('x', 5 * 1024 * 1024)));
+        RegistrationUploads::register('192.0.2.1', RegistrationUploads::upload('1つ目.pdf', WorkReportUploads::pdf(5 * 1024 * 1024)));
     } catch (RegistrationRefusedException $exception) {
         $reason = $exception->reason;
     }
@@ -73,7 +74,7 @@ test('[U2-3] 1つ目がロックの中で合計を数えた直後に2つ目が�
             $reason = $exception->reason;
         }
     });
-    RegistrationUploads::register('192.0.2.1', RegistrationUploads::upload('1つ目.pdf', str_repeat('x', 5 * 1024 * 1024)));
+    RegistrationUploads::register('192.0.2.1', RegistrationUploads::upload('1つ目.pdf', WorkReportUploads::pdf(5 * 1024 * 1024)));
 
     expect($sums)->toBe(2)
         ->and($reason)->toBe(RegistrationRefusal::Busy)

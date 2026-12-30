@@ -10,7 +10,7 @@ use App\Services\EngineerRegistrationSettings;
 final class RegistrationForm
 {
     /** access-control-and-roles.md「6.10」の「利用目的の文」の例を写したもの。実装の定数から作らない */
-    public const PURPOSE_TEXT = '入力された情報は、見本エージェントが、案件の紹介、面談の日程の連絡、エンジニアとしての登録の手続きのために使います。くわしくはプライバシーポリシー（https://example.com/privacy）を見てください。問い合わせ先:contact@example.com';
+    public const PURPOSE_TEXT = '入力された情報と添付されたファイルは、見本エージェントが、案件の紹介、面談の日程の連絡、エンジニアとしての登録の手続きのために使います。くわしくはプライバシーポリシー（https://example.com/privacy）を見てください。問い合わせ先:contact@example.com';
 
     /** 設定の環境変数（config/engineer_registration.php の順） */
     public const ENV = ['ENGINEER_REGISTRATION_ENABLED', 'ENGINEER_REGISTRATION_COMPANY_NAME', 'ENGINEER_REGISTRATION_PRIVACY_POLICY_URL', 'ENGINEER_REGISTRATION_CONTACT'];

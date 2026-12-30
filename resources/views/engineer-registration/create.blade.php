@@ -4,6 +4,8 @@
     - 経験年数を type="number" にしない。数でない入力をブラウザが空にして送り、誤りに気づけなくなる
     - 文字数の上限を欄に付けない（maxlength）。長い文を貼ると、切り捨てに気づけない
     - 同意の印と隠し欄の autocomplete="off" は、読み込み直したときに、変わった後の文へ前の同意が付いて見えないようにする
+    - $fileLimit は、送れるファイルの大きさの上限。null なら、いまはファイルを受け取れないので、欄を出さない（ExecPlan 031 U3。同「6.13」）
+    - 選んだファイルは、ブラウザが戻さない。選んで送った人にだけ、選び直すことを伝える
     - 送信中はボタンを押せなくし、「戻る」で前の画面が復元されたら戻す
 --}}
 @use('App\Http\Requests\EngineerRegistrationRequest')
@@ -12,6 +14,7 @@
     $purposeKey = $settings->purposeKey();
     // 前の入力の同意は、示した文が同じときだけ引き継ぐ
     $consented = FieldValue::for('consent', null) === '1' && FieldValue::for(EngineerRegistrationRequest::PURPOSE_KEY, null) === $purposeKey;
+    $reselect = session()->has(EngineerRegistrationRequest::FILE_CHOSEN) ? '選んだファイルは残っていません。もう一度選んでください。' : '';
 @endphp
 <x-layouts::guest :title="'エンジニアの登録 - '.$settings->companyName()" heading="エンジニアの登録" wide>
     <p>{{ $settings->companyName() }}の登録フォームです。</p>
@@ -23,7 +26,7 @@
     @elseif ($errors->any())
         <x-form-error name="summary" text="まだ登録していません。入力の誤りを直して、もう一度送ってください。" />
     @endif
-    <form method="POST" action="{{ $settings->url('engineer-registration.store') }}" novalidate x-data="{ sending: false }" x-on:submit="sending = true" x-on:pageshow.window="sending = false">
+    <form method="POST" action="{{ $settings->url('engineer-registration.store') }}" enctype="multipart/form-data" novalidate x-data="{ sending: false }" x-on:submit="sending = true" x-on:pageshow.window="sending = false">
         @csrf
         <input type="hidden" name="{{ EngineerRegistrationRequest::PURPOSE_KEY }}" value="{{ $purposeKey }}" autocomplete="off">
         <x-hidden-field :name="EngineerRegistrationRequest::HIDDEN_FIELD" />
@@ -35,6 +38,13 @@
             <x-textarea name="skills" label="スキル" hint="主に使う言語や技術を書いてください。" required />
             <x-textarea name="desired_work_style" label="希望する働き方（任意）" hint="稼働の日数や、リモートの希望など。" />
             <x-textarea name="profile_text" label="自由記述メモ（任意）" hint="健康状態、信条、マイナンバーなどは書かないでください。" />
+            @if ($fileLimit === null)
+                <p>スキルシートか職務経歴書: {{ EngineerRegistrationRequest::FILE_UNAVAILABLE }}</p>
+                <x-form-error :name="EngineerRegistrationRequest::FILE" />
+            @else
+                <x-file-input :name="EngineerRegistrationRequest::FILE" label="スキルシートか職務経歴書（任意）" :hint="$reselect.'PDF（.pdf）・Excel（.xlsx）・Word（.docx）のどれか1つ。'.$fileLimit.' まで。両方あるときは、1つにまとめてください。'" accept=".pdf,.xlsx,.docx" />
+                <p>番地までの住所・生年月日・顔写真・健康状態・マイナンバーと、取引先の秘密は、消してから添えてください。</p>
+            @endif
             <x-boxed-text>{{ $settings->purposeText() }}</x-boxed-text>
             <p><x-link :href="$settings->privacyPolicyUrl()" target="_blank" rel="noopener">プライバシーポリシーを開く（新しいタブ）</x-link></p>
             <x-checkbox name="consent" label="上の利用目的に同意します" :checked="$consented" required autocomplete="off" />

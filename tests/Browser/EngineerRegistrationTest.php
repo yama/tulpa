@@ -1,18 +1,26 @@
 <?php
 
 use App\Models\EngineerLead;
+use App\Models\EngineerLeadFile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\BrowserActions;
+use Tests\Support\BrowserUploads;
 use Tests\Support\PageSmoke;
 use Tests\Support\Readability;
 use Tests\Support\RegistrationForm;
+use Tests\Support\WorkReportUploads;
 
 // エンジニアの登録フォームの、ブラウザでしか分からない所（ExecPlan 028 U2）: 送信中のボタン、人には見えない欄、狭い画面。
 // 応答の中身は tests/Feature/EngineerRegistrationTest.php。登録から初回連絡までの通しは EngineerLeadJourneyTest
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => RegistrationForm::config(['company_name' => '見本エージェント'.str_repeat('a', 60), 'privacy_policy_url' => 'https://example.com/'.str_repeat('p', 80)]));
+beforeEach(function () {
+    // フォームはファイルを含む形で送る（ExecPlan 031 U3）ので、Pest のサーバに本文を読ませる
+    BrowserUploads::accept();
+    RegistrationForm::config(['company_name' => '見本エージェント'.str_repeat('a', 60), 'privacy_policy_url' => 'https://example.com/'.str_repeat('p', 80)]);
+});
 
 /** 横にはみ出していないか */
 const REGISTRATION_FITS = 'document.documentElement.scrollWidth <= innerWidth';
@@ -66,4 +74,25 @@ test('人には見えない欄は、描かれず、フォーカスも受けず�
         ->assertScript('(() => { const field = document.querySelector("[name=entry_check]"); field.focus(); return document.activeElement === field; })()', false)
         ->assertScript('document.querySelector("[name=entry_check]").tabIndex', -1)
         ->assertScript('document.querySelector("[name=entry_check]").closest("[aria-hidden=true]") !== null');
+});
+
+test('狭い画面で、選んだファイルが誤りの後に残っていないことが分かり、選び直して登録できる（ExecPlan 031 U3）', function () {
+    Storage::fake(EngineerLeadFile::DISK);
+    $page = visit('/engineer-registration');
+    $page->resize(375, 800);
+    BrowserActions::enter($page, ['email' => 'hanako@example.com', 'skills' => 'PHP']);
+    BrowserUploads::choose($page, 'file', '職務経歴書.pdf', WorkReportUploads::pdf());
+    BrowserActions::press($page, 'main button[type=submit]');
+    $page->assertSee('選んだファイルは残っていません。もう一度選んでください。')
+        ->assertScript('document.querySelector("[name=file]").files.length', 0)
+        ->assertScript(REGISTRATION_FITS);
+    PageSmoke::assertClean($page);
+    Readability::assertClean($page);
+
+    BrowserActions::enter($page, ['name' => '山田 花子']);
+    BrowserUploads::choose($page, 'file', '職務経歴書.pdf', WorkReportUploads::pdf());
+    $page->check('consent');
+    BrowserActions::press($page, 'main button[type=submit]');
+    $page->assertPathIs('/engineer-registration/received')->assertSee('ファイルを受け取りました')->assertScript(REGISTRATION_FITS);
+    expect(EngineerLeadFile::query()->sole()->name)->toBe('職務経歴書.pdf');
 });
