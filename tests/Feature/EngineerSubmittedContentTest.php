@@ -6,6 +6,7 @@ use App\Enums\FirstContactMethod;
 use App\Enums\UserRole;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
+use App\Models\EngineerLeadFile;
 use App\Models\InterviewSupplement;
 use App\Models\SkillSheet;
 use App\Models\User;
@@ -17,6 +18,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
+use Tests\Support\EngineerLeadFiles;
 use Tests\Support\InviteForm;
 use Tests\Support\NarrowSelect;
 use Tests\Support\PolicyProbe;
@@ -33,7 +36,10 @@ use function Pest\Laravel\travelTo;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => travelTo(CarbonImmutable::parse('2027-02-01 10:00:00', 'Asia/Tokyo')));
+beforeEach(function () {
+    travelTo(CarbonImmutable::parse('2027-02-01 10:00:00', 'Asia/Tokyo'));
+    Storage::fake(EngineerLeadFile::DISK);
+});
 
 const SUBMITTED_HEADING = '登録フォームで送った内容';
 
@@ -64,10 +70,13 @@ const SUBMITTED_SECRETS = [
     '同意の日時' => ['2027-01-05', '2027/01/05', '1月5日'],
     '同意の文' => ['見本エージェント', '同意'],
     '重複の候補' => ['やまだ はなこ', '重複'],
+    '添えられたファイルの名前' => ['職務経歴書.pdf'],
+    '添えられたファイルの大きさ' => ['300KB', '300 KB', '0.3MB', '307200', '307,200'],
+    '添えられたファイルの有無' => ['スキルシートか職務経歴書', '添えられた'],
 ];
 
 /**
- * 例の見込み「山田 花子」。担当者の付けた値も、面談メモも、重複の候補もすべて持つ
+ * 例の見込み「山田 花子」。担当者の付けた値も、面談メモも、重複の候補も、添えられたファイル（職務経歴書.pdf。300KB）もすべて持つ
  *
  * @param  array<string, mixed>  $attributes
  */
@@ -84,6 +93,7 @@ function submittedLead(array $attributes = []): EngineerLead
         ...$attributes,
     ]);
     app(WriteInterviewNote::class)->handle($agent, $lead, '設計の経験が長い');
+    EngineerLeadFiles::attach($lead);
     EngineerLead::factory()->createOne(['name' => 'やまだ はなこ', 'email' => 'hanako@example.com', 'skills' => '2件目のスキル']);
 
     return $lead->refresh();
@@ -208,7 +218,9 @@ test('[U1-2] 花子が開ける画面と応答のどれにも、担当者の付�
 
     $response = get($path)->assertOk();
 
-    expect(submittedLeaks((string) $response->baseResponse))->toBe([]);
+    expect(submittedLeaks((string) $response->baseResponse))->toBe([])
+        // 有無は、どんな書き方の文でも出さない（同意の文にも入る語なので、上の表には入れない）
+        ->and(submittedFound((string) $response->getContent(), ['添付', 'ファイル']))->toBe([]);
 })->with(['ホーム' => '/engineer', 'プロフィール' => '/engineer/profile', 'スキルシートの登録' => '/engineer/profile/skill-sheet/create', '面談の補足を書く' => '/engineer/profile/interview-supplements/create']);
 
 /**
@@ -230,6 +242,9 @@ function submittedLeakSamples(): array
         '同意の日時' => fn (EngineerLead $lead): string => EngineerLeadDisplay::dateTime($lead->consented_at),
         '同意の文' => fn (EngineerLead $lead): string => (string) $lead->consent_text,
         '重複の候補' => fn (EngineerLead $lead): string => EngineerLead::query()->where('email', $lead->email)->whereKeyNot($lead->id)->sole()->name,
+        '添えられたファイルの名前' => fn (EngineerLead $lead): string => $lead->file()->sole()->name,
+        '添えられたファイルの大きさ' => fn (EngineerLead $lead): string => EngineerLeadDisplay::fileSize($lead->file()->sole()->size),
+        '添えられたファイルの有無' => fn (): string => EngineerLeadDisplay::FILE,
     ];
 }
 
@@ -249,6 +264,18 @@ test('[U1-2] 漏れの検査は、値を1つ足した画面で、その値だけ
 
 test('[U1-2] 漏れの検査が見る値は、どれも、値を1つ足した画面で確かめている', function () {
     expect(array_keys(submittedLeakSamples()))->toBe(array_keys(SUBMITTED_SECRETS));
+});
+
+test('[U1-11] 花子が、自分の見込みに添えられたファイルの取り出しの URL を開くと 403 で、名前も中身も返らない', function () {
+    $lead = submittedLead();
+    $url = route('agent.engineers.leads.file', $lead);
+    actingAs(User::factory()->agent()->createOne());
+    get($url)->assertOk();
+
+    actingAs(submittedUser($lead));
+    $response = get($url)->assertForbidden();
+    expect(submittedLeaks((string) $response->baseResponse))->toBe([])
+        ->and((string) $response->getContent())->not->toContain('%PDF');
 });
 
 test('[U1-3] 花子の画面のための問い合わせは、見込みから id と7項目だけを取り出し、全列は読まない', function () {
