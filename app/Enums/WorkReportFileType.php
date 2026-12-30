@@ -20,14 +20,4 @@ enum WorkReportFileType: string
             self::Xlsx => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         };
     }
-
-    /**
-     * 拡張子（大文字と小文字は区別しない）と、中身から求めた種類の両方が合うもの。受け付けない種類か、2つが食い違えば null
-     */
-    public static function detect(string $extension, ?string $contentMimeType): ?self
-    {
-        $type = self::tryFrom(strtolower($extension));
-
-        return $type?->mimeType() === $contentMimeType ? $type : null;
-    }
 }
