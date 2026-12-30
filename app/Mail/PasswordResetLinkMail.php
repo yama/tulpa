@@ -4,6 +4,7 @@ namespace App\Mail;
 
 use App\Actions\PasswordResetRules;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -13,8 +14,11 @@ use SensitiveParameter;
 /**
  * 再設定リンクのメール（ExecPlan 026 U3）。文だけのメールで、氏名は書かない
  */
-final class PasswordResetLinkMail extends Mailable
+final class PasswordResetLinkMail extends Mailable implements ShouldQueue
 {
+    /** メールのクラスは ShouldQueue にする決まり（tests/Arch）。常駐のワーカーは無いので、どのキューの設定でも溜めず、DB へも書かない（送るのは DeliverPasswordResetMail の sendNow） */
+    public string $connection = 'sync';
+
     public function __construct(#[SensitiveParameter] private readonly string $url, private readonly CarbonImmutable $expiresAt) {}
 
     public function envelope(): Envelope

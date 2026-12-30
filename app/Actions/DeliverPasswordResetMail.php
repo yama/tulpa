@@ -30,7 +30,7 @@ final class DeliverPasswordResetMail
     public function handle(User $user, Mailable $message, ?PasswordResetEventType $sent, Closure $failed): void
     {
         try {
-            MailSendFailedException::guard(fn () => $this->mail->mailer()->to($user->email)->send($message));
+            MailSendFailedException::guard(fn () => $this->mail->mailer()->to($user->email)->sendNow($message));
         } catch (MailSendFailedException $exception) {
             $event = $this->record($user, $failed($exception->kind));
             Log::warning('パスワードの再設定のメールを送れなかった', [

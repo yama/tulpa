@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\FakeSmtpServer;
@@ -418,6 +419,24 @@ test('送信に失敗しても応答は同じで、種類が記録に残る。�
     'つながらない' => ['closed', 'link_mail_undelivered', 'null'],
     '送る仕組みを作れない' => ['broken', 'link_mail_error', 'null'],
 ]);
+
+test('キューの設定によらず、溜めずにその場で送る（ワーカーの無い環境で届かなくなることも、リンクが DB のキューに残ることも無い）', function () {
+    forgotHanako();
+    useRealMailer();
+    $server = FakeSmtpServer::start();
+    MailConfig::use('smtp', url: 'https://tulpa.example.com', port: $server->port);
+    config(['queue.default' => 'database']);
+    Queue::fake();
+
+    askReset();
+    preg_match('~/reset-password/[0-9a-f]{64}~', quoted_printable_decode($server->received()), $path);
+    completeReset($path[0] ?? '')->assertRedirect(route('login'));
+
+    Queue::assertNothingPushed();
+    expect(substr_count($server->received(), 'RCPT TO:<hanako@example.com>'))->toBe(2)
+        ->and((new PasswordChangedMail(CarbonImmutable::now()))->connection)->toBe('sync')
+        ->and((new PasswordResetLinkMail('https://tulpa.example.com/x', CarbonImmutable::now()))->connection)->toBe('sync');
+});
 
 test('応答の後の処理のどこで失敗しても、応答は同じで、ログにメールアドレスとリンクが無い', function (string $sql) {
     forgotHanako();

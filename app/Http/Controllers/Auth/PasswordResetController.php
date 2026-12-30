@@ -40,13 +40,13 @@ final class PasswordResetController extends Controller
     public function store(ResetPasswordRequest $request, ResetPassword $reset, SendPasswordChangedNotice $notice, #[SensitiveParameter] string $token): RedirectResponse
     {
         try {
-            $userId = $reset->handle($token, $request->string('email')->value(), $request->string('password')->value());
+            $user = $reset->handle($token, $request->string('email')->value(), $request->string('password')->value());
         } catch (UnusableResetLinkException $exception) {
             throw ValidationException::withMessages([self::LINK_ERROR => $exception->getMessage()])->redirectTo(route('password.reset', $token));
         }
 
         $changedAt = CarbonImmutable::now();
-        defer(fn () => $notice->handle($userId, $changedAt));
+        defer(fn () => $notice->handle($user, $changedAt));
 
         return redirect()->route('login')
             ->with(Notice::SESSION_KEY, 'パスワードを決め直しました。新しいパスワードでログインしてください。ほかの端末でログインしていた場合は、そちらでもログインし直してください。');

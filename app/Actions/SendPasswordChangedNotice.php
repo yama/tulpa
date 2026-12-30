@@ -3,12 +3,10 @@
 namespace App\Actions;
 
 use App\Enums\PasswordResetEventType;
-use App\Exceptions\PasswordResetFailedException;
 use App\Mail\PasswordChangedMail;
 use App\Models\User;
 use App\Services\MailSettings;
 use Carbon\CarbonImmutable;
-use Closure;
 use Throwable;
 
 /**
@@ -20,17 +18,12 @@ final class SendPasswordChangedNotice
 {
     public function __construct(private readonly MailSettings $settings, private readonly DeliverPasswordResetMail $delivery) {}
 
-    public function handle(int $userId, CarbonImmutable $changedAt): void
+    public function handle(User $user, CarbonImmutable $changedAt): void
     {
         try {
             if (! $this->settings->isSendable()) {
                 return;
             }
-            $user = PasswordResetFailedException::guard(function (Closure $at) use ($userId): User {
-                $at('知らせる人を探す');
-
-                return User::query()->whereKey($userId)->firstOrFail(['id', 'email']);
-            });
 
             $this->delivery->handle(
                 $user,
