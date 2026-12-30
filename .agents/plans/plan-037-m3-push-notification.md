@@ -2,8 +2,8 @@
 
 Status: todo
 Autonomy Level: B（実行＋報告）
-Scope: `.env.example`・`app/Actions/`・`app/Console/Commands/`・`app/Exceptions/`・`app/Http/Controllers/Agent/WorkReportReturnController.php`・`app/Http/Controllers/Auth/LoginController.php`・`app/Http/Controllers/Client/WorkReportReturnController.php`・`app/Http/Controllers/Engineer/`・`app/Http/Requests/`・`app/Models/PushSubscription.php`・`app/Services/`・`app/View/`・`composer.json`・`composer.lock`・`config/web_push.php`・`database/factories/`・`database/migrations/`・`docs/setup/installation.md`・`lang/`・`public/build/`・`public/push-worker.js`・`resources/views/`・`routes/web.php`・`tests/`
-Excluded: `app/Actions/ReturnWorkReport.php`・`app/Actions/WorkReportRules.php`・`app/Http/Controllers/Auth/PasswordResetController.php`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Models/User.php`・`app/Policies/`・`app/Providers/`・`app/Services/LinkIssuance.php`・`bootstrap/`・`config/auth.php`・`config/session.php`・`public/app-icons/`・`resources/views/agent/`・`resources/views/client/`・`tests/Feature/UserRoleTest.php`
+Scope: `.env.example`・`app/Actions/`・`app/Console/Commands/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/WorkReportReturnController.php`・`app/Http/Controllers/Auth/LoginController.php`・`app/Http/Controllers/Client/WorkReportReturnController.php`・`app/Http/Controllers/Engineer/`・`app/Http/Requests/`・`app/Models/PushSubscription.php`・`app/Services/`・`app/View/`・`composer.json`・`composer.lock`・`config/web_push.php`・`database/factories/`・`database/migrations/`・`docs/setup/installation.md`・`lang/`・`public/build/`・`public/push-worker.js`・`resources/views/`・`routes/web.php`・`tests/`
+Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/ReturnWorkReport.php`・`app/Actions/WorkReportRules.php`・`app/Console/Commands/CreateOwnerCommand.php`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/PasswordResetController.php`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Models/User.php`・`app/Policies/`・`app/Providers/`・`app/Services/LinkIssuance.php`・`bootstrap/`・`config/auth.php`・`config/session.php`・`public/app-icons/`・`resources/views/agent/`・`resources/views/client/`・`tests/Feature/UserRoleTest.php`
 レビュー強度: 厳格 — ログインとログアウトの処理、パスワードの再設定に、端末の登録を消す手を足すため（`.agents/PLANS.md`「レビュー強度」の厳格の、認証の仕組み）。外部への送信・個人の端末の情報・依存パッケージの追加も含む（理由は `Decision Log`）
 Milestone: M3
 Depends On: 017, 027, 032
@@ -27,7 +27,7 @@ GitHub: 未同期
 
 ## Source Documents
 
-- `AGENTS.md`、`docs/requirements.md`「4.1.2」「6.1」「6.2」「8.3」（差戻しの通知を優先すること、iPhone の条件、追加の案内）
+- `AGENTS.md`、`docs/requirements.md`「4.1.4」「6.1」「6.2」「8.3」（差戻しの通知を優先すること、iPhone の条件、追加の案内）
 - `docs/architecture/access-control-and-roles.md`「6.4」「6.6」「6.9」「6.14」「6.19」（この計画の規則は 6.19）
 - `docs/architecture/open-questions.md`「2.12」「2.13」「2.15」「2.24」「7.24」「7.26」「7.33」
 - `docs/architecture/hosting-and-operations-constraints.md`「2.3」「3.4」「4.2」
@@ -51,7 +51,7 @@ GitHub: 未同期
 - ログインの続く長さを変えること（7.24）
 - Firefox と Windows の Edge が使う配信サービスへ送ること（7.33 で認められたのは Google と Apple）
 
-`Excluded` の理由: 差戻しの操作は外から呼ぶだけにする。Middleware・Provider・`bootstrap/`・認証の設定・`User` は、この計画では変えずに済む。`resources/views/auth/` は、ログアウトの後の片付けで使うので外さない。
+`Excluded` の理由: 差戻しの操作は外から呼ぶだけにする。Middleware・Provider・`bootstrap/`・認証の設定・`User` は、この計画では変えずに済む。最初のオーナーを作る操作とコマンド、`UserRole` は、認証・ロールの守りのパスで、同じディレクトリに物を足すだけのこの計画では触らない。`resources/views/auth/` は、ログアウトの後の片付けで使うので外さない。
 
 ## Open Questions Check
 
@@ -148,6 +148,14 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
   Rationale: 逆にすると、途中の状態で、前の人の通知が別の人の端末に出うる。登録だけがある U2 の時点では、何も送られないので害が無い。
   Alternatives: U2 と U3 をまとめる（認証に触る部分のレビューが、画面の量に埋もれる）。
   Date/Author: 2026-12-31 AI（計画作成時）
+- Decision: 全部の単位を1つの PR で出す。
+  Rationale: 途中の単位だけを `main` に入れると、受け取ると選んでも何も届かない画面（U2・U3 まで）か、手順の無い機能（U4 まで）になる。
+  Alternatives: U3 までと U4 からに分ける（厳格の部分のレビューは小さくなるが、届かない画面が `main` に残る）。
+  Date/Author: 2026-12-31 AI（計画作成時）
+- Decision: 送信の失敗の種類は Enum にする。DB の列にはしない。
+  Rationale: ログに出す値を決まったものに限り、例外の文や配信先が混ざらないようにする。`RegistrationRefusal` と同じ形。表に持たないので、CHECK 制約は要らない。
+  Alternatives: 文字列の定数（決まっていない文を渡せてしまう）。
+  Date/Author: 2026-12-31 AI（計画作成時）
 - Decision: 1件ずつ順に送り、並行して送る機能（`flushPooled()`）は使わない。
   Rationale: 並行の送信には、別のパッケージ（HTTPlug の非同期の実装）を直接足す必要がある。1人5台までなので、順に送っても待ち時間の上限を守れる。
   Alternatives: 並行に送る（7.33 で認められたパッケージの外になる）。
@@ -155,7 +163,7 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+（完了時に書く。次は必ず書き、完了の報告にも入れる: 本物の配信サービスを通した通知は、まだ一度も確かめていないこと。`Artifacts and Notes` の項目が残っていること。セッションが切れた後のログアウトでは登録が残ること）
 
 ## Context and Orientation
 
@@ -168,6 +176,7 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
 - `ResetPassword` は、本人の行をロックし、パスワード・リンク・記録を1つのトランザクションで変える。ほかのログインは `auth.session` で次の要求から切れる
 - 「プロフィール」は `resources/views/engineer/profile/show.blade.php`。ホーム画面に追加する手順が既にある
 - マニフェストの `start_url` と `scope` は `./`。サブディレクトリに置いても動く。`localhost` は HTTPS でなくても Service Worker が動く
+- `/logout` はログインの要るルートのまとまりの中にあり、セッションが切れていると、処理の前にログイン画面へ送られる。`Sec-Fetch-Site: same-origin` を送るブラウザの要求は、セッションが切れていても CSRF の検査を通る。送らない環境では 419 になる
 - 応答の内容の制限（CSP）は全体には無い。登録フォームだけが `frame-ancestors` を持つ
 - 応答の後の処理は、まだ `main` に無い。026 の作業ブランチは `defer()` を使い、失敗は `MailSendFailedException::guard()` で、元の例外を捨てて種類と番号だけにしている。通知でも同じ形にする（026 のクラスは使わない）
 - `tests/TestCase.php` は空で、外への HTTP を止める守りはまだ無い
@@ -181,7 +190,16 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
 - Guzzle の PSR-18 の呼び出しはリダイレクトを追わない。Laravel の `Http` から作ったクライアントは `Http::fake()` と `preventStrayRequests()` を通るが、時間の上限が引き継がれないことがある。上限が実際に効くことをテストで見る
 - 別の鍵で購読済みのブラウザは、購読を解いてからでないと、新しい鍵で購読できない（W3C Push API）
 
+確かめ方で気をつけること:
+
+- Service Worker の `push` と `notificationclick` を、ブラウザのテストから起こせるかは未確認。U2 の最初に確かめる。起こせなければ、同じファイルを、差し替えた `self` の下で読み込んで確かめる
+- 「1通送られる」を見るテスト（U4・U5）は、送ってよい判定（本番だけ）と、偽の配信先を両立させる必要がある。本番の判定にしたまま、HTTP クライアントだけを差し替える
+- 「1台5秒」は、`Http::fake()` の応答では確かめられない。手元で閉じた、応答しない待ち受けへつないで測る。許す配信先の検査は、この計測のためには緩めない
+- 400 や 403 を返し続ける登録は、自動では消えない。差戻しのたびにログに残る
+
 ## Plan of Work
+
+実装は、U1 から U5 までを1つの PR で出す。
 
 **着手の最初**: `main` の実物を上の前提と照らす。026・033〜036 が先に入っていれば、`Interfaces and Dependencies` の重なる所を確かめる。
 
@@ -225,7 +243,9 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
 - [U2] 受け取る前の画面に、出る文が「差戻しがあります」だけなこと、Google か Apple のサーバーを通ること、使わなくてもホームで分かること、共用の端末では使わないことが出る
 - [U2] 使えないときの文が、場合ごとに違う: 端末の設定で断られている（設定で許し直すこと）、このブラウザは対応していない、iPhone でホーム画面に追加していない（下の手順で追加し、そこから開くこと）、許しの画面を閉じた（もう一度押せる）、JavaScript が動かない。どの場合もスキルシートは今までどおり使える
 - [U2] 鍵が使えない設定では、「プロフィール」に通知の見出しも無く、登録を直接送ると 404。前からある登録の停止は通る。本番以外では、設定の画面は出るが、この環境では送られないことが出る
-- [U2] 登録を断る配信先: `http://fcm.googleapis.com/x`、`https://fcm.googleapis.com:8443/x`、`https://user@fcm.googleapis.com/x`、`https://fcm.googleapis.com.evil.example/x`、`https://evilpush.apple.com/x`、`https://push.apple.com.evil.example/x`、`https://127.0.0.1/x`、`https://[::1]/x`、`https://169.254.169.254/x`、`https://updates.push.services.mozilla.com/x`、断片の付いた URL、制御文字・空白・`\` の入った URL、2049文字の URL。どれも登録は0件で、外への通信も起きない。`https://web.push.apple.com/x` と `https://FCM.googleapis.com/x` は通る
+- [U2] 登録を断る配信先: `http://fcm.googleapis.com/x`、`https://fcm.googleapis.com:8443/x`、`https://user@fcm.googleapis.com/x`、`https://fcm.googleapis.com.evil.example/x`、`https://evilpush.apple.com/x`、`https://push.apple.com.evil.example/x`、`https://127.0.0.1/x`、`https://[::1]/x`、`https://169.254.169.254/x`、`https://updates.push.services.mozilla.com/x`、`https://push.apple.com/x`（下のホストではない）、`https://fcm.googleapis.com./x`（末尾のドット）、`https://fcm.googleapis.com:443/x`（ポートは既定の値でも書いてあれば断る）、`https://fcm%2Egoogleapis.com/x`（ホストの % エンコード）、`https://FCM.googleapis.com/x`（大文字。ブラウザは小文字で返す）、断片の付いた URL、制御文字・空白・`\` の入った URL、2049文字の URL。どれも登録は0件で、外への通信も起きない。`https://fcm.googleapis.com/fcm/send/x` と `https://web.push.apple.com/x` は通る
+- [U2] 検査した文字列を、書き換えずにそのまま保存する。前後の空白を除いて通すこともしない
+- [U2] サーバーが配信先を断ったとき（Firefox と Edge が返す配信先など）は、ブラウザの側の購読も解かれ、このブラウザでは使えないことが分かる文が出て、登録は0件のまま。前からあるほかの端末の登録は変わらない
 - [U2] 端末の鍵が65バイト・16バイトでない登録と、今の公開の鍵と違う鍵で作られた登録は断る。誤りで戻った画面・セッション・ログに、送った URL と鍵が無い
 - [U2] 同じ端末で2回登録しても1件。別の端末なら2件。6台目を登録すると、登録のいちばん古い1台が外れて5件のままになり、そのことが画面に出る。登録は、本人の行をロックしてから数える
 - [U2] 次郎が、花子の登録と同じ配信先を登録すると、持ち主が次郎に変わり、花子の分は無くなる
@@ -235,6 +255,7 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
 - [U3] 正常系の通し: 花子が受け取ると選んだ端末でログアウトすると、その端末の登録だけが消え、花子の別の端末の登録は残る
 - [U3] 花子のセッションが切れた端末に、花子がまたログインすると登録は残り、次郎がログインすると花子の登録が消える。ログインに失敗したときは消えない。エージェントや担当者がログインしたときも消える
 - [U3] 花子が再設定リンクでパスワードを決め直すと、花子の登録は全部消え、次郎の分は残る。決め直せなかったときは消えない。途中で失敗したら、パスワードも登録も元のまま残る
+- [U3] セッションが切れた後にログアウトを送ると、今と同じ応答（ログイン画面へ送られるか 419）になり、登録は残る（「2.24」の弱さ）。その端末で次郎がログインすると消える
 - [U3] 登録を消す DB の処理が失敗しても、ログインとログアウトは今と同じ応答で終わり、失敗がログに残る。ログアウトの後のセッションは無効
 - [U3] ログアウトの直後のログイン画面だけが、ブラウザの側の購読を解く。セッションが切れて出たログイン画面では解かない。解くのに失敗しても、ログインできる
 - [U3] 端末を見分けるクッキーは、JavaScript から読めず、`SameSite=Lax` で、HTTPS では `Secure`。DB にはハッシュだけがある。でたらめな値やほかの人の古い値で、500 にならず、当たらない登録は消えない。クッキーの無い人のログインとログアウトは、問い合わせの数が今と同じ
@@ -243,6 +264,7 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
 - [U4] 差戻しが断られたとき（古い画面・空のコメント・権限なし）は、何も送られない。鍵が無い、登録が0件のときも、差戻しは今と同じに済む
 - [U4] 通信している間、差戻しは確定済みで、トランザクションは開いていない
 - [U4] 配信先が 201 なら登録は残る。404 と 410 なら、その登録だけが消える。400・401・403・413・429・500、接続できない、応答しない、では登録は残る。どの場合も、差し戻した人の応答は今と同じで、ほかの端末への送信は続き、自動では送り直さない
+- [U4] 送る直前に検査する文字列と、HTTP クライアントが実際に通信する URL が同じ。偽の配信先が受けた要求の URL を、DB の値と完全一致で比べる
 - [U4] 応答しない配信先は1台5秒（接続は2秒）で諦める。始めてから10秒を過ぎたら、残りの端末へは送り始めない。5台とも応答しなくても15秒以内に終わる
 - [U4] 配信先が `http://127.0.0.1/` へのリダイレクトを返しても、追わずに失敗として扱う。DB の配信先を許していない URL に書き換えても、通信せずに登録を消し、ログに残す
 - [U4] 送る直前に登録が消えていた・持ち主が変わっていた・持ち主がエンジニアでない・無効と判定されるときは送らない。鍵を作り直した後は、前の鍵の登録へは送らずに消し、「プロフィール」では受け取っていないと出る。もう一度押すと新しい鍵で登録される
@@ -277,6 +299,7 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
 6. 端末の設定で断った後の案内のとおりに、許し直せる
 7. 差し戻した人の画面が待たされないか。待つなら何秒か（サーバーの構成による）
 8. 何日か使わなかった後にも届くか
+9. Apple が、連絡先として名乗る `APP_URL` を受けるか。断るなら、連絡先の設定を足す（「2.24」を直す）
 
 ## Interfaces and Dependencies
 
