@@ -13,8 +13,8 @@ use Tests\Support\RouteAccess;
 
 // 全ルートと「誰が開けるか」の表の照合（ExecPlan 007 U2）。表は tests/Support/RouteAccess.php
 
-/** 無効の担当者を止める判定がかかっていないときの違反の文（ExecPlan 024 U3） */
-const ROUTE_ACCESS_NOT_STOPPED = 'クライアント担当者が開けるが、無効の担当者を止める判定（EnsureContactIsActive）がかかっていない（routes/web.php の auth のグループの中に置く）';
+/** 無効の人を止める判定がかかっていないときの違反の文（ExecPlan 024 U3、032 U1） */
+const ROUTE_ACCESS_NOT_STOPPED = 'ログインの要るルートだが、無効の人を止める判定（EnsureContactIsActive）がかかっていない（routes/web.php の auth のグループの中に置く）';
 
 test('実際の全ルートが、ルートの表と一致する', function () {
     expect(RouteAccess::violations())->toBe([]);
@@ -70,36 +70,36 @@ test('ルートを足すと、表と違うところが違反として報告さ�
         ['GET|HEAD /extra: auth がかかっていない'],
     ],
     'ロールの制限が無い' => [
-        fn () => Route::get('/extra', fn () => 'x')->middleware(['web', 'auth']),
+        fn () => Route::get('/extra', fn () => 'x')->middleware(['web', 'auth', EnsureContactIsActive::class]),
         ['GET|HEAD /extra' => RouteAccess::roles(UserRole::Agent)],
         ['GET|HEAD /extra: ロールの制限（EnsureUserHasRole）がかかっていない'],
     ],
     'ロールが表と違う' => [
-        fn () => Route::get('/extra', fn () => 'x')->middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Engineer)]),
+        fn () => Route::get('/extra', fn () => 'x')->middleware(['web', 'auth', EnsureContactIsActive::class, EnsureUserHasRole::any(UserRole::Engineer)]),
         ['GET|HEAD /extra' => RouteAccess::roles(UserRole::Agent)],
         ['GET|HEAD /extra: ロールが表と違う（表: agent、ルート: engineer）'],
     ],
     'ロールが表より1つ少ない' => [
-        fn () => Route::get('/extra', fn () => 'x')->middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Agent)]),
+        fn () => Route::get('/extra', fn () => 'x')->middleware(['web', 'auth', EnsureContactIsActive::class, EnsureUserHasRole::any(UserRole::Agent)]),
         ['GET|HEAD /extra' => RouteAccess::roles(UserRole::Agent, UserRole::Owner)],
         ['GET|HEAD /extra: ロールが表と違う（表: agent,owner、ルート: agent）'],
     ],
     'ロールの制限が2つ' => [
-        fn () => Route::middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Agent)])->group(function () {
+        fn () => Route::middleware(['web', 'auth', EnsureContactIsActive::class, EnsureUserHasRole::any(UserRole::Agent)])->group(function () {
             Route::get('/extra', fn () => 'x')->middleware(EnsureUserHasRole::any(UserRole::Engineer));
         }),
         ['GET|HEAD /extra' => RouteAccess::roles(UserRole::Agent)],
         ['GET|HEAD /extra: ロールの制限が2つ以上かかっている（1つにまとめる）'],
     ],
     'withoutMiddleware でロールの制限を外した' => [
-        fn () => Route::middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Agent)])->group(function () {
+        fn () => Route::middleware(['web', 'auth', EnsureContactIsActive::class, EnsureUserHasRole::any(UserRole::Agent)])->group(function () {
             Route::get('/extra', fn () => 'x')->withoutMiddleware(EnsureUserHasRole::any(UserRole::Agent));
         }),
         ['GET|HEAD /extra' => RouteAccess::roles(UserRole::Agent)],
         ['GET|HEAD /extra: ロールの制限（EnsureUserHasRole）がかかっていない'],
     ],
     'withoutMiddleware で auth を外した' => [
-        fn () => Route::middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Agent)])->group(function () {
+        fn () => Route::middleware(['web', 'auth', EnsureContactIsActive::class, EnsureUserHasRole::any(UserRole::Agent)])->group(function () {
             Route::get('/extra', fn () => 'x')->withoutMiddleware('auth');
         }),
         ['GET|HEAD /extra' => RouteAccess::roles(UserRole::Agent)],
@@ -115,22 +115,42 @@ test('ルートを足すと、表と違うところが違反として報告さ�
         ['GET|HEAD /extra' => RouteAccess::authenticated()],
         ['GET|HEAD /extra: auth がかかっていない'],
     ],
-    'クライアント担当者のロールの行なのに、無効の担当者を止める判定が無い' => [
+    'クライアント担当者のロールの行なのに、無効の人を止める判定が無い' => [
         fn () => Route::get('/extra', fn () => 'x')->middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::ClientContact)]),
         ['GET|HEAD /extra' => RouteAccess::roles(UserRole::ClientContact)],
         ['GET|HEAD /extra: '.ROUTE_ACCESS_NOT_STOPPED],
     ],
-    'クライアント担当者とほかのロールの行なのに、無効の担当者を止める判定が無い' => [
+    'クライアント担当者とほかのロールの行なのに、無効の人を止める判定が無い' => [
         fn () => Route::post('/extra', fn () => 'x')->middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Agent, UserRole::ClientContact)]),
         ['POST /extra' => RouteAccess::roles(UserRole::Agent, UserRole::ClientContact)],
         ['POST /extra: '.ROUTE_ACCESS_NOT_STOPPED],
     ],
-    'ログインだけの行なのに、無効の担当者を止める判定が無い' => [
+    'エージェントとオーナーの行なのに、無効の人を止める判定が無い' => [
+        fn () => Route::get('/extra', fn () => 'x')->middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Agent, UserRole::Owner)]),
+        ['GET|HEAD /extra' => RouteAccess::roles(UserRole::Agent, UserRole::Owner)],
+        ['GET|HEAD /extra: '.ROUTE_ACCESS_NOT_STOPPED],
+    ],
+    'エージェントだけの行なのに、無効の人を止める判定が無い' => [
+        fn () => Route::get('/extra', fn () => 'x')->middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Agent)]),
+        ['GET|HEAD /extra' => RouteAccess::roles(UserRole::Agent)],
+        ['GET|HEAD /extra: '.ROUTE_ACCESS_NOT_STOPPED],
+    ],
+    'オーナーだけの行なのに、無効の人を止める判定が無い' => [
+        fn () => Route::delete('/extra', fn () => 'x')->middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Owner)]),
+        ['DELETE /extra' => RouteAccess::roles(UserRole::Owner)],
+        ['DELETE /extra: '.ROUTE_ACCESS_NOT_STOPPED],
+    ],
+    'エンジニアの行なのに、無効の人を止める判定が無い' => [
+        fn () => Route::get('/extra', fn () => 'x')->middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Engineer)]),
+        ['GET|HEAD /extra' => RouteAccess::roles(UserRole::Engineer)],
+        ['GET|HEAD /extra: '.ROUTE_ACCESS_NOT_STOPPED],
+    ],
+    'ログインだけの行なのに、無効の人を止める判定が無い' => [
         fn () => Route::get('/extra', fn () => 'x')->middleware(['web', 'auth']),
         ['GET|HEAD /extra' => RouteAccess::authenticated()],
         ['GET|HEAD /extra: '.ROUTE_ACCESS_NOT_STOPPED],
     ],
-    'withoutMiddleware で、無効の担当者を止める判定を外した' => [
+    'withoutMiddleware で、無効の人を止める判定を外した' => [
         fn () => Route::middleware(['web', 'auth', EnsureContactIsActive::class])->group(function () {
             Route::get('/extra', fn () => 'x')->withoutMiddleware(EnsureContactIsActive::class);
         }),
@@ -144,7 +164,7 @@ test('ルートを足すと、表と違うところが違反として報告さ�
     ],
     'withoutMiddleware で CSRF の検査を外したアプリの POST' => [
         fn () => Route::post('/extra', fn () => 'x')
-            ->middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Agent)])
+            ->middleware(['web', 'auth', EnsureContactIsActive::class, EnsureUserHasRole::any(UserRole::Agent)])
             ->withoutMiddleware(PreventRequestForgery::class),
         ['POST /extra' => RouteAccess::roles(UserRole::Agent)],
         ['POST /extra: 読み取り以外のメソッドに CSRF の検査（PreventRequestForgery）がかかっていない'],
@@ -162,7 +182,7 @@ test('ルートを足すと、表と違うところが違反として報告さ�
 ]);
 
 test('表どおりのルートを足しても、違反にならない（上の違反の対照）', function () {
-    Route::middleware(['web', 'auth', EnsureUserHasRole::any(UserRole::Owner, UserRole::Agent)])->group(function () {
+    Route::middleware(['web', 'auth', EnsureContactIsActive::class, EnsureUserHasRole::any(UserRole::Owner, UserRole::Agent)])->group(function () {
         Route::get('/extra', fn () => 'x');
         Route::post('/extra', fn () => 'x');
     });
@@ -201,7 +221,7 @@ test('CSRF の検査の除外の一覧に1件でも足すと違反になる（�
     expect(RouteAccess::violations())->toBe(['CSRF の検査の除外の一覧が空でない: ["webhook/*"]']);
 });
 
-test('ロールの制限か、無効の担当者を止める判定を Livewire の persistent middleware から外すと違反になる', function (string $class) {
+test('ロールの制限か、無効の人を止める判定を Livewire の persistent middleware から外すと違反になる', function (string $class) {
     $original = Livewire::getPersistentMiddleware();
     Livewire::setPersistentMiddleware(array_values(array_filter($original, fn (mixed $middleware): bool => $middleware !== $class)));
     try {
@@ -218,7 +238,7 @@ test('公開の行には理由が要り、ロールの行にはロールが要�
         ->and(fn () => RouteAccess::roles())->toThrow(LogicException::class);
 });
 
-test('無効の担当者を止める判定は、auth より後、ロールの制限とルートのモデルの結び付けより先にかかる。ルートに書いた順によらない', function () {
+test('無効の人を止める判定は、auth より後、ロールの制限とルートのモデルの結び付けより先にかかる。ルートに書いた順によらない', function () {
     $router = app('router');
     Route::get('/extra', fn () => 'x')->name('extra')->middleware([SubstituteBindings::class, EnsureUserHasRole::any(UserRole::ClientContact), EnsureContactIsActive::class, 'auth']);
     $routes = [...$router->getRoutes()->getRoutes()];
