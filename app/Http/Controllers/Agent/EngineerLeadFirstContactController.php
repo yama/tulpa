@@ -9,6 +9,7 @@ use App\Http\Requests\FirstContactRequest;
 use App\Http\Requests\SaveFirstContactRequest;
 use App\Models\EngineerLead;
 use App\View\Notice;
+use App\View\OldInputScreen;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -26,6 +27,7 @@ final class EngineerLeadFirstContactController extends Controller
     public function edit(Request $request, EngineerLead $engineerLead): View
     {
         Gate::authorize('update', $engineerLead);
+        OldInputScreen::keepOnlyFor($request, route('agent.engineers.leads.first-contact.edit', $engineerLead));
 
         return view('agent.engineers.leads.first-contact', [
             'lead' => $engineerLead,

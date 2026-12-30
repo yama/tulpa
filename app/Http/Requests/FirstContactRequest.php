@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Actions\SaveFirstContact;
 use App\Models\EngineerLead;
+use App\View\ReturnsToOwnScreen;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
@@ -15,6 +16,8 @@ use LogicException;
  */
 class FirstContactRequest extends FormRequest
 {
+    use ReturnsToOwnScreen;
+
     /** 画面を開いた時点の記録（SaveFirstContact::openedKey()）を送る隠し欄の名前 */
     public const OPENED_KEY = 'opened_contact';
 
@@ -42,7 +45,7 @@ class FirstContactRequest extends FormRequest
 
     /**
      * 画面が隠し欄に入れる、画面を開いた時点の記録。入力の誤りで開き直したときは、最初に開いた時点の値のまま送る
-     * （今の値に替えると、間に入ったほかの人の記録に気づかずに上書きできてしまう）
+     * （今の値に替えると、間に入ったほかの人の記録に気づかずに上書きできてしまう）。先に OldInputScreen::keepOnlyFor() で、別の画面の入力を捨てておく
      */
     public static function openedKeyToSend(Request $request, EngineerLead $lead): string
     {
