@@ -1,6 +1,6 @@
 # 正式登録したエンジニアが、登録フォームの内容を引き継いでスキルシートを作り、面談の補足を書けるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/Controllers/Agent/EngineerController.php`・`app/Http/Controllers/Agent/EngineerLeadController.php`・`app/Http/Controllers/Engineer/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/EngineerLeadPolicy.php`・`app/Policies/InterviewSupplementPolicy.php`・`app/Services/`・`app/View/`・`database/factories/`・`database/migrations/`・`database/seeders/`・`lang/`・`public/build/`・`resources/views/agent/engineers/`・`resources/views/components/`・`resources/views/engineer/`・`routes/web.php`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeleteEngineerLead.php`・`app/Actions/InvitationRules.php`・`app/Actions/InvitedUser.php`・`app/Actions/InviteEngineer.php`・`app/Actions/IssueInvitation.php`・`app/Actions/RegisterInvitedEngineer.php`・`app/Http/Requests/InviteEngineerRequest.php`・`app/Http/Requests/LoginRequest.php`・`app/Http/Requests/RegisterInvitedUserRequest.php`・`app/Models/InterviewNote.php`・`app/Models/User.php`・`app/Services/LinkIssuance.php`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeleteEngineerLead.p
 Milestone: M3
 Depends On: 018, 023, 028, 029
 Approved: 2026-12-30 AI（PoCの自走）
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -107,7 +107,7 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - [x] U2: （2026-12-31 00:24 JST）まだスキルシートの無い人が、フォームで送ったスキルの入った画面から登録できる。検証: 4005be5 で全19スイートと MariaDB 10.6 の pest（3629件）が通過。レビュー: 独立レビューで合格（修正必須0。推奨の、対象外の表の理由の文は U3 で直す）
 - [x] U3: （2026-12-31 01:52 JST）本人が面談の補足を書け、エージェントとオーナーが、面談メモと分けて読める。検証: 2b8410d で全19スイート、MariaDB 10.6 の pest、CI と同じ PHP の値での pest（各3666件）が通過。レビュー: 独立レビューで合格（修正必須0。推奨のテスト2件は U4 で足す）
 - [x] U4: （2026-12-31 04:32 JST）本人が、自分の補足の本文を消せ、消した跡が残る。検証: c9be97d（PR #98 を取り込んだ版）で全19スイート、MariaDB 10.6 の pest、CI と同じ PHP の値での pest（各3877件）が通過。レビュー: 独立レビューで合格（修正必須0・推奨0）。`[U1]` の添付の行も、ここで満たした
-- [ ] U5: 登録内容の確認からスキルシート・補足・担当者が読むまでを、狭い画面のブラウザで通す
+- [x] U5: （2026-12-31 05:45 JST）登録内容の確認からスキルシート・補足・担当者が読むまでを、狭い画面のブラウザで通す。検証: 8217316（PR #99・#103 を取り込んだ版）で全19スイートが通過。レビュー: 独立レビューで合格（修正必須0・推奨0）
 
 ## Surprises & Discoveries
 
@@ -189,7 +189,10 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- できたこと: 登録フォームから入って正式登録したエンジニアが、「プロフィール」で自分の送った内容を読める。スキルシートの登録の画面に、送ったスキルが最初から入る。面談の補足を書け、本文を自分で消せる。エージェントとオーナーは、補足を面談メモと別の見出しで読める
+- 目的との比較: 目的の流れを、狭い画面のブラウザテストで通した。面談の結果・面談メモ・添付は、本人の画面に出ない
+- 残したこと: 正式登録の前の人が補足を書くリンク（ExecPlan 036）。補足を直すことと、担当者が本人に見せるメモは作らない（後者は 2026-12-31 のメンテナ決定）。受け入れた弱さは `docs/architecture/open-questions.md` 2.21 と PR の本文
+- 学んだこと: 並行する計画の取り込みを単位の最初にそろえると、衝突は小さく済んだ。番号を受けるルートの見張りの表が4か所に分かれ、1つ忘れると全スイートまで分からない。表を1か所にまとめる直しを、別の候補に残す
 
 ## Context and Orientation
 
