@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\PageHeading;
 use Tests\Support\PolicyProbe;
+use Tests\Support\RegistrationForm;
 use Tests\Support\TraceLog;
 
 use function Pest\Laravel\actingAs;
@@ -125,6 +126,8 @@ test('[U3-1] 正常系の通し: 花子が書くと、本人のプロフィー�
 
 test('[U3-2] 2件目を書くと新しい順に並び、エンジニアの詳細に件数・いちばん新しい日時・見込みの詳細へのリンクが出る。無ければ「まだありません」と出る', function () {
     $engineer = supplementEngineer();
+    // ほかの見込みの補足は、花子のどれより新しくても、件数にも日時にも入らない
+    InterviewSupplement::factory()->create(['logged_at' => '2027-02-05 09:00:00']);
     supplementLogin(UserRole::Agent);
     expect(supplementSection("/agent/engineers/{$engineer->id}", '本人の補足'))->toBe([SUPPLEMENT_NONE])
         ->and(supplementSection(supplementLeadUrl($engineer), '本人の補足'))->toBe([SUPPLEMENT_NONE]);
@@ -137,8 +140,6 @@ test('[U3-2] 2件目を書くと新しい順に並び、エンジニアの詳細
     post(SUPPLEMENT_STORE, ['content' => '3件目']);
     $listed = ['2027-02-02 15:30', '3件目', '2027-02-01 10:00', '2件目', '2027-02-01 10:00', '1件目'];
     expect(array_slice(supplementSection('/engineer/profile', '面談の補足') ?? [], 2))->toBe($listed);
-    // ほかの見込みの補足は数えない
-    InterviewSupplement::factory()->create();
 
     supplementLogin(UserRole::Agent);
     expect(supplementSection(supplementLeadUrl($engineer), '本人の補足'))->toBe($listed)
@@ -179,6 +180,14 @@ test('[U3-4] 書く画面に、3つの観点・書かなくてよいこと・読
     foreach (['評価', '合否', '不採用', '見送り', '保留', '継続', '面談メモ', '結果'] as $word) {
         $page->assertDontSee($word);
     }
+});
+
+test('[U3-4] 書く画面が示す使い道は、登録フォームが示す利用目的の文の中の使い道と同じ', function () {
+    RegistrationForm::config();
+    expect(preg_match('/見本エージェントが、(.+?)のために使います。/u', html_entity_decode((string) get('/engineer-registration')->assertOk()->getContent()), $form))->toBe(1);
+    supplementLogin(supplementEngineer());
+
+    get(SUPPLEMENT_CREATE)->assertOk()->assertSee('登録フォームで示した利用目的（'.($form[1] ?? '').'）の範囲で使います。');
 });
 
 test('[U3-5] 面談の記録・面談メモ・状態がどうであっても、プロフィールと書く画面の応答は1字も変わらず、同じように書ける', function () {
