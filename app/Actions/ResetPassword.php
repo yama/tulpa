@@ -43,7 +43,7 @@ final class ResetPassword
 
                 $user->password = $passwordHash;
                 $user->save();
-                Password::broker()->deleteToken($user);
+                Password::deleteToken($user);
                 PasswordResetEvent::record($user, PasswordResetEventType::Completed);
             });
         });

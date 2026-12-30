@@ -44,7 +44,7 @@ final class IssuePasswordResetLink
             $expiresAt = PasswordResetRules::newExpiry();
             $token = DB::transaction(function () use ($found): string {
                 $user = User::query()->whereKey($found->id)->lockForUpdate()->firstOrFail(['id', 'email']);
-                $token = Password::broker()->createToken($user);
+                $token = Password::createToken($user);
                 PasswordResetEvent::record($user, PasswordResetEventType::LinkIssued);
 
                 return $token;
