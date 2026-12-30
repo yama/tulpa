@@ -1232,12 +1232,15 @@ plan_stop "自走でない間の、AI が了承した厳格の計画" "$BY_AI" "
 plan_stop "自走でない間の、AI が了承した重要の計画" "$BY_AI" "$NEW=$AI_IMP"
 plan_stop "自走でない間の、認証のパス" "守りのパスを変える（app/Http/Middleware/X.php）" app/Http/Middleware/X.php=x
 g checkout -q main; mkdir -p "$repo/.agents"; echo on >"$repo/$POC"; g add "$POC"; g commit -qm "poc on"; g push -q origin main
-run strict-branch "$SHA_PLAN" plan/032-strict 5;     expect_merge "自走: 厳格の ExecPlan の実装" "$SHA_PLAN"
+run imp-strict "$SHA_IMP_STRICT" plan/004-strict 5;  expect_merge "自走: 厳格の ExecPlan の実装" "$SHA_IMP_STRICT"
 if grep -qF "注: PoC の自走（$POC）: 人の指示を待たない理由（レビュー強度が厳格の ExecPlan に結び付く" <<<"$out"; then ok "自走: 外した理由を表示する"; else ng "自走で外した理由の表示が無い" "$out"; fi
 run strict-relax "$SHA_RELAX" feature/relax 5;       expect_merge "自走: 強度を変える" "$SHA_RELAX"
 run strength-strict "$SHA_X" feature/x 5;            expect_merge "自走: ExecPlan の無い、合格コメントが厳格の PR" "$SHA_X"
 run strength-important "$SHA_X" feature/x 5;         expect_merge "自走: ExecPlan の無い、合格コメントが重要の PR" "$SHA_X"
-run imp-out "$SHA_IMP_OUT" plan/004-out 5;           expect_merge "自走: 重要の ExecPlan の Excluded のファイル" "$SHA_IMP_OUT"
+human_case "自走でも、着手後の ExecPlan の Excluded のファイル" imp-out "$SHA_IMP_OUT" plan/004-out "head の Scope の外か Excluded のファイルを変えている（docs/a.md）"
+human_case "自走でも、着手後の ExecPlan の Scope の外のファイル" imp-lang "$SHA_IMP_LANG" plan/004-lang "head の Scope の外か Excluded のファイルを変えている（lang/ja.php）"
+human_case "自走でも、main で人の判断を待つ ExecPlan" imp-waitbase "$SHA_IMP_WAITBASE" plan/021-w "人の判断を待っている"
+run imp-donebase "$SHA_IMP_DONEBASE" plan/017-d 5;   expect_merge "自走: 終わった ExecPlan に結び付く PR" "$SHA_IMP_DONEBASE"
 plan_ok "自走: AI が了承した厳格の計画" "$NEW=$AI_STRICT" "$DOC=$DESIGN"
 plan_ok "自走: AI が了承した重要の計画" "$NEW=$AI_IMP"
 plan_ok "自走: 認証・ロールのパス" app/Http/Middleware/X.php=x bootstrap/app.php=x config/auth.php=x app/Enums/UserRole.php=x tests/Feature/UserRoleTest.php=x

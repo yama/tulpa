@@ -826,6 +826,23 @@ def check_important(plan, base, paths, plans):
     return reasons
 
 
+def poc_plan_problems(started, views, paths, plans):
+    """PoC の自走でも人の指示を待つ、着手後の重要・厳格の ExecPlan の理由（agent-authority.md「PoC の自走」）。
+    Scope は head から読む（自走の間の再了承は AI が同じ PR で行うため。中身の変え方が妥当かは独立レビューが見る）"""
+    found = []
+    for plan in started:
+        base, head = views[plan]
+        if isinstance(base, dict) and (base["next_actor"] or "").startswith("human"):
+            found.append("ExecPlan %s は %s で人の判断を待っている（%s）" % (plan, COMPARE_NAME, base["next_actor"]))
+        if isinstance(base, dict) and base["status"] == "done" or not isinstance(head, dict):
+            continue   # 終わった ExecPlan の記録の直しは、その Scope で縛らない。読めないものは呼び出し側が止める
+        outside = sorted(p for p in paths if p not in plans
+                         and (not under(p, head["scope"]) or under(p, head["excluded"], subtree=True)))
+        if outside:
+            found.append("ExecPlan %s の head の Scope の外か Excluded のファイルを変えている（%s）" % (plan, "、".join(outside)))
+    return found
+
+
 def plan_pr_problems(paths, plans, views, gated):
     """計画の PR として AI がマージしてよいか（agent-authority.md「自律マージの条件」7）。満たさない条件の一覧。空なら計画の PR。
     gated は結び付く重要・厳格の ExecPlan（1本以上）。全部が満たすこと。了承が本物か、了承の後に中身が変わっていないかは独立レビューが見る"""
@@ -920,6 +937,8 @@ def check_human_needed():
         eased.append("ExecPlan のレビュー強度を変えている（%s）" % "、".join(changed))
     for plan in (p for p in important if p not in pending):
         eased.extend(check_important(plan, views[plan][0], paths, plans))
+    if poc:
+        reasons.extend(poc_plan_problems([p for p in gated if p not in pending], views, paths, plans))
     # PoC の自走が終わった後に、AI の了承だけで進めさせない（人が了承し直す）
     by_ai = sorted(p for p in gated if any(isinstance(v, dict) and (v["approved"] or "").endswith(" " + POC_APPROVER)
                                            for v in views[p]))
