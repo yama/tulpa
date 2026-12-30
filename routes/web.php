@@ -28,6 +28,7 @@ use App\Http\Controllers\Agent\WorkReportConfirmController as AgentWorkReportCon
 use App\Http\Controllers\Agent\WorkReportController as AgentWorkReportController;
 use App\Http\Controllers\Agent\WorkReportFileController as AgentWorkReportFileController;
 use App\Http\Controllers\Agent\WorkReportReturnController as AgentWorkReportReturnController;
+use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\InvitationController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
@@ -84,6 +85,9 @@ Route::middleware([
         Route::post('/invitations/{token}', [InvitationController::class, 'store'])->name('invitations.store');
     });
 
+    // 再設定リンクをメールで頼む（ExecPlan 026 U3）。登録の有無が分かる制限を置かない（同じ人への間隔と上限は、応答の後に数える）
+    Route::get('/forgot-password', [ForgotPasswordController::class, 'show'])->name('password.request');
+    Route::post('/forgot-password', [ForgotPasswordController::class, 'store'])->name('password.email');
     // 再設定リンク（ExecPlan 026 U1）。開いただけでは、使えるリンクかを示さない。回数の制限は置かない（open-questions.md「2.12」）
     Route::get('/reset-password/{token}', [PasswordResetController::class, 'show'])->name('password.reset');
     Route::post('/reset-password/{token}', [PasswordResetController::class, 'store'])->name('password.update');

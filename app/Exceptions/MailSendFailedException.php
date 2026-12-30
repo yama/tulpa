@@ -2,9 +2,11 @@
 
 namespace App\Exceptions;
 
+use App\Enums\MailFailureKind;
 use App\Services\MailSecrets;
 use Closure;
 use RuntimeException;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Throwable;
 
 /**
@@ -16,11 +18,17 @@ use Throwable;
 final class MailSendFailedException extends RuntimeException
 {
     /**
+     * @param  int|null  $number  SMTP の応答コード（無ければ null）
+     * @param  class-string  $type  元の例外の種類
      * @param  string  $detail  導入者が原因を調べるための理由。宛先が入りうるので、端末に出すだけにし、ログ・DB・画面には残さない
      */
-    private function __construct(string $message, public readonly string $detail)
-    {
-        parent::__construct($message);
+    private function __construct(
+        public readonly MailFailureKind $kind,
+        public readonly ?int $number,
+        string $type,
+        public readonly string $detail,
+    ) {
+        parent::__construct(sprintf('メールの送信に失敗した（%s、番号: %s）', $type, $number ?? 'なし'));
     }
 
     /**
@@ -36,10 +44,15 @@ final class MailSendFailedException extends RuntimeException
         try {
             return $send();
         } catch (Throwable $exception) {
-            throw new self(
-                sprintf('メールの送信に失敗した（%s、番号: %s）', $exception::class, $exception->getCode()),
-                MailSecrets::redact($exception->getMessage()),
-            );
+            $code = $exception->getCode();
+            $isTransport = $exception instanceof TransportExceptionInterface;
+            $number = $isTransport && is_int($code) && $code >= 100 && $code <= 999 ? $code : null;
+
+            throw new self(match (true) {
+                $number !== null => MailFailureKind::Refused,
+                $isTransport => MailFailureKind::Undelivered,
+                default => MailFailureKind::Error,
+            }, $number, $exception::class, MailSecrets::redact($exception->getMessage()));
         }
     }
 }

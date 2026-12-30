@@ -28,6 +28,7 @@ test('ログイン画面・再設定リンクの画面と、4ロールそれぞ�
     get($path)->assertOk()->assertHeader('Cache-Control', NO_STORE);
 })->with([
     'ログイン画面' => [null, '/login'],
+    '再設定リンクを頼む画面' => [null, '/forgot-password'],
     '再設定リンクの画面' => [null, '/reset-password/x'],
     'オーナーの入口' => [UserRole::Owner, '/agent'],
     'エージェントの入口' => [UserRole::Agent, '/agent'],

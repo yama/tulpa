@@ -93,6 +93,17 @@ final class LinkIssuance
             return $this->urls->route($route, $parameters);
         }
 
+        return $this->publicUrl($route, $parameters);
+    }
+
+    /**
+     * メールに書くリンクの URL。本番かによらず APP_URL から作る。
+     * 頼む人はログインしていないので、開いている URL から作ると、要求の Host しだいで、別のサイトへ誘うリンクを本人へ送れるため
+     *
+     * @param  array<string, string>  $parameters
+     */
+    public function publicUrl(string $route, #[SensitiveParameter] array $parameters): string
+    {
         return rtrim(config()->string('app.url'), '/').$this->urls->route($route, $parameters, absolute: false);
     }
 

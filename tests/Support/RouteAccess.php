@@ -102,6 +102,8 @@ final class RouteAccess
             'POST /login' => self::guestOnly(),
             'GET|HEAD /invitations/{token}' => self::guestOnly(),
             'POST /invitations/{token}' => self::guestOnly(),
+            'GET|HEAD /forgot-password' => self::guestOnly(),
+            'POST /forgot-password' => self::guestOnly(),
             'GET|HEAD /reset-password/{token}' => self::guestOnly(),
             'POST /reset-password/{token}' => self::guestOnly(),
             'POST /logout' => self::authenticated(),
