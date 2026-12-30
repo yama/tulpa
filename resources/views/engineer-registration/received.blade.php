@@ -1,5 +1,7 @@
-{{-- 登録を受け付けた画面（ExecPlan 028 U2）。送った内容・受付番号・前の登録の有無は出さない（access-control-and-roles.md「6.10」） --}}
+{{-- 登録を受け付けた画面（ExecPlan 028 U2）。送った内容・受付番号・前の登録の有無は出さない（access-control-and-roles.md「6.10」）。
+    ファイルは、受け取ったかだけを出し、名前は出さない（ExecPlan 031 U3。同「6.13」） --}}
 <x-layouts::guest :title="'登録を受け付けました - '.$settings->companyName()" heading="登録を受け付けました" wide>
+    <p>{{ $hasFile ? '登録の内容と、スキルシートか職務経歴書のファイルを受け取りました。' : '登録の内容を受け取りました。ファイルは添えられていません。' }}</p>
     <p>内容を確かめて、担当者から連絡します。</p>
     <p>受付のメールは届きません。</p>
     <x-boxed-text>問い合わせ先: {{ $settings->contact() }}</x-boxed-text>

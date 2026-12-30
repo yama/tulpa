@@ -78,6 +78,16 @@ class EngineerLead extends Model
     }
 
     /**
+     * 登録フォームで添えられたファイル（スキルシートか職務経歴書。ExecPlan 031 U1）
+     *
+     * @return HasOne<EngineerLeadFile, $this>
+     */
+    public function file(): HasOne
+    {
+        return $this->hasOne(EngineerLeadFile::class);
+    }
+
+    /**
      * 担当者（初回連絡を受け持つ、エージェントかオーナー）
      *
      * @return BelongsTo<User, $this>

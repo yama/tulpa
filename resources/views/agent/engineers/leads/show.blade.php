@@ -4,6 +4,7 @@
     担当者と初回連絡（ExecPlan 028 U3）、正式登録（招待への入口か、招待できないときは今の状態。ExecPlan 023 U3）は、登録内容と見出しで分ける
     状態と、それを変える画面への入口も、見出しで分けて出す（ExecPlan 029 U1）。初回面談の日時と、次のアクション期日も同じ（同 U2）。期日は日付だけを出す。
     面談メモは、新しい順に並べる（同 U3）
+    添えられたファイルは、登録内容の1項目として、取り出すリンクと、ウイルスの検査をしていないことを出す（ExecPlan 031 U1）
     重複の候補と、消す画面への入口か消せない理由も出す（ExecPlan 028 U4）
     「正式登録」には、登録した本人が登録内容を見られ、補足を書けることと、見せていないときはそのことも出す（ExecPlan 034 U1）
     本人の補足は、面談メモと別の見出しに出す（同 U3）
@@ -99,6 +100,14 @@
                     <x-description-list.item term="スキル" multiline>{{ $lead->skills ?? '未登録' }}</x-description-list.item>
                     <x-description-list.item term="希望する働き方" multiline>{{ $lead->desired_work_style ?? '未登録' }}</x-description-list.item>
                     <x-description-list.item term="自由記述メモ" multiline>{{ $lead->profile_text ?? '未登録' }}</x-description-list.item>
+                    <x-description-list.item :term="EngineerLeadDisplay::FILE">
+                        @if ($file === null)
+                            なし
+                        @else
+                            <x-link :href="route('agent.engineers.leads.file', $lead)">{{ $file->name }}</x-link>（{{ EngineerLeadDisplay::fileSize($file->size) }}）
+                            <p>登録フォームから送られたファイルです。ウイルスの検査はしていません。</p>
+                        @endif
+                    </x-description-list.item>
                     <x-description-list.item term="同意の日時">{{ EngineerLeadDisplay::dateTime($lead->consented_at) }}</x-description-list.item>
                     <x-description-list.item term="同意のときに示した文">{{ $lead->consent_text ?? EngineerLeadDisplay::NOT_RECORDED }}</x-description-list.item>
                 </x-description-list>

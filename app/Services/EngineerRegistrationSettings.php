@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 final class EngineerRegistrationSettings
 {
     /** 利用目的の文。正本は access-control-and-roles.md「6.10」の「利用目的の文」で、変えるときは先にそちらを決める */
-    private const PURPOSE = '入力された情報は、（会社名）が、案件の紹介、面談の日程の連絡、エンジニアとしての登録の手続きのために使います。くわしくはプライバシーポリシー（URL）を見てください。問い合わせ先:（問い合わせ先）';
+    private const PURPOSE = '入力された情報と添付されたファイルは、（会社名）が、案件の紹介、面談の日程の連絡、エンジニアとしての登録の手続きのために使います。くわしくはプライバシーポリシー（URL）を見てください。問い合わせ先:（問い合わせ先）';
 
     /**
      * フォームを公開しているか

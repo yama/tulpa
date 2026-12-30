@@ -389,6 +389,7 @@ const OLD_INPUT_EXEMPT_ROUTES = [
     'home' => '入口へ送るだけ',
     'engineer-registration.received' => '欄が無く、送った直後だけ開ける',
     'agent.clients.contracts.work-reports.files.show' => 'ファイルの取り出し',
+    'agent.engineers.leads.file' => 'ファイルの取り出し',
     'engineer.contracts.work-reports.file' => 'ファイルの取り出し',
     'client.work-reports.file' => 'ファイルの取り出し',
     'manifest' => '画面でない',

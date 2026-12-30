@@ -14,8 +14,12 @@ use Illuminate\Http\Response;
  */
 final class EngineerRegistrationReceivedController extends Controller
 {
-    /** 直前の送信を受け付けたことを伝えるセッションのキー（EngineerRegistrationController が入れる） */
+    /** 直前の送信を受け付けたことを伝えるセッションのキー（EngineerRegistrationController が入れる）。値は、ファイルを受け取ったか（名前は入れない） */
     public const ACCEPTED = 'engineer_registration_accepted';
+
+    public const WITH_FILE = 'with_file';
+
+    public const WITHOUT_FILE = 'without_file';
 
     public function __invoke(Request $request, EngineerRegistrationSettings $settings, EngineerRegistrationGuard $guard): Response|RedirectResponse
     {
@@ -28,6 +32,6 @@ final class EngineerRegistrationReceivedController extends Controller
         // 読み込み直しても、受け付けた画面のままにする
         $request->session()->keep([self::ACCEPTED]);
 
-        return response()->view('engineer-registration.received', ['settings' => $settings], headers: FrameDenial::HEADERS);
+        return response()->view('engineer-registration.received', ['settings' => $settings, 'hasFile' => $request->session()->get(self::ACCEPTED) === self::WITH_FILE], headers: FrameDenial::HEADERS);
     }
 }

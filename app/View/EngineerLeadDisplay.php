@@ -31,6 +31,9 @@ final class EngineerLeadDisplay
     /** 正式登録した人のメールアドレスが、登録フォームと違うとき（OwnEngineerLead）の、補足の文 */
     public const SUPPLEMENTS_NOT_WRITABLE = '登録フォームのメールアドレスと、正式登録した人のメールアドレスが違うので、本人は補足を書けません。';
 
+    /** 登録フォームで添えられたファイルの、詳細の項目の名前 */
+    public const FILE = 'スキルシートか職務経歴書';
+
     /** 状態が空のときの表記 */
     public const UNDECIDED = '未判断';
 
@@ -59,6 +62,16 @@ final class EngineerLeadDisplay
     public static function yearsOfExperience(?int $years): string
     {
         return $years === null ? '未登録' : "{$years}年";
+    }
+
+    /**
+     * ファイルの大きさの表記（例: 300KB、4.8MB）。1024 バイトを1KB とし、端数は切り上げる（中身があるのに 0KB と出さない）
+     */
+    public static function fileSize(int $bytes): string
+    {
+        $kilobytes = (int) ceil($bytes / 1024);
+
+        return $kilobytes < 1024 ? "{$kilobytes}KB" : (ceil($kilobytes * 10 / 1024) / 10).'MB';
     }
 
     /**

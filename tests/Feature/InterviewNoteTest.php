@@ -289,10 +289,10 @@ test('[U3-5] 面談メモの画面と操作は、エンジニア（本人も）�
     }
 });
 
-test('[U3-5] 見込みエンジニアの状態・面談・期日・面談メモのルートは、どれも無効の担当者を止める判定（EnsureContactIsActive）の中にあり、無効の担当者をログイン画面へ戻す', function () {
+test('[U3-5] 見込みエンジニアの状態・面談・期日・面談メモ・添えられたファイルのルートは、どれも無効の担当者を止める判定（EnsureContactIsActive）の中にあり、無効の担当者をログイン画面へ戻す', function () {
     $names = [];
     foreach (Route::getRoutes()->getRoutes() as $route) {
-        if (preg_match('#^agent/engineer-leads/\{engineerLead\}/(state|interview|next-action|interview-notes)(/|$)#', $route->uri()) !== 1) {
+        if (preg_match('#^agent/engineer-leads/\{engineerLead\}/(state|interview|next-action|interview-notes|file)(/|$)#', $route->uri()) !== 1) {
             continue;
         }
         $names[] = $route->getName();
@@ -302,7 +302,7 @@ test('[U3-5] 見込みエンジニアの状態・面談・期日・面談メモ�
         actingAs($contact->user()->sole());
         call($route->methods()[0], route((string) $route->getName(), ['engineerLead' => 1, 'interviewNote' => 1]))->assertRedirect('/login');
     }
-    expect($names)->toHaveCount(10);
+    expect($names)->toHaveCount(11);
 });
 
 test('[U3-5] Policy は、読む・書くをエージェントとオーナーに、本文を消すことを書いた人とオーナーに許し、ほかの操作はすべて拒否する', function (UserRole $role, int $record, int $eraseOwn, int $eraseOther) {
