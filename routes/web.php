@@ -15,6 +15,7 @@ use App\Http\Controllers\Agent\EngineerInvitationController;
 use App\Http\Controllers\Agent\EngineerLeadAssigneeController;
 use App\Http\Controllers\Agent\EngineerLeadController;
 use App\Http\Controllers\Agent\EngineerLeadDeletionController;
+use App\Http\Controllers\Agent\EngineerLeadFileController;
 use App\Http\Controllers\Agent\EngineerLeadFirstContactController;
 use App\Http\Controllers\Agent\EngineerLeadInterviewController;
 use App\Http\Controllers\Agent\EngineerLeadInvitationController;
@@ -175,6 +176,8 @@ Route::middleware([
         Route::get('/agent/engineers', [EngineerController::class, 'index'])->name('agent.engineers.index');
         Route::get('/agent/engineers/{engineer}', [EngineerController::class, 'show'])->name('agent.engineers.show');
         Route::get('/agent/engineer-leads/{engineerLead}', [EngineerLeadController::class, 'show'])->name('agent.engineers.leads.show');
+        // 登録フォームで添えられたファイルの取り出し（ExecPlan 031 U1）。見込みの view で判定する。ファイルは1件までなので、番号は受け取らない
+        Route::get('/agent/engineer-leads/{engineerLead}/file', EngineerLeadFileController::class)->name('agent.engineers.leads.file');
         // 見込みエンジニアの担当者と、初回連絡の記録・修正・取り消し（ExecPlan 028 U3）。どれも見込みの update で判定する
         Route::put('/agent/engineer-leads/{engineerLead}/assignee', [EngineerLeadAssigneeController::class, 'update'])->name('agent.engineers.leads.assignee.update');
         Route::get('/agent/engineer-leads/{engineerLead}/first-contact', [EngineerLeadFirstContactController::class, 'edit'])->name('agent.engineers.leads.first-contact.edit');

@@ -49,6 +49,24 @@ final class BrowserUploads
     }
 
     /**
+     * 名前が $name のリンク（上から $index 番目）を開くと、開かずに保存する応答で、中身が $content と同じになる。リンクを押しても、画面は移らない
+     */
+    public static function assertDownload(PendingAwaitablePage $page, string $name, string $content, int $index = 0): void
+    {
+        $quoted = json_encode($name, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        BrowserMemory::forget();
+        $page->assertScript(<<<JS
+            (async () => {
+                const link = [...document.querySelectorAll('main a')].filter((element) => element.textContent.trim() === {$quoted})[{$index}];
+                const response = await fetch(link.href);
+                const bytes = new Uint8Array(await response.arrayBuffer());
+
+                return [response.status, response.headers.get('Content-Disposition').split(';')[0], btoa(String.fromCharCode(...bytes))];
+            })()
+            JS, [200, 'attachment', base64_encode($content)]);
+    }
+
+    /**
      * @param  Closure(Request): Response  $next
      */
     public function handle(Request $request, Closure $next): Response

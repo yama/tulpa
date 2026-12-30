@@ -28,10 +28,7 @@ final readonly class WorkReportFileLimit
      */
     public function __construct(?string $uploadMax = null, ?string $postMax = null)
     {
-        $upload = self::kilobytes($uploadMax ?? (string) ini_get('upload_max_filesize'));
-        $post = self::kilobytes($postMax ?? (string) ini_get('post_max_size'));
-
-        $this->kilobytes = max(0, min(WorkReportFile::MAX_KILOBYTES, $upload ?? PHP_INT_MAX, $post === null ? PHP_INT_MAX : $post - self::FORM_KILOBYTES));
+        $this->kilobytes = UploadLimit::kilobytes(WorkReportFile::MAX_KILOBYTES, self::FORM_KILOBYTES, $uploadMax, $postMax);
     }
 
     /**
@@ -39,16 +36,6 @@ final readonly class WorkReportFileLimit
      */
     public function label(): string
     {
-        return $this->kilobytes >= 1024 ? (intdiv($this->kilobytes * 10, 1024) / 10).'MB' : $this->kilobytes.'KB';
-    }
-
-    /**
-     * PHP の設定の値をキロバイトにする（端数は切り捨て）。0 以下は無制限なので null
-     */
-    private static function kilobytes(string $setting): ?int
-    {
-        $bytes = ini_parse_quantity($setting);
-
-        return $bytes > 0 ? intdiv($bytes, 1024) : null;
+        return UploadLimit::label($this->kilobytes);
     }
 }

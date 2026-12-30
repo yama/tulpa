@@ -26,6 +26,30 @@ final class ZipPartNames
     /** 目次の1件の、名前より前の長さ */
     private const ENTRY_LENGTH = 46;
 
+    /** どの記録も、先頭に置く印の長さ */
+    private const SIGNATURE_LENGTH = 4;
+
+    /** 記録ごとの、読む欄が始まる位置（記録の先頭から数える） */
+    private const END_FIELDS_AT = self::SIGNATURE_LENGTH;
+
+    private const LOCATOR_RECORD_OFFSET_AT = 8;
+
+    private const RECORD_REST_LENGTH_AT = self::SIGNATURE_LENGTH;
+
+    private const RECORD_FIELDS_AT = 16;
+
+    private const ENTRY_FLAGS_AT = 8;
+
+    private const ENTRY_LENGTHS_AT = 28;
+
+    /** ZIP64 の記録のうち、記録に書かれた「残りの長さ」に数えない、先頭の印とその欄の長さ */
+    private const RECORD_UNCOUNTED_LENGTH = 12;
+
+    /** 終わりの記録の2バイトと4バイトの欄の上限の値。ZIP64 の記録を見よ、の印になる */
+    private const USE_LARGE_SHORT = 0xFFFF;
+
+    private const USE_LARGE_LONG = 0xFFFFFFFF;
+
     /** 部品の印のうち、部品の暗号化（0ビット目）と、目次の暗号化（13ビット目。名前が隠れる） */
     private const ENCRYPTED = 0x2001;
 
@@ -65,7 +89,7 @@ final class ZipPartNames
             return null;
         }
 
-        $end = self::fields('vdisk/vfirstDisk/vcountHere/vcount/Vsize/Voffset/vcomment', $tail, $position + 4);
+        $end = self::fields('vdisk/vfirstDisk/vcountHere/vcount/Vsize/Voffset/vcomment', $tail, $position + self::END_FIELDS_AT);
         $endsAt = $size - strlen($tail) + $position;
 
         if ($position + self::END_LENGTH + $end['comment'] !== strlen($tail)) {
@@ -76,17 +100,21 @@ final class ZipPartNames
 
         if (str_starts_with($locator, "PK\x06\x07")) {
             $endsAt -= self::LOCATOR_LENGTH;
-            $recordAt = self::fields('Pat', $locator, 8)['at'];
+            $recordAt = self::fields('Pat', $locator, self::LOCATOR_RECORD_OFFSET_AT)['at'];
             $record = $recordAt < 0 || $recordAt > $endsAt - self::RECORD_LENGTH ? '' : self::bytes($handle, $recordAt, self::RECORD_LENGTH);
 
-            if (! str_starts_with($record, "PK\x06\x06") || self::fields('Plength', $record, 4)['length'] !== $endsAt - $recordAt - 12) {
+            if (! str_starts_with($record, "PK\x06\x06") || self::fields('Plength', $record, self::RECORD_REST_LENGTH_AT)['length'] !== $endsAt - $recordAt - self::RECORD_UNCOUNTED_LENGTH) {
                 return null;
             }
 
-            $large = self::fields('Vdisk/VfirstDisk/PcountHere/Pcount/Psize/Poffset', $record, 16);
+            $large = self::fields('Vdisk/VfirstDisk/PcountHere/Pcount/Psize/Poffset', $record, self::RECORD_FIELDS_AT);
 
             // 2つの記録が食い違うと、読むソフトによって違う目次になる。小さいほうの記録は、値を書くか、上限の値（ZIP64 を見よ、の印）にする
-            foreach (['disk' => 0xFFFF, 'firstDisk' => 0xFFFF, 'countHere' => 0xFFFF, 'count' => 0xFFFF, 'size' => 0xFFFFFFFF, 'offset' => 0xFFFFFFFF] as $field => $useLarge) {
+            $useLargeValues = [
+                'disk' => self::USE_LARGE_SHORT, 'firstDisk' => self::USE_LARGE_SHORT, 'countHere' => self::USE_LARGE_SHORT, 'count' => self::USE_LARGE_SHORT,
+                'size' => self::USE_LARGE_LONG, 'offset' => self::USE_LARGE_LONG,
+            ];
+            foreach ($useLargeValues as $field => $useLarge) {
                 if ($end[$field] !== $useLarge && $end[$field] !== $large[$field]) {
                     return null;
                 }
@@ -112,12 +140,12 @@ final class ZipPartNames
         $position = 0;
 
         while ($position < strlen($directory)) {
-            if (strlen($directory) - $position < self::ENTRY_LENGTH || substr($directory, $position, 4) !== "PK\x01\x02") {
+            if (strlen($directory) - $position < self::ENTRY_LENGTH || substr($directory, $position, self::SIGNATURE_LENGTH) !== "PK\x01\x02") {
                 return null;
             }
 
-            $flags = self::fields('vflags', $directory, $position + 8)['flags'];
-            $lengths = self::fields('vname/vextra/vcomment', $directory, $position + 28);
+            $flags = self::fields('vflags', $directory, $position + self::ENTRY_FLAGS_AT)['flags'];
+            $lengths = self::fields('vname/vextra/vcomment', $directory, $position + self::ENTRY_LENGTHS_AT);
             $next = $position + self::ENTRY_LENGTH + $lengths['name'] + $lengths['extra'] + $lengths['comment'];
 
             if (($flags & self::ENCRYPTED) !== 0 || $next > strlen($directory)) {

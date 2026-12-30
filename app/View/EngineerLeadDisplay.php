@@ -25,6 +25,9 @@ final class EngineerLeadDisplay
     /** 次のアクション期日の、詳細と一覧の見出し */
     public const NEXT_ACTION = '次のアクション期日';
 
+    /** 登録フォームで添えられたファイルの、詳細の項目の名前 */
+    public const FILE = 'スキルシートか職務経歴書';
+
     /** 状態が空のときの表記 */
     public const UNDECIDED = '未判断';
 
@@ -53,6 +56,16 @@ final class EngineerLeadDisplay
     public static function yearsOfExperience(?int $years): string
     {
         return $years === null ? '未登録' : "{$years}年";
+    }
+
+    /**
+     * ファイルの大きさの表記（例: 300KB、4.8MB）。1024 バイトを1KB とし、端数は切り上げる（中身があるのに 0KB と出さない）
+     */
+    public static function fileSize(int $bytes): string
+    {
+        $kilobytes = (int) ceil($bytes / 1024);
+
+        return $kilobytes < 1024 ? "{$kilobytes}KB" : (ceil($kilobytes * 10 / 1024) / 10).'MB';
     }
 
     /**

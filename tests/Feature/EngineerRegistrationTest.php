@@ -81,7 +81,8 @@ function registrationXPath(string $html): DOMXPath
 }
 
 /**
- * フォームの欄の値（印の欄は、付いていれば 1、付いていなければ空。_token を除く）
+ * フォームの欄の値（印の欄は、付いていれば 1、付いていなければ空。_token を除く）。
+ * ファイルの欄は、ブラウザが値を戻さないので除く（欄の数と名前は EngineerRegistrationFormFileTest が見る）
  *
  * @return array<string, string>
  */
@@ -89,7 +90,7 @@ function registrationFields(string $html): array
 {
     $fields = [];
     foreach (registrationXPath($html)->query('//form//*[self::input or self::textarea]') ?: [] as $field) {
-        if (! $field instanceof DOMElement || $field->getAttribute('name') === '_token') {
+        if (! $field instanceof DOMElement || $field->getAttribute('name') === '_token' || $field->getAttribute('type') === 'file') {
             continue;
         }
         $fields[$field->getAttribute('name')] = match (true) {

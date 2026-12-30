@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Agent;
 
+use App\Actions\EngineerLeadFileLimit;
+use App\Actions\RegisterEngineerLead;
 use App\Enums\InvitationType;
 use App\Http\Controllers\Controller;
 use App\Models\Engineer;
@@ -23,7 +25,7 @@ use Illuminate\View\View;
  */
 final class EngineerController extends Controller
 {
-    public function index(EngineerRegistrationSettings $registrationSettings, EngineerLeadDuplicates $duplicates, LinkIssuance $links): View
+    public function index(EngineerRegistrationSettings $registrationSettings, EngineerLeadDuplicates $duplicates, LinkIssuance $links, EngineerLeadFileLimit $fileLimit): View
     {
         Gate::authorize('viewAny', Engineer::class);
         Gate::authorize('viewAny', EngineerLead::class);
@@ -49,6 +51,9 @@ final class EngineerController extends Controller
                 ->get(['id', 'name', 'email', 'created_at', 'status', 'next_action_on']),
             'duplicateLeadIds' => $duplicates->unregisteredLeadIds(),
             'registrationSettings' => $registrationSettings,
+            // 登録フォームで、添えるファイルを受け取れるか（ExecPlan 031 U4）。閉じていれば画面に出さないので、合計を数えない
+            'canReceiveFile' => $fileLimit->kilobytes > 0,
+            'isRegistrationFileFull' => $registrationSettings->isOpen() && RegisterEngineerLead::hasReachedFileTotalLimit(),
         ]);
     }
 

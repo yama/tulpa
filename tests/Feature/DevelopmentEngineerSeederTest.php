@@ -2,6 +2,7 @@
 
 use App\Models\Engineer;
 use App\Models\EngineerLead;
+use App\Models\EngineerLeadFile;
 use App\Models\SkillSheet;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -9,10 +10,13 @@ use Database\Seeders\DevelopmentEngineerSeeder;
 use Database\Seeders\DevelopmentUserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Storage;
 
 // 開発・テスト用のエンジニア・スキルシート・見込みエンジニア（ExecPlan 009 U2）
 
 uses(RefreshDatabase::class);
+
+beforeEach(fn () => Storage::fake(EngineerLeadFile::DISK));
 
 /**
  * @return array<string, int> テーブルごとの件数
@@ -24,6 +28,7 @@ function developmentDataCounts(): array
         'engineer_leads' => EngineerLead::query()->count(),
         'engineers' => Engineer::query()->count(),
         'skill_sheets' => SkillSheet::query()->count(),
+        'engineer_lead_files' => EngineerLeadFile::query()->count(),
     ];
 }
 
@@ -39,6 +44,7 @@ test('DatabaseSeeder を2回実行しても件数が変わらず、開発用の�
             'engineer_leads' => 1 + count(DevelopmentEngineerSeeder::UNREGISTERED_LEADS),
             'engineers' => 1,
             'skill_sheets' => 1,
+            'engineer_lead_files' => 1,
         ]);
 
     $engineer = User::query()->where('email', 'engineer@tulpa.test')->sole()->engineer;
@@ -46,6 +52,18 @@ test('DatabaseSeeder を2回実行しても件数が変わらず、開発用の�
         ->and($engineer?->engineerLead?->email)->toBe('engineer@tulpa.test')
         ->and(EngineerLead::query()->doesntHave('engineer')->pluck('email')->all())
         ->toEqualCanonicalizing(['lead-sato@tulpa.test', 'lead-suzuki@tulpa.test']);
+});
+
+test('[031 U1] 見込みの1人にファイルが付き、2回実行してもファイルは1つで、PDF と見分けられ、保存した大きさと合う', function () {
+    foreach ([1, 2] as $time) {
+        Artisan::call('db:seed', ['--class' => DatabaseSeeder::class, '--no-interaction' => true]);
+    }
+    $file = EngineerLead::query()->where('email', 'lead-sato@tulpa.test')->sole()->file()->sole();
+    $disk = Storage::disk(EngineerLeadFile::DISK);
+
+    expect($disk->allFiles())->toBe([$file->path])
+        ->and($disk->size($file->path))->toBe($file->size)
+        ->and($disk->mimeType($file->path))->toBe($file->type->mimeType());
 });
 
 test('環境が local・testing 以外なら、直に実行しても例外になり、どのテーブルにも行が増えない', function (string $environment) {
