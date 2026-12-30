@@ -19,6 +19,7 @@ use Tests\Support\NarrowSelect;
 use Tests\Support\RegistrationForm;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\call;
 use function Pest\Laravel\delete;
 use function Pest\Laravel\get;
 use function Pest\Laravel\put;
@@ -194,12 +195,33 @@ test('[U3-3] 確認待ちの稼働報告か、初回連絡が未実施の登録�
     '登録者だけ' => [fn () => EngineerLead::factory()->createOne(), '初回連絡が未実施の登録者'],
 ]);
 
-test('[U3-3] 招待中で初回連絡が未実施の人は、正式登録の前なのでダッシュボードに出る', function () {
-    $lead = EngineerLead::factory()->createOne(['name' => '招待中の人']);
-    Invitation::factory()->createOne(['engineer_lead_id' => $lead->id]);
+test('[U3-3] 招待中の人は、一覧にも人数にも出ない。招待が期限切れか取り消しになると、初回連絡が未実施ならまた出る', function () {
+    EngineerLead::factory()->createOne(['name' => '招待していない人', 'created_at' => '2027-01-01']);
+    $invited = [];
+    foreach (['招待した人', '招待して連絡した人'] as $name) {
+        $lead = EngineerLead::factory()->createOne(['name' => $name, 'created_at' => '2027-01-02']);
+        $invited[] = Invitation::factory()->createOne(['engineer_lead_id' => $lead->id, 'expires_at' => '2027-01-12 16:00:30']);
+    }
+    EngineerLead::query()->where('name', '招待して連絡した人')->sole()->forceFill(['first_contacted_at' => now(), 'first_contact_method' => 'phone'])->save();
     actingAs(leadContactUser(UserRole::Agent));
+    $section = '//section[h2="初回連絡が未実施の登録者"]';
+    $names = fn (): array => leadContactTexts('/agent', "{$section}/p | {$section}//tr/td[1]");
+    $without = ['全部で1人です。エンジニアの一覧を見る', '招待していない人'];
+    $with = ['全部で2人です。エンジニアの一覧を見る', '招待していない人', '招待した人'];
 
-    expect(leadContactDashboard()[0])->toBe('招待中の人');
+    // 期限の時刻ちょうどから期限切れ（Invitation::isExpired() と同じ境目）
+    travelTo(CarbonImmutable::parse('2027-01-12 16:00:29'));
+    expect($names())->toBe($without)->and($invited[0]->isExpired())->toBeFalse();
+    travelTo(CarbonImmutable::parse('2027-01-12 16:00:30'));
+    expect($names())->toBe($with)->and($invited[0]->isExpired())->toBeTrue();
+
+    // 再発行で招待中に戻ると消え、取り消すとまた出る
+    $invited[0]->forceFill(['expires_at' => '2027-01-19 16:00:30'])->save();
+    expect($names())->toBe($without);
+    foreach ($invited as $invitation) {
+        $invitation->delete();
+    }
+    expect($names())->toBe($with);
 });
 
 test('[U3-3] ダッシュボードは、登録者が増えても問い合わせの数が変わらず、全列で読まない', function () {
@@ -212,6 +234,9 @@ test('[U3-3] ダッシュボードは、登録者が増えても問い合わせ�
     });
     foreach ([1, 24] as $added) {
         EngineerLead::factory()->count($added)->create(['assigned_agent_id' => fn () => leadContactUser(UserRole::Agent)->id]);
+        foreach (EngineerLead::factory()->count($added)->create() as $invited) {
+            Invitation::factory()->createOne(['engineer_lead_id' => $invited->id]);
+        }
         actingAs(User::query()->findOrFail($agent->id));
         $count = 0;
         NarrowSelect::assertNarrow(fn () => get('/agent')->assertOk(), ['users', 'engineer_leads']);
@@ -376,6 +401,55 @@ test('[U3-7] 入力の誤りで開き直しても、間に入ったほかの人�
     expect(leadContactTexts($url, '//input[@name="opened_contact"]/@value'))->toBe(['none', 'none']);
 });
 
+test('入力の誤りで戻る前に、別の見込みの画面を開いても、前の人の入力と誤りは出ず、その人の今の値で開く', function () {
+    $failed = EngineerLead::factory()->createOne();
+    $opened = EngineerLead::factory()->createOne(['first_contacted_at' => '2027-01-04 09:00:00', 'first_contact_method' => 'phone']);
+    actingAs(leadContactUser(UserRole::Agent));
+
+    put(route('agent.engineers.leads.first-contact.update', $failed), [...LEAD_CONTACT_INPUT, 'contacted_at' => '2027-01-05T16:01'])->assertRedirect(route('agent.engineers.leads.first-contact.edit', $failed));
+    expect(leadContactTexts(route('agent.engineers.leads.first-contact.edit', $opened), '//input[@name="contacted_at" or @name="opened_contact"]/@value | //main//option[@selected]/@value | //main//*[@role="alert"]'))
+        ->toBe([SaveFirstContact::openedKey($opened), '2027-01-04T09:00', 'phone', SaveFirstContact::openedKey($opened)]);
+});
+
+test('入力の誤りで戻る前に、別の見込みか同じ見込みの詳細を開いても、担当者の欄は今の担当者のまま', function (string $failedRoute, string $returnRoute, array $input, bool $isSameLead) {
+    /** @var array<string, string> $input */
+    $agent = leadContactUser(UserRole::Agent);
+    $opened = EngineerLead::factory()->createOne(['assigned_agent_id' => $agent->id]);
+    $failed = $isSameLead ? $opened : EngineerLead::factory()->createOne();
+    actingAs($agent);
+
+    put(route($failedRoute, $failed), $input)->assertRedirect(route($returnRoute, $failed));
+    expect(leadContactTexts(route('agent.engineers.leads.show', $opened), '//option[@selected]/@value | //main//*[@role="alert"]'))->toBe([(string) $agent->id]);
+})->with([
+    '別の見込みの担当者' => ['agent.engineers.leads.assignee.update', 'agent.engineers.leads.show', ['assigned_agent_id' => '999999'], false],
+    '別の見込みの初回連絡' => ['agent.engineers.leads.first-contact.update', 'agent.engineers.leads.first-contact.edit', ['method' => 'fax'], false],
+    '同じ見込みの初回連絡' => ['agent.engineers.leads.first-contact.update', 'agent.engineers.leads.first-contact.edit', ['method' => 'fax'], true],
+]);
+
+test('状態・面談・期日・面談メモの入力の誤りで戻る前に、別のタブで詳細を開いても、担当者の欄は「未定」にならず、今の担当者のまま', function (string $method, string $route, array $input, bool $isSameLead) {
+    /** @var array<string, string> $input */
+    $agent = leadContactUser(UserRole::Agent);
+    $opened = EngineerLead::factory()->createOne(['assigned_agent_id' => $agent->id]);
+    $failed = $isSameLead ? $opened : EngineerLead::factory()->createOne();
+    actingAs($agent);
+
+    call($method, route("agent.engineers.leads.{$route}", $failed), $input)->assertRedirect()->assertSessionHas('_old_input');
+    expect(leadContactTexts(route('agent.engineers.leads.show', $opened), '//option[@selected]/@value | //main//*[@role="alert"]'))->toBe([(string) $agent->id]);
+})->with([
+    '状態' => ['PUT', 'state.update', ['status' => 'x']],
+    '面談' => ['PUT', 'interview.update', ['interview_candidates' => '1/12 午後', 'interview_scheduled_at' => 'x']],
+    '期日' => ['PUT', 'next-action.update', ['next_action_on' => 'x']],
+    '面談メモ' => ['POST', 'interview-notes.store', ['content' => str_repeat('長', 5001)]],
+])->with(['同じ見込みの詳細' => true, '別の見込みの詳細' => false]);
+
+test('担当者の誤りで戻った詳細には、理由が出る', function () {
+    $lead = EngineerLead::factory()->createOne();
+    actingAs(leadContactUser(UserRole::Agent));
+
+    put(route('agent.engineers.leads.assignee.update', $lead), ['assigned_agent_id' => '999999'])->assertRedirect(route('agent.engineers.leads.show', $lead));
+    expect(leadContactTexts(route('agent.engineers.leads.show', $lead), '//*[@role="alert"]'))->toBe(['担当者は、エージェントかオーナーから選んでください。']);
+});
+
 test('[U3-7] 操作は、渡された見込みでなくロックして読み直した今の行と比べる', function () {
     $stale = EngineerLead::factory()->createOne(['first_contacted_at' => null, 'first_contact_method' => null]);
     EngineerLead::query()->findOrFail($stale->id)->forceFill(['first_contacted_at' => '2027-01-04 09:00:00', 'first_contact_method' => 'phone'])->save();
@@ -414,13 +488,13 @@ test('[U3-8] 連絡の手段は、決めた4つの値と空のほかを DB が�
         ->toThrow(QueryException::class, 'engineer_leads_first_contact_method_check');
 })->with(['fax', 'Email', 'email ', '']);
 
-test('詳細は、担当者・初回連絡・正式登録・登録内容・削除の順に、見出しで分けて出す', function () {
+test('詳細は、担当者・初回連絡・状態・初回面談・次のアクション期日・面談メモ・正式登録・登録内容・削除の順に、見出しで分けて出す', function () {
     $lead = EngineerLead::factory()->createOne();
     Invitation::factory()->createOne(['engineer_lead_id' => $lead->id]);
     actingAs(leadContactUser(UserRole::Agent));
     $url = route('agent.engineers.leads.show', $lead);
 
-    expect(leadContactTexts($url, '//h2'))->toBe(['担当者', '初回連絡', '正式登録', '登録内容', '登録の削除'])
+    expect(leadContactTexts($url, '//h2'))->toBe(['担当者', '初回連絡', '状態', '初回面談', '次のアクション期日', '面談メモ', '正式登録', '登録内容', '登録の削除'])
         ->and(leadContactTexts($url, '//section[h2="正式登録"]/p')[0])->toStartWith('招待中です。');
 });
 

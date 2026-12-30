@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\EngineerLead;
 use App\Models\Invitation;
 use App\Models\User;
+use App\View\ReturnsToOwnScreen;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
@@ -15,6 +16,8 @@ use Illuminate\Support\Facades\Gate;
  */
 final class InviteEngineerRequest extends FormRequest
 {
+    use ReturnsToOwnScreen;
+
     public function authorize(): Response
     {
         return Gate::inspect('create', Invitation::class);
@@ -40,7 +43,7 @@ final class InviteEngineerRequest extends FormRequest
     }
 
     /**
-     * 検査に通らないときは、送った画面へ戻す（直前の URL に左右されない）
+     * 検査に通らないときは、送った画面へ戻す（直前の URL に左右されない）。操作が断ったときにコントローラーが戻す先も、同じ画面にする
      */
     protected function getRedirectUrl(): string
     {

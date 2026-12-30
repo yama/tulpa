@@ -536,7 +536,7 @@ test('[U4-7] 月の全部が期間の外かは、契約の開始の側でも見�
         ->and(refileHome($c))->toHaveCount($outside ? 0 : 1);
 })->with([['2027-01-31', false], ['2027-02-01', true]]);
 
-test('[U4-8] 稼働記録の和の報告とファイルの報告で、期間に合わないときのクライアント担当者の画面と拒否の文は、案件名と提出日時のほかは同じになる', function () {
+test('[U4-8] 稼働記録の和の報告とファイルの報告で、期間に合わないときのクライアント担当者の画面と拒否の文は、案件名・提出日時・ファイルの項目（ExecPlan 025 U1）のほかは同じになる', function () {
     [$a, $c] = refileWorld();
     refileRecord($a, '2027-02-09', '09:00:00', '10:00:00');
     refileSendRecords($a, '2027-02');
@@ -554,11 +554,13 @@ test('[U4-8] 稼働記録の和の報告とファイルの報告で、期間に�
         expect(refileTexts($html, '//button'))->toBe(['差し戻す'])
             ->and(refileErrors($after))->toBe([ConfirmWorkReport::OUT_OF_PERIOD]);
         foreach ([$html, $after] as $page) {
-            foreach (['名前の目印', 'ファイル', '.pdf', '稼働記録の合計', '2月9日'] as $hidden) {
+            foreach (['稼働記録の合計', '2月9日', ...($contract === $a ? ['名前の目印', 'ファイル', '.pdf'] : [])] as $hidden) {
                 expect($page)->not->toContain($hidden);
             }
+            expect(refileTexts($page, '//a[contains(@href, "/file")]'))->toBe($contract === $a ? [] : ['名前の目印.pdf']);
         }
-        $text = fn (string $page): string => str_replace(['案件A', '案件C'], '案件', implode(' ', refileTexts($page, '')));
+        // ファイルの項目だけを除く
+        $text = fn (string $page): string => str_replace(['案件A', '案件C', '現場指定のファイル '.(refileItem($page, '現場指定のファイル') ?? '').' '], ['案件', '案件', ''], implode(' ', refileTexts($page, '')));
         $pages[] = $text($html);
         $rejected[] = $text($after);
     }

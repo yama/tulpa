@@ -3,6 +3,7 @@
 use App\Enums\UserRole;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
+use App\Models\InterviewNote;
 use App\Models\Invitation;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -98,9 +99,9 @@ test('[U4-1] 同じメールアドレスの2件が重複の候補と出て、片
     leadDeletionLogin($role);
 
     expect(leadDeletionList())->toBe(['山田 花子 重複の候補あり', '山田 はなこ 重複の候補あり', '別の人'])
-        ->and(leadDuplicates($first))->toBe(['山田 はなこ', '2027-01-06 11:00'])
+        ->and(leadDuplicates($first))->toBe(['山田 はなこ', '2027-01-06 11:00', '未判断'])
         ->and(leadDeletionTexts(route('agent.engineers.leads.show', $first), '//section[h2="重複の候補"]//a/@href'))->toBe([route('agent.engineers.leads.show', $second)])
-        ->and(leadDuplicates($second))->toBe(['山田 花子', '2027-01-05 10:00']);
+        ->and(leadDuplicates($second))->toBe(['山田 花子', '2027-01-05 10:00', '未判断']);
 
     $deletion = route('agent.engineers.leads.deletion.show', $second);
     expect(leadDeletionTexts(route('agent.engineers.leads.show', $second), '//section[h2="登録の削除"]//a/@href'))->toBe([$deletion])
@@ -155,8 +156,8 @@ test('[U4-2] その見込みから正式登録された本人は候補にしな�
     expect(leadDeletionTexts(route('agent.engineers.leads.show', $lead), '//h2'))->not->toContain('重複の候補');
 
     $again = EngineerLead::factory()->createOne(['name' => 'もう一度', 'email' => 'hanako@example.com', 'created_at' => '2027-01-06 10:00:00']);
-    expect(leadDuplicates($lead))->toBe(['もう一度', '2027-01-06 10:00'])
-        ->and(leadDuplicates($again))->toBe(['登録済みの見込み', '2027-01-05 10:00', '正式登録済みのエンジニアと同じメールアドレスです。そのエンジニアの詳細を見る']);
+    expect(leadDuplicates($lead))->toBe(['もう一度', '2027-01-06 10:00', '未判断'])
+        ->and(leadDuplicates($again))->toBe(['登録済みの見込み', '2027-01-05 10:00', '未判断', '正式登録済みのエンジニアと同じメールアドレスです。そのエンジニアの詳細を見る']);
 });
 
 test('[U4-2] 一覧と詳細は、見込みが増えても問い合わせの数が変わらず、全列で読まない', function (bool $isList) {
@@ -266,15 +267,20 @@ test('[U4-4] 消せると確かめた後に、正式登録か招待が割り込�
     '招待' => ['invitations', fn (EngineerLead $lead) => Invitation::factory()->createOne(['engineer_lead_id' => $lead->id]), LEAD_INVITED_REASON],
 ]);
 
-test('[U4-4] 消すのは見込みの1行だけで、ほかの表の行は減らない', function () {
+test('[U4-4][029 U3-10] 消すのは見込みの1行と、その見込みの面談メモだけで、ほかの表の行と、ほかの見込みの面談メモは減らない', function () {
     $agent = leadDeletionLogin();
     Engineer::factory()->for(EngineerLead::factory())->create();
     Invitation::factory()->createOne(['engineer_lead_id' => EngineerLead::factory()->createOne()->id]);
     $lead = EngineerLead::factory()->createOne(['assigned_agent_id' => $agent->id]);
+    // 1件は本文を消してある。どちらも、消す人とは別の人が書いた
+    InterviewNote::factory()->for($lead)->createOne();
+    InterviewNote::factory()->for($lead)->erased()->createOne();
+    $kept = InterviewNote::factory()->createOne();
     $before = leadDeletionCounts();
 
     delete(route('agent.engineers.leads.deletion.destroy', $lead))->assertSessionHasNoErrors();
-    expect(leadDeletionCounts())->toBe([...$before, 'engineer_leads' => 2]);
+    expect(leadDeletionCounts())->toBe([...$before, 'engineer_leads' => 3, 'interview_notes' => 1])
+        ->and(InterviewNote::query()->sole()->id)->toBe($kept->id);
 });
 
 test('[U4-6] 消した見込みの詳細・割り当て・初回連絡の記録と取り消し・招待・2回目の削除は 404 になる', function () {

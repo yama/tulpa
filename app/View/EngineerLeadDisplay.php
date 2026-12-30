@@ -2,7 +2,10 @@
 
 namespace App\View;
 
+use App\Actions\SaveEngineerLeadStatus;
+use App\Enums\EngineerLeadStatus;
 use App\Enums\FirstContactMethod;
+use App\Models\EngineerLead;
 use Carbon\CarbonInterface;
 
 /**
@@ -16,6 +19,18 @@ final class EngineerLeadDisplay
     /** 担当者がいないときの表記 */
     public const UNASSIGNED = '未定';
 
+    /** 面談の候補日時と確定日時の、詳細の見出し */
+    public const INTERVIEW = '初回面談';
+
+    /** 次のアクション期日の、詳細と一覧の見出し */
+    public const NEXT_ACTION = '次のアクション期日';
+
+    /** 状態が空のときの表記 */
+    public const UNDECIDED = '未判断';
+
+    /** 状態の入力欄の名前。列の名前をビューに直に書かないため、ここに置く（理由は ProjectDisplay） */
+    public const STATE_FIELD = 'status';
+
     /**
      * 日時の表記（例: 2027-01-05 10:00）
      */
@@ -25,11 +40,50 @@ final class EngineerLeadDisplay
     }
 
     /**
+     * 日付の表記（例: 2027-01-08）。過ぎていても、同じ形で日付だけを出す
+     */
+    public static function date(?CarbonInterface $date): string
+    {
+        return $date?->format('Y-m-d') ?? self::NOT_RECORDED;
+    }
+
+    /**
      * 経験年数の表記（例: 8年）。0年は「未登録」と分ける
      */
     public static function yearsOfExperience(?int $years): string
     {
         return $years === null ? '未登録' : "{$years}年";
+    }
+
+    /**
+     * 状態の表記
+     */
+    public static function stateLabel(EngineerLead $lead): string
+    {
+        return $lead->status?->label() ?? self::UNDECIDED;
+    }
+
+    /**
+     * 状態の入力欄の今の値
+     */
+    public static function stateValue(EngineerLead $lead): string
+    {
+        return SaveEngineerLeadStatus::key($lead->status);
+    }
+
+    /**
+     * 状態の選択肢（SaveEngineerLeadStatus::key() => 表記）。未判断も選べる
+     *
+     * @return array<string, string>
+     */
+    public static function stateOptions(): array
+    {
+        $options = [SaveEngineerLeadStatus::UNDECIDED => self::UNDECIDED];
+        foreach (EngineerLeadStatus::cases() as $case) {
+            $options[$case->value] = $case->label();
+        }
+
+        return $options;
     }
 
     /**

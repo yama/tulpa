@@ -16,7 +16,12 @@ use App\Http\Controllers\Agent\EngineerLeadAssigneeController;
 use App\Http\Controllers\Agent\EngineerLeadController;
 use App\Http\Controllers\Agent\EngineerLeadDeletionController;
 use App\Http\Controllers\Agent\EngineerLeadFirstContactController;
+use App\Http\Controllers\Agent\EngineerLeadInterviewController;
 use App\Http\Controllers\Agent\EngineerLeadInvitationController;
+use App\Http\Controllers\Agent\EngineerLeadNextActionController;
+use App\Http\Controllers\Agent\EngineerLeadStatusController;
+use App\Http\Controllers\Agent\InterviewNoteController;
+use App\Http\Controllers\Agent\InterviewNoteErasureController;
 use App\Http\Controllers\Agent\InvitationReissueController;
 use App\Http\Controllers\Agent\ProjectController;
 use App\Http\Controllers\Agent\WorkReportConfirmController as AgentWorkReportConfirmController;
@@ -27,6 +32,7 @@ use App\Http\Controllers\Auth\InvitationController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Client\WorkReportConfirmController;
 use App\Http\Controllers\Client\WorkReportController as ClientWorkReportController;
+use App\Http\Controllers\Client\WorkReportDownloadController as ClientWorkReportDownloadController;
 use App\Http\Controllers\Client\WorkReportReturnController;
 use App\Http\Controllers\Engineer\AnnualCalendarController;
 use App\Http\Controllers\Engineer\ContractController as EngineerContractController;
@@ -163,6 +169,19 @@ Route::middleware([
         Route::get('/agent/engineer-leads/{engineerLead}/first-contact', [EngineerLeadFirstContactController::class, 'edit'])->name('agent.engineers.leads.first-contact.edit');
         Route::put('/agent/engineer-leads/{engineerLead}/first-contact', [EngineerLeadFirstContactController::class, 'update'])->name('agent.engineers.leads.first-contact.update');
         Route::delete('/agent/engineer-leads/{engineerLead}/first-contact', [EngineerLeadFirstContactController::class, 'destroy'])->name('agent.engineers.leads.first-contact.destroy');
+        // 見込みエンジニアの状態（ExecPlan 029 U1）。どちらも見込みの update で判定する
+        Route::get('/agent/engineer-leads/{engineerLead}/state', [EngineerLeadStatusController::class, 'edit'])->name('agent.engineers.leads.state.edit');
+        Route::put('/agent/engineer-leads/{engineerLead}/state', [EngineerLeadStatusController::class, 'update'])->name('agent.engineers.leads.state.update');
+        // 初回面談の候補日時・確定日時と、次のアクション期日（ExecPlan 029 U2）。どれも見込みの update で判定する
+        Route::get('/agent/engineer-leads/{engineerLead}/interview', [EngineerLeadInterviewController::class, 'edit'])->name('agent.engineers.leads.interview.edit');
+        Route::put('/agent/engineer-leads/{engineerLead}/interview', [EngineerLeadInterviewController::class, 'update'])->name('agent.engineers.leads.interview.update');
+        Route::get('/agent/engineer-leads/{engineerLead}/next-action', [EngineerLeadNextActionController::class, 'edit'])->name('agent.engineers.leads.next-action.edit');
+        Route::put('/agent/engineer-leads/{engineerLead}/next-action', [EngineerLeadNextActionController::class, 'update'])->name('agent.engineers.leads.next-action.update');
+        // 面談メモを書くことと、本文を消すこと（ExecPlan 029 U3）。読むのは詳細で、直すルートは作らない。ほかの見込みの面談メモは 404（scopeBindings）
+        Route::get('/agent/engineer-leads/{engineerLead}/interview-notes/create', [InterviewNoteController::class, 'create'])->name('agent.engineers.leads.interview-notes.create');
+        Route::post('/agent/engineer-leads/{engineerLead}/interview-notes', [InterviewNoteController::class, 'store'])->name('agent.engineers.leads.interview-notes.store');
+        Route::get('/agent/engineer-leads/{engineerLead}/interview-notes/{interviewNote}/erasure', [InterviewNoteErasureController::class, 'show'])->scopeBindings()->name('agent.engineers.leads.interview-notes.erasure.show');
+        Route::delete('/agent/engineer-leads/{engineerLead}/interview-notes/{interviewNote}/erasure', [InterviewNoteErasureController::class, 'destroy'])->scopeBindings()->name('agent.engineers.leads.interview-notes.erasure.destroy');
         // 見込みエンジニアの削除（ExecPlan 028 U4）。確認の画面を挟む。どちらも見込みの delete で判定する
         Route::get('/agent/engineer-leads/{engineerLead}/deletion', [EngineerLeadDeletionController::class, 'show'])->name('agent.engineers.leads.deletion.show');
         Route::delete('/agent/engineer-leads/{engineerLead}/deletion', [EngineerLeadDeletionController::class, 'destroy'])->name('agent.engineers.leads.deletion.destroy');
@@ -224,6 +243,8 @@ Route::middleware([
         // 自社の案件の稼働報告の一覧・詳細と、確認・差戻し（ExecPlan 017 U1）。他社の報告は 404（WorkReportPolicy）
         Route::get('/client', [ClientWorkReportController::class, 'index'])->name('client.dashboard');
         Route::get('/client/work-reports/{workReport}', [ClientWorkReportController::class, 'show'])->whereNumber('workReport')->name('client.work-reports.show');
+        // 今の提出の現場指定のファイルの取り出し（ExecPlan 025 U1）。提出済みか確認済みの間だけ。どのファイルかは受け取らない
+        Route::get('/client/work-reports/{workReport}/file', ClientWorkReportDownloadController::class)->whereNumber('workReport')->name('client.work-reports.file');
         Route::post('/client/work-reports/{workReport}/confirm', WorkReportConfirmController::class)->whereNumber('workReport')->name('client.work-reports.confirm');
         Route::post('/client/work-reports/{workReport}/return', WorkReportReturnController::class)->whereNumber('workReport')->name('client.work-reports.return');
     });

@@ -5,22 +5,27 @@ namespace App\Http\Controllers\Agent;
 use App\Actions\DeleteEngineerLead;
 use App\Http\Controllers\Controller;
 use App\Models\EngineerLead;
+use App\Models\InterviewNote;
 use App\Models\User;
 use App\Services\EngineerLeadDuplicates;
+use App\View\OldInputScreen;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 /**
  * 見込みエンジニアの詳細（ExecPlan 011 U7。requirements.md「5.3.3」）。一覧はエンジニアの一覧の画面に並べる。
  * ルートのロールの制限（オーナーとエージェント）に加えて、Policy を通す。招待への入口か、今の状態（招待中・正式登録済み）と（ExecPlan 023 U3）、
- * 担当者の選択肢・初回連絡の今の記録も出す（ExecPlan 028 U3）、重複の候補・消す操作か消せない理由も出す（同 U4）。登録内容の編集は作らない（access-control-and-roles.md「6.10」）
+ * 担当者の選択肢・初回連絡の今の記録も出す（ExecPlan 028 U3）、重複の候補・消す操作か消せない理由も出す（同 U4）。面談メモも並べる（ExecPlan 029 U3）。登録内容の編集は作らない（access-control-and-roles.md「6.10」）
  */
 final class EngineerLeadController extends Controller
 {
-    public function show(EngineerLead $engineerLead, EngineerLeadDuplicates $duplicates): View
+    public function show(Request $request, EngineerLead $engineerLead, EngineerLeadDuplicates $duplicates): View
     {
         Gate::authorize('view', $engineerLead);
+        Gate::authorize('viewAny', InterviewNote::class);
+        OldInputScreen::keepOnlyFor($request, route('agent.engineers.leads.show', $engineerLead));
 
         return view('agent.engineers.leads.show', [
             'lead' => $engineerLead,
@@ -32,6 +37,7 @@ final class EngineerLeadController extends Controller
             'duplicateAccount' => $duplicates->account($engineerLead),
             'undeletableReason' => DeleteEngineerLead::blockedReason($engineerLead),
             'engineer' => $engineerLead->engineer()->first(['id', 'engineer_lead_id']),
+            'interviewNotes' => $engineerLead->interviewNotes()->withNamesNewestFirst()->get(),
             'invitation' => $engineerLead->invitation()->first(['id', 'engineer_lead_id', 'expires_at']),
         ]);
     }

@@ -44,7 +44,7 @@ final class EngineerLeadDuplicates
     {
         return EngineerLead::query()->where('email', $lead->email)->whereKeyNot($lead->id)
             ->orderBy('created_at')->orderBy('id')
-            ->get(['id', 'name', 'created_at']);
+            ->get(['id', 'name', 'created_at', 'status']);
     }
 
     /**
