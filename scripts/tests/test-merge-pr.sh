@@ -1269,6 +1269,7 @@ run diff-important-old "$SHA" "$BR" 5;               expect_stop "自走でも�
 g checkout -q main; g rm -q "$POC"; printf '%s\n' "$AI_STRICT" >"$repo/$NEW"; g add -A; g commit -qm "poc off"; g push -q origin main
 plan_ok "自走の後、AI が了承した計画を人が了承し直す" "$NEW=$(gplan 厳格 todo "$NEW_DATE")"
 plan_stop "自走の後、AI が了承した計画のまま実装する" "$BY_AI" "$NEW=$(gplan 厳格 done "2026-12-30 AI（PoCの自走）")"
+plan_stop "自走の後、main で AI が了承した計画を、head で了承者だけ人に書き換えて実装する" "$BY_AI" "$NEW=$(gplan 厳格 done "$NEW_DATE")"
 g rm -q "$NEW"; g commit -qm "計画を戻す"; g push -q origin main
 run strict-branch "$SHA_PLAN" plan/032-strict 5;     expect_stop "$POC を消せば、厳格は人の指示が要る形に戻る" "レビュー強度が厳格の ExecPlan に結び付く"
 
