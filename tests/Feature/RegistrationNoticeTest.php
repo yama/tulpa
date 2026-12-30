@@ -383,11 +383,15 @@ test('[U1-7] キューの設定によらず、溜めずにその場で送る', f
     expect(noticeMessages())->toHaveCount(1);
 });
 
-test('[U1-8][U1-11] 送信先が、つながらない・宛先を断る・認証を断る・応答しないとき、登録は残り、応答は変わらず、詳細に「送れなかった」と理由が出る。ログは id と種類だけで、宛先・入力・応答の文はどこにも残らない', function (string $mode, string $reason, string $label) {
+test('[U1-8][U1-11] 送信先が、つながらない・宛先を断る・認証を断る・応答しない・暗号化に対応していないとき、登録は残り、応答は変わらず、詳細に「送れなかった」と理由が出る。ログは id と種類だけで、宛先・入力・応答の文はどこにも残らない', function (string $mode, string $reason, string $label) {
     $sent = noticeRegister();
     $shape = fn (TestResponse $response): array => [$response->getStatusCode(), $response->getContent(), $response->headers->get('Location'), array_keys($response->headers->all())];
     noticeRealMailer();
-    $server = $mode === 'closed' || $mode === 'broken' ? null : FakeSmtpServer::start($mode === 'auth' || $mode === 'silent' ? $mode : 'reject');
+    $server = $mode === 'closed' || $mode === 'broken' ? null : match ($mode) {
+        'auth', 'silent' => FakeSmtpServer::start($mode),
+        'plain' => FakeSmtpServer::start('accept', 'none'),
+        default => FakeSmtpServer::start('reject'),
+    };
     MailConfig::use('smtp', $mode === 'broken' ? ['smtp' => ['transport' => 'nashi']] : [], url: 'https://tulpa.example.com', port: $server === null ? FakeSmtpServer::closedPort() : $server->port);
     $started = hrtime(true);
 
@@ -415,6 +419,7 @@ test('[U1-8][U1-11] 送信先が、つながらない・宛先を断る・認証
     '宛先を断る' => ['reject', 'refused', '送信サーバーが断りました'],
     '認証を断る' => ['auth', 'refused', '送信サーバーが断りました'],
     '応答しない' => ['silent', 'undelivered', '送信サーバーへ渡せませんでした'],
+    '暗号化に対応していない' => ['plain', 'unencrypted', '送信サーバーと、暗号化した通信を始められませんでした'],
     '送る仕組みを作れない' => ['broken', 'error', 'メールを作れないなど、ほかの理由です'],
 ]);
 

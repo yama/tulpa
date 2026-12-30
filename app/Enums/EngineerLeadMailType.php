@@ -11,6 +11,16 @@ enum EngineerLeadMailType: string
     case RegistrationNotice = 'registration_notice';
 
     /**
+     * 登録を知らせるメールの種類（詳細の「登録のメール」に出すもの）。同じ表に別のメールの種類を足しても、ここには足さない
+     *
+     * @return list<self>
+     */
+    public static function registration(): array
+    {
+        return [self::RegistrationNotice];
+    }
+
+    /**
      * 画面の表記
      */
     public function label(): string

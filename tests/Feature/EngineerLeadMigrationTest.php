@@ -42,7 +42,9 @@ test('[028 U1-5][028 U3][029 U1-8][029 U2-9][029 U3][031 U1] 前からある見�
             '2026_12_30_000500_create_engineer_lead_files_table',
             '2026_12_30_000501_add_type_check_to_engineer_lead_files_table',
             '2026_12_31_000100_create_engineer_lead_mails_table',
-            '2026_12_31_000101_add_checks_to_engineer_lead_mails_table',
+            '2026_12_31_000101_add_type_check_to_engineer_lead_mails_table',
+            '2026_12_31_000102_add_result_check_to_engineer_lead_mails_table',
+            '2026_12_31_000103_add_reason_check_to_engineer_lead_mails_table',
         ]);
         $run = function (Migration $migration, string $direction): void {
             $step = [$migration, $direction];

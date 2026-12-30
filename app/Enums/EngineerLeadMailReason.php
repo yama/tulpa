@@ -8,9 +8,10 @@ namespace App\Enums;
  */
 enum EngineerLeadMailReason: string
 {
-    // 送れなかった: 送信サーバーが断った、送信サーバーへ渡せなかった、それ以外（MailFailureKind）
+    // 送れなかった: 送信サーバーが断った、送信サーバーへ渡せなかった、暗号化した通信を始められなかった、それ以外（MailFailureKind）
     case Refused = 'refused';
     case Undelivered = 'undelivered';
+    case Unencrypted = 'unencrypted';
     case Error = 'error';
     // 送らなかった: 共有アドレスが無い、共有アドレスの形が違う、メールを送れない設定（MailSettings）
     case AddressMissing = 'address_missing';
@@ -22,8 +23,8 @@ enum EngineerLeadMailReason: string
         return match ($kind) {
             MailFailureKind::Refused => self::Refused,
             MailFailureKind::Undelivered => self::Undelivered,
-            // 後から足された種類も、送れなかったことは残す
-            default => self::Error,
+            MailFailureKind::Unencrypted => self::Unencrypted,
+            MailFailureKind::Error => self::Error,
         };
     }
 
@@ -35,6 +36,7 @@ enum EngineerLeadMailReason: string
         return match ($this) {
             self::Refused => '送信サーバーが断りました',
             self::Undelivered => '送信サーバーへ渡せませんでした',
+            self::Unencrypted => '送信サーバーと、暗号化した通信を始められませんでした',
             self::Error => 'メールを作れないなど、ほかの理由です',
             self::AddressMissing => '共有アドレスの設定がありません',
             self::AddressInvalid => '共有アドレスの形が違います',

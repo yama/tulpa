@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Agent;
 
 use App\Actions\DeleteEngineerLead;
+use App\Enums\EngineerLeadMailType;
 use App\Http\Controllers\Controller;
 use App\Models\EngineerLead;
 use App\Models\InterviewNote;
@@ -44,7 +45,7 @@ final class EngineerLeadController extends Controller
             'isShownToEngineer' => $registeredUser !== null && OwnEngineerLead::isOwn($registeredUser, $engineerLead),
             'file' => $engineerLead->file()->first(['id', 'engineer_lead_id', 'name', 'size']),
             'interviewNotes' => $engineerLead->interviewNotes()->withNamesNewestFirst()->get(),
-            'mails' => $engineerLead->mails()->newestFirst()->get(['id', 'engineer_lead_id', 'type', 'result', 'reason', 'recorded_at']),
+            'mails' => $engineerLead->mails()->whereIn('type', EngineerLeadMailType::registration())->newestFirst()->get(['id', 'engineer_lead_id', 'type', 'result', 'reason', 'recorded_at']),
             'supplements' => $engineerLead->interviewSupplements()->newestFirst()->get(),
             'invitation' => $engineerLead->invitation()->first(['id', 'engineer_lead_id', 'expires_at']),
         ]);
