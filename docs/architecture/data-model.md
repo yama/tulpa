@@ -42,7 +42,7 @@ Tulpa の中心は `Client` と `Project` です。営業活動、契約、稼�
 - `EngineerLead` は正式登録前の見込みエンジニア
 - `Invitation` は、まだ `User` の無い人への登録の招待。期限が切れても一覧と再発行のために残し、登録が済むか取り消すと消す（[access-control-and-roles.md](./access-control-and-roles.md) の 6.7）
 - オーナーとエージェントは `User` だけで表し、個別のモデルを持たない。氏名は `User` の `name`（同 6.12）
-- エージェントが無効かどうかは、`User` の `is_active` に持つ（同 6.14）。`false` にできるのはロールが `agent` の行だけで、DB の CHECK 制約でも守る。クライアント担当者が無効かどうかは、今までどおり `ClientContact` の `is_active` に持つ。登録の前の、`User` の無い人も無効にできるため。どちらかを直に読まず、ログインできるかの判定を1か所に置いて、そこから使う
+- エージェントが無効かどうかは、`User` の `is_active` に持つ（同 6.14）。`false` にできるのはロールが `agent` の行だけで、DB の CHECK 制約でも守る。クライアント担当者が無効かどうかは、今までどおり `ClientContact` の `is_active` に持つ。登録の前の、`User` の無い人も無効にできるため。ログインできるかの判定と、有効なエージェントに絞る問い合わせの条件は `User` の1か所に置き、ほかから `User` の `is_active` を直に読まない。エージェントは、`true` と読めたときだけ有効とする
 
 `EngineerLead` と `Engineer` を分ける理由は、登録フォーム由来の未確定データと、正式運用データを混在させないためです。初回接点管理の履歴も `EngineerLead` 側に寄せます。
 
