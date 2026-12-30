@@ -1,6 +1,6 @@
 # パスワードを忘れた人が、メールか代わりのリンクから自分で決め直せるようにする
 
-Status: paused
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `.env.example`・`app/Actions/`・`app/Console/Commands/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/`・`app/Http/Requests/`・`app/Mail/`・`app/Models/`・`app/Notifications/`・`app/Policies/`・`app/Providers/AppServiceProvider.php`・`app/Services/`・`app/View/`・`config/mail.php`・`database/factories/`・`database/migrations/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `.agents/skills/`・`.claude/`・`.github/`・`AGENTS.md`・`app/Actions/CreateFirstOwner.php`・`app/Console/Commands/CreateOwnerCommand.php`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/LoginController.php`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Models/User.php`・`bootstrap/`・`compose.yaml`・`composer.json`・`composer.lock`・`config/auth.php`・`config/session.php`・`database/seeders/`・`docs/architecture/`・`docs/requirements.md`・`package.json`・`package-lock.json`・`scripts/`・`tests/Feature/UserRoleTest.php`
