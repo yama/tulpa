@@ -36,7 +36,7 @@ final class FakePushBrowser
                 AbortSignal.timeout = () => { const abort = new AbortController(); wait(() => abort.abort(), 300); return abort.signal; };
             }
             if (OPTIONS.hangs === 'server') {
-                window.fetch = (url, { signal }) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+                window.fetch = (url, { signal }) => new Promise((resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason)));
             }
             const encode = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
             const decode = (text) => Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (character) => character.charCodeAt(0));
