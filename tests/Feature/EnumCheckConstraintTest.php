@@ -1,12 +1,14 @@
 <?php
 
 use App\Enums\ContractPartyType;
+use App\Enums\PasswordResetEventType;
 use App\Enums\ProjectStatus;
 use App\Enums\UserRole;
 use App\Enums\WorkReportEventType;
 use App\Enums\WorkReportFileType;
 use App\Enums\WorkReportStatus;
 use App\Models\Contract;
+use App\Models\PasswordResetEvent;
 use App\Models\Project;
 use App\Models\User;
 use App\Models\WorkReport;
@@ -31,6 +33,7 @@ $createRow = fn (string $table): int => match ($table) {
     'work_reports' => WorkReport::factory()->createOne()->id,
     'work_report_events' => WorkReportEvent::factory()->createOne()->id,
     'work_report_files' => WorkReportFile::factory()->createOne()->id,
+    'password_reset_events' => PasswordResetEvent::factory()->createOne()->id,
     default => throw new InvalidArgumentException("行の作り方を知らない表: {$table}"),
 };
 
@@ -71,6 +74,7 @@ dataset('enum check columns', [
     'work_reports.status' => ['work_reports', 'status', WorkReportStatus::class],
     'work_report_events.type' => ['work_report_events', 'type', WorkReportEventType::class],
     'work_report_files.type' => ['work_report_files', 'type', WorkReportFileType::class],
+    'password_reset_events.type' => ['password_reset_events', 'type', PasswordResetEventType::class],
 ]);
 
 test('Enum の外の値の更新と挿入を拒否する', function (string $table, string $column, string $enum) use ($createRow, $insertCopy, $expectCheckViolation, $enumValues) {

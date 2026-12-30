@@ -8,8 +8,8 @@ use App\Models\EngineerLead;
 use App\Models\InterviewNote;
 use App\Models\User;
 use App\Services\EngineerLeadDuplicates;
+use App\View\AgentDisplay;
 use App\View\OldInputScreen;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -30,10 +30,8 @@ final class EngineerLeadController extends Controller
 
         return view('agent.engineers.leads.show', [
             'lead' => $engineerLead,
-            // 今の担当者は、ロールが変わって新しくは選べなくなっていても並べる（「未定」に見えて、保存で外れないように）
-            'assignableAgents' => User::query()
-                ->where(fn (Builder $query) => $query->whereIn('role', EngineerLead::assignableRoles())->orWhere('id', $engineerLead->assigned_agent_id))
-                ->orderBy('id')->pluck('name', 'id')->all(),
+            'assignableAgents' => $engineerLead->assignableAgents()->orderBy('id')->get(AgentDisplay::NAME_COLUMNS)
+                ->mapWithKeys(fn (User $agent): array => [$agent->id => AgentDisplay::name($agent)])->all(),
             'duplicateLeads' => $duplicates->leads($engineerLead),
             'duplicateAccount' => $duplicates->account($engineerLead),
             'undeletableReason' => DeleteEngineerLead::blockedReason($engineerLead),

@@ -19,6 +19,9 @@ final class LinkIssuance
     /** 画面にそのまま出す理由と直し方。どのリンクにも合う文にする */
     public const REFUSAL = '本番の URL が https:// で始まる設定になっていないので、リンクを出せません。Tulpa を導入した人が、HTTPS で公開し、.env の APP_URL を https:// で始まる URL に直すと、出せるようになります。';
 
+    /** 再設定リンクを出せない理由と直し方（APP_URL が見本のまま） */
+    public const LOCALHOST_REFUSAL = '本番の URL のホストが localhost のままなので、リンクを出せません（本人の端末では開けないリンクになります）。.env の APP_URL を、実際に公開している URL に直してください。';
+
     private const SECURE_PREFIX = 'https://';
 
     public function __construct(private readonly Application $app, private readonly UrlGenerator $urls) {}
@@ -46,6 +49,23 @@ final class LinkIssuance
 
         if ($refusal !== null) {
             throw new LinkNotIssuableException($refusal);
+        }
+    }
+
+    /**
+     * 再設定リンクを出す操作（Action）が、何かを変える前に呼ぶ。本番で APP_URL のホストが localhost なら、https:// でも出さない。
+     * 登録リンクには使わない（open-questions.md「2.15」）
+     *
+     * @throws LinkNotIssuableException 出せない
+     */
+    public function assertNotLocalhost(): void
+    {
+        $url = config()->string('app.url');
+        // スキームの無い URL は、// を補わないとホストを読めない
+        $host = parse_url(str_contains($url, '//') ? $url : '//'.$url, PHP_URL_HOST);
+
+        if ($this->isProduction() && is_string($host) && strtolower($host) === 'localhost') {
+            throw new LinkNotIssuableException(self::LOCALHOST_REFUSAL);
         }
     }
 

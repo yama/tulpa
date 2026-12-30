@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EngineerLead;
 use App\Models\WorkReport;
 use App\Services\EngineerRegistrationSettings;
+use App\View\AgentDisplay;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -31,7 +32,7 @@ final class DashboardController extends Controller
         return view('agent.dashboard', [
             'waiting' => WorkReport::query()->waitingOnAgentDashboard()->get(),
             'leads' => EngineerLead::query()->awaitingFirstContact()
-                ->with(['assignedAgent' => fn ($query) => $query->select(['id', 'name'])])
+                ->with(['assignedAgent' => fn ($query) => $query->select(AgentDisplay::NAME_COLUMNS)])
                 ->orderBy('created_at')->orderBy('id')
                 ->limit(self::LEADS_SHOWN)
                 ->get(['id', 'name', 'created_at', 'assigned_agent_id']),

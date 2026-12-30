@@ -2,6 +2,7 @@
 
 use App\Actions\CorrectWorkRecord;
 use App\Actions\InviteEngineer;
+use App\Exceptions\UnusableResetLinkException;
 use App\Http\Controllers\Agent\EngineerInvitationController;
 use App\Http\Requests\EngineerRegistrationRequest;
 use App\Http\Requests\LoginRequest;
@@ -234,6 +235,21 @@ test('登録の誤りで戻る前に別の登録リンクを開いても、前�
     Invitation::factory()->withToken($other)->createOne(['name' => '鈴木 三郎']);
 
     OldInputScreens::assertKeptOnlyOn("/invitations/{$invited}", 'POST', "/invitations/{$invited}", ['name' => '直した 氏名'], 'パスワードを入力してください。', ["/invitations/{$other}"]);
+});
+
+test('パスワードの決め直しの誤りで戻る前に別の再設定リンクを開いても、前のメールアドレスと誤りの文は出ず、元の画面には残る', function () {
+    [$link, $other] = [str_repeat('a', 64), str_repeat('b', 64)];
+
+    OldInputScreens::assertKeptOnlyOn("/reset-password/{$link}", 'POST', "/reset-password/{$link}", ['email' => 'hanako@example.com'], '新しいパスワードを入力してください。', ["/reset-password/{$other}"]);
+
+    // 操作の拒否。パスワードの欄は、送った画面にも戻さない
+    $usual = OldInputScreens::shown("/reset-password/{$other}");
+    $submit = fn () => post("/reset-password/{$link}", ['email' => 'hanako@example.com', 'password' => 'himitsu-no-aikotoba', 'password_confirmation' => 'himitsu-no-aikotoba'])->assertRedirect("/reset-password/{$link}");
+    $submit();
+    expect(OldInputScreens::shown("/reset-password/{$other}"))->toBe($usual);
+    $submit();
+    expect(OldInputScreens::shown("/reset-password/{$link}"))
+        ->toBe([['email' => 'hanako@example.com', 'password' => '', 'password_confirmation' => ''], [UnusableResetLinkException::MESSAGE]]);
 });
 
 // ---- contacts
@@ -481,7 +497,7 @@ test('欄のあるどの画面も、別の画面の直前の入力と誤りの�
     expect($withoutFields)->toEqualCanonicalizing(array_keys(OLD_INPUT_SCREENS_WITHOUT_FIELDS));
     // 開くとほかの画面へ送るもの。欄のある画面がここに入ったら、開ける値を上の $special に足す
     expect($redirected)->toEqualCanonicalizing(['agent.engineers.invitations.reissue.show', 'agent.clients.contacts.invitations.reissue.show', 'owner.agents.invitations.reissue.show']);
-    expect($checked)->toContain('agent.clients.contracts.terms.edit')->toContain('client.work-reports.show')->toContain('engineer.work-records.close.edit')->toContain('invitations.show')->toContain('owner.agents.index')->toContain('owner.agents.invitations.create');
+    expect($checked)->toContain('agent.clients.contracts.terms.edit')->toContain('client.work-reports.show')->toContain('engineer.work-records.close.edit')->toContain('invitations.show')->toContain('password.reset')->toContain('owner.agents.index')->toContain('owner.agents.invitations.create');
 });
 
 test('どの入力も、戻る先の画面を覚える', function () {

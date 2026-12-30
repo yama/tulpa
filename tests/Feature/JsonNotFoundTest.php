@@ -66,7 +66,7 @@ const JSON_NOT_FOUND_REDIRECTS = [
 
 /**
  * 番号を受けるルート（キーは RouteAccess の表のもの）。ロールの制限のあるものだけ。ほかで { を含むのは、登録リンク（guest。どの値も同じ HTML の画面。
- * UnusableInvitationException）と、Livewire のファイル（公開。DB を見ない）
+ * UnusableInvitationException）・再設定リンク（guest。どの値でも同じ 200 の画面。PasswordResetTest）と、Livewire のファイル（公開。DB を見ない）
  *
  * @return array<string, RouteAccess>
  */
@@ -174,6 +174,7 @@ function numberedData(): array
             'engineer' => Engineer::factory()->createOne()->id,
             'engineerLead' => $lead->id,
             'interviewNote' => $note->id,
+            'agent' => User::factory()->agent()->createOne()->id,
             'clientContact' => $invited->id,
             'invitation' => $engineerInvitation,
         ],
@@ -333,6 +334,27 @@ test('ファイルの無い見込みエンジニアの取り出しは、無い�
     expect($missing[0])->toBe(404)
         ->and(answered(askJson($user, $key, ['engineerLead' => EngineerLead::factory()->createOne()->id])))->toBe($missing);
 })->with([[UserRole::Agent], [UserRole::Owner]]);
+
+test('エージェントでない人の id を渡した、無効にする・有効に戻す操作は、無い番号と同じ JSON の 404 で、誰も変わらない', function () {
+    $data = numberedData();
+    $before = DB::table('users')->orderBy('id')->get()->toJson();
+    $keys = array_values(array_filter(array_keys(numberedRoutes()), fn (string $key): bool => str_contains($key, '{agent}')));
+    $differences = [];
+
+    foreach ($keys as $key) {
+        $missing = answered(askJson($data['users'][UserRole::Owner->value], $key));
+        foreach ([UserRole::Owner, UserRole::Engineer, UserRole::ClientContact] as $role) {
+            $answered = answered(askJson($data['users'][UserRole::Owner->value], $key, ['agent' => $data['users'][$role->value]->id]));
+            if ($answered !== $missing || $answered[0] !== 404) {
+                $differences[] = "{$key} {$role->value}: {$answered[0]} {$answered[1]} / 無い番号: {$missing[0]} {$missing[1]}";
+            }
+        }
+    }
+
+    expect($differences)->toBe([])
+        ->and($keys)->toHaveCount(2)
+        ->and(DB::table('users')->orderBy('id')->get()->toJson())->toBe($before);
+});
 
 test('番号を受けるエージェント用のほかのルートは、どの番号も開いてよいので、ある番号は 404 にならない（404 なら、上のテストの開いてよくない番号に足す）', function () {
     $data = numberedData();

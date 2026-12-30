@@ -29,6 +29,14 @@ final class ClientContactDisplay
     }
 
     /**
+     * 招待中か（登録済みの人と無効の人は、招待が残っていても含めない）
+     */
+    public static function isInvited(ClientContact $contact): bool
+    {
+        return self::stateLabel($contact) === self::INVITED;
+    }
+
+    /**
      * 招待への入口を出すか
      */
     public static function isInvitable(ClientContact $contact): bool

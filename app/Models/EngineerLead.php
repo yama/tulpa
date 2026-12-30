@@ -98,6 +98,31 @@ class EngineerLead extends Model
     }
 
     /**
+     * この見込みの担当者にできる人。画面の選択肢と、送られた値の検査の両方で使う。無効のエージェントは除く（access-control-and-roles.md「6.14」）。
+     * 今の担当者は、ロールが変わっても無効になっても含める（「未定」に見えて、保存で外れないように）
+     *
+     * @return Builder<User>
+     */
+    public function assignableAgents(): Builder
+    {
+        return User::query()->where(fn (Builder $query) => $query
+            ->where(fn (Builder $selectable) => $selectable->whereIn('role', self::assignableRoles())->withoutDeactivatedAgents())
+            ->orWhere('id', $this->assigned_agent_id));
+    }
+
+    /**
+     * まだ連絡する人が要る見込みだけにする。正式登録済みの人と、見送りの人を除く（access-control-and-roles.md「6.14」）。未判断（空）と保留は残す
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function needingContactPerson(Builder $query): void
+    {
+        $query->whereDoesntHave('engineer')
+            ->where(fn (Builder $status) => $status->whereNull('status')->orWhere('status', '!=', EngineerLeadStatus::NotPursued));
+    }
+
+    /**
      * 初回連絡が未実施の人だけにする。正式登録済みの人と、期限の切れていない招待がある人は除く（ui-and-screen-design.md「3.2」）
      *
      * 状態が見送りか保留の人も除く。未判断（空）の人は、NOT IN だけでは落ちるので、空を先に許す（ExecPlan 029 U1）

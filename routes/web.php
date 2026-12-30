@@ -31,6 +31,7 @@ use App\Http\Controllers\Agent\WorkReportFileController as AgentWorkReportFileCo
 use App\Http\Controllers\Agent\WorkReportReturnController as AgentWorkReportReturnController;
 use App\Http\Controllers\Auth\InvitationController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Client\WorkReportConfirmController;
 use App\Http\Controllers\Client\WorkReportController as ClientWorkReportController;
 use App\Http\Controllers\Client\WorkReportDownloadController as ClientWorkReportDownloadController;
@@ -52,6 +53,7 @@ use App\Http\Controllers\EngineerRegistrationController;
 use App\Http\Controllers\EngineerRegistrationReceivedController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Owner\AgentController;
+use App\Http\Controllers\Owner\AgentDeactivationController;
 use App\Http\Controllers\Owner\AgentInvitationController;
 use App\Http\Controllers\Owner\AgentInvitationReissueController;
 use App\Http\Controllers\WebAppManifestController;
@@ -83,6 +85,10 @@ Route::middleware([
         Route::get('/invitations/{token}', [InvitationController::class, 'show'])->name('invitations.show');
         Route::post('/invitations/{token}', [InvitationController::class, 'store'])->name('invitations.store');
     });
+
+    // 再設定リンク（ExecPlan 026 U1）。開いただけでは、使えるリンクかを示さない。回数の制限は置かない（open-questions.md「2.12」）
+    Route::get('/reset-password/{token}', [PasswordResetController::class, 'show'])->name('password.reset');
+    Route::post('/reset-password/{token}', [PasswordResetController::class, 'store'])->name('password.update');
 });
 
 // エンジニアの登録フォーム（ExecPlan 028 U2。access-control-and-roles.md「6.10」）。ログインの有無を問わず開け、設定で閉じている間は 404。
@@ -93,9 +99,11 @@ Route::middleware($doNotStore)->group(function () {
     Route::get('/engineer-registration/received', EngineerRegistrationReceivedController::class)->name('engineer-registration.received');
 });
 
-// 無効にしたクライアント担当者は、ログイン中でもここで止める（ExecPlan 024 U3）。ログインの要るルートは、どれもこのまとまりの中に置く
+// ログインの後にパスワードが変わった人（auth.session。ExecPlan 026 U1）と、無効にしたクライアント担当者とエージェント（ExecPlan 024 U3、032 U1）は、ログイン中でもここで止める。
+// ログインの要るルートは、どれもこのまとまりの中に置く
 Route::middleware([
     'auth',
+    'auth.session',
     EnsureContactIsActive::class,
     $doNotStore,
 ])->group(function () {
@@ -214,6 +222,9 @@ Route::middleware([
         Route::get('/owner/agents/invitations/{invitation}/reissue', [AgentInvitationReissueController::class, 'show'])->whereUuid('invitation')->name('owner.agents.invitations.reissue.show');
         Route::post('/owner/agents/invitations/{invitation}/reissue', [AgentInvitationReissueController::class, 'store'])->whereUuid('invitation')->name('owner.agents.invitations.reissue.store');
         Route::delete('/owner/agents/invitations/{invitation}', [AgentInvitationController::class, 'destroy'])->whereUuid('invitation')->name('owner.agents.invitations.destroy');
+        // 登録済みのエージェントを無効にする・有効に戻す（ExecPlan 032 U1）。エージェントでない人の id は 404（UserPolicy）
+        Route::post('/owner/agents/{agent}/deactivation', [AgentDeactivationController::class, 'store'])->whereNumber('agent')->name('owner.agents.deactivation.store');
+        Route::delete('/owner/agents/{agent}/deactivation', [AgentDeactivationController::class, 'destroy'])->whereNumber('agent')->name('owner.agents.deactivation.destroy');
     });
 
     Route::middleware(EnsureUserHasRole::any(UserRole::Engineer))->group(function () {
