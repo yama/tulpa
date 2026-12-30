@@ -19,6 +19,11 @@ final class WorkReportUploads
 
     public const TYPES_LAST = 'last';
 
+    /** zip の部品の圧縮の方法（無圧縮と、gzdeflate() の DEFLATE） */
+    private const ZIP_STORED = 0;
+
+    private const ZIP_DEFLATED = 8;
+
     /**
      * $claimedType と申告して送るファイル
      */
@@ -97,7 +102,7 @@ final class WorkReportUploads
         foreach ($parts as $name => $content) {
             // 版・印・圧縮の方法・時刻・日付・検査の値・圧縮後と前の大きさ・名前の長さ・追加の欄の長さ
             $data = $compress ? (string) gzdeflate($content) : $content;
-            $header = pack('vvvvvVVVvv', 20, 0, $compress ? 8 : 0, 0, 0x5A21, crc32($content), strlen($data), strlen($content), strlen($name), 0);
+            $header = pack('vvvvvVVVvv', 20, 0, $compress ? self::ZIP_DEFLATED : self::ZIP_STORED, 0, 0x5A21, crc32($content), strlen($data), strlen($content), strlen($name), 0);
             $directory .= "PK\x01\x02".pack('v', 20).$header.pack('vvvVV', 0, 0, 0, 0, strlen($body)).$name;
             $body .= "PK\x03\x04".$header.$name.$data;
         }
