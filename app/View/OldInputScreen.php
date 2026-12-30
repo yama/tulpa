@@ -17,7 +17,7 @@ final class OldInputScreen
     private const SESSION_KEY = 'old_input_screen';
 
     /**
-     * 入力の誤りで戻すときに呼ぶ。$url は戻る先の画面
+     * 入力を受け取ったときに呼ぶ（ReturnsToOwnScreen）。$url は、誤りがあれば戻る先の画面。誤りが無ければ使われずに消える
      */
     public static function remember(Request $request, string $url): void
     {

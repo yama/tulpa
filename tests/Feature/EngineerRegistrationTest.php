@@ -9,14 +9,15 @@ use App\Services\EngineerRegistrationSettings;
 use Carbon\CarbonImmutable;
 use Dotenv\Dotenv;
 use Illuminate\Cache\Events\WritingKey;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Log\Events\MessageLogged;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\RegistrationForm;
@@ -463,7 +464,7 @@ test('[U2] 同じメールアドレスの見込みか User があっても無く
 
     $reads = array_values(array_filter($queries, fn (string $sql): bool => str_starts_with($sql, 'select')));
     expect($second)->toBe($first)
-        ->and($reads)->toBe(['select count(*) as `aggregate` from `engineer_leads` where `created_at` > ?'])
+        ->and($reads)->toBe(['select get_lock(?, ?)', 'select count(*) as `aggregate` from `engineer_leads` where `created_at` > ?', 'select release_lock(?)'])
         ->and(EngineerLead::query()->count())->toBe($lead ? 2 : 1)
         ->and($existing?->fresh()?->getAttributes())->toBe($existing?->getAttributes());
 })->with(['見込みだけ' => [true, false], 'User だけ' => [false, true], '両方' => [true, true]]);
@@ -484,6 +485,24 @@ test('[U2] 見えない欄が埋まった送信は、送れなかったと出て
     $client->post(REGISTRATION, registrationFields($html))->assertRedirect(url(REGISTRATION_RECEIVED));
     expect(EngineerLead::query()->count())->toBe(1);
 });
+
+/**
+ * 同じ DB への、もう1本の接続。別の人の送信（別のプロセス）の代わりに使う。テストのトランザクションの外なので、足した行は自分で消す
+ */
+function registrationOtherConnection(): Connection
+{
+    config(['database.connections.registration-other' => config('database.connections.'.config()->string('database.default'))]);
+
+    return DB::connection('registration-other');
+}
+
+/**
+ * 登録の順番待ちのロックが空いているか（1 なら空き）
+ */
+function registrationLockIsFree(): mixed
+{
+    return registrationOtherConnection()->scalar('select is_free_lock(?)', [RegisterEngineerLead::mutexName()]);
+}
 
 /**
  * 上限か混雑で断られたことを確かめる: 429、文と問い合わせ先、入力の残り、ブラウザに残させない指定。入力はセッションに残らない
@@ -540,43 +559,115 @@ test('[U2] 直近の24時間の見込みが49件なら登録でき、50件なら
     (new SessionClient)->post(REGISTRATION, RegistrationForm::input())->assertRedirect(url(REGISTRATION_RECEIVED));
 });
 
-test('[U2] 49件のときに2つの送信が重なっても、50件を超えない。順番が来なかったほうは保存されない', function () {
-    Sleep::fake(syncWithCarbon: true);
+test('[U2] 49件のときに2つの送信が重なっても、50件を超えない。順番が来なかったほうは保存されない', function (int $stoppedSeconds) {
     registrationExisting(49);
     $register = app(RegisterEngineerLead::class);
     $content = ['name' => '山田 花子', 'email' => 'hanako@example.com', 'residence' => null, 'years_of_experience' => null, 'skills' => 'PHP', 'desired_work_style' => null, 'profile_text' => null];
 
-    // 1つ目が件数を読んだ直後（保存の前）に、別の IP からの2つ目を割り込ませる
+    // 1つ目が件数を読んだ直後（保存の前）に、別の IP からの2つ目を、別の接続で割り込ませる
+    $other = registrationOtherConnection();
     $second = null;
+    $added = null;
     $started = false;
-    DB::listen(function (QueryExecuted $query) use ($register, $content, &$second, &$started): void {
+    DB::listen(function (QueryExecuted $query) use ($register, $content, $other, $stoppedSeconds, &$second, &$added, &$started): void {
         if ($started || ! str_starts_with($query->sql, 'select count(*)')) {
             return;
         }
         $started = true;
+        travelTo(now()->addSeconds($stoppedSeconds));
         try {
-            $register->handle($content, '192.0.2.2');
+            DB::usingConnection('registration-other', fn () => $register->handle($content, '192.0.2.2'));
         } catch (RegistrationRefusedException $exception) {
             $second = $exception->getMessage();
+        } finally {
+            // 別の接続から見える行は、確定した行だけ
+            $added = $other->table('engineer_leads')->pluck('id')->all();
+            if ($added !== []) {
+                $other->table('engineer_leads')->whereIn('id', $added)->delete();
+            }
         }
     });
     $register->handle($content, '192.0.2.1');
 
     expect($started)->toBeTrue()
         ->and(EngineerLead::query()->count())->toBe(50)
+        ->and($added)->toBe([])
         ->and($second)->toBe('登録フォームの送信を断った: 同時の送信が続き、順番が来なかった');
+})->with(['続けて' => [0], '1つ目が10分止まった後' => [600]]);
+
+test('登録の順番待ちのロックは、保存の確定まで持ち、済むか断るか失敗すると外す', function () {
+    $atCommit = null;
+    Event::listen(TransactionCommitted::class, function () use (&$atCommit): void {
+        $atCommit ??= registrationLockIsFree();
+    });
+    post(REGISTRATION, RegistrationForm::input())->assertRedirect(url(REGISTRATION_RECEIVED));
+    expect($atCommit)->toBe(0)->and(registrationLockIsFree())->toBe(1);
+
+    registrationExisting(49);
+    post(REGISTRATION, RegistrationForm::input())->assertTooManyRequests();
+    expect(registrationLockIsFree())->toBe(1);
+
+    EngineerLead::query()->delete();
+    EngineerLead::creating(fn () => throw new RuntimeException('保存できない'));
+    post(REGISTRATION, RegistrationForm::input())->assertInternalServerError();
+    expect(registrationLockIsFree())->toBe(1);
+});
+
+test('登録の順番待ちのロックは、トランザクションの中で取る', function () {
+    // 外で取ると、途中で接続が切れたときに Laravel がつなぎ直し、ロックの無いまま保存する
+    $level = DB::transactionLevel();
+    $levels = [];
+    DB::listen(function (QueryExecuted $query) use (&$levels): void {
+        if (str_starts_with($query->sql, 'select get_lock')) {
+            $levels[] = $query->connection->transactionLevel();
+        }
+    });
+    post(REGISTRATION, RegistrationForm::input())->assertRedirect(url(REGISTRATION_RECEIVED));
+
+    expect($levels)->toBe([$level + 1]);
+});
+
+test('順番を待つあいだに、同じ IP の別の送信が上限に達したら、受け付けない', function () {
+    $key = 'engineer-registration|'.hash('sha256', '127.0.0.1');
+    DB::listen(function (QueryExecuted $query) use ($key): void {
+        if (str_starts_with($query->sql, 'select get_lock')) {
+            RateLimiter::increment($key, 3600, 10);
+        }
+    });
+    post(REGISTRATION, RegistrationForm::input())->assertTooManyRequests();
+
+    expect(EngineerLead::query()->count())->toBe(0);
+});
+
+test('同じ IP の上限に達した送信は、順番を待たずに断る。1時間が過ぎれば受け付ける', function () {
+    $logs = registrationLogs();
+    $client = new SessionClient('192.0.2.1');
+    for ($i = 1; $i <= 10; $i++) {
+        $client->post(REGISTRATION, RegistrationForm::input())->assertRedirect(url(REGISTRATION_RECEIVED));
+    }
+    $waits = 0;
+    DB::listen(function (QueryExecuted $query) use (&$waits): void {
+        $waits += str_starts_with($query->sql, 'select get_lock') ? 1 : 0;
+    });
+    registrationAssertRefused($client, $client->post(REGISTRATION, RegistrationForm::input()));
+    expect($waits)->toBe(0)
+        ->and($logs->getArrayCopy())->toBe([['warning', '登録フォームの送信を断った: 同じ IP アドレスからの件数が上限に達した', []]]);
+
+    travelTo(now()->addHour()->addSecond());
+    $client->post(REGISTRATION, RegistrationForm::input())->assertRedirect(url(REGISTRATION_RECEIVED));
+    expect($waits)->toBe(1);
 });
 
 test('[U2] 順番が来なかった送信も 429 で、入力が残り、警告が残る', function () {
-    Sleep::fake(syncWithCarbon: true);
     $logs = registrationLogs();
-    $mutex = Cache::lock('engineer-registration|mutex', 30);
-    expect($mutex->get())->toBeTrue();
+    $other = registrationOtherConnection();
+    expect($other->scalar('select get_lock(?, 0)', [RegisterEngineerLead::mutexName()]))->toBe(1);
 
     $client = new SessionClient;
     registrationAssertRefused($client, $client->post(REGISTRATION, RegistrationForm::input()));
     expect(EngineerLead::query()->count())->toBe(0)
         ->and($logs->getArrayCopy())->toBe([['warning', '登録フォームの送信を断った: 同時の送信が続き、順番が来なかった', []]]);
+    $other->disconnect();
 });
 
 test('[U2] DB が保存を拒否すると、受け付けたと出さずに 500 になり、例外の文・元の例外・トレースとログに、送られた値と IP が入らない', function () {
