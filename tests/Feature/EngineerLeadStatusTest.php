@@ -202,6 +202,21 @@ test('[U1-3] ダッシュボードの初回連絡の欄に、未判断・継続�
     expect(leadStatusDashboard())->toBe(['全部で3人です。エンジニアの一覧を見る', 'undecided', 'follow_up', 'ready_to_introduce']);
 });
 
+test('[U1-3] 招待中の人は、継続フォローでも出ない。招待が期限切れなら、継続フォローの人は初回連絡の記録が無ければまた出て、見送りと保留の人は出ない', function () {
+    // 期限の切れていない招待がある人（招待中）と、期限の切れた招待がある人
+    foreach (['招待中' => '2027-01-08 10:00:01', '期限切れ' => '2027-01-08 10:00:00'] as $invited => $expiresAt) {
+        foreach (['undecided', 'follow_up', 'not_pursued', 'on_hold'] as $key) {
+            $lead = leadWithStatus($key, ['name' => "{$invited} {$key}"]);
+            Invitation::factory()->createOne(['engineer_lead_id' => $lead->id, 'expires_at' => $expiresAt]);
+        }
+    }
+    $contacted = leadWithStatus('follow_up', ['name' => '期限切れ 連絡済み', 'first_contacted_at' => '2027-01-06 10:00:00', 'first_contact_method' => 'phone']);
+    Invitation::factory()->createOne(['engineer_lead_id' => $contacted->id, 'expires_at' => '2027-01-08 10:00:00']);
+    leadStatusLogin();
+
+    expect(leadStatusDashboard())->toBe(['全部で2人です。エンジニアの一覧を見る', '期限切れ undecided', '期限切れ follow_up']);
+});
+
 test('[U1-3] 見送りと保留の人しかいなければ、「今日は対応不要です」が出る', function () {
     leadWithStatus('not_pursued');
     leadWithStatus('on_hold');

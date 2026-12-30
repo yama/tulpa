@@ -26,6 +26,9 @@ final class SaveInterviewScheduleRequest extends EngineerLeadRecordRequest
 
     protected function prepareForValidation(): void
     {
+        // 戻る先の画面を覚える（ReturnsToOwnScreen）。書き足すときも、親を先に呼ぶ
+        parent::prepareForValidation();
+
         // ブラウザは改行を2文字で送る。画面で数えた文字数と上限がずれないようにそろえる（SkillSheetRequest と同じ）
         $candidates = $this->input('interview_candidates');
         if (is_string($candidates)) {

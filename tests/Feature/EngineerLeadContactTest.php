@@ -19,6 +19,7 @@ use Tests\Support\NarrowSelect;
 use Tests\Support\RegistrationForm;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\call;
 use function Pest\Laravel\delete;
 use function Pest\Laravel\get;
 use function Pest\Laravel\put;
@@ -424,6 +425,22 @@ test('入力の誤りで戻る前に、別の見込みか同じ見込みの詳�
     '別の見込みの初回連絡' => ['agent.engineers.leads.first-contact.update', 'agent.engineers.leads.first-contact.edit', ['method' => 'fax'], false],
     '同じ見込みの初回連絡' => ['agent.engineers.leads.first-contact.update', 'agent.engineers.leads.first-contact.edit', ['method' => 'fax'], true],
 ]);
+
+test('状態・面談・期日・面談メモの入力の誤りで戻る前に、別のタブで詳細を開いても、担当者の欄は「未定」にならず、今の担当者のまま', function (string $method, string $route, array $input, bool $isSameLead) {
+    /** @var array<string, string> $input */
+    $agent = leadContactUser(UserRole::Agent);
+    $opened = EngineerLead::factory()->createOne(['assigned_agent_id' => $agent->id]);
+    $failed = $isSameLead ? $opened : EngineerLead::factory()->createOne();
+    actingAs($agent);
+
+    call($method, route("agent.engineers.leads.{$route}", $failed), $input)->assertRedirect()->assertSessionHas('_old_input');
+    expect(leadContactTexts(route('agent.engineers.leads.show', $opened), '//option[@selected]/@value | //main//*[@role="alert"]'))->toBe([(string) $agent->id]);
+})->with([
+    '状態' => ['PUT', 'state.update', ['status' => 'x']],
+    '面談' => ['PUT', 'interview.update', ['interview_candidates' => '1/12 午後', 'interview_scheduled_at' => 'x']],
+    '期日' => ['PUT', 'next-action.update', ['next_action_on' => 'x']],
+    '面談メモ' => ['POST', 'interview-notes.store', ['content' => str_repeat('長', 5001)]],
+])->with(['同じ見込みの詳細' => true, '別の見込みの詳細' => false]);
 
 test('担当者の誤りで戻った詳細には、理由が出る', function () {
     $lead = EngineerLead::factory()->createOne();
