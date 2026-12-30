@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Client;
+use App\View\ReturnsToOwnScreen;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
@@ -16,6 +17,8 @@ use LogicException;
  */
 final class ClientRequest extends FormRequest
 {
+    use ReturnsToOwnScreen;
+
     /** 文字列（varchar）の列の上限 */
     public const STRING_MAX = 255;
 
@@ -59,5 +62,15 @@ final class ClientRequest extends FormRequest
             'address' => '住所',
             'notes' => '社内用メモ',
         ];
+    }
+
+    /**
+     * 検査に通らないときは、送った画面へ戻す（直前の URL に左右されない）。操作が断ったときにコントローラーが戻す先も、同じ画面にする
+     */
+    protected function getRedirectUrl(): string
+    {
+        $client = $this->route('client');
+
+        return $client === null ? route('agent.clients.create') : route('agent.clients.edit', $client);
     }
 }

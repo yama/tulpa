@@ -5,6 +5,8 @@ namespace App\Http\Requests;
 use App\Actions\WorkReportRules;
 use App\Models\User;
 use App\Models\WorkReport;
+use App\View\ReturnsToOwnScreen;
+use App\View\WorkRecordDisplay;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Http\FormRequest;
@@ -18,6 +20,8 @@ use Illuminate\Support\Facades\Gate;
  */
 class ReviewWorkReportRequest extends FormRequest
 {
+    use ReturnsToOwnScreen;
+
     /** 画面を開いた時点の報告（WorkReportRules::openedKey()）を送る隠し欄の名前 */
     public const OPENED_KEY = 'opened_report';
 
@@ -75,5 +79,17 @@ class ReviewWorkReportRequest extends FormRequest
     public function rules(): array
     {
         return [];
+    }
+
+    /**
+     * 検査に通らないときは、送った画面へ戻す（直前の URL に左右されない）。操作が断ったときにコントローラーが戻す先も、同じ画面にする
+     */
+    protected function getRedirectUrl(): string
+    {
+        $report = $this->workReport();
+
+        return $this->routeIs('client.*')
+            ? route('client.work-reports.show', $report)
+            : route('agent.clients.contracts.work-reports.show', [$report->contract_id, WorkRecordDisplay::monthValue($report->target_month)]);
     }
 }

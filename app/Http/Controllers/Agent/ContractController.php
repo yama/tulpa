@@ -12,9 +12,11 @@ use App\Models\Contract;
 use App\Models\Project;
 use App\View\ContractDisplay;
 use App\View\Notice;
+use App\View\OldInputScreen;
 use App\View\WorkReportDisplay;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -37,9 +39,10 @@ final class ContractController extends Controller
         'rate', 'settlement_min', 'settlement_max', 'payment_terms_days',
     ];
 
-    public function create(Project $project): View
+    public function create(Request $request, Project $project): View
     {
         Gate::authorize('create', Contract::class);
+        OldInputScreen::keepOnlyFor($request, route('agent.clients.contracts.create', $project));
 
         $project->load(['client' => fn ($query) => $query->select(['id', 'name'])]);
 
@@ -92,9 +95,10 @@ final class ContractController extends Controller
         ]);
     }
 
-    public function edit(Contract $contract): View
+    public function edit(Request $request, Contract $contract): View
     {
         Gate::authorize('update', $contract);
+        OldInputScreen::keepOnlyFor($request, route('agent.clients.contracts.edit', $contract));
 
         $correctable = $contract->canBeCorrectedOn(CarbonImmutable::today());
 

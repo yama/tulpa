@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Contract;
+use App\View\ReturnsToOwnScreen;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
@@ -18,6 +19,8 @@ use LogicException;
  */
 final class ContractEarlyEndRequest extends FormRequest
 {
+    use ReturnsToOwnScreen;
+
     public function authorize(): Response
     {
         $contract = $this->route('contract');
@@ -51,5 +54,13 @@ final class ContractEarlyEndRequest extends FormRequest
         return [
             'end_date' => '途中終了の日',
         ];
+    }
+
+    /**
+     * 検査に通らないときは、送った画面へ戻す（直前の URL に左右されない）。操作が断ったときにコントローラーが戻す先も、同じ画面にする
+     */
+    protected function getRedirectUrl(): string
+    {
+        return route('agent.clients.contracts.early-end.edit', $this->route('contract'));
     }
 }
