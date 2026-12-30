@@ -4,7 +4,7 @@ Status: todo
 Autonomy Level: B（実行＋報告）
 Scope: `.env.example`・`app/Actions/`・`app/Console/Commands/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/WorkReportReturnController.php`・`app/Http/Controllers/Auth/LoginController.php`・`app/Http/Controllers/Client/WorkReportReturnController.php`・`app/Http/Controllers/Engineer/`・`app/Http/Requests/`・`app/Models/PushSubscription.php`・`app/Services/`・`app/View/`・`composer.json`・`composer.lock`・`config/web_push.php`・`database/factories/`・`database/migrations/`・`docs/setup/installation.md`・`lang/`・`public/build/`・`public/push-worker.js`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/ReturnWorkReport.php`・`app/Actions/WorkReportRules.php`・`app/Console/Commands/CreateOwnerCommand.php`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/PasswordResetController.php`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Models/User.php`・`app/Policies/`・`app/Providers/`・`app/Services/LinkIssuance.php`・`bootstrap/`・`config/auth.php`・`config/session.php`・`public/app-icons/`・`resources/views/agent/`・`resources/views/client/`・`tests/Feature/UserRoleTest.php`
-レビュー強度: 厳格 — ログインとログアウトの処理、パスワードの再設定に、端末の登録を消す手を足すため（`.agents/PLANS.md`「レビュー強度」の厳格の、認証の仕組み）。外部への送信・個人の端末の情報・依存パッケージの追加も含む（理由は `Decision Log`）
+レビュー強度: 厳格 — ログインとログアウトの処理、パスワードの再設定に、端末の登録を消す手を足すため（`.agents/PLANS.md`「レビュー強度」の厳格の、認証の仕組み。理由は `Decision Log`）
 Milestone: M3
 Depends On: 017, 027, 032
 Approved: 未
@@ -19,16 +19,14 @@ GitHub: 未同期
 
 エンジニアが「プロフィール」で通知を受け取ると選ぶと、稼働報告が差し戻されたとき、その端末に「差戻しがあります」と通知が出る。押すとホームが開き、差し戻された稼働報告へ進める。受け取るのをやめるのも同じ画面でできる。
 
-今は、差戻しに気づくのは、本人が Tulpa を開いてホームを見たときだけ。
-
-通知は補助で、使わなくても今までどおり動く。導入する人が鍵を作るまで、画面には何も出ない。
+今は、本人が Tulpa を開いてホームを見たときだけ気づく。通知は補助で、使わなくても今までどおり動く。導入する人が鍵を作るまで、画面には何も出ない。
 
 確かめ方: 開発環境で、偽の配信先を使うテストが、受け取る・差し戻す・やめる・ログアウトするまでを通す。本物の通知が出るかは、HTTPS の環境と実際の端末で人が見る（`Artifacts and Notes`）。
 
 ## Source Documents
 
 - `AGENTS.md`、`docs/requirements.md`「4.1.4」「6.1」「6.2」「8.3」（差戻しの通知を優先すること、iPhone の条件、追加の案内）
-- `docs/architecture/access-control-and-roles.md`「6.4」「6.6」「6.9」「6.14」「6.19」（この計画の規則は 6.19）
+- `docs/architecture/access-control-and-roles.md`「6.4」「6.6」「6.9」「6.14」「6.19」
 - `docs/architecture/open-questions.md`「2.12」「2.13」「2.15」「2.24」「7.24」「7.26」「7.33」
 - `docs/architecture/hosting-and-operations-constraints.md`「2.3」「3.4」「4.2」
 - `docs/architecture/ui-and-screen-design.md`「3.1」「5.4」、`docs/architecture/data-model.md`「3.1」
@@ -37,8 +35,6 @@ GitHub: 未同期
 - ExecPlan 017・027・032 の `Outcomes & Retrospective` と `Interfaces and Dependencies`
 
 ## Scope Boundary
-
-規則の正本は「6.19」、メンテナの決定は「7.33」、仮決めの理由と弱さは「2.24」。この計画には、作る範囲と確かめ方だけを書く。
 
 作るのは、鍵を作るコマンドと設定、端末の登録と停止、ログアウトなどでの登録の片付け、差戻しの後の送信、Service Worker、導入の手順。
 
@@ -55,7 +51,7 @@ GitHub: 未同期
 
 ## Open Questions Check
 
-- 7.33（`解消済み`）: パッケージ、外部の配信サービス、通知の文、鍵を作る人、iPhone の条件。変えない
+- 7.33（`解消済み`）: 変えない
 - 2.24（`仮決め`）: この計画で足した。このまま進め、画面ができたら人に確かめてもらう
 - 2.12・2.13・2.15（`仮決め`）: 本番以外で外へ送らないこと、画面をキャッシュしないこと、`http://` の本番の扱い。そのまま当てはめる
 - 7.24・7.26（`解消済み`）: ログインは無操作120分、本番は HTTPS。変えない
@@ -94,11 +90,13 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
 |---|---|---|---|
 | `tests/Browser/HomeScreenInstallTest.php` | 「ビューに Service Worker を登録するコードが無い」 | U2・U3 | 「登録するのは通知の設定の部品だけ」に変える。U3 で、ログアウトの後に購読を解く部品が `serviceWorker` を読むことも許す。ほかのビューに無いことは見張り続ける |
 | `tests/Feature/PasswordResetTest.php` | 「照合はロックの前に済ませ、本人の行を主キーでロックしてから…」 | U3 | 確定までの `delete from` が1つから2つになる。照合・開始・ロックの順は変えない |
-| `tests/Support/RouteAccess.php` | ルートの表 | U2 | エンジニア用の行を3つ足す。前からの行は変えない |
+| `tests/Support/RouteAccess.php` | ルートの表 | U2・U3 | U2 でエンジニア用の行を3つ足す。U3 で `POST /logout` を、ログイン用から公開（理由付き）に変える。ほかの行は変えない |
+| `tests/Feature/AgentDeactivationTest.php` | 「ログイン中に無効になった A は、ログインの要る全ルートで…」 | U3 | 送り先は表のログイン用の行から作るので、`/logout` が外れる。`/logout` を手で足し、同じ中身を見続ける。ほかの送り先と、120 を超える数の期待は変えない |
 
 期待を変えずに通すもの（作り方を縛る）:
 
 - `HomeScreenInstallTest` の「どの画面も Service Worker を登録しない」。登録するのは、本人がボタンを押したときだけ
+- `ClientContactDeactivationTest` の、無効になった P の `POST /logout`（ログイン画面へ移り、前のセッションが生き返らない）。`ErrorScreenTest` の、ログインが切れた後の送信。`RouteAccessTest` の全部
 - `LoginTest` のログアウト（応答、セッション ID の変化、未ログイン）と「入口と 403 の画面に、ログアウトのボタンがある」（フォームの書き出しを文字で見る）。ログアウトのボタンの形を変えない
 - `EngineerProfileScreenTest` の「全列で読まず、users を読まない」、`ErrorScreenTest` の、ホーム画面に追加する手順の文。ホームに「ホーム画面」の語を出さない
 - 差戻しのテスト（`ClientWorkReportScreenTest`・`AgentWorkReportScreenTest`・`EngineerResubmitWorkReportTest`・`WorkReportFixedMonthTest` など）。鍵が無ければ、差戻しの処理と問い合わせは今と同じ
@@ -106,6 +104,7 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
 
 レビューで見てほしい点:
 
+- `/logout` をまとまりの外へ出しても、CSRF の検査がかかり、ほかのルートの守りが変わっていないか
 - 前の人の通知が、ログアウトした端末や別の人の端末に出る道が残っていないか。残る場合が「2.24」の弱さと一致するか
 - ログイン・ログアウト・再設定が、登録を消せなかったときにも今と同じに終わるか
 - 利用者が送った URL で、許した2つの配信元のほかへ通信する道が無いか（登録・送信・リダイレクト）
@@ -123,70 +122,70 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
 
 ## Surprises & Discoveries
 
-- Observation: エンジニアを無効にする操作は無い（6.14）。032 の無効化は、エンジニア宛ての通知に直接は効かない。
-  Evidence: 計画の作成時に `User::isDeactivated()` と「6.14」を読んだ。
 - Observation: `minishlink/web-push` の応答の理由と JSON には、配信先の URL が入る。ロガーを渡さないと `trigger_error()` を使う。
   Evidence: 2026-12-31 に v11.0.1 のソースを読んだ。
-- Observation: 差し戻された稼働報告はホームに出ている。通知が届かなくても気づける。
-  Evidence: `resources/views/engineer/dashboard.blade.php`。
+- Observation: ログアウトは、CSRF の検査を外さずに、セッションが切れた後でも動かせる。
+  Evidence: 計画の作成時に `PreventRequestForgery` と `ErrorScreenTest` を読んだ。`Sec-Fetch-Site: same-origin` の要求は、トークンが合わなくても通る。
 
 ## Decision Log
 
 - Decision: 業務ルールの仮決めは「2.24」、規則は「6.19」、メンテナの決定は「7.33」に置き、ここには写さない。
-  Rationale: 業務ルールは設計書で決める（`.agents/PLANS.md`「書き方の追加ルール」）。どれもリリースの前に直せる。受け入れる弱さと、覆すと変わるものも「2.24」。
+  Rationale: 業務ルールは設計書で決める（`.agents/PLANS.md`「書き方の追加ルール」）。弱さと、覆すと変わるものも「2.24」。
   Alternatives: 「2.24」の各項目の「採らなかった案」。
   Date/Author: 2026-12-31 AI（計画作成時。仮決め）
 - Decision: レビュー強度を厳格にする。
-  Rationale: `LoginController` の `store` と `destroy`、`ResetPassword` に手を入れる。ここを壊すと、誰もログインできない、またはログアウトしたつもりで残る。`app/Http/Controllers/Auth/` は守りのパスでもある。
+  Rationale: `LoginController`（守りのパス）の `store` と `destroy`、`ResetPassword`、`/logout` の守りに手を入れる。
   Alternatives: 重要（認証の判定は変えず、後片付けを足すだけと読む）。迷ったら強いほうの規則に従う。
   Date/Author: 2026-12-31 AI（計画作成時）
 - Decision: 依存に 032 を残し、026 は入れない。
-  Rationale: 送る直前の「送ってよい人か」は、032 が1か所に寄せた `User::isDeactivated()` で見る。後でエンジニアを無効にできるようになっても、通知の側を直さずに効く。026 は2つ目の PR が残っているが、この計画が使う `ResetPassword` と `auth.session` は `main` にある。
-  Alternatives: 032 を外す（今のエンジニアには効かないため）。026 を足す（メールの部分を待つことになる）。
+  Rationale: 送る直前の「送ってよい人か」は、032 が1か所に寄せた `User::isDeactivated()` で見る。エンジニアを無効にする操作は今は無いが（6.14）、後でエンジニアを無効にできるようになっても、通知の側を直さずに効く。026 は2つ目の PR が残っているが、この計画が使う `ResetPassword` と `auth.session` は `main` にある。
+  Alternatives: 032 を外す。026 を足す（メールの部分を待つことになる）。
   Date/Author: 2026-12-31 AI（計画作成時）
 - Decision: 送る（U4）前に、登録を片付ける（U3）。
-  Rationale: 逆にすると、途中の状態で、前の人の通知が別の人の端末に出うる。登録だけがある U2 の時点では、何も送られないので害が無い。
-  Alternatives: U2 と U3 をまとめる（認証に触る部分のレビューが、画面の量に埋もれる）。
+  Rationale: 逆にすると、途中の状態で、前の人の通知が別の人の端末に出うる。
+  Alternatives: U2 と U3 をまとめる（認証に触る部分が、画面の量に埋もれる）。
   Date/Author: 2026-12-31 AI（計画作成時）
+- Decision: `POST /logout` を、ログインの要るルートのまとまりの外に置く。
+  Rationale: セッションが切れた後でも `destroy` を動かし、端末の登録を消すため。`auth`・`auth.session`・無効の人を止める判定は外れるが、`destroy` 自体がセッションを捨ててログイン画面へ送るので、結果は同じ。ミドルウェアは変えない。
+  Alternatives: まとまりの中のまま、弱さとして残す（ログアウトした端末に前の人の通知が出うる）。
+  弱さ: JSON で未ログインのログアウトを送ると、401 でなくログイン画面への転送になる。画面からは送らない。
+  Date/Author: 2026-12-31 AI（計画作成時。仮決め）
 - Decision: 全部の単位を1つの PR で出す。
-  Rationale: 途中の単位だけを `main` に入れると、受け取ると選んでも何も届かない画面（U2・U3 まで）か、手順の無い機能（U4 まで）になる。
-  Alternatives: U3 までと U4 からに分ける（厳格の部分のレビューは小さくなるが、届かない画面が `main` に残る）。
+  Rationale: 途中だけを `main` に入れると、受け取ると選んでも何も届かない画面が残る。
+  Alternatives: U3 までと U4 からに分ける（レビューは小さくなるが、上の画面が残る）。
   Date/Author: 2026-12-31 AI（計画作成時）
 - Decision: 送信の失敗の種類は Enum にする。DB の列にはしない。
-  Rationale: ログに出す値を決まったものに限り、例外の文や配信先が混ざらないようにする。`RegistrationRefusal` と同じ形。表に持たないので、CHECK 制約は要らない。
+  Rationale: ログに出す値を決まったものに限り、例外の文や配信先が混ざらないようにする。`RegistrationRefusal` と同じ形。
   Alternatives: 文字列の定数（決まっていない文を渡せてしまう）。
   Date/Author: 2026-12-31 AI（計画作成時）
 - Decision: 1件ずつ順に送り、並行して送る機能（`flushPooled()`）は使わない。
-  Rationale: 並行の送信には、別のパッケージ（HTTPlug の非同期の実装）を直接足す必要がある。1人5台までなので、順に送っても待ち時間の上限を守れる。
-  Alternatives: 並行に送る（7.33 で認められたパッケージの外になる）。
+  Rationale: 1人5台までなので、順に送っても待ち時間の上限を守れる。
+  Alternatives: 並行に送る（別のパッケージを直接足すことになり、7.33 で認められた範囲を超える）。
   Date/Author: 2026-12-31 AI（計画作成時）
 
 ## Outcomes & Retrospective
 
-（完了時に書く。次は必ず書き、完了の報告にも入れる: 本物の配信サービスを通した通知は、まだ一度も確かめていないこと。`Artifacts and Notes` の項目が残っていること。セッションが切れた後のログアウトでは登録が残ること）
+（完了時に書く。次は必ず書き、完了の報告にも入れる: 本物の配信サービスを通した通知は、まだ一度も確かめていないこと。`Artifacts and Notes` の項目が残っていること。ログアウトが 419 で断られる環境では登録が残ること）
 
 ## Context and Orientation
 
 2026-12-31 の `main` を読んで確かめたこと。
 
 - 差戻しは `ReturnWorkReport::handle()`。中で自分のトランザクションを確定し、外側から包まない。呼ぶのは、クライアント担当者用とエージェント用の `WorkReportReturnController` の2つ
-- 差し戻しうるのは提出済みの報告。エージェントとオーナーは確認済みも戻せる
 - ログアウトは `LoginController::destroy`。ログインの成功は `store` だけで起きる（招待の登録も再設定も、自動ではログインさせない）。ログインの後は、いつも `home` へ送る
-- セッションは無操作120分で切れる。切れた後にログアウトを押すと、ログイン画面へ送られるだけで `destroy` は動かない
 - `ResetPassword` は、本人の行をロックし、パスワード・リンク・記録を1つのトランザクションで変える。ほかのログインは `auth.session` で次の要求から切れる
-- 「プロフィール」は `resources/views/engineer/profile/show.blade.php`。ホーム画面に追加する手順が既にある
+- 「プロフィール」（`resources/views/engineer/profile/show.blade.php`）に、ホーム画面に追加する手順が既にある
 - マニフェストの `start_url` と `scope` は `./`。サブディレクトリに置いても動く。`localhost` は HTTPS でなくても Service Worker が動く
-- `/logout` はログインの要るルートのまとまりの中にあり、セッションが切れていると、処理の前にログイン画面へ送られる。`Sec-Fetch-Site: same-origin` を送るブラウザの要求は、セッションが切れていても CSRF の検査を通る。送らない環境では 419 になる
-- 応答の内容の制限（CSP）は全体には無い。登録フォームだけが `frame-ancestors` を持つ
+- `/logout` はログインの要るルートのまとまりの中にあり、セッションが切れていると（無操作120分）、`destroy` の前にログイン画面へ送られる。`Sec-Fetch-Site` を送らない環境では、CSRF の検査で 419 になる
+- 応答の内容の制限（CSP）は全体には無い
 - 応答の後の処理は、まだ `main` に無い。026 の作業ブランチは `defer()` を使い、失敗は `MailSendFailedException::guard()` で、元の例外を捨てて種類と番号だけにしている。通知でも同じ形にする（026 のクラスは使わない）
 - `tests/TestCase.php` は空で、外への HTTP を止める守りはまだ無い
-- `composer.json` は `php-http/discovery` のプラグインを既に許している
 
 `minishlink/web-push`（2026-12-31 に Packagist と公式リポジトリの v11.0.1 で確認）:
 
 - 要るもの: PHP 8.2 以上、拡張 `curl`・`mbstring`・`openssl`。鍵は公開65バイト・秘密32バイトで、形が違うと例外になる
 - 既定の `contentEncoding` は古い `aesgcm`。`aes128gcm` を明示する。TTL の既定は4週間、`urgency` と `topic`（32文字まで）は任意
-- 404 と 410 を「もう無い」と判定する。HTTP クライアントは渡せる
+- HTTP クライアントは渡せる
 - Guzzle の PSR-18 の呼び出しはリダイレクトを追わない。Laravel の `Http` から作ったクライアントは `Http::fake()` と `preventStrayRequests()` を通るが、時間の上限が引き継がれないことがある。上限が実際に効くことをテストで見る
 - 別の鍵で購読済みのブラウザは、購読を解いてからでないと、新しい鍵で購読できない（W3C Push API）
 
@@ -199,15 +198,15 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
 
 ## Plan of Work
 
-実装は、U1 から U5 までを1つの PR で出す。
+U1 から U5 までを1つの PR で出す。
 
 **着手の最初**: `main` の実物を上の前提と照らす。026・033〜036 が先に入っていれば、`Interfaces and Dependencies` の重なる所を確かめる。
 
 **U1**: パッケージを足し、入った依存を一覧と照らす。`config/web_push.php` と `.env.example` の空のキー、使える設定かの判定、鍵を作るコマンドを足す。`docs/setup/installation.md` に鍵の作り方だけを書く。
 
-**U2**: 登録の表とモデル、登録・この端末の停止・全部の停止の3つのルートを足す。「プロフィール」に部品を置く。許しを求めるのはボタンの中だけ。`public/push-worker.js` は、通知を出すことと押されたことだけを扱う。配信先の検査はここで作り、U4 でも同じものを使う。登録のとき、この端末を見分ける乱数をクッキーに置く。
+**U2**: 登録の表とモデル、登録・この端末の停止・全部の停止の3つのルートを足す。「プロフィール」に部品を置く。配信先の検査はここで作り、U4 でも同じものを使う。登録のとき、この端末を見分ける乱数をクッキーに置く。
 
-**U3**: ログアウト、別の人のログイン、パスワードの決め直しで登録を消す。ログアウトの後のログイン画面で、ブラウザの側の購読も解く（補助）。
+**U3**: `/logout` を、ログインの要るルートのまとまりの外へ出す（CSRF の検査を含む `web` はかかったまま）。ログアウト、別の人のログイン、パスワードの決め直しで登録を消す。ログアウトの後のログイン画面で、ブラウザの側の購読も解く（補助）。
 
 **U4**: 差戻しが確定した後、応答の後に送る処理を、2つのコントローラーから呼ぶ。送信の部品に、本番以外の守り、時間の上限、失敗の扱い、片付けを入れる。テスト全体に、外への HTTP を止める守りを足す。
 
@@ -255,9 +254,12 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
 - [U3] 正常系の通し: 花子が受け取ると選んだ端末でログアウトすると、その端末の登録だけが消え、花子の別の端末の登録は残る
 - [U3] 花子のセッションが切れた端末に、花子がまたログインすると登録は残り、次郎がログインすると花子の登録が消える。ログインに失敗したときは消えない。エージェントや担当者がログインしたときも消える
 - [U3] 花子が再設定リンクでパスワードを決め直すと、花子の登録は全部消え、次郎の分は残る。決め直せなかったときは消えない。途中で失敗したら、パスワードも登録も元のまま残る
-- [U3] セッションが切れた後にログアウトを送ると、今と同じ応答（ログイン画面へ送られるか 419）になり、登録は残る（「2.24」の弱さ）。その端末で次郎がログインすると消える
+- [U3] 花子のセッションが切れた後に、同じ端末から `POST /logout` を送ると、その端末の登録だけが消え、`/login` へ送られる。花子の別の端末と、次郎の登録は残る。クッキーが無ければ、何も消えずに同じ応答になる
+- [U3] 花子のセッションが切れた端末で、未ログインのまま `/login`・`/`・`/engineer`・`/engineer-registration` を開いても、登録は消えない。`GET /logout` は 405 で、何も消えない
+- [U3] `/logout` には CSRF の検査がかかったままで、`Sec-Fetch-Site: cross-site` とトークンの無い送信は 419 になり、登録もログインも残る。送信元のヘッダーが無く、セッションが切れているときも 419 で、登録は残る（「2.24」の弱さ）
+- [U3] ログイン中のログアウトは今と同じ応答で、セッション ID が変わる。無効にされた人とパスワードが変わった人が `/logout` を送っても、`/login` へ送られ、前のセッションは使えない。ほかのルートの守りは変わらない
 - [U3] 登録を消す DB の処理が失敗しても、ログインとログアウトは今と同じ応答で終わり、失敗がログに残る。ログアウトの後のセッションは無効
-- [U3] ログアウトの直後のログイン画面だけが、ブラウザの側の購読を解く。セッションが切れて出たログイン画面では解かない。解くのに失敗しても、ログインできる
+- [U3] ログアウト（セッションが切れた後のものを含む）の直後のログイン画面だけが、ブラウザの側の購読を解く。セッションが切れて出たログイン画面では解かない。解くのに失敗しても、ログインできる
 - [U3] 端末を見分けるクッキーは、JavaScript から読めず、`SameSite=Lax` で、HTTPS では `Secure`。DB にはハッシュだけがある。でたらめな値やほかの人の古い値で、500 にならず、当たらない登録は消えない。クッキーの無い人のログインとログアウトは、問い合わせの数が今と同じ
 - [U4] 正常系の通し: 花子の1月分を鈴木が差し戻すと、花子の2つの端末へ1通ずつ送られ、次郎には送られない。エージェントが確認済みの報告を差し戻したときも同じ。再提出の後にもう一度差し戻すと、もう1通ずつ送られる
 - [U4] 送る中身は暗号化され（`aes128gcm`）、解いた中身は種類だけ。「山田 花子」「株式会社みほん」「架空の在庫管理の案件」「5日の時間を確かめてください」、報告の番号、月、URL は、中身にもヘッダーにも無い。TTL は1日、同じ `topic` でまとめる
@@ -282,8 +284,7 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
 ## Idempotence and Recovery
 
 - 送った通知は取り消せない。試すときは、偽の配信先だけを使う
-- 途中で止まったら、`Progress` の最後の `[x]` の次から始める
-- マイグレーションは表を1つ足すだけ。戻すと端末の登録だけが消え、受け取りたい人がもう一度押せば戻る
+- マイグレーションは表を1つ足すだけ。戻すと端末の登録だけが消える
 - 通知を止めたいときは、`.env` の鍵を空にする。画面から消え、送信も止まる。端末に残った Service Worker は、通知が来なければ何もしない
 - 鍵が漏れたら、作り直して入れ替える。前の登録は送信の前に消える
 
@@ -305,7 +306,7 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
 
 直接足すパッケージは `minishlink/web-push`（v11 系）の1つだけ。一緒に入る見込みの間接の依存（2026-12-31 に Packagist の条件から求めた。`composer require` は実行していない。どれも MIT）:
 
-- `php-http/discovery`（Composer のプラグイン）・`php-http/httplug`・`php-http/promise`
+- `php-http/discovery`（Composer のプラグイン。`composer.json` で許可済み）・`php-http/httplug`・`php-http/promise`
 - `spomky-labs/base64url`・`spomky-labs/pki-framework`
 - `web-token/jwt-library`（4 系。5 系は PHP 8.4 以上）・`web-token/jwt-rsa15`・`web-token/jwt-unsecured`
 
@@ -313,10 +314,10 @@ PSR の規格・`brick/math`・`symfony/polyfill-*`・Guzzle は、既に入っ�
 
 ほかの計画と重なる所。どれにも依存しない。後から入る側が、両方の変更を残す:
 
-- 033（未着手。登録のメール）: `.env.example`・`routes/web.php`・`tests/Support/RouteAccess.php`・`docs/setup/installation.md`・`lang/`・`public/build/`・`app/Services/`。応答の後に送る形は同じだが、上限の時間と記録は共有しない
+- 033（未着手。登録のメール）: `.env.example`・`routes/web.php`・`tests/Support/RouteAccess.php`・`docs/setup/installation.md`・`lang/`・`public/build/`・`app/Services/`
 - 034（実装中。引き継ぎ）: 「プロフィール」の画面と `ProfileController`。通知の部品は1つのファイルに分け、画面には1行だけ足す
-- 035（計画中。招待のメール）: `docs/setup/installation.md`・`lang/`・`public/build/`・`app/Services/`・`app/View/`。ルートは重ならない
-- 036（計画中。正式登録の前の人の補足）: 計画の作成時に中身を読めなかった。着手のときに `Scope` を照らす。`routes/web.php` と `RouteAccess` は重なる見込み
+- 035（招待のメール）: `docs/setup/installation.md`・`lang/`・`public/build/`・`app/Services/`・`app/View/`。ルートは重ならない
+- 036（正式登録の前の人の補足）: 計画の作成時に中身を読めなかった。着手のときに `Scope` を照らす
 - 026 の残り（作業中。再設定のメール）: `ResetPassword`・`routes/web.php`・`.env.example`・`docs/setup/installation.md`・`PasswordResetTest`。登録を消す1行は、本人の行のロックの後、同じトランザクションの中に置く
 - マイグレーションの日時は、着手のときの `main` と、並行する計画のものより後にする
 
