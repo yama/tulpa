@@ -14,4 +14,5 @@
             <x-button>ログイン</x-button>
         </x-stack>
     </form>
+    <p><x-link :href="route('password.request')">パスワードを忘れた</x-link></p>
 </x-layouts::guest>
