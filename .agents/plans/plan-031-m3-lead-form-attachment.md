@@ -1,6 +1,6 @@
 # 登録する人が、スキルシートか職務経歴書を登録フォームに添えられるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/`・`app/Http/Requests/`・`app/Models/EngineerLead.php`・`app/Models/EngineerLeadFile.php`・`app/Models/WorkReportFile.php`・`app/Services/`・`app/View/`・`database/factories/`・`database/migrations/`・`database/seeders/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/InviteEngineer.php`・`app/Actions/RegisterInvitedEngineer.php`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Policies/`・`app/Services/LinkIssuance.php`・`resources/views/auth/`・`resources/views/client/`・`tests/Feature/UserRoleTest.php`
@@ -107,7 +107,7 @@ AI が決めてよいこと: 操作・部品の分け方と名前、022 の部�
 
 ## Progress
 
-- [ ] U1: 見込みエンジニアに添えられたファイルを、エージェントとオーナーが取り出せる。見込みを消すと、ファイルも消える（フォームには、まだ欄が無い）
+- [x] U1: （2026-12-30 17:56 JST）見込みエンジニアに添えられたファイルを、エージェントとオーナーが取り出せる。見込みを消すと、ファイルも消える（フォームには、まだ欄が無い）。検証: 6c98ab0 で全19スイートと MariaDB 10.6 の pest（3299件）が通過。レビュー: 独立レビューで合格（修正必須0・推奨0）
 - [ ] U2: 登録の操作が、ファイルを1つ一緒に保存できる。合計の上限を超えず、断る・失敗する道では、登録もファイルも残らない（フォームには、まだ欄が無い）
 - [ ] U3: 登録する人が、ファイルを1つ添えて登録できる。受け取れないファイルは、理由が出て断られる
 - [ ] U4: 大きすぎる送信と、合計の上限に達したことが、登録する人と担当者に分かる。導入者が、設定の手順を読める
@@ -117,6 +117,10 @@ AI が決めてよいこと: 操作・部品の分け方と名前、022 の部�
 
 - Observation: PHP の fileinfo が使うのと同じ系統の `file` 5.46 は、同じ部品を持つ `.docx` でも、zip の中の並び順によって `application/octet-stream` と答えることがある。Word の見分けを fileinfo だけに頼ると、正しいファイルを断りうる。
   Evidence: 計画の作成時に、部品の並びを変えた最小の `.docx` を6つ作って試した。Word の部品と判定されたのは5つ。PHP の中の版と、実物の Word のファイルでは未確認。025 も、正しい `.xlsx` の一部が fileinfo の判定で断られることを記録している。
+- Observation: 置き場所のディスクが外れていると、「ファイルは既に無い」と見分けられず、見込みを消せる。
+  Evidence: `hosting-and-operations-constraints.md` 3.3 の「既に無いときは消せたものとして進める」の範囲と読み、動きは変えていない。外れている間に消すと、ファイルはディスクに残る。
+- Observation: Laravel の local のディスクは、置き場所のディレクトリに入れずファイルが見えないときも、消せたと返す。
+  Evidence: 上へたどって最初に見えたディレクトリに入れるかも見て、入れなければ消せなかったとして全部戻す。権限 0555・0000・0444 のテストで確かめた。
 
 ## Decision Log
 
@@ -155,6 +159,12 @@ AI が決めてよいこと: 操作・部品の分け方と名前、022 の部�
 - Decision: 了承で見せた版の後に、答えの反映のほか、再レビューの推奨2件を直す。(1) U2 の一時の条件を、U3 で期待を変えてよいテストの一覧に入れる。(2) U2 の「受け付けたとは出ず」2行を「操作は成功を返さず」にし、画面に出ないことは U3 の行に置く。
   Rationale: (1) 無いと、U3 が前のテストを変えられず止まる。(2) U2 では画面からファイルを渡さず、画面の文を確かめられない。求めることは減らしていない。範囲・弱さ・ほかの受け入れ条件は変えていない。
   Alternatives: 着手の最初のコミットで直す（U2 の実装役が、確かめられない条件を受け取る）。
+  Date/Author: 2026-12-30 AI
+- Decision: 着手のとき、面談メモ（ExecPlan 029）が先に入ったことに合わせて、`[U1]` に2行足した。
+  Rationale: 029 が先に入ったので、消す順と巻き戻しに面談メモが加わる。`Interfaces and Dependencies` の約束を受け入れ条件にしたもので、緩めた条件は無い。
+  Date/Author: 2026-12-30 AI
+- Decision: `Quality Gates and Review` の一覧に無い2つのテスト（`EngineerLeadScreenTest`・`EngineerLeadMigrationTest`）の期待に、行を足すことを認める。
+  Rationale: 登録内容の全項目と、対象のマイグレーションを並べて比べるテストなので、`[U1]` の「添付の無い見込みには『なし』と出る」と表の追加のとおりに作ると必ず変わる。行を足しただけで、緩めた期待は無い（独立レビューでも確認）。
   Date/Author: 2026-12-30 AI
 
 ## Outcomes & Retrospective
@@ -212,6 +222,8 @@ AI が決めてよいこと: 操作・部品の分け方と名前、022 の部�
 - [U1] 消す確認の画面に、添付があれば、ファイルも消えることが出る。招待中か正式登録済みで消せない見込みと、知らない外部キーに拒まれた見込みでは、理由が出て、添付の行もファイルも残る
 - [U1] ファイルを消せないとき（置き場所に書けない、置き場所のディレクトリに入れない）は、見込みも添付の行も残り、500 でなく、ファイルを消せなかったので登録も消していないことが出る。場所だけがログに残り、「消した」の記録は残らない。直してからもう一度消すと、消える
 - [U1] 行はあるのにファイルが無い見込みは、詳細が開け、取り出しは成功の応答を返さず、見込みと添付の id がログに残る。見込みは消せる。ファイルを消した後に、消した記録のログか確定が失敗したときもこの状態になり、もう一度消せる
+- [U1] 面談メモのある見込みで、ファイルを消せないときは、面談メモの行（本文を消した跡を含む）も残る
+- [U1] 消す順は、面談メモの行 → 添付の行 → 見込みの行 → ファイル → 消した記録のログ → 確定。確認の画面に、面談メモの件数と添付の両方が出る
 - [U1] ほかの見込みの行とファイル、稼働報告のファイルは、見込みを消しても減らない
 - [U1] 添付の行は1つの見込みに1件までで、2件目は DB が拒否する。`EngineerLeadForeignKeyTest` が通り、種類の列に CHECK 制約があって `EnumCheckGateTest` が通る。マイグレーションは、見込みの行がある状態で進めて戻せる
 - [U2] 正常系の通し: 登録の操作に、例の値と `職務経歴書.pdf` を渡すと、見込み・添付の行・ファイルが1つずつ増え、エージェントが取り出すと、渡したものと同じになる。保存する名前は乱数で、送られた名前を含まない。ファイルを渡さなければ、今までどおり登録できる
