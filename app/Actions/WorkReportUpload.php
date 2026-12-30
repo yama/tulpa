@@ -86,8 +86,12 @@ final readonly class WorkReportUpload
         $size = StoredFile::put(WorkReportFile::DISK, $stored->path, $this->file);
 
         if ($size !== $stored->size) {
-            Log::error('現場指定のファイルを保存できなかった', ['path' => $stored->path, 'size' => $stored->size, 'stored_size' => $size]);
-            self::discard($stored);
+            try {
+                Log::error('現場指定のファイルを保存できなかった', ['path' => $stored->path, 'size' => $stored->size, 'stored_size' => $size]);
+            } finally {
+                // 記録に失敗しても、書きかけを残さない
+                self::discard($stored);
+            }
 
             throw new WorkReportFileNotStoredException;
         }

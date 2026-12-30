@@ -259,13 +259,7 @@ test('[U2-6] ファイルを保存できなければ、見込みは増えず、�
 ]);
 
 test('[U2-6] 途中までしか書けなかったことを記録できなくても、書きかけのファイルは消える', function () {
-    $real = Storage::disk(EngineerLeadFile::DISK);
-    $disk = Mockery::mock(FilesystemAdapter::class);
-    $disk->shouldReceive('putFileAs')->once()->andReturnUsing(fn (string $directory, UploadedFile $file, string $name): string|bool => $real->put("{$directory}/{$name}", '%PDF'));
-    $disk->shouldReceive('size')->andReturn(4);
-    $disk->shouldReceive('delete')->once()->andReturnUsing(fn (string $path): bool => $real->delete($path));
-    $disk->shouldReceive('path')->andReturnUsing(fn (string $path): string => $real->path($path));
-    Storage::set(EngineerLeadFile::DISK, $disk);
+    $real = WorkReportUploads::cutOffDisk();
     Log::listen(fn () => throw new RuntimeException('ログに書けない'));
 
     expect(fn () => RegistrationUploads::register())->toThrow(RuntimeException::class, 'ログに書けない');
