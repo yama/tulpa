@@ -398,7 +398,7 @@ test('[U1-8] 見込みを消しても、ほかの見込みの行とファイル�
         ->and($disk->allFiles())->toHaveCount(2);
 });
 
-test('[029 U3][031 U1] 消す順は、面談メモの行・添付の行・見込みの行・ファイル・消した記録のログ', function () {
+test('[029 U3][031 U1] 消す順は、面談メモの行・補足の行・添付の行・見込みの行・ファイル・消した記録のログ', function () {
     $lead = EngineerLead::factory()->createOne();
     $file = EngineerLeadFiles::attach($lead);
     InterviewNote::factory()->for($lead)->createOne();
@@ -416,6 +416,7 @@ test('[029 U3][031 U1] 消す順は、面談メモの行・添付の行・見込
     delete(leadFileDeletionUrl($lead))->assertSessionHasNoErrors();
     expect($steps)->toBe([
         ['interview_notes', true],
+        ['interview_supplements', true],
         ['engineer_lead_files', true],
         ['engineer_leads', true],
         [['user_id' => $agent->id, 'engineer_lead_id' => $lead->id, 'interview_note_count' => 1, 'interview_supplement_count' => 0], false],
