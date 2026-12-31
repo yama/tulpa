@@ -28,7 +28,7 @@
             @include('engineer.profile.interview-supplements.listed')
         @endif
 
-        @includeWhen($pushSetting !== null, 'engineer.profile.push')
+        @includeWhen(isset($pushSetting), 'engineer.profile.push')
 
         <x-section heading="ホーム画面に追加">
             @include('engineer.profile.home-screen')
