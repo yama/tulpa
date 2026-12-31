@@ -2,7 +2,9 @@
 
 namespace App\Actions;
 
+use App\Enums\EngineerLeadMailResult;
 use App\Enums\EngineerLeadMailType;
+use App\Enums\InterviewReminderOutcome;
 use App\Exceptions\InterviewReminderNotSentException;
 use App\Mail\InterviewReminderAgentMail;
 use App\Models\EngineerLead;
@@ -14,17 +16,18 @@ use App\Services\LinkIssuance;
 use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Contracts\Mail\Mailer;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
- * 面談の予定があることを、担当者か共有アドレスへ知らせる（ExecPlan 038 U1。access-control-and-roles.md「6.20」）。行ってよい人かは、呼ぶ側が先に
- * 確かめる（EngineerLeadPolicy::update）
+ * 面談の予定があることを、担当者か共有アドレスへ知らせる（ExecPlan 038 U1・U2。access-control-and-roles.md「6.20」）。手で送ってよい人かは、呼ぶ側が
+ * 先に確かめる（EngineerLeadPolicy::update）
  *
  * - 見込みの行をロックしてから読み直して判定し（InterviewReminderRules）、「送信前」の行を足す（claim()）。外側のトランザクションの中から呼ばない
  *   （読み取りの時点がロックの前に決まらないように。DeleteEngineerLead と同じ）
  * - 送るのは、確定してロックを外した後（deliver()）。送信サーバーを待つ間、日時の変更・見込みの削除とほかの人の操作を待たせない
- * - 途中で落ちると「送信前」が残る。時間がたつまでは、もう一度送れない
+ * - 途中で落ちると「送信前」が残る。時間がたつまでは、手でもう一度送れない。自動では、その面談にもう送らない
  */
 final class SendInterviewReminder
 {
@@ -46,10 +49,15 @@ final class SendInterviewReminder
      */
     public function byHand(User $actor, EngineerLead $lead, string $openedKey): ?EngineerLeadMail
     {
-        [$record, $plan] = $this->claim($lead->id, $actor, function (InterviewReminderPlan $plan) use ($openedKey): void {
+        [$record, $plan] = $this->claim($lead->id, function (EngineerLead $current, InterviewReminderPlan $plan) use ($actor, $openedKey): EngineerLeadMail {
+            if ($plan->refusal !== null) {
+                throw new InterviewReminderNotSentException($plan->refusal->message());
+            }
             if ($plan->openedKey !== $openedKey) {
                 throw new InterviewReminderNotSentException(self::CHANGED);
             }
+
+            return EngineerLeadMail::recordPendingReminder($current, EngineerLeadMailType::InterviewReminderAgent, $actor);
         });
         $this->deliver($record, $plan);
 
@@ -57,25 +65,60 @@ final class SendInterviewReminder
     }
 
     /**
-     * 見込みの行のロックの中で、送ってよいかを確かめ、「送信前」の記録を確定する。同時の操作は、この記録を見て止まる
-     *
-     * @param  User|null  $sentBy  手で送る人（自動なら null）
-     * @param  Closure(InterviewReminderPlan): void  $check  送り方ごとの条件。送らないなら例外を投げる
-     * @return array{EngineerLeadMail, InterviewReminderPlan}
-     *
-     * @throws InterviewReminderNotSentException
+     * 自動で送る（ExecPlan 038 U2）。送る番かは、見込みの行をロックしてから読み直した値で決める。設定か知らせる相手が足りなければ、同じロックの中で
+     * 「送らなかった」を残し、同じ面談では繰り返さない
      */
-    private function claim(int $leadId, ?User $sentBy, Closure $check): array
+    public function automatically(int $leadId): InterviewReminderOutcome
     {
-        return DB::transaction(function () use ($leadId, $sentBy, $check): array {
+        try {
+            [$record, $plan] = $this->claim($leadId, function (EngineerLead $current, InterviewReminderPlan $plan): ?EngineerLeadMail {
+                if (! $plan->isDueAutomatically) {
+                    return null;
+                }
+                $record = EngineerLeadMail::recordPendingReminder($current, EngineerLeadMailType::InterviewReminderAgent, null);
+                if ($plan->refusal !== null) {
+                    $record->finish(EngineerLeadMailResult::Skipped, $plan->refusal->skipReason());
+                }
+
+                return $record;
+            });
+        } catch (ModelNotFoundException) {
+            // 対象を調べた後に、見込みが消された
+            return InterviewReminderOutcome::NotDue;
+        }
+
+        if ($record === null) {
+            return InterviewReminderOutcome::NotDue;
+        }
+        if ($plan->refusal === null) {
+            $this->deliver($record, $plan);
+        }
+
+        return match ($record->fresh()?->result) {
+            null => InterviewReminderOutcome::Removed,
+            EngineerLeadMailResult::Sent => InterviewReminderOutcome::Sent,
+            EngineerLeadMailResult::Failed => InterviewReminderOutcome::Failed,
+            EngineerLeadMailResult::Skipped => InterviewReminderOutcome::Skipped,
+            // DeliverEngineerLeadMail は、思わぬ例外を外へ出さず、ログに残して「送信前」のままにする
+            EngineerLeadMailResult::Pending => InterviewReminderOutcome::Unfinished,
+        };
+    }
+
+    /**
+     * 見込みの行のロックの中で読み直して判定し、送るなら「送信前」の記録を確定する。同時の操作は、この記録を見て止まる
+     *
+     * @template T of EngineerLeadMail|null
+     *
+     * @param  Closure(EngineerLead, InterviewReminderPlan): T  $record  送り方ごとの条件を見て、記録を残す
+     * @return array{T, InterviewReminderPlan}
+     */
+    private function claim(int $leadId, Closure $record): array
+    {
+        return DB::transaction(function () use ($leadId, $record): array {
             $current = EngineerLead::query()->whereKey($leadId)->lockForUpdate()->firstOrFail(InterviewReminderRules::LEAD_COLUMNS);
             $plan = $this->rules->judge($current);
-            if ($plan->refusal !== null) {
-                throw new InterviewReminderNotSentException($plan->refusal->message());
-            }
-            $check($plan);
 
-            return [EngineerLeadMail::recordPendingReminder($current, EngineerLeadMailType::InterviewReminderAgent, $sentBy), $plan];
+            return [$record($current, $plan), $plan];
         });
     }
 

@@ -15,7 +15,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
- * 面談のリマインダーを今送ってよいかと、誰へ送るかの判定（ExecPlan 038 U1。access-control-and-roles.md「6.20」）。画面と、送る操作
+ * 面談のリマインダーを今送ってよいかと、誰へ送るかの判定（ExecPlan 038 U1・U2。access-control-and-roles.md「6.20」）。画面と、送る操作
  * （SendInterviewReminder）の両方が、この1か所を使う。
  *
  * - 担当者・正式登録・前の記録は、呼ぶたびに DB から読む。見込みは渡された値を使うので、送る操作は、行をロックして読み直したものを渡す
@@ -26,6 +26,9 @@ final class InterviewReminderRules
     /** 渡す見込みで取り出しておく列 */
     public const LEAD_COLUMNS = ['id', 'status', 'assigned_agent_id', 'interview_scheduled_at'];
 
+    /** 自動で送り始める、面談の当日の時刻（時） */
+    public const AUTOMATIC_FROM_HOUR = 8;
+
     public function __construct(private readonly MailSettings $mail, private readonly RegistrationNoticeSettings $shared) {}
 
     public function judge(EngineerLead $lead): InterviewReminderPlan
@@ -34,14 +37,15 @@ final class InterviewReminderRules
         $assignee = $lead->assigned_agent_id === null ? null : User::query()->find($lead->assigned_agent_id, ['id', 'name', 'email', 'role', 'is_active']);
         $fallback = self::fallback($assignee);
         $records = EngineerLeadMail::query()->where('engineer_lead_id', $lead->id)->whereIn('type', EngineerLeadMailType::interviewReminders())
-            ->orderBy('id')->get(['id', 'result', 'recorded_at', 'interview_scheduled_at']);
+            ->orderBy('id')->get(['id', 'result', 'recorded_at', 'interview_scheduled_at', 'sent_by_user_id']);
         $address = match (true) {
             $assignee !== null && $fallback === null => $assignee->email,
             $this->shared->addressProblems() === [] => $this->shared->address(),
             default => '',
         };
 
-        $refusal = self::leadRefusal($lead, $isRegistered, $records) ?? match (true) {
+        $leadRefusal = self::leadRefusal($lead, $isRegistered, $records);
+        $refusal = $leadRefusal ?? match (true) {
             ! $this->mail->isSendable() => InterviewReminderRefusal::MailUnsendable,
             $address === '' => InterviewReminderRefusal::RecipientMissing,
             default => null,
@@ -57,6 +61,7 @@ final class InterviewReminderRules
             agent: $fallback === null ? $assignee : null,
             fallback: $fallback,
             address: $address,
+            isDueAutomatically: $leadRefusal === null && self::isAutomaticTurn($lead->interview_scheduled_at, $records),
             openedKey: hash('sha256', json_encode([
                 $lead->interview_scheduled_at?->format('Y-m-d H:i:s'), $lead->status?->value, $isRegistered,
                 $lead->assigned_agent_id, $fallback?->name, $address, $records->last()?->id,
@@ -99,18 +104,41 @@ final class InterviewReminderRules
     }
 
     /**
-     * 最後に届いた知らせが、今の日時のものか。今の日時の「送った」があっても、それより後に、別の日時の知らせを送っていれば（送れたか分からないときを
-     * 含む）false。前後は、日時でなく記録の id で決める（日時は秒までで、同じ秒に並ぶ）
+     * 自動で送る時刻になっていて、まだ知らせていないか。面談の時刻の前かなど、手で送るときと同じ条件は leadRefusal() が見る
+     *
+     * @param  Collection<int, EngineerLeadMail>  $records
+     */
+    private static function isAutomaticTurn(?CarbonInterface $scheduledAt, Collection $records): bool
+    {
+        return $scheduledAt !== null
+            && now()->gte($scheduledAt->copy()->startOfDay()->setHour(self::AUTOMATIC_FROM_HOUR))
+            // 自動の「送れなかった」「送らなかった」と、送れたか分からない分も、知らせた1回に数える。手で「送れなかった」分だけは数えない
+            && self::latestFor($records, $scheduledAt)->every(fn (EngineerLeadMail $mail): bool => $mail->sent_by_user_id !== null && $mail->result === EngineerLeadMailResult::Failed);
+    }
+
+    /**
+     * 最後に届いた知らせが、今の日時のものか
      *
      * @param  Collection<int, EngineerLeadMail>  $records
      */
     private static function isDelivered(Collection $records, CarbonInterface $scheduledAt): bool
     {
+        return self::latestFor($records, $scheduledAt)->contains(fn (EngineerLeadMail $mail): bool => $mail->result === EngineerLeadMailResult::Sent);
+    }
+
+    /**
+     * 今の日時の面談の記録のうち、別の日時の知らせを最後に送った後（送れたか分からないときを含む）のもの。日時を変えて元に戻したときに、間に別の日時を
+     * 知らせていれば、前の分を数えない。前後は、日時でなく記録の id で決める（日時は秒までで、同じ秒に並ぶ）
+     *
+     * @param  Collection<int, EngineerLeadMail>  $records
+     * @return Collection<int, EngineerLeadMail>
+     */
+    private static function latestFor(Collection $records, CarbonInterface $scheduledAt): Collection
+    {
         $lastOther = $records->last(fn (EngineerLeadMail $mail): bool => ! self::isFor($mail, $scheduledAt)
             && in_array($mail->result, [EngineerLeadMailResult::Sent, EngineerLeadMailResult::Pending], true));
 
-        return $records->contains(fn (EngineerLeadMail $mail): bool => self::isFor($mail, $scheduledAt)
-            && $mail->result === EngineerLeadMailResult::Sent && $mail->id > ($lastOther->id ?? 0));
+        return $records->filter(fn (EngineerLeadMail $mail): bool => self::isFor($mail, $scheduledAt) && $mail->id > ($lastOther->id ?? 0));
     }
 
     private static function isFor(EngineerLeadMail $mail, CarbonInterface $scheduledAt): bool

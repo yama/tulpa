@@ -33,9 +33,7 @@
                 <x-description-list.item term="どの面談か">{{ EngineerLeadDisplay::dateTime($mail->interview_scheduled_at) }} の面談</x-description-list.item>
                 <x-description-list.item term="日時">{{ EngineerLeadDisplay::dateTime($mail->recorded_at) }}</x-description-list.item>
                 <x-description-list.item term="結果">{{ EngineerLeadDisplay::mailResult($mail) }}</x-description-list.item>
-                @if ($mail->sentBy !== null)
-                    <x-description-list.item term="送った人">{{ AgentDisplay::name($mail->sentBy) }}</x-description-list.item>
-                @endif
+                <x-description-list.item term="送った人">{{ $mail->sentBy === null ? '自動' : AgentDisplay::name($mail->sentBy) }}</x-description-list.item>
             </x-description-list>
         </x-card>
     @empty

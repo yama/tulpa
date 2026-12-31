@@ -6,6 +6,7 @@ use App\Enums\EngineerLeadMailType;
 use App\Enums\EngineerLeadStatus;
 use App\Enums\FirstContactMethod;
 use App\Enums\UserRole;
+use Carbon\CarbonInterface;
 use Database\Factories\EngineerLeadFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -151,6 +152,18 @@ class EngineerLead extends Model
     {
         $query->whereDoesntHave('engineer')
             ->where(fn (Builder $status) => $status->whereNull('status')->orWhere('status', '!=', EngineerLeadStatus::NotPursued));
+    }
+
+    /**
+     * 面談の確定日時がその日の人だけにする。正式登録済みの人と、見送りの人を除く（access-control-and-roles.md「6.20」。ExecPlan 038 U2）
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function interviewOn(Builder $query, CarbonInterface $day): void
+    {
+        $query->needingContactPerson()
+            ->where('interview_scheduled_at', '>=', $day->copy()->startOfDay())->where('interview_scheduled_at', '<', $day->copy()->addDay()->startOfDay());
     }
 
     /**
