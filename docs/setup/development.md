@@ -169,4 +169,10 @@ git add -A public/build
 
 - この手順はローカル開発用です
 - 本番導入時の手順、バックアップ、ログ運用、障害対応は別文書で整理します
+- 開発用のデータを入れた DB で `./vendor/bin/sail artisan migrate:rollback` を実行すると、「リンクから届いた面談の補足があるので、マイグレーションを戻せない」と出て、そこで止まります。戻すと、リンクから届いた文と本人が書いた文の区別や、本文を消した人の記録が失われるためで、故障ではありません。戻すのをやめるなら `./vendor/bin/sail artisan migrate` で元へ進めます。戻すなら、リンクから届いた補足を次のコマンドで消してから、もう一度実行します。消した補足は元に戻りません。初回導入のように一度に `migrate` した DB では、ほかの表も全部消えるので、いくつかだけ戻すときは `--step=<数>` を付けます
+
+  ```bash
+  ./vendor/bin/sail artisan tinker --execute="App\Models\InterviewSupplement::where('source', 'link')->delete();"
+  ```
+
 - 共有ホスティング前提の導入制約は [../architecture/hosting-and-operations-constraints.md](../architecture/hosting-and-operations-constraints.md) を参照してください
