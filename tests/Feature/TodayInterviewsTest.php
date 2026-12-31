@@ -166,6 +166,11 @@ test('[038 U4-4] 21人いれば20人までと全員の数が出る。同じ時�
     foreach (range(1, 21) as $number) {
         todayLead(name: "人{$number}番");
     }
+    // 対象外の人は、全員の数にも入らない
+    todayLead('01-13 23:59');
+    todayLead('01-15 00:00');
+    todayLead()->forceFill(['status' => EngineerLeadStatus::NotPursued])->save();
+    Engineer::factory()->for(todayLead())->createOne();
 
     $rows = todayRows();
     expect($rows)->toHaveCount(20)

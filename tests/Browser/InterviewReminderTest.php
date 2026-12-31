@@ -7,6 +7,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Pest\Browser\Api\PendingAwaitablePage;
+use Tests\Support\BrowserActions;
 use Tests\Support\InterviewReminders;
 use Tests\Support\MailConfig;
 use Tests\Support\PageSmoke;
@@ -91,3 +92,54 @@ test('狭い画面のダッシュボードで「今日の面談」を読み、�
 
     $page->click('section:has(h2:text-is("今日の面談")) a')->assertPathIs("/agent/engineer-leads/{$lead->id}")->assertSee('面談のリマインダー');
 })->with(['例の値' => ['山田 花子', '佐藤'], '空白の無い長い値' => [str_repeat('a', 180), str_repeat('d', 180)]]);
+
+test('[038 U5-2] 狭い画面で、「今日の面談」から詳細へ進み、送り方を「本人へ送る」に変え、手で送って結果を見る。主なボタンは下部のタブに隠れない', function () {
+    travelTo(CarbonImmutable::parse('2027-01-14 08:30:00', 'Asia/Tokyo'));
+    RegistrationForm::config();
+    MailConfig::use('array', environment: 'testing', url: 'https://tulpa.example.com');
+    $lead = InterviewReminders::lead(InterviewReminders::sato());
+    User::factory()->agent()->createOne(['name' => '鈴木', 'email' => 'suzuki@example.com']);
+    $check = function (PendingAwaitablePage $page, ?string $button = null): void {
+        $page->assertScript('document.documentElement.scrollWidth <= innerWidth');
+        PageSmoke::assertClean($page);
+        Readability::assertClean($page);
+        if ($button !== null) {
+            // キーボードで移ったとき、送られた先でタブの上に全部見え、真ん中を押すとそのボタンに当たる
+            $page->assertScript(<<<JS
+                (() => {
+                    const buttons = [...document.querySelectorAll('main button')].filter((each) => each.textContent.trim() === '{$button}');
+                    window.scrollTo(0, 0);
+                    buttons[0]?.focus();
+                    const [rect, tabs] = [buttons[0]?.getBoundingClientRect(), document.querySelector('.dock').getBoundingClientRect()];
+                    return buttons.length === 1 && rect.top >= 0 && rect.bottom <= tabs.top && tabs.height > 0
+                        && buttons[0].contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+                })()
+                JS);
+        }
+    };
+
+    $page = visit('/login');
+    $page->resize(375, 800);
+    BrowserActions::enter($page, ['email' => 'suzuki@example.com', 'password' => 'password']);
+    BrowserActions::press($page, 'main button:text-is("ログイン")');
+    $page->assertPathIs('/agent')->assertSee('まだ送っていません');
+    $check($page);
+    BrowserActions::press($page, 'section:has(h2:text-is("今日の面談")) a');
+    $page->assertPathIs("/agent/engineer-leads/{$lead->id}");
+    $check($page, 'リマインダーを送る');
+
+    BrowserActions::press($page, 'main a:text-is("リマインダーの送り方を変える")');
+    $page->assertSee('hanako@example.com（本人）');
+    $check($page, '保存する');
+    BrowserActions::enter($page, [], ['reminder_mode' => 'lead']);
+    BrowserActions::press($page, 'main button:text-is("保存する")');
+    $page->assertSee('リマインダーの送り方を「本人へ送る」にしました。')->assertSee('本人（hanako@example.com）へ、');
+    $check($page, 'リマインダーを送る');
+
+    BrowserActions::press($page, 'main button:text-is("リマインダーを送る")');
+    $page->assertSee('面談のリマインダーを送りました。')->assertSee('本人へ')->assertSee('2027-01-14 10:00 の面談')->assertSee('送ってあります。');
+    $check($page);
+    BrowserActions::press($page, 'nav:visible :text-is("ダッシュボード")');
+    $page->assertPathIs('/agent')->assertSee('送った')->assertDontSee('まだ送っていません');
+    $check($page);
+});
