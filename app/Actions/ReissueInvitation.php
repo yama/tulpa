@@ -12,7 +12,8 @@ use App\Services\LinkIssuance;
 use Illuminate\Support\Facades\DB;
 
 /**
- * 招待の登録リンクを作り直す（ExecPlan 023 U2、024 U2。access-control-and-roles.md「6.7」「6.8」）。どの種類の招待も同じ。期限は今から数え直し、前のリンクは使えなくなる
+ * 招待の登録リンクを作り直す（ExecPlan 023 U2、024 U2。access-control-and-roles.md「6.7」「6.8」）。どの種類の招待も同じ。期限は今から数え直し、前のリンクは使えなくなる。
+ * メールの記録も、新しいリンクの分に置き換わる（InvitationMailRecord）
  *
  * - 登録リンクを出せない設定（LinkIssuance）なら、何も変えない（前に渡したリンクは使えるまま）
  * - 画面に出した時点の版（$version）が今の版と違えば、何も変えずに拒否する。再発行の応答の画面を読み込み直すと同じ送信がもう一度届き、
@@ -32,7 +33,7 @@ final class ReissueInvitation
 
     public const CONTACT_DEACTIVATED = 'この担当者は無効になっているので、再発行できません。招待するときは、有効に戻してから、もう一度招待してください。';
 
-    public function __construct(private readonly LinkIssuance $links) {}
+    public function __construct(private readonly LinkIssuance $links, private readonly InvitationMailRecord $mail) {}
 
     /**
      * @throws LinkNotIssuableException 登録リンクを出せない設定
@@ -67,6 +68,7 @@ final class ReissueInvitation
             $invitation->token_hash = InvitationRules::hash($token);
             $invitation->expires_at = InvitationRules::newExpiry();
             $invitation->version++;
+            $this->mail->start($invitation);
             $invitation->save();
 
             return new IssuedInvitation($invitation, $token);

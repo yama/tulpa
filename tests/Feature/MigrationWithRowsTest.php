@@ -19,7 +19,12 @@ use Illuminate\Support\Facades\Schema;
 test('再設定・エージェントの招待・無効化のマイグレーションは、行があっても続けて進められ、前の行は変わらない。その後の行があっても、最初まで戻して、また進められる', function () {
     $added = count(array_filter(glob(database_path('migrations/*.php')) ?: [], fn (string $path): bool => basename($path) >= '2026_12_30_000400'));
     $rows = fn (): array => array_map(
-        fn (string $table): array => DB::table($table)->orderBy('id')->get()->map(fn (object $row): array => Arr::except(get_object_vars($row), $table === 'users' ? 'is_active' : []))->all(),
+        fn (string $table): array => DB::table($table)->orderBy('id')->get()->map(fn (object $row): array => Arr::except(get_object_vars($row), match ($table) {
+            'users' => 'is_active',
+            // ExecPlan 035 が足す列。値は InvitationMailMigrationTest が見る
+            'invitations' => ['mail_result', 'mail_reason', 'mail_recorded_at'],
+            default => [],
+        }))->all(),
         ['users', 'engineer_leads', 'client_contacts', 'invitations'],
     );
 
