@@ -516,11 +516,12 @@ test('鍵を作り直した後は、前の鍵の登録へは送らずに消す�
         ->and(noticeFailures($log))->toBe([['push_subscription_id' => $id, 'kind' => 'OldKey', 'status' => null]]);
     actingAs($hanako);
     PushDevices::profile($token)->assertDontSee('この端末で受け取るのをやめる');
-    PushDevices::register(PushDevices::input('https://fcm.googleapis.com/fcm/send/again'), $token)->assertStatus(201);
-    $again = PushReceiver::register($hanako->id, 'https://fcm.googleapis.com/fcm/send/valid');
+    // 画面と同じ道で登録し直す。端末の鍵は、送れる本物の形にする
+    $again = PushReceiver::make($hanako->id, 'https://fcm.googleapis.com/fcm/send/again');
+    PushDevices::register([...PushDevices::input($again->subscription->endpoint), ...$again->browserKeys()], $token)->assertStatus(201);
     $report->refresh()->forceFill(['status' => WorkReportStatus::Submitted])->save();
     noticeReturn($report);
-    expect($sent->getArrayCopy())->toContain($again->subscription->endpoint);
+    expect($sent->getArrayCopy())->toBe([$again->subscription->endpoint])->and(noticeLeft())->toHaveCount(1);
 });
 
 test('ログ・例外の文・トレースに残るのは、登録の id・種類・番号だけ', function (Closure $reply) {

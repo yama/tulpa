@@ -5,7 +5,7 @@ namespace Tests\Support;
 use RuntimeException;
 
 /**
- * 同じ DB を使う、別々のプロセスで同時に動かす道具（ExecPlan 033 U2・U3）。動かすのは tests/Fixtures/registration/ の PHP で、標準入力の1行目に
+ * 同じ DB を使う、別々のプロセスで同時に動かす道具（ExecPlan 033 U2・U3）。動かすのは tests/Fixtures/registration/ の PHP（ほかの場所は、そこからの相対パスで渡す）で、標準入力の1行目に
  * 設定（JSON）を受け取り、「ready」と出して待ち、次の行で始め、結果を標準出力へ出す
  */
 final class ParallelProcesses

@@ -85,6 +85,14 @@ final class PushDevices
     /**
      * @return TestResponse<Response>
      */
+    public static function logout(?string $token = null): TestResponse
+    {
+        return self::send('POST', '/logout', $token);
+    }
+
+    /**
+     * @return TestResponse<Response>
+     */
     public static function profile(?string $token = null): TestResponse
     {
         return self::send('GET', '/engineer/profile', $token);

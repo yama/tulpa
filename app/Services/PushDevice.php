@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\PushSubscription;
 use Illuminate\Contracts\Cookie\Factory as CookieFactory;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use SensitiveParameter;
@@ -60,6 +61,17 @@ final class PushDevice
         $secure = $request->isSecure() || config('session.secure') === true || str_starts_with(config()->string('app.url'), 'https://');
 
         return $this->cookies->make(self::COOKIE, $token, self::LIFETIME_MINUTES, null, null, $secure, true, false, 'lax');
+    }
+
+    /**
+     * 本人がこの端末でやめた後の応答に、クッキーの消去を付ける。前の人の登録が残っていれば（ログインのときに消せなかった）、ログアウトか次のログインで
+     * 消せるように、クッキーを残す
+     */
+    public function release(Request $request, RedirectResponse $response): RedirectResponse
+    {
+        $hash = self::hash($request);
+
+        return $hash !== null && PushSubscription::query()->where('device_hash', $hash)->exists() ? $response : $response->withCookie($this->forget());
     }
 
     /**

@@ -13,5 +13,7 @@ final class PushSubscriptionRefusedException extends RuntimeException
 
     public const SERVER_KEY = '通知の設定が変わっています。この画面を開き直してから、もう一度押してください。';
 
+    public const PASSWORD_CHANGED = 'パスワードが変わったので、登録していません。この画面を開き直し、ログインし直してから、もう一度押してください。';
+
     public const MALFORMED = 'ブラウザから受け取った登録の内容を読めませんでした。この画面を開き直してから、もう一度押してください。';
 }

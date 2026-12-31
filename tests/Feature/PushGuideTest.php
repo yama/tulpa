@@ -23,7 +23,7 @@ test('導入する人に要ることが、すべて書いてある', function (s
 })->with([
     '始める前' => ['通知を始める前にすること', ['`APP_ENV` を `production`', '`gmp` か `bcmath`', '443', '`HTTPS_PROXY`', '`NO_PROXY`', 'PHP-FPM', '最長15秒待つ']],
     '鍵' => ['鍵を作る', ['`WEB_PUSH_PRIVATE_KEY`）は、誰にも渡さない', '`.env` に貼る', '`config:cache`', 'もう一度選び直すことになる']],
-    '利用者' => ['利用者への案内', ['iOS 16.4', 'Firefox と Windows の Edge では使えない', '1人'.PushSubscription::MAX_PER_USER.'台まで', 'パスワードを決め直す']],
+    '利用者' => ['利用者への案内', ['iOS 16.4', 'Firefox と Windows の Edge では使えない', '1人'.PushSubscription::MAX_PER_USER.'台まで', 'パスワードを決め直す', '後から出ることがある']],
     'ログ' => ['送れないときに見るログ', ['storage/logs', '`LOG_LEVEL`', '自動では送り直さない']],
     '止め方' => ['止め方', ['`WEB_PUSH_PUBLIC_KEY` と `WEB_PUSH_PRIVATE_KEY`', '`config:cache`', '送信も止まる']],
     '実際の端末' => ['リリースの前に、人が実際の端末で確かめること', ["\n1. ", "\n9. ", 'ログアウトした後']],

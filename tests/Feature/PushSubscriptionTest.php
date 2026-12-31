@@ -359,6 +359,20 @@ test('次郎が、花子の端末のクッキーを付けてやめても、花�
     expect(PushSubscription::query()->sole()->user_id)->toBe($hanako->id);
 });
 
+test('前の人の登録がこの端末に残っていれば、本人がやめても、クッキーは残り、ログアウトで前の人の登録を消せる', function (string $path) {
+    [$hanako, $jiro] = [pushEngineer(), pushEngineer('佐藤 次郎')];
+    $token = PushDevice::newToken();
+    // 次郎のログインのときに、花子の登録を消せなかった
+    PushSubscription::factory()->createOne(['user_id' => $hanako->id, 'device_hash' => PushSubscription::fingerprint($token)]);
+    PushSubscription::factory()->createOne(['user_id' => $jiro->id]);
+    actingAs($jiro);
+
+    PushDevices::stop($path, $token)->assertRedirect('/engineer/profile')->assertCookieMissing(PushDevice::COOKIE);
+    PushDevices::logout($token)->assertRedirect('/login')->assertCookieExpired(PushDevice::COOKIE);
+
+    expect(PushSubscription::query()->where('user_id', $hanako->id)->count())->toBe(0);
+})->with([PushDevices::PATH, PushDevices::ALL_PATH]);
+
 test('オーナー・エージェント・クライアント担当者は 403、未ログインはログイン画面（登録の通信は 401）で、どれも何も変わらない', function (?UserRole $role) {
     PushSubscription::factory()->createOne();
     $before = pushTable();

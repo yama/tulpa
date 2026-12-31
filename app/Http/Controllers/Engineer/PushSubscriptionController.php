@@ -31,12 +31,12 @@ final class PushSubscriptionController extends Controller
 
         try {
             $input = PushSubscriptionInput::fromJson($request->getContent(), $publicKey);
+            $token = PushDevice::token($request) ?? PushDevice::newToken();
+            $isOldestRemoved = $register->handle($user, $input, $token);
         } catch (PushSubscriptionRefusedException $exception) {
             return response()->json(['refusal' => $exception->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $token = PushDevice::token($request) ?? PushDevice::newToken();
-        $isOldestRemoved = $register->handle($user, $input, $token);
         // 画面を開き直したときに出す
         $request->session()->flash(Notice::SESSION_KEY, 'この端末で、差戻しの通知を受け取るようにしました。'.($isOldestRemoved
             ? '受け取れるのは '.PushSubscription::MAX_PER_USER.' 台までなので、登録がいちばん古い端末を外しました。'
@@ -55,8 +55,7 @@ final class PushSubscriptionController extends Controller
             PushSubscription::query()->where('user_id', $user->id)->where('device_hash', $deviceHash)->delete();
         }
 
-        return redirect()->route('engineer.profile.index')
-            ->with(Notice::SESSION_KEY, 'この端末で、差戻しの通知を受け取るのをやめました。')
-            ->withCookie($device->forget());
+        return $device->release($request, redirect()->route('engineer.profile.index')
+            ->with(Notice::SESSION_KEY, 'この端末で、差戻しの通知を受け取るのをやめました。'));
     }
 }
