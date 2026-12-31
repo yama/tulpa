@@ -7,6 +7,7 @@ use App\Enums\EngineerLeadMailResult;
 use App\Enums\EngineerLeadMailType;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadMail;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -28,6 +29,7 @@ class EngineerLeadMailFactory extends Factory
             'reason' => null,
             'recorded_at' => now(),
             'sent_by_user_id' => null,
+            'interview_scheduled_at' => null,
         ];
     }
 
@@ -37,6 +39,22 @@ class EngineerLeadMailFactory extends Factory
     public function acknowledgement(): static
     {
         return $this->state(['type' => EngineerLeadMailType::RegistrationAcknowledgement]);
+    }
+
+    /**
+     * 担当者への面談のリマインダー
+     */
+    public function agentReminder(CarbonInterface|string $scheduledAt): static
+    {
+        return $this->state(['type' => EngineerLeadMailType::InterviewReminderAgent, 'interview_scheduled_at' => $scheduledAt]);
+    }
+
+    /**
+     * 本人への面談のリマインダー
+     */
+    public function leadReminder(CarbonInterface|string $scheduledAt): static
+    {
+        return $this->state(['type' => EngineerLeadMailType::InterviewReminderLead, 'interview_scheduled_at' => $scheduledAt]);
     }
 
     public function pending(): static

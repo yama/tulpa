@@ -439,6 +439,7 @@ test('状態・面談・期日・面談メモの入力の誤りで戻る前に�
     '状態' => ['PUT', 'state.update', ['status' => 'x']],
     '面談' => ['PUT', 'interview.update', ['interview_candidates' => '1/12 午後', 'interview_scheduled_at' => 'x']],
     '期日' => ['PUT', 'next-action.update', ['next_action_on' => 'x']],
+    'リマインダーの送り方' => ['PUT', 'interview-reminder.mode.update', ['reminder_mode' => 'x']],
     '面談メモ' => ['POST', 'interview-notes.store', ['content' => str_repeat('長', 5001)]],
 ])->with(['同じ見込みの詳細' => true, '別の見込みの詳細' => false]);
 
@@ -488,13 +489,13 @@ test('[U3-8] 連絡の手段は、決めた4つの値と空のほかを DB が�
         ->toThrow(QueryException::class, 'engineer_leads_first_contact_method_check');
 })->with(['fax', 'Email', 'email ', '']);
 
-test('詳細は、担当者・初回連絡・状態・初回面談・次のアクション期日・面談メモ・本人の補足・正式登録・登録内容・削除の順に、見出しで分けて出す', function () {
+test('詳細は、担当者・初回連絡・状態・初回面談・面談のリマインダー・次のアクション期日・面談メモ・本人の補足・正式登録・登録内容・削除の順に、見出しで分けて出す', function () {
     $lead = EngineerLead::factory()->createOne();
     Invitation::factory()->createOne(['engineer_lead_id' => $lead->id]);
     actingAs(leadContactUser(UserRole::Agent));
     $url = route('agent.engineers.leads.show', $lead);
 
-    expect(leadContactTexts($url, '//h2'))->toBe(['担当者', '初回連絡', '状態', '初回面談', '次のアクション期日', '面談メモ', '本人の補足', '正式登録', '登録内容', '登録のメール', '登録の削除'])
+    expect(leadContactTexts($url, '//h2'))->toBe(['担当者', '初回連絡', '状態', '初回面談', '面談のリマインダー', '次のアクション期日', '面談メモ', '本人の補足', '正式登録', '登録内容', '登録のメール', '登録の削除'])
         ->and(leadContactTexts($url, '//section[h2="正式登録"]/p')[0])->toStartWith('招待中です。');
 });
 

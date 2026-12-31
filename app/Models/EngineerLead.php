@@ -5,8 +5,10 @@ namespace App\Models;
 use App\Enums\EngineerLeadMailType;
 use App\Enums\EngineerLeadStatus;
 use App\Enums\FirstContactMethod;
+use App\Enums\InterviewReminderMode;
 use App\Enums\InterviewSupplementSource;
 use App\Enums\UserRole;
+use Carbon\CarbonInterface;
 use Database\Factories\EngineerLeadFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -32,9 +34,10 @@ use LogicException;
  * @property EngineerLeadStatus|null $status 空なら、未判断
  * @property Carbon|null $interview_scheduled_at 面談の確定日時
  * @property Carbon|null $next_action_on 次のアクション期日
+ * @property InterviewReminderMode $reminder_mode 面談のリマインダーの送り方
  */
 #[Fillable(['name', 'email', 'residence', 'years_of_experience', 'skills', 'desired_work_style', 'profile_text'])]
-#[Hidden(['interview_candidates', 'interview_scheduled_at', 'next_action_on'])]
+#[Hidden(['interview_candidates', 'interview_scheduled_at', 'next_action_on', 'reminder_mode'])]
 class EngineerLead extends Model
 {
     /** @use HasFactory<EngineerLeadFactory> */
@@ -46,6 +49,13 @@ class EngineerLead extends Model
     private const LINKED_SUPPLEMENT_COUNT = 'linked_supplement_count';
 
     private const LATEST_SUPPLEMENT_AT = 'latest_supplement_at';
+
+    /**
+     * 作った直後の、読み直していないモデルにも値があるよう、列の既定と同じものを入れる
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = ['reminder_mode' => InterviewReminderMode::Agent->value];
 
     /**
      * この見込みから正式登録されたエンジニア
@@ -118,6 +128,16 @@ class EngineerLead extends Model
     }
 
     /**
+     * 面談のリマインダーの記録（作った順。ExecPlan 038 U4）
+     *
+     * @return HasMany<EngineerLeadMail, $this>
+     */
+    public function interviewReminders(): HasMany
+    {
+        return $this->mails()->whereIn('type', EngineerLeadMailType::interviewReminders())->orderBy('id');
+    }
+
+    /**
      * いちばん新しい、受付完了メールの記録（ExecPlan 033 U3）
      *
      * @return HasOne<EngineerLeadMail, $this>
@@ -170,6 +190,18 @@ class EngineerLead extends Model
     {
         $query->whereDoesntHave('engineer')
             ->where(fn (Builder $status) => $status->whereNull('status')->orWhere('status', '!=', EngineerLeadStatus::NotPursued));
+    }
+
+    /**
+     * 面談の確定日時がその日の人だけにする。正式登録済みの人と、見送りの人を除く（access-control-and-roles.md「6.20」。ExecPlan 038 U2）
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function interviewOn(Builder $query, CarbonInterface $day): void
+    {
+        $query->needingContactPerson()
+            ->where('interview_scheduled_at', '>=', $day->copy()->startOfDay())->where('interview_scheduled_at', '<', $day->copy()->addDay()->startOfDay());
     }
 
     /**
@@ -253,6 +285,7 @@ class EngineerLead extends Model
             'status' => EngineerLeadStatus::class,
             'interview_scheduled_at' => 'datetime',
             'next_action_on' => 'date',
+            'reminder_mode' => InterviewReminderMode::class,
         ];
     }
 }

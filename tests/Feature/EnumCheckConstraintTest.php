@@ -4,6 +4,7 @@ use App\Enums\ContractPartyType;
 use App\Enums\EngineerLeadMailReason;
 use App\Enums\EngineerLeadMailResult;
 use App\Enums\EngineerLeadMailType;
+use App\Enums\InterviewReminderMode;
 use App\Enums\InvitationMailReason;
 use App\Enums\InvitationMailResult;
 use App\Enums\PasswordResetEventType;
@@ -13,6 +14,7 @@ use App\Enums\WorkReportEventType;
 use App\Enums\WorkReportFileType;
 use App\Enums\WorkReportStatus;
 use App\Models\Contract;
+use App\Models\EngineerLead;
 use App\Models\EngineerLeadMail;
 use App\Models\Invitation;
 use App\Models\PasswordResetEvent;
@@ -43,6 +45,7 @@ $createRow = fn (string $table): int => match ($table) {
     'password_reset_events' => PasswordResetEvent::factory()->createOne()->id,
     'engineer_lead_mails' => EngineerLeadMail::factory()->createOne()->id,
     'invitations' => Invitation::factory()->createOne()->id,
+    'engineer_leads' => EngineerLead::factory()->createOne()->id,
     default => throw new InvalidArgumentException("行の作り方を知らない表: {$table}"),
 };
 
@@ -87,6 +90,7 @@ dataset('enum check columns', [
     'engineer_lead_mails.type' => ['engineer_lead_mails', 'type', EngineerLeadMailType::class],
     'engineer_lead_mails.result' => ['engineer_lead_mails', 'result', EngineerLeadMailResult::class],
     'engineer_lead_mails.reason' => ['engineer_lead_mails', 'reason', EngineerLeadMailReason::class],
+    'engineer_leads.reminder_mode' => ['engineer_leads', 'reminder_mode', InterviewReminderMode::class],
     'invitations.mail_result' => ['invitations', 'mail_result', InvitationMailResult::class],
     'invitations.mail_reason' => ['invitations', 'mail_reason', InvitationMailReason::class],
 ]);

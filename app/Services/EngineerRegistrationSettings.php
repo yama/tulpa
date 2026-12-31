@@ -16,6 +16,10 @@ final class EngineerRegistrationSettings
     /** 利用目的の文。正本は access-control-and-roles.md「6.10」の「利用目的の文」で、変えるときは先にそちらを決める */
     private const PURPOSE = '入力された情報と添付されたファイルは、（会社名）が、'.self::USES.'のために使います。くわしくはプライバシーポリシー（URL）を見てください。問い合わせ先:（問い合わせ先）';
 
+    private const COMPANY_MISSING = '会社名（ENGINEER_REGISTRATION_COMPANY_NAME）がありません。';
+
+    private const CONTACT_MISSING = '問い合わせ先（ENGINEER_REGISTRATION_CONTACT）がありません。';
+
     /**
      * フォームを公開しているか
      */
@@ -67,7 +71,7 @@ final class EngineerRegistrationSettings
     {
         $problems = [];
         if ($this->text('company_name') === '') {
-            $problems[] = '会社名（ENGINEER_REGISTRATION_COMPANY_NAME）がありません。';
+            $problems[] = self::COMPANY_MISSING;
         }
 
         $url = $this->text('privacy_policy_url');
@@ -78,10 +82,23 @@ final class EngineerRegistrationSettings
         }
 
         if ($this->text('contact') === '') {
-            $problems[] = '問い合わせ先（ENGINEER_REGISTRATION_CONTACT）がありません。';
+            $problems[] = self::CONTACT_MISSING;
         }
 
         return $problems;
+    }
+
+    /**
+     * 本人へのメールに書く会社名と問い合わせ先の、足りないもの（無ければ空）。フォームを閉じていても見る（ExecPlan 038 U3）
+     *
+     * @return list<string>
+     */
+    public function senderProblems(): array
+    {
+        return array_values(array_filter([
+            $this->companyName() === '' ? self::COMPANY_MISSING : null,
+            $this->contact() === '' ? self::CONTACT_MISSING : null,
+        ]));
     }
 
     public function companyName(): string

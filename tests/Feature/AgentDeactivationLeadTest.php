@@ -366,6 +366,7 @@ test('[U2-8] 担当が無効の A の見込みでも、初回連絡・状態・�
     $save('first-contact', ['contacted_at' => '2027-03-01T09:00', 'method' => 'email']);
     $save('state', ['status' => 'ready_to_introduce']);
     $save('interview', ['interview_candidates' => '来週の火曜', 'interview_scheduled_at' => '2027-03-10T10:00']);
+    $save('interview-reminder/mode', ['reminder_mode' => 'lead']);
     $save('next-action', ['next_action_on' => '2027-03-12']);
     post("{$url}/interview-notes", ['content' => '面談の記録'])->assertRedirect($url)->assertSessionHasNoErrors();
     $lead->refresh();

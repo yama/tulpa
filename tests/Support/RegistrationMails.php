@@ -94,17 +94,17 @@ final class RegistrationMails
     }
 
     /**
-     * 詳細の「登録のメール」に出ている記録（項目の名前 => 値）。並びは画面のまま
+     * 詳細の「登録のメール」か、渡した見出しの下に出ている記録（項目の名前 => 値）。並びは画面のまま
      *
      * @return list<array<string, string>>
      */
-    public static function cards(EngineerLead $lead): array
+    public static function cards(EngineerLead $lead, string $heading = '登録のメール'): array
     {
         $document = new DOMDocument;
         $document->loadHTML('<?xml encoding="UTF-8">'.get(route('agent.engineers.leads.show', $lead))->assertOk()->getContent(), LIBXML_NOERROR);
         $path = new DOMXPath($document);
         $rows = [];
-        foreach ($path->query('//main//section[h2="登録のメール"]//dl') ?: [] as $list) {
+        foreach ($path->query('//main//section[h2="'.$heading.'"]//dl') ?: [] as $list) {
             if (! $list instanceof DOMElement) {
                 continue;
             }
@@ -116,6 +116,22 @@ final class RegistrationMails
         }
 
         return $rows;
+    }
+
+    /**
+     * メールに入れない語。使わない語は、書き写さずに正本（AGENTS.md の表と、legal-guardrails-for-outsourcing.md「3.1」の最初の一覧）から読む
+     *
+     * @return list<string>
+     */
+    public static function avoidedWords(): array
+    {
+        preg_match('/^### 3\.1 .*?\n((?:- [^\n]+\n)+)/ms', (string) file_get_contents(base_path('docs/notes/legal-guardrails-for-outsourcing.md')), $list);
+        preg_match_all('/^- (.+)$/m', $list[1] ?? '', $legal);
+        if (count($legal[1]) < 5) {
+            throw new LogicException('使わない語の一覧を読めない');
+        }
+
+        return [...Terminology::forbiddenTerms((string) file_get_contents(base_path('AGENTS.md'))), ...$legal[1], '至急', '早急', '未対応', 'お早めに', '必ず', '忘れずに', '遅れ', '期限'];
     }
 
     /**
