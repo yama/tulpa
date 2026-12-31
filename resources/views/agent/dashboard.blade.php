@@ -57,8 +57,7 @@
                             <td>
                                 <x-link :href="route('agent.engineers.leads.show', $lead)">{{ $lead->name }}</x-link>
                                 @if ($lead->latestAcknowledgement?->isUndelivered())
-                                    {{-- 狭い画面で登録日時と担当者が横に隠れないよう、この文は折り返す（表の wide は日本語の文を折らない） --}}
-                                    <p class="break-normal">{{ EngineerLeadDisplay::undeliveredAcknowledgement($lead->latestAcknowledgement) }}</p>
+                                    <x-wrapped-text>{{ EngineerLeadDisplay::undeliveredAcknowledgement($lead->latestAcknowledgement) }}</x-wrapped-text>
                                 @endif
                             </td>
                             <td>{{ EngineerLeadDisplay::dateTime($lead->created_at) }}</td>
