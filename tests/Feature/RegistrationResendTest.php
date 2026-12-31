@@ -12,6 +12,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Factories\EngineerLeadMailFactory;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\DB;
@@ -425,4 +426,14 @@ test('[U3-11] 詳細の問い合わせの数は、送り直した回数と人数
     }
 
     expect($counts[1])->toBe($counts[0]);
+});
+
+test('[U4] 受付完了メールを送り直した人の利用者の行は、DB が消させず、誰が送ったかが残る', function () {
+    $lead = resendLead();
+    $agent = resendAgent();
+    resendPress($lead);
+
+    expect(fn () => DB::table('users')->where('id', $agent->id)->delete())->toThrow(QueryException::class, 'sent_by_user_id');
+    expect(User::query()->whereKey($agent->id)->exists())->toBeTrue()
+        ->and(EngineerLeadMail::query()->latest('id')->firstOrFail()->sent_by_user_id)->toBe($agent->id);
 });
