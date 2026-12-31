@@ -15,7 +15,7 @@
                 <x-description-list.item term="今の送り方">{{ $lead->reminder_mode->label() }}</x-description-list.item>
             </x-description-list>
         </x-card>
-        <p>保存しても、その場ではメールを送りません。面談の当日の朝、選んだ送り方で1回送ります。もう自動で送った面談には、送り方を変えても自動では送り直しません。詳細から手で送れます。</p>
+        <p>保存しても、その場ではメールを送りません。この後に送るリマインダーが、選んだ送り方になります。もう自動で送った面談には、送り方を変えても、自動では送り直しません。面談の前日と当日は、面談の時刻の前まで、詳細から手で送れます。</p>
         @foreach ($choices as ['recipient' => $recipient, 'sample' => $sample])
             <x-section :heading="$recipient->mode->label()">
                 @if ($recipient->mode === InterviewReminderMode::Lead)
@@ -28,11 +28,12 @@
                 @else
                     <x-card>
                         <x-description-list>
+                            {{-- 担当者のメールアドレスは、ほかのエージェントに見せない（出すと決めてあるのは、オーナーの画面だけ。access-control-and-roles.md「6.12」） --}}
                             <x-description-list.item term="宛先">
                                 @if ($recipient->mode === InterviewReminderMode::Lead)
                                     {{ $recipient->address }}（本人）
                                 @elseif ($recipient->agent !== null)
-                                    {{ $recipient->address }}（担当者の{{ AgentDisplay::name($recipient->agent) }}）
+                                    担当者の{{ AgentDisplay::name($recipient->agent) }}
                                 @else
                                     {{ $recipient->address }}（{{ $recipient->fallback?->because() }}、共有アドレス）
                                 @endif

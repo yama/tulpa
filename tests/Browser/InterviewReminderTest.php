@@ -61,7 +61,7 @@ test('狭い画面で、送り方を変える画面の宛先と文の見本を�
 
     $page = visit(route('agent.engineers.leads.show', $lead, absolute: false));
     $page->resize(375, 800)->click('リマインダーの送り方を変える');
-    $page->assertSee('hanako@example.com（本人）')->assertSee('sato@example.com（担当者の佐藤）')->assertSee($company)->assertSee($contact)
+    $page->assertSee('hanako@example.com（本人）')->assertSee('担当者の佐藤')->assertDontSee('sato@example.com')->assertSee($company)->assertSee($contact)
         ->assertScript('document.documentElement.scrollWidth <= innerWidth');
     PageSmoke::assertClean($page);
     Readability::assertClean($page);

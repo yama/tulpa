@@ -133,11 +133,15 @@ test('[038 U3-1] 選ぶ前に宛先と送る文の見本が出て、「本人へ
 
     $screen = remindModeText($lead);
     foreach ([
-        '今の送り方 担当者へ知らせる', '宛先 sato@example.com（担当者の佐藤）', '宛先 hanako@example.com（本人）', '件名の見本 本日、面談の予定があります',
+        '今の送り方 担当者へ知らせる', '宛先 担当者の佐藤 件名の見本', '宛先 hanako@example.com（本人）', '件名の見本 本日、面談の予定があります',
         '文の見本 '.preg_replace('/\s+/u', ' ', REMIND_MODE_BODY), "https://tulpa.example.com/agent/engineer-leads/{$lead->id} ",
     ] as $text) {
         expect($screen)->toContain($text);
     }
+    // 担当者のメールアドレスは、ほかのエージェントに見せない
+    actingAs(User::factory()->agent()->createOne());
+    get(remindModeUrl($lead))->assertOk()->assertDontSee('sato@example.com');
+    actingAs($sato);
 
     remindModeSave($lead, 'lead')->assertRedirect(route('agent.engineers.leads.show', $lead))->assertSessionHasNoErrors();
     get(route('agent.engineers.leads.show', $lead))->assertSee('リマインダーの送り方を「本人へ送る」にしました。');
