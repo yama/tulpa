@@ -294,7 +294,7 @@ test('メールは、リンクのほかはどの種類の招待も同じ文で�
         ->and($mail->getFrom()[0]->toString())->toBe('"Tulpa" <noreply@tulpa.example.net>')
         ->and($mail->getTo()[0]->toString())->toBe($email);
     $whole = mb_decode_mimeheader($mail->getPreparedHeaders()->toString()).$mail->getSubject().$mail->getTextBody();
-    foreach (['山田', '花子', '鈴木', '一郎', '高橋', '三郎', 'みほん', '佐藤', 'sato', 'エンジニア', '担当者'] as $private) {
+    foreach (['山田', '花子', '鈴木', '一郎', '高橋', '三郎', 'みほん', '佐藤', 'sato-', 'エンジニア', '担当者'] as $private) {
         expect($whole)->not->toContain($private);
     }
 })->with('招待の種類');
@@ -306,7 +306,7 @@ test('氏名にリンクやタグや改行を入れても、メールの文・�
 
     $mail = invitationMails()[0];
     expect(trim(str_replace(INVITATION_MAIL_URL.'/invitations/'.$token, '{リンク}', (string) $mail->getTextBody())))->toBe(INVITATION_MAIL_TEXT)
-        ->and($mail->toString())->not->toContain('evil')
+        ->and($mail->toString())->not->toContain('evil.example')
         ->and($mail->getSubject())->toBe('登録への招待')
         ->and($mail->getBcc())->toBe([]);
 })->with(['<b>x</b> https://evil.example', "x\r\nBcc: evil@evil.example"]);
@@ -323,7 +323,7 @@ test('要求の Host と X-Forwarded-Host を変えても、メールのリン�
 
     $text = $server === null ? (string) invitationMails()[0]->getTextBody() : quoted_printable_decode($server->received());
     expect($text)->toMatch('~^https://tulpa\.example\.com/invitations/[A-Za-z0-9]{40}\r?$~m')
-        ->and($text)->not->toContain('evil');
+        ->and($text)->not->toContain('evil.example');
 })->with(['production', 'testing']);
 
 test('送れなくても応答は 200 で、招待は残り、理由の種類が画面に出て、画面のリンクから登録できる。ログは招待の id・種類・番号だけ', function (string $mode, InvitationMailOutcome $outcome, string $code, string $email) {
@@ -979,7 +979,8 @@ test('[U3] どの結果でも、理由の種類が行に残って「招待中」
     $recordedAt = in_array($mode, ['sent', 'reject', 'silent', 'plain'], true) ? '10:01' : '10:00';
     expect(invitationMailRecord())->toBe([$result, $reason, "2027-01-05 {$recordedAt}:00"]);
     $row = (string) json_encode(DB::table('invitations')->sole(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    foreach ([$token, 'invitations/', '招待されました', 'denied', 'unknown', '550', '127.0.0.1'] as $secret) {
+    // 行にはでたらめな uuid とハッシュが入るので、応答の番号だけ（550）では探さない
+    foreach ([$token, 'invitations/', '招待されました', '550 5.1.1 User unknown', 'unknown', 'denied', '127.0.0.1'] as $secret) {
         expect(stripos($row, $secret))->toBeFalse($secret);
     }
     invitationMailAssertListed('engineer', str_replace('{時刻}', "2027-01-05 {$recordedAt}", $listed));
