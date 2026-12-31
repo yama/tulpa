@@ -17,6 +17,21 @@ afterEach(function () {
 });
 
 /**
+ * 端末が、打った文字を映さない状態か
+ *
+ * @param  resource  $process
+ */
+function isTerminalSilent($process): bool
+{
+    $terminal = @readlink('/proc/'.proc_get_status($process)['pid'].'/fd/0');
+    if ($terminal === false) {
+        return false;
+    }
+
+    return preg_match('/(?<!\S)-echo(?!\S)/', (string) shell_exec('stty -a -F '.escapeshellarg($terminal).' 2>&1')) === 1;
+}
+
+/**
  * 端末から実行し、質問が出るたびに答えを打って Enter を押す
  *
  * @param  array<string, string>  $answers  質問の文 => 打つ文字
@@ -49,6 +64,10 @@ function createOwnerInTerminal(array $answers): array
     try {
         foreach ($answers as $label => $answer) {
             while (! str_contains($screen, $label)) {
+                $read();
+            }
+            // 表示しない質問は、文を出した後で端末の表示を切る。切れる前に打つと、端末がそのまま映す（遅い計算機で起きた）
+            while (str_contains($label, 'パスワード') && ! isTerminalSilent($process)) {
                 $read();
             }
             fwrite($pipes[0], $answer."\n");
@@ -88,3 +107,16 @@ test('端末で打ったパスワードで、ログインできる。Enter の�
     '前後に空白がある' => [' correct-horse-battery '],
     'ちょうど72バイト（改行を数えない）' => [str_repeat('a1', 36)],
 ]);
+
+test('端末で打ったパスワードが11文字なら、Enter の改行を1文字と数えず、断る', function () {
+    [$exitCode, $screen] = createOwnerInTerminal([
+        '名前:' => '山田 太郎',
+        'メールアドレス:' => 'owner@example.com',
+        'パスワード（12文字以上。入力は表示しない）:' => 'elevenchars',
+        'パスワード（確認のため、もう一度）:' => 'elevenchars',
+    ]);
+
+    expect($screen)->toContain('12 文字以上で入力してください。')
+        ->and($exitCode)->toBe(1)
+        ->and(User::query()->count())->toBe(0);
+});
