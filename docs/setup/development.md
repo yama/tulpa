@@ -175,4 +175,10 @@ git add -A public/build
   ./vendor/bin/sail artisan tinker --execute="App\Models\InterviewSupplement::where('source', 'link')->delete();"
   ```
 
+- 面談のリマインダー（ExecPlan 038）より前へ `migrate:rollback` で戻す前に、次のコマンドが `0` を出すことを確かめます。数えるのは、リマインダーの送信の記録（`engineer_lead_mails` の `interview_reminder_agent` と `interview_reminder_lead`）です。担当者宛ての記録だけがあるまま戻すと、途中で止まり、見込みエンジニアごとに選んだリマインダーの送り方が消えます。`migrate` で進め直しても、全員が既定の「担当者へ知らせる」になります
+
+  ```bash
+  ./vendor/bin/sail artisan tinker --execute="echo App\Models\EngineerLeadMail::whereIn('type', ['interview_reminder_agent', 'interview_reminder_lead'])->count();"
+  ```
+
 - 共有ホスティング前提の導入制約は [../architecture/hosting-and-operations-constraints.md](../architecture/hosting-and-operations-constraints.md) を参照してください
