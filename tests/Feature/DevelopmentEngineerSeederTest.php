@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\EraseLinkedInterviewSupplement;
+use App\Enums\UserRole;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadFile;
@@ -76,7 +78,7 @@ test('[036 U1] 正式登録の前の見込みの1人に、リンクから届い�
         ->and($supplement->engineerLead()->sole()->email)->toBe('lead-sato@tulpa.test')
         ->and($supplement->engineerLead()->sole()->engineer()->exists())->toBeFalse();
 
-    $supplement->forceFill(['content' => null, 'erased_at' => now()])->save();
+    (new EraseLinkedInterviewSupplement)->handle(User::query()->where('role', UserRole::Agent)->firstOrFail(), $supplement);
     $seed();
     expect(InterviewSupplement::query()->sole()->isErased())->toBeTrue();
 });
