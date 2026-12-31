@@ -6,6 +6,7 @@ use App\Enums\PasswordResetEventType;
 use App\Exceptions\PasswordResetFailedException;
 use App\Exceptions\UnusableResetLinkException;
 use App\Models\PasswordResetEvent;
+use App\Models\PushSubscription;
 use App\Models\User;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,8 @@ use SensitiveParameter;
  * - ハッシュの照合は、ロックの前に1回だけ行う。ロックの中で行うと、同時に送ったときの待ち時間から、登録の有無が分かる
  * - 本人の行をロックした後、照合したリンクがまだ使えることを、保存されたハッシュが同じかで確かめ直す。同じリンクの2つ目と、待つ間に
  *   出し直された前のリンクは、ここで使えないリンクになる。外側のトランザクションの中から呼ばない（読み取りの時点がロックの前に決まらないように）
- * - パスワード・リンクの消し込み・記録は一緒に成り立つ。どれかに失敗したら、どれも元のまま残る
+ * - 差戻しの通知を受け取る端末の登録も、本人の分を全部消す（ExecPlan 037 U3。同「6.19」）
+ * - パスワード・リンクと登録の消し込み・記録は一緒に成り立つ。どれかに失敗したら、どれも元のまま残る
  */
 final class ResetPassword
 {
@@ -54,6 +56,8 @@ final class ResetPassword
                 $user->save();
                 $at('リンクを消す');
                 Password::deleteToken($user);
+                $at('通知を受け取る端末の登録を消す');
+                PushSubscription::query()->where('user_id', $user->id)->delete();
                 $at('記録する');
                 PasswordResetEvent::record($user, PasswordResetEventType::Completed);
                 $at('確定する');

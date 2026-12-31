@@ -1,6 +1,6 @@
 # 稼働報告の差戻しに、スマホのプッシュ通知で気づけるようにする
 
-Status: todo
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `.env.example`・`app/Actions/`・`app/Console/Commands/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/WorkReportReturnController.php`・`app/Http/Controllers/Auth/LoginController.php`・`app/Http/Controllers/Client/WorkReportReturnController.php`・`app/Http/Controllers/Engineer/`・`app/Http/Requests/`・`app/Models/PushSubscription.php`・`app/Services/`・`app/View/`・`composer.json`・`composer.lock`・`config/web_push.php`・`database/factories/`・`database/migrations/`・`docs/setup/installation.md`・`lang/`・`public/build/`・`public/push-worker.js`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/ReturnWorkReport.php`・`app/Actions/WorkReportRules.php`・`app/Console/Commands/CreateOwnerCommand.php`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/PasswordResetController.php`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Models/User.php`・`app/Policies/`・`app/Providers/`・`app/Services/LinkIssuance.php`・`bootstrap/`・`config/auth.php`・`config/session.php`・`public/app-icons/`・`resources/views/agent/`・`resources/views/client/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/ReturnWorkReport.php
 Milestone: M3
 Depends On: 017, 027, 032
 Approved: 2026-12-31 AI（PoCの自走）
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -114,11 +114,11 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
 
 ## Progress
 
-- [ ] U1: 導入する人が、コマンドで通知の鍵を作り、設定できる
-- [ ] U2: エンジニアが「プロフィール」で、この端末で通知を受け取る・やめるを選べる。使えない端末では、理由と次にすることが分かる
-- [ ] U3: ログアウトした端末・別の人がログインした端末・パスワードを決め直した人の登録が消える
-- [ ] U4: 稼働報告が差し戻されると、受け取ると選んだ端末に「差戻しがあります」と出て、押すとホームが開く
-- [ ] U5: 導入する人が手順を読んで通知を始められ、狭い画面で、受け取るところからログアウトまでを通す
+- [x] U1: （2026-12-31 04:48 JST）導入する人が、コマンドで通知の鍵を作り、設定できる。検証: cf7dbae で全19スイート（pest 3812件）、関係する8ファイルを MariaDB 10.6 と CI と同じ PHP の値で（各198件）。レビュー: 独立レビューで合格（修正必須0。推奨3件は U2 の最初に直す）
+- [x] U2: （2026-12-31 08:17 JST）エンジニアが「プロフィール」で、この端末で通知を受け取る・やめるを選べる。使えない端末では、理由と次にすることが分かる。検証: 50c8e99 で全19スイート、MariaDB 10.6 の pest、CI と同じ PHP の値での pest（各4129件）が通過。レビュー: 独立レビューで合格（修正必須0。推奨のやり直しの待ちは U3 の最初に直す）
+- [x] U3: （2026-12-31 10:32 JST）ログアウトした端末・別の人がログインした端末・パスワードを決め直した人の登録が消える。検証: 4acb6dc で全19スイートが通過（1つ前の f8fc2f9 は、プロフィールのビューを直に描くテストが落ちた）。レビュー: 独立レビューで合格（修正必須0。`route:list` の前後の比較で、守りが変わったのは `POST /logout` の1本だけ。登録のやり直しの待ちで、8人同時の失敗は MySQL 8.0 で 61 → 2／320件、MariaDB 10.6 で1件。推奨1件は U4 の最初に直す）
+- [x] U4: （2026-12-31 13:22 JST）稼働報告が差し戻されると、受け取ると選んだ端末に「差戻しがあります」と出て、押すとホームが開く。検証: d9b6f3f で全19スイート、1d0737e で MariaDB 10.6 の pest と CI と同じ PHP の値での pest（各4478件）が通過。レビュー: 1回目（1d0737e）は不合格（本体に誤りは無く、エージェントの道で断られる差戻しを通るテストが無かった）。直して合格（修正必須0。推奨1件は U5 の最初に直す）
+- [x] U5: （2026-12-31 15:10 JST）導入する人が手順を読んで通知を始められ、狭い画面で、受け取るところからログアウトまでを通す。検証: 0d8022a で全19スイートが通過。033・035 の入った `main` を取り込んだ後の版（bc5ce27）は、この記録の後に CI で見て、結果は PR に書く。レビュー: 0d8022a は合格（修正必須0。外への通信0、壊した17通りをすべて検出）。その後は PR 全体の独立レビューで見る
 
 ## Surprises & Discoveries
 
@@ -126,6 +126,16 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
   Evidence: 2026-12-31 に v11.0.1 のソースを読んだ。
 - Observation: ログアウトは、CSRF の検査を外さずに、セッションが切れた後でも動かせる。
   Evidence: 計画の作成時に `PreventRequestForgery` と `ErrorScreenTest` を読んだ。`Sec-Fetch-Site: same-origin` の要求は、トークンが合わなくても通る。
+- Observation: 足された依存は一覧の9つだけで、前からのパッケージの版は変わらなかった。前からあるパッケージ5つに `composer audit` の報告が8件あった（足したものには0件）。
+  Evidence: `bc43821` と `cf7dbae` の `composer.lock` を照らした。前からの分は、別の小さな PR で更新する。
+- Observation: `1d0737e` より前の U4 の版では、証明書のテスト2か所が、本物の配信先へつながりえた。
+  Evidence: `Http::globalOptions()` は設定を丸ごと置き換えるので、つなぐ先を手元へ向ける差し替えも消える。独立レビューの名前解決の記録で、`22980c8` は `fcm.googleapis.com` を4回引き、`1d0737e` は全4478件で0回だった。実装の間は、コンテナの `/etc/hosts` で2つの配信先を自分自身へ向けていて、60秒の見張りでも外への接続は無かった。全部の回を見張ってはいない。使っていたのは試しの鍵と端末だけ。今は、差し替えが無ければ通信の前に例外で止まる。
+- Observation: 末尾が空の `?` の URL は、HTTP クライアントが組み直すと `?` が消える。
+  Evidence: 検査した文字列と通信する URL が違ってしまうので、登録のときに断るようにした（U4）。
+- Observation: CI の curl（Ubuntu 26.04 の 8.18）は、握手を終えてから証明書を断り、何も送らずに切る。手元の 8.5 は握手の途中で切る。偽の配信先が、CI でだけ空の要求を記録した。
+  Evidence: PR #113 の1回目の CI。Ubuntu 26.04 のコンテナで再現し、1バイトも届かない接続を数えない形に直した（d6ff826）。同じ CI で、`.env` の無い環境の Larastan が `app('encrypter')` の型を読めずに落ちた。クラスで引く形にした。
+- Observation: 認証を通った登録の要求が、パスワードの決め直しの確定を待った後に保存されると、決め直しで消したはずの登録が残った。前の人の登録が残る端末で受け取るのをやめると、それを探す目印のクッキーだけが消えた。
+  Evidence: PR #113 の CodeRabbit の指摘。本人の行のロックの後にパスワードのハッシュを照合し、登録が残る間はクッキーを残す形にした（70a3dd9）。別々のプロセスで各40回競わせ、両方の DB で残った登録は0件。
 
 ## Decision Log
 
@@ -164,10 +174,22 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
   Rationale: `.agents/poc-self-run.md` が `origin/main` にある。1回目（53f29c5）は不合格で、指摘を直した。
   弱さ: メンテナは「2.24」をまだ見ていない。区切りの報告で見せる。覆すと変わるものも「2.24」。
   Date/Author: 2026-12-31 AI
+- Decision: 公開と秘密の鍵が組でないときも、使えない設定にする（U2 の最初に足す）。
+  Rationale: 混ぜて貼ると、画面は「受け取っている」と出るのに1通も届かない。署名して検証すれば、通信も追加のパッケージも無しで見分けられる。厳しくする追加なので、再了承は要らない。
+  Date/Author: 2026-12-31 AI（U1 の独立レビューの指摘への対応）
+- Decision: 登録のやり直し（3回）の間に、短い乱数の待ちを入れる（U3 の最初に直す）。
+  Rationale: 独立レビューが MySQL 8.0 で別々の接続を競わせた。同じ配信先を2人が同時に登録・奪う、同じ人が3台を同時に足す場面は、各40回で失敗0、残る件数も正しい。関係の無い人どうしは、表がほぼ空のとき、4人同時で160件中5件、8人同時で320件中61件がデッドロックで登録できなかった（60行あれば8人同時でも0件）。画面には「登録できませんでした」と出て押し直せるので害は小さいが、使い始めの時期に当たるので直す。MariaDB では競わせていない。
+  Date/Author: 2026-12-31 AI
+- Decision: 次の3つは仕組みを足さず、弱さとして受け入れる。(1) ログアウトの削除が済んだ後に、遅れた登録の要求が保存されると、登録が残る。(2) 送る直前の読み直しから配信先が受け取るまで（ふつうは短く、長くて約5秒）に受け取るのをやめると、1通届く。(3) クッキーの無い2つのタブが同時にはじめて登録すると、行とクッキーの端末がずれうる。「受け取っていません」と出るのに届き、ログアウトでもサーバーの登録は消えない。もう一度登録すれば直り、「すべての端末でやめる」で消える。
+  Rationale: どれも起きる順番が限られ、届くのは固定の文だけ。塞ぐには、セッションと登録の直列化や、通信の間のロックが要り、差し戻す人の操作まで待たせる。
+  Date/Author: 2026-12-31 / AI（PR #113 の CodeRabbit の指摘への対応）
 
 ## Outcomes & Retrospective
 
-（完了時に書く。次は必ず書き、完了の報告にも入れる: 本物の配信サービスを通した通知は、まだ一度も確かめていないこと。`Artifacts and Notes` の項目が残っていること。ログアウトが 419 で断られる環境では登録が残ること）
+- できたこと: エンジニアが「プロフィール」で受け取ると選んだ端末に、稼働報告が差し戻されたときだけ「差戻しがあります」と通知を送る。同じ画面でやめられ、ログアウトすると消える。鍵を作るまで画面には何も出ず、今までどおり動く
+- 目的との比較: 受け取る → 差戻し → 1通 → 報告を開く → やめる → ログアウトで0件、を狭い画面のブラウザテストで通した。相手は手元の偽の配信先で、本物の Google・Apple のサーバーと、実際の iPhone・Android では一度も試していない（リリースの前に人が確かめる。項目は `Artifacts and Notes`）
+- 残したこと: `Artifacts and Notes` の、人が見る項目の全部。ログアウトが 419 で断られる環境（送信元のヘッダーを送らない古いブラウザで、セッションが切れた後）では登録が残る。Firefox と Windows の Edge への対応、400・403 を返し続ける登録の片付け、配信先を1か所にまとめた見張り。受け入れた弱さは `docs/architecture/open-questions.md` 2.24
+- 学んだこと: 外へつなぐ機能のテストは、差し替えの設定1つで本物の相手へつながりうる。最初の単位から、差し替えが無ければ通信の前に止まる仕組みを `TestCase` に置く。同じ操作に入口が2つある（担当者とエージェント）ときは、正しい場合だけでなく、断られる場合も両方の入口で確かめる
 
 ## Context and Orientation
 
@@ -239,6 +261,7 @@ U1 から U5 までを1つの PR で出す。
 - [U1] 使えない設定になるのは、鍵のどちらかが空・長さが違う・base64url でない、本番で `APP_URL` が `https://` で始まらないかホストが `localhost`、のどれか。判定の理由・ログ・例外の文に、鍵の値は出ない
 - [U1] `composer.json` の `require` に増えたのは `minishlink/web-push` の1行だけ。`composer.lock` に増えたのは `Interfaces and Dependencies` の一覧だけで、前からあるパッケージの版は変わらない。`composer audit` に、足したものの報告が無い
 - [U1] `.env.example` の鍵は空で、そのままで前からの画面とテストが通る
+- [U1] 公開と秘密の鍵が、それぞれ正しい形でも組でないときは、使えない設定になり、理由に鍵の値は出ない（U2 の最初に足す）
 - [U2] 正常系の通し: 花子が「プロフィール」で「この端末で受け取る」を押すと、登録が1件でき、受け取っていることが出る。「この端末で受け取るのをやめる」を押すと0件になり、ボタンが戻る。ブラウザの API は差し替えて確かめる
 - [U2] 画面を開いただけでは、許しを求める呼び出しも、Service Worker の登録も起きない。押したときに1回だけ起きる
 - [U2] 受け取る前の画面に、出る文が「差戻しがあります」だけなこと、Google か Apple のサーバーを通ること、使わなくてもホームで分かること、共用の端末では使わないことが出る
@@ -253,6 +276,7 @@ U1 から U5 までを1つの PR で出す。
 - [U2] 「すべての端末でやめる」で、花子の登録は0件になり、次郎の分は残る。要求に `user_id` を足しても、変わるのは本人の分だけ
 - [U2] 上の権限の表のとおりに応答する。3つのルートは CSRF の検査を通り、URL に番号が無い
 - [U2] `public/push-worker.js` は `fetch` の出来事を扱わず、Cache API と IndexedDB を使わない。画面を開いた後の `caches.keys()` は空
+- [U2] サーバーが配信先を断ったとき、ログに残るのはホスト名だけ。URL の残り（パスとクエリ）と鍵は残らない（実際の端末が返す形に、人が気づけるようにするため）
 - [U3] 正常系の通し: 花子が受け取ると選んだ端末でログアウトすると、その端末の登録だけが消え、花子の別の端末の登録は残る
 - [U3] 花子のセッションが切れた端末に、花子がまたログインすると登録は残り、次郎がログインすると花子の登録が消える。ログインに失敗したときは消えない。エージェントや担当者がログインしたときも消える
 - [U3] 花子が再設定リンクでパスワードを決め直すと、花子の登録は全部消え、次郎の分は残る。決め直せなかったときは消えない。途中で失敗したら、パスワードも登録も元のまま残る
