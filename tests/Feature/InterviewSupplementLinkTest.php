@@ -1174,6 +1174,8 @@ test('[U3-6] Policy: 出し直しと取り消しができるのはエージェ�
     Gate::before(fn (User $user, string $asked, array $arguments): ?bool => $asked === $ability && ($arguments[0] ?? null) === InterviewSupplementLink::class ? false : null);
     $response = $ability === 'update' ? post(linkReissuePath($lead), ['stamp' => $link->stamp()]) : delete("/agent/engineer-leads/{$lead->id}/supplement-link");
     $response->assertForbidden();
+    // 出し直しの応答の画面の URL を開き直したときも、同じ権限を見る
+    get(linkReissuePath($lead))->assertStatus($ability === 'update' ? 403 : 302);
     expect(InterviewSupplementLink::query()->sole()->token_hash)->toBe($link->token_hash);
 })->with(['update', 'delete']);
 
