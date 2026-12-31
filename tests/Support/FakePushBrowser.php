@@ -30,6 +30,13 @@ final class FakePushBrowser
             };
             // 画面が受け止めなかった失敗。どのテストの一覧にも無いので、起きれば落ちる
             window.addEventListener('unhandledrejection', () => called('unhandled'));
+            // 画面が読み直しを繰り返しても、テストが終わるようにする
+            const loads = Number(sessionStorage.getItem('fakePushLoads')) + 1;
+            sessionStorage.setItem('fakePushLoads', loads);
+            if (loads > 40) {
+                window.stop();
+                throw new Error('画面の読み直しが多すぎる');
+            }
             const never = new Promise(() => {});
             if (OPTIONS.hangs) {
                 // 画面の待つ時間（10秒以上）を縮める

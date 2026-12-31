@@ -4,6 +4,7 @@ use App\Exceptions\PushSubscriptionRefusedException;
 use App\Models\Engineer;
 use App\Models\PushSubscription;
 use App\Models\User;
+use App\View\Notice;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Pest\Browser\Api\PendingAwaitablePage;
 use Tests\Support\BrowserActions;
@@ -31,11 +32,11 @@ const PUSH_REGISTERED = ['requestPermission', 'register /push-worker.js /', 'sub
  *
  * @param  array<string, mixed>  $browser
  */
-function openPushSetting(array $browser = []): PendingAwaitablePage
+function openPushSetting(array $browser = [], bool $dark = false): PendingAwaitablePage
 {
     PushDevices::configure();
     FakePushBrowser::install($browser);
-    $page = NarrowJourney::open('/login');
+    $page = NarrowJourney::open('/login', $dark);
     BrowserActions::enter($page, ['email' => Engineer::factory()->createOne()->user()->sole()->email, 'password' => 'password']);
     BrowserActions::press($page, 'ログイン');
     $page->assertPathIs('/engineer');
@@ -92,9 +93,9 @@ test('「すべての端末でやめる」でも、このブラウザの購読�
     expect(PushSubscription::query()->count())->toBe(0);
 });
 
-test('使えないときは、場合ごとに違う理由と次にすることが出て、受け取るボタンは出ず、どの API も呼ばれない', function (array $browser, string $text) {
+test('使えないときは、場合ごとに違う理由と次にすることが出て、受け取るボタンは出ず、どの API も呼ばれない', function (array $browser, string $text, bool $dark) {
     /** @var array<string, mixed> $browser */
-    $page = openPushSetting($browser);
+    $page = openPushSetting($browser, $dark);
 
     assertPushScreen($page, $text, false);
     FakePushBrowser::assertCalled($page, []);
@@ -105,7 +106,62 @@ test('使えないときは、場合ごとに違う理由と次にすること�
     '対応していない' => [['supported' => false], 'このブラウザは、差戻しの通知に対応していません。'],
     'iPhone で追加していない' => [['supported' => false, 'userAgent' => FakePushBrowser::IPHONE], '下の「ホーム画面に追加」の手順で追加し、そのアイコンから開いて'],
     '追加してある古い iPhone' => [['supported' => false, 'userAgent' => FakePushBrowser::IPHONE, 'standalone' => true], 'このブラウザは、差戻しの通知に対応していません。'],
-]);
+])->with(['明るい表示' => false, '暗い表示' => true]);
+
+/**
+ * Tab を押していき、$label のボタンに着いたら、下部のタブに隠れず、着いている印が見えることを確かめる
+ */
+function tabToPushButton(PendingAwaitablePage $page, string $label): void
+{
+    for ($presses = 0; $page->script('document.activeElement.textContent.trim()') !== $label; $presses++) {
+        if ($presses > 60) {
+            throw new RuntimeException("Tab で「{$label}」に着かない");
+        }
+        $page->withKeyDown('Tab', fn (): null => null);
+    }
+    $page->assertScript(<<<'JS'
+        (() => {
+            const button = document.activeElement;
+            const place = button.getBoundingClientRect();
+            return button.matches('main button:focus-visible') && getComputedStyle(button).outlineStyle !== 'none'
+                && place.top >= 0 && place.bottom <= document.querySelector('.dock').getBoundingClientRect().top;
+        })()
+        JS);
+}
+
+test('キーボードだけで、受け取る・やめるを押せ、結果が読み上げに伝わる囲みに出る', function () {
+    $page = openPushSetting();
+    $announced = '[...document.querySelectorAll("main [role='.Notice::ROLE.']")].map((notice) => notice.textContent.trim())';
+    $page->assertSee('この端末では、受け取っていません。');
+
+    tabToPushButton($page, PUSH_RECEIVE);
+    BrowserMemory::forget();
+    $page->withKeyDown('Enter', fn (): null => null);
+
+    $page->assertScript($announced, ['この端末で、差戻しの通知を受け取るようにしました。']);
+    assertPushScreen($page, 'この端末で、受け取っています。', false);
+    expect(PushSubscription::query()->count())->toBe(1);
+
+    tabToPushButton($page, PUSH_STOP);
+    BrowserMemory::forget();
+    $page->withKeyDown('Space', fn (): null => null);
+
+    $page->assertScript($announced, ['この端末で、差戻しの通知を受け取るのをやめました。']);
+    assertPushScreen($page, 'この端末では、受け取っていません。', true);
+    expect(PushSubscription::query()->count())->toBe(0);
+});
+
+test('キーボードで押して許しの画面を閉じると、理由が読み上げに伝わり、続けてキーボードで押し直せる', function () {
+    $page = openPushSetting(['answer' => 'default']);
+    $page->assertSee('この端末では、受け取っていません。');
+    foreach ([1, 2] as $count) {
+        tabToPushButton($page, PUSH_RECEIVE);
+        $page->withKeyDown('Enter', fn (): null => null);
+        FakePushBrowser::assertCalled($page, array_fill(0, $count, 'requestPermission'));
+        $page->assertScript('[...document.querySelectorAll("main [aria-live=assertive] p")].filter((text) => text.checkVisibility()).map((text) => text.textContent.includes("もう一度「この端末で受け取る」を押せます。"))', [true])
+            ->assertEnabled('main button:text-is("'.PUSH_RECEIVE.'")');
+    }
+});
 
 test('許しの画面を閉じると、もう一度押せることが出て、押し直せる。断ると、設定で許し直すことが出る。どちらも登録は0件', function (string $answer, string $text, bool $canReceive) {
     $page = openPushSetting(['answer' => $answer]);

@@ -24,6 +24,19 @@ final class PushReceiver
      */
     public static function register(int $userId, string $endpoint, array $attributes = []): self
     {
+        $receiver = self::make($userId, $endpoint, $attributes);
+        $receiver->subscription->save();
+
+        return $receiver;
+    }
+
+    /**
+     * 登録を保存しない。画面から登録させるときに使う
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public static function make(int $userId, string $endpoint, array $attributes = []): self
+    {
         $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
         $details = $key === false ? false : openssl_pkey_get_details($key);
         if ($key === false || ! is_array($details) || ! is_array($details['ec'] ?? null) || ! is_string($details['ec']['x'] ?? null) || ! is_string($details['ec']['y'] ?? null)) {
@@ -31,7 +44,7 @@ final class PushReceiver
         }
         $point = "\x04".str_pad($details['ec']['x'], 32, "\0", STR_PAD_LEFT).str_pad($details['ec']['y'], 32, "\0", STR_PAD_LEFT);
         $auth = random_bytes(16);
-        $subscription = PushSubscription::factory()->createOne([
+        $subscription = PushSubscription::factory()->makeOne([
             'user_id' => $userId,
             'endpoint' => $endpoint,
             'endpoint_hash' => PushSubscription::fingerprint($endpoint),
@@ -42,6 +55,16 @@ final class PushReceiver
         ]);
 
         return new self($subscription, $key, $point, $auth);
+    }
+
+    /**
+     * ブラウザが画面に渡す、端末の鍵（FakePushBrowser の keys）
+     *
+     * @return array{p256dh: string, auth: string}
+     */
+    public function browserKeys(): array
+    {
+        return ['p256dh' => $this->subscription->p256dh, 'auth' => $this->subscription->auth];
     }
 
     /**
