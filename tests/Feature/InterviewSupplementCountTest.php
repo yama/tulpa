@@ -166,7 +166,7 @@ test('[U5-4] 見込みが1人でも20人でも、補足が1通でも10通でも�
         EngineerLead::factory()->count($leads)->has(InterviewSupplement::factory()->fromLink()->count($supplements))->create();
         actingAs(User::query()->findOrFail($agent->id));
         $queries = [];
-        NarrowSelect::assertNarrow(fn () => get('/agent/engineers')->assertOk()->assertSee("本人の補足 {$supplements}件"), ['users']);
+        NarrowSelect::assertNarrow(fn () => get('/agent/engineers')->assertOk()->assertSee("本人の補足 {$supplements}件"), ['users', 'engineer_leads']);
         $counts[] = count($queries);
         expect(implode("\n", $queries))->not->toContain('`content`');
     }
@@ -188,7 +188,7 @@ test('[U5-5] 詳細の件数・日時・リンクから届いた数は、1つの
         }
     });
 
-    expect(countDetail($url))->toBe(['本人の補足 2件（いちばん新しいもの: 2027-01-25 09:00）', sprintf(COUNT_LINKED, 1), COUNT_READ])
+    expect(NarrowSelect::assertNarrow(fn (): array => countDetail($url), ['engineer_leads']))->toBe(['本人の補足 2件（いちばん新しいもの: 2027-01-25 09:00）', sprintf(COUNT_LINKED, 1), COUNT_READ])
         ->and($reads)->toBe(1)
         ->and(countDetail($url))->toBe(['本人の補足はまだありません。']);
 });
