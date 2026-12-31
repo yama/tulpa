@@ -11,7 +11,9 @@ use App\Models\InterviewSupplement;
 use App\Models\SkillSheet;
 use App\Models\User;
 use App\Services\OwnEngineerLead;
+use App\Services\WebPushSettings;
 use App\View\Notice;
+use App\View\PushSetting;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -33,7 +35,7 @@ final class ProfileController extends Controller
     /** 別の画面の変更が先に入っていたときの誤りの名前（欄に結び付かない） */
     public const STALE_ERROR = 'skill_sheet';
 
-    public function show(#[CurrentUser] User $user): View
+    public function show(Request $request, WebPushSettings $pushSettings, #[CurrentUser] User $user): View
     {
         $submitted = self::submitted($user);
 
@@ -41,6 +43,7 @@ final class ProfileController extends Controller
             'skillSheet' => self::skillSheet($user),
             'submitted' => $submitted,
             'supplements' => $submitted === null ? null : self::supplements($submitted),
+            'pushSetting' => PushSetting::for($pushSettings, $request, $user),
         ]);
     }
 

@@ -38,6 +38,7 @@ use App\Http\Controllers\Client\WorkReportConfirmController;
 use App\Http\Controllers\Client\WorkReportController as ClientWorkReportController;
 use App\Http\Controllers\Client\WorkReportDownloadController as ClientWorkReportDownloadController;
 use App\Http\Controllers\Client\WorkReportReturnController;
+use App\Http\Controllers\Engineer\AllPushSubscriptionsController;
 use App\Http\Controllers\Engineer\AnnualCalendarController;
 use App\Http\Controllers\Engineer\ContractController as EngineerContractController;
 use App\Http\Controllers\Engineer\HomeController as EngineerHomeController;
@@ -45,6 +46,7 @@ use App\Http\Controllers\Engineer\InterviewSupplementController;
 use App\Http\Controllers\Engineer\InterviewSupplementErasureController;
 use App\Http\Controllers\Engineer\ManualWorkRecordController;
 use App\Http\Controllers\Engineer\ProfileController;
+use App\Http\Controllers\Engineer\PushSubscriptionController;
 use App\Http\Controllers\Engineer\WorkEndController;
 use App\Http\Controllers\Engineer\WorkRecordCloseController;
 use App\Http\Controllers\Engineer\WorkRecordDetailController;
@@ -107,6 +109,10 @@ Route::middleware($doNotStore)->group(function () {
     Route::get('/engineer-registration/received', EngineerRegistrationReceivedController::class)->name('engineer-registration.received');
 });
 
+// ログアウト。ログインの有無を問わず動く。セッションが切れた後に押したときも、その端末の通知の登録を消すため（ExecPlan 037 U3。
+// access-control-and-roles.md「6.19」）。CSRF の検査（web）は外さない。誰が押しても、することは自分のセッションを捨ててログイン画面へ送ることだけ
+Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
+
 // ログインの後にパスワードが変わった人（auth.session。ExecPlan 026 U1）と、無効にしたクライアント担当者とエージェント（ExecPlan 024 U3、032 U1）は、ログイン中でもここで止める。
 // ログインの要るルートは、どれもこのまとまりの中に置く
 Route::middleware([
@@ -117,8 +123,6 @@ Route::middleware([
 ])->group(function () {
     // トップページ。ロールの入口へ送る
     Route::get('/', HomeController::class)->name('home');
-
-    Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
     // ロールごとの入口と、ナビゲーション（App\View\Navigation）の行き先。オーナーはエージェント用を使う（UserRole::homeRouteName()）。
     Route::middleware(EnsureUserHasRole::any(UserRole::Agent, UserRole::Owner))->group(function () {
@@ -280,6 +284,10 @@ Route::middleware([
         Route::post('/engineer/profile/skill-sheet', [ProfileController::class, 'store'])->name('engineer.profile.store');
         Route::get('/engineer/profile/skill-sheet/edit', [ProfileController::class, 'edit'])->name('engineer.profile.edit');
         Route::put('/engineer/profile/skill-sheet', [ProfileController::class, 'update'])->name('engineer.profile.update');
+        // 差戻しの通知を、この端末で受け取る・やめる（ExecPlan 037 U2）。変わるのは本人の登録だけで、番号は受けない
+        Route::post('/engineer/profile/push-subscription', [PushSubscriptionController::class, 'store'])->name('engineer.profile.push.store');
+        Route::delete('/engineer/profile/push-subscription', [PushSubscriptionController::class, 'destroy'])->name('engineer.profile.push.destroy');
+        Route::delete('/engineer/profile/push-subscriptions', [AllPushSubscriptionsController::class, 'destroy'])->name('engineer.profile.push.destroy-all');
         // 本人の面談の補足（ExecPlan 034 U3・U4）。どの見込みへの補足かは、ログインしている人から決める。自分の登録の無い人は 404。直すルートは作らない。本文は消せる
         Route::get('/engineer/profile/interview-supplements/create', [InterviewSupplementController::class, 'create'])->name('engineer.profile.interview-supplements.create');
         Route::post('/engineer/profile/interview-supplements', [InterviewSupplementController::class, 'store'])->name('engineer.profile.interview-supplements.store');

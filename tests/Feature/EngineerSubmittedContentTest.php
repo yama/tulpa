@@ -255,7 +255,7 @@ test('[U1-2] 漏れの検査は、値を1つ足した画面で、その値だけ
     actingAs(submittedUser($lead));
     Route::middleware('web')->get('/leaking-profile', function () use ($lead, $value): string {
         /** @var Closure(EngineerLead): string $value */
-        $html = view('engineer.profile.show', ['skillSheet' => null, 'submitted' => $lead, 'supplements' => $lead->interviewSupplements()->get()])->render();
+        $html = view('engineer.profile.show', ['skillSheet' => null, 'submitted' => $lead, 'supplements' => $lead->interviewSupplements()->get(), 'pushSetting' => null])->render();
 
         return str_replace('</main>', '<p>'.e($value($lead)).'</p></main>', $html);
     });
