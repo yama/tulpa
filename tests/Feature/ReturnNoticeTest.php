@@ -17,11 +17,13 @@ use Carbon\CarbonImmutable;
 use GuzzleHttp\Exception\ConnectException;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\StrayRequestException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -250,19 +252,24 @@ test('鍵が無いときは登録を読まずに、登録が0件のときは送�
         ->and(str_contains(implode("\n", $sql), 'push_subscriptions'))->toBe($hasKeys);
 })->with(['鍵なし' => false, '登録なし' => true]);
 
-test('通信している間、差戻しは確定済みで、トランザクションは開いていない', function () {
+test('通信している間、差戻しは確定済みで、トランザクションは開いておらず、応答はもうできている', function (UserRole $role) {
     $report = noticeReport();
     noticeDevice($report, 'phone');
+    $actor = noticeActor($report, $role);
     $outer = DB::transactionLevel();
     $seen = [];
-    noticeFake(during: function () use (&$seen, $report): void {
-        $seen[] = [DB::transactionLevel(), WorkReport::query()->findOrFail($report->id)->status];
+    $isHandled = false;
+    Event::listen(RequestHandled::class, function () use (&$isHandled): void {
+        $isHandled = true;
+    });
+    noticeFake(during: function () use (&$seen, &$isHandled, $report): void {
+        $seen[] = [DB::transactionLevel(), WorkReport::query()->findOrFail($report->id)->status, $isHandled];
     });
 
-    noticeReturn($report);
+    noticeReturn($report, $actor);
 
-    expect($seen)->toBe([[$outer, WorkReportStatus::Returned]]);
-});
+    expect($seen)->toBe([[$outer, WorkReportStatus::Returned, true]]);
+})->with([UserRole::ClientContact, UserRole::Agent]);
 
 test('404 と 410 なら、その登録だけが消え、ほかの失敗では残る。どの場合も、応答は同じで、ほかの端末へは送り、送り直さない', function (int $status, ?string $kind, bool $isRemoved) {
     $report = noticeReport();
