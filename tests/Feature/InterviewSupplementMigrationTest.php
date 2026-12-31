@@ -1,9 +1,13 @@
 <?php
 
+use App\Enums\InvitationMailResult;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
+use App\Models\EngineerLeadMail;
 use App\Models\InterviewNote;
 use App\Models\InterviewSupplement;
+use App\Models\InterviewSupplementLink;
+use App\Models\Invitation;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\Artisan;
@@ -15,14 +19,14 @@ use Illuminate\Support\Facades\Schema;
 
 /** どこから届いたかの列と、その CHECK 制約（ExecPlan 036 U1） */
 const SUPPLEMENT_SOURCE_MIGRATIONS = [
-    'database/migrations/2026_12_31_000500_add_source_to_interview_supplements_table.php',
-    'database/migrations/2026_12_31_000501_add_source_check_to_interview_supplements_table.php',
+    'database/migrations/2026_12_31_000800_add_source_to_interview_supplements_table.php',
+    'database/migrations/2026_12_31_000801_add_source_check_to_interview_supplements_table.php',
 ];
 
 /** 本文を消した人の列と、その CHECK 制約（ExecPlan 036 U4） */
 const SUPPLEMENT_ERASER_MIGRATIONS = [
-    'database/migrations/2026_12_31_000900_add_erased_by_to_interview_supplements_table.php',
-    'database/migrations/2026_12_31_000901_add_eraser_check_to_interview_supplements_table.php',
+    'database/migrations/2026_12_31_000803_add_erased_by_to_interview_supplements_table.php',
+    'database/migrations/2026_12_31_000804_add_eraser_check_to_interview_supplements_table.php',
 ];
 
 test('[U3-12] 行がある状態で、補足の表を足して戻し、また足せる。ほかの表の行は変わらない', function () {
@@ -137,6 +141,45 @@ test('[036 U4] 前からある補足は、消した人の列が空になるだ�
             ->and($definition())->toBe($oldDefinition)
             ->and(Artisan::call('migrate'))->toBe(0)
             ->and(DB::table('interview_supplements')->count())->toBe(2);
+    } finally {
+        RefreshDatabaseState::$migrated = false;
+        Artisan::call('migrate:fresh');
+    }
+});
+
+test('[036] 登録のメールと招待のメールの記録がある表で、036 のマイグレーションの全部を戻して、また進められる。ほかの表の行と、本人の補足は変わらない', function () {
+    $path = [...SUPPLEMENT_SOURCE_MIGRATIONS, 'database/migrations/2026_12_31_000802_create_interview_supplement_links_table.php', ...SUPPLEMENT_ERASER_MIGRATIONS];
+    $rows = fn (): array => [
+        ...array_map(fn (string $table): string => DB::table($table)->orderBy('id')->get()->toJson(), ['users', 'engineer_leads', 'engineer_lead_mails', 'invitations', 'interview_notes']),
+        DB::table('interview_supplements')->orderBy('id')->get(['id', 'engineer_lead_id', 'content', 'logged_at', 'erased_at'])->toJson(),
+    ];
+
+    try {
+        expect(Artisan::call('migrate:fresh'))->toBe(0);
+        $lead = EngineerLead::factory()->createOne();
+        EngineerLeadMail::factory()->for($lead)->createOne();
+        Invitation::factory()->mailed(InvitationMailResult::Sent)->createOne(['engineer_lead_id' => $lead->id]);
+        InterviewNote::factory()->for($lead)->createOne();
+        InterviewSupplement::factory()->for($lead)->createOne();
+        InterviewSupplement::factory()->for($lead)->erased()->createOne();
+        InterviewSupplementLink::factory()->for($lead)->createOne();
+        $before = $rows();
+        $linked = InterviewSupplement::factory()->for($lead)->fromLink()->createOne();
+        $ran = DB::table('migrations')->orderBy('id')->pluck('migration')->all();
+
+        // リンクから届いた文があれば、まとめて戻しても最初に止まり、リンクの表も残る
+        expect(fn () => Artisan::call('migrate:rollback', ['--path' => $path]))->toThrow(RuntimeException::class, 'リンクから届いた面談の補足がある');
+        expect(DB::table('migrations')->orderBy('id')->pluck('migration')->all())->toBe($ran)
+            ->and(DB::table('interview_supplement_links')->count())->toBe(1);
+
+        $linked->delete();
+        expect(Artisan::call('migrate:rollback', ['--path' => $path]))->toBe(0)
+            ->and(Schema::hasTable('interview_supplement_links'))->toBeFalse()
+            ->and(Schema::getColumnListing('interview_supplements'))->toBe(['id', 'engineer_lead_id', 'content', 'logged_at', 'erased_at'])
+            ->and($rows())->toBe($before)
+            ->and(Artisan::call('migrate'))->toBe(0)
+            ->and($rows())->toBe($before)
+            ->and(DB::table('interview_supplements')->pluck('source')->all())->toBe(['engineer', 'engineer']);
     } finally {
         RefreshDatabaseState::$migrated = false;
         Artisan::call('migrate:fresh');
