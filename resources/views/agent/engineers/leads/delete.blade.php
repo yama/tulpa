@@ -1,10 +1,10 @@
 {{-- 見込みエンジニアを消す前の確認（ExecPlan 028 U4。access-control-and-roles.md「6.10」）。消せない見込みでは開かない（詳細へ戻す）。
     一緒に消える面談メモの件数も出す（ExecPlan 029 U3）。補足の件数も出す（ExecPlan 036 U1）。
-    添えられたファイルも消えることを出す（ExecPlan 031 U1） --}}
+    添えられたファイルも消えることを出す（ExecPlan 031 U1）。登録のメールの記録も一緒に消える（ExecPlan 033 U1） --}}
 @use('App\View\EngineerLeadDisplay')
 <x-layouts::app title="見込みエンジニアの削除">
     <x-page heading="見込みエンジニアの削除">
-        <p>次の人の登録内容と、担当者・初回連絡・状態・初回面談・次のアクション期日の記録を消します。消すと、元に戻せません。</p>
+        <p>次の人の登録内容と、担当者・初回連絡・状態・初回面談・次のアクション期日・登録のメールの記録を消します。消すと、元に戻せません。</p>
         @if ($interviewNoteCount > 0)
             <p>面談メモ{{ $interviewNoteCount }}件も消えます。本文を消したものと、ほかの人が書いたものも含みます。</p>
         @endif

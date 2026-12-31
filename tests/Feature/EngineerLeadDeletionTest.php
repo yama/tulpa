@@ -4,6 +4,7 @@ use App\Enums\UserRole;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadFile;
+use App\Models\EngineerLeadMail;
 use App\Models\InterviewNote;
 use App\Models\InterviewSupplement;
 use App\Models\InterviewSupplementLink;
@@ -272,7 +273,7 @@ test('[U4-4] 消せると確かめた後に、正式登録か招待が割り込�
     '招待' => ['invitations', fn (EngineerLead $lead) => Invitation::factory()->createOne(['engineer_lead_id' => $lead->id]), LEAD_INVITED_REASON],
 ]);
 
-test('[U4-4][029 U3-10][031 U1][036 U1] 消すのは見込みの1行と、その見込みの面談メモ・補足・補足のリンク・添えられたファイルの行だけで、ほかの表の行と、ほかの見込みの面談メモ・補足・ファイルの行は減らない', function () {
+test('[U4-4][029 U3-10][031 U1][033 U1-13][036 U1] 消すのは見込みの1行と、その見込みの面談メモ・補足・補足のリンク・メールの記録・添えられたファイルの行だけで、ほかの表の行と、ほかの見込みの面談メモ・補足・記録・ファイルの行は減らない', function () {
     $agent = leadDeletionLogin();
     Engineer::factory()->for(EngineerLead::factory())->create();
     Invitation::factory()->createOne(['engineer_lead_id' => EngineerLead::factory()->createOne()->id]);
@@ -289,12 +290,15 @@ test('[U4-4][029 U3-10][031 U1][036 U1] 消すのは見込みの1行と、その
     Storage::fake(EngineerLeadFile::DISK);
     EngineerLeadFiles::attach($lead);
     $keptFile = EngineerLeadFiles::attach(EngineerLead::query()->findOrFail($kept->engineer_lead_id));
+    EngineerLeadMail::factory()->for($lead)->count(2)->create();
+    $keptMail = EngineerLeadMail::factory()->createOne(['engineer_lead_id' => $kept->engineer_lead_id]);
     $before = leadDeletionCounts();
 
     delete(route('agent.engineers.leads.deletion.destroy', $lead))->assertSessionHasNoErrors();
-    expect(leadDeletionCounts())->toBe([...$before, 'engineer_leads' => 3, 'interview_notes' => 1, 'interview_supplements' => 1, 'interview_supplement_links' => 1, 'engineer_lead_files' => 1])
+    expect(leadDeletionCounts())->toBe([...$before, 'engineer_leads' => 3, 'interview_notes' => 1, 'interview_supplements' => 1, 'interview_supplement_links' => 1, 'engineer_lead_files' => 1, 'engineer_lead_mails' => 1])
         ->and(InterviewSupplement::query()->sole()->id)->toBe($keptSupplement->id)
         ->and(InterviewSupplementLink::query()->sole()->id)->toBe($keptLink->id)
+        ->and(EngineerLeadMail::query()->sole()->id)->toBe($keptMail->id)
         ->and(EngineerLeadFile::query()->sole()->id)->toBe($keptFile->id)
         ->and(InterviewNote::query()->sole()->id)->toBe($kept->id);
 });

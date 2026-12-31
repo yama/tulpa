@@ -15,7 +15,7 @@ final class FakeSmtpServer
     private function __construct(private $process, public readonly int $port, private readonly string $log) {}
 
     /**
-     * @param  'accept'|'reject'|'auth'|'silent'|'hang-ehlo'|'hang-mail'  $mode  受け取る・宛先を断る・認証を断る・つながるが何も返さない・EHLO か MAIL から先に答えない
+     * @param  'accept'|'reject'|'auth'|'silent'|'hang-ehlo'|'hang-mail'|'hang-first'  $mode  受け取る・宛先を断る・認証を断る・つながるが何も返さない・EHLO か MAIL から先に答えない・最初の接続だけ MAIL から先に答えない
      * @param  'starttls'|'none'|'refuse'|'hang'|'no-ehlo'|'busy'|'implicit'  $encryption  暗号化のしかた（tests/Fixtures/mail/smtp-server.php）
      * @param  'trusted'|'untrusted'|'wrong-name'  $certificate  信じられる証明書・自己署名で知らない証明書・名前の合わない証明書
      */

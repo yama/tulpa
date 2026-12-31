@@ -7,7 +7,7 @@ use App\Models\Invitation;
 use LogicException;
 
 /**
- * 登録リンクを出す画面の、招待の種類で変わる値（ExecPlan 024 U1・U2、030 U1・U2）
+ * 登録リンクを出す画面の、招待の種類で変わる値（ExecPlan 024 U1・U2、030 U1・U2）と、メールの結果の表記（035 U3）
  */
 final class InvitationDisplay
 {
@@ -57,5 +57,22 @@ final class InvitationDisplay
             InvitationType::ClientContact => 'クライアントの詳細へ戻る',
             InvitationType::Agent => 'エージェントの一覧へ戻る',
         };
+    }
+
+    /**
+     * 登録リンクのメールの結果の表記（例: 送れなかった（2027-01-05 10:00）。送信サーバーが断りました。）
+     */
+    public static function mailResult(Invitation $invitation): string
+    {
+        $result = $invitation->mail_result;
+        if ($result === null) {
+            return '記録なし';
+        }
+        if ($invitation->isMailUnknown()) {
+            return '送れたか分からない（'.$invitation->mail_recorded_at?->format('Y-m-d H:i').'）。'.Invitation::MAIL_UNKNOWN_AFTER_MINUTES.'分たっても結果が付いていません。本人に届いていなければ、再発行できます。';
+        }
+
+        return "{$result->label()}（{$invitation->mail_recorded_at?->format('Y-m-d H:i')}）"
+            .($invitation->mail_reason === null ? '' : "。{$invitation->mail_reason->label()}。");
     }
 }

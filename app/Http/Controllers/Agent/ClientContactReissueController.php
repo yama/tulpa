@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Agent;
 
 use App\Actions\InvitationRules;
 use App\Actions\ReissueInvitation;
+use App\Actions\SendInvitationMail;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\OperatesListedInvitations;
 use App\Http\Requests\ReissueInvitationRequest;
@@ -31,7 +32,7 @@ final class ClientContactReissueController extends Controller
         return redirect()->route('agent.clients.show', $clientContact->client_id);
     }
 
-    public function store(ReissueInvitationRequest $request, ClientContact $clientContact, string $invitation, ReissueInvitation $reissue): Response|RedirectResponse
+    public function store(ReissueInvitationRequest $request, ClientContact $clientContact, string $invitation, ReissueInvitation $reissue, SendInvitationMail $mail): Response|RedirectResponse
     {
         Gate::authorize('view', $clientContact);
         $client = route('agent.clients.show', $clientContact->client_id);
@@ -39,6 +40,7 @@ final class ClientContactReissueController extends Controller
         return self::reissueInvitation(
             $request,
             $reissue,
+            $mail,
             $client,
             fn (): Invitation => InvitationRules::ofContact($invitation, $clientContact),
             fn (string $message) => redirect($client)->withErrors([

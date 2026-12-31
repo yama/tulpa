@@ -13,7 +13,9 @@ use App\Models\Invitation;
 use App\Services\EngineerLeadDuplicates;
 use App\Services\EngineerRegistrationSettings;
 use App\Services\LinkIssuance;
+use App\Services\MailSettings;
 use App\Services\OwnEngineerLead;
+use App\Services\RegistrationNoticeSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -27,7 +29,7 @@ use Illuminate\View\View;
  */
 final class EngineerController extends Controller
 {
-    public function index(EngineerRegistrationSettings $registrationSettings, EngineerLeadDuplicates $duplicates, LinkIssuance $links, EngineerLeadFileLimit $fileLimit): View
+    public function index(EngineerRegistrationSettings $registrationSettings, EngineerLeadDuplicates $duplicates, LinkIssuance $links, MailSettings $mail, EngineerLeadFileLimit $fileLimit, RegistrationNoticeSettings $noticeSettings): View
     {
         Gate::authorize('viewAny', Engineer::class);
         Gate::authorize('viewAny', EngineerLead::class);
@@ -38,9 +40,11 @@ final class EngineerController extends Controller
 
         return view('agent.engineers.index', [
             // 登録も取り消しもされていない、エンジニアの招待（担当者の招待は、クライアントの詳細に出す）。期限切れも、再発行か取り消しまで残す（open-questions.md「2.8」）
-            'invitations' => Invitation::query()->where('type', InvitationType::Engineer)->orderBy('id')->get(['id', 'uuid', 'name', 'email', 'expires_at', 'version']),
+            'invitations' => Invitation::query()->where('type', InvitationType::Engineer)->orderBy('id')->get(Invitation::LISTED_COLUMNS),
             // 再発行できない理由。取り消しは、これによらずできる
             'linkRefusal' => $links->refusal(),
+            // 再発行してもメールが送られない理由
+            'mailRefusals' => $mail->refusals(),
             'engineers' => Engineer::query()
                 ->select(['engineers.id', 'engineers.user_id'])
                 ->with(['user' => fn ($query) => $query->select(['id', 'name', 'email'])])
@@ -56,6 +60,8 @@ final class EngineerController extends Controller
             // 登録フォームで、添えるファイルを受け取れるか（ExecPlan 031 U4）。閉じていれば画面に出さないので、合計を数えない
             'canReceiveFile' => $fileLimit->kilobytes > 0,
             'isRegistrationFileFull' => $registrationSettings->isOpen() && RegisterEngineerLead::hasReachedFileTotalLimit(),
+            // 新規登録の通知の宛先か、送らない理由（ExecPlan 033 U1）
+            'noticeSettings' => $noticeSettings,
         ]);
     }
 

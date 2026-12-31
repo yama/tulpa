@@ -1,7 +1,8 @@
 {{--
     エージェントとオーナーの入口（requirements.md「5.3.1」、ui-and-screen-design.md「3.2」）。対応が要るものだけを出す。確認待ちの稼働報告を
     提出の古い順に（ExecPlan 017 U3）、初回連絡が未実施の登録者を登録の古い順に、受付かファイルの受け取りが上限で止まっていれば
-    そのことを出す（ExecPlan 028 U3、031 U4）。
+    そのことを出す（ExecPlan 028 U3、031 U4）。いちばん新しい新規登録の通知を送れなかったことと、登録者の行に受付完了メールを送れなかったことも
+    出す（ExecPlan 033 U3）。
     どれも無ければ「今日は対応不要です」だけを出す
 --}}
 @use('App\Actions\RegisterEngineerLead')
@@ -10,7 +11,7 @@
 @use('App\View\WorkRecordDisplay')
 <x-layouts::app title="ダッシュボード">
     <x-page heading="ダッシュボード">
-        @if ($waiting->isEmpty() && $leads->isEmpty() && ! $isRegistrationFull && ! $isRegistrationFileFull)
+        @if ($waiting->isEmpty() && $leads->isEmpty() && ! $isRegistrationFull && ! $isRegistrationFileFull && $undeliveredNotice === null)
             <x-empty-state>今日は対応不要です</x-empty-state>
         @endif
         @if ($isRegistrationFull)
@@ -22,6 +23,13 @@
             <x-section heading="登録フォームのファイル">
                 @include('agent.engineers.leads.registration-file-full')
                 <p><x-link :href="route('agent.engineers.index')">エンジニアの一覧を開く</x-link></p>
+            </x-section>
+        @endif
+        @if ($undeliveredNotice !== null)
+            <x-section heading="新規登録の通知">
+                <p>{{ EngineerLeadDisplay::dateTime($undeliveredNotice->recorded_at) }} の登録の通知を、共有アドレスへ送れませんでした。結果: {{ EngineerLeadDisplay::mailResult($undeliveredNotice) }}</p>
+                <p>メールの設定と、送信サーバーを見てください。次の登録の通知を送れると、この表示は消えます。</p>
+                <p><x-link :href="route('agent.engineers.index')">通知の宛先をエンジニアの一覧で見る</x-link></p>
             </x-section>
         @endif
         @if ($waiting->isNotEmpty())
@@ -46,7 +54,12 @@
                 <x-table wide :headings="['氏名', '登録日時', '担当者']">
                     @foreach ($leads as $lead)
                         <tr>
-                            <td><x-link :href="route('agent.engineers.leads.show', $lead)">{{ $lead->name }}</x-link></td>
+                            <td>
+                                <x-link :href="route('agent.engineers.leads.show', $lead)">{{ $lead->name }}</x-link>
+                                @if ($lead->latestAcknowledgement?->isUndelivered())
+                                    <x-wrapped-text>{{ EngineerLeadDisplay::undeliveredAcknowledgement($lead->latestAcknowledgement) }}</x-wrapped-text>
+                                @endif
+                            </td>
                             <td>{{ EngineerLeadDisplay::dateTime($lead->created_at) }}</td>
                             <td>{{ $lead->assignedAgent === null ? EngineerLeadDisplay::UNASSIGNED : AgentDisplay::name($lead->assignedAgent) }}</td>
                         </tr>

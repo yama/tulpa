@@ -9,6 +9,7 @@ use App\Models\ClientContact;
 use App\Models\Invitation;
 use App\Models\User;
 use App\Services\LinkIssuance;
+use App\Services\MailSettings;
 use App\View\AgentDisplay;
 use App\View\ClientContactDisplay;
 use Illuminate\Database\Eloquent\Collection;
@@ -22,7 +23,7 @@ use Illuminate\View\View;
  */
 final class AgentController extends Controller
 {
-    public function index(LinkIssuance $links): View
+    public function index(LinkIssuance $links, MailSettings $mail): View
     {
         Gate::authorize('viewAgents', Invitation::class);
 
@@ -32,9 +33,11 @@ final class AgentController extends Controller
 
         return view('owner.agents.index', [
             // 期限切れも、再発行か取り消しまで残す（open-questions.md「2.8」）
-            'invitations' => Invitation::query()->where('type', InvitationType::Agent)->orderBy('id')->get(['id', 'uuid', 'name', 'email', 'expires_at', 'version']),
+            'invitations' => Invitation::query()->where('type', InvitationType::Agent)->orderBy('id')->get(Invitation::LISTED_COLUMNS),
             // 再発行できない理由。取り消しは、これによらずできる
             'linkRefusal' => $links->refusal(),
+            // 再発行してもメールが送られない理由
+            'mailRefusals' => $mail->refusals(),
             'agents' => $agents,
             'invitedContacts' => self::invitedContacts(),
         ]);

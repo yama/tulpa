@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Owner;
 
 use App\Actions\InvitationRules;
 use App\Actions\ReissueInvitation;
+use App\Actions\SendInvitationMail;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\OperatesListedInvitations;
 use App\Http\Requests\ReissueInvitationRequest;
@@ -30,7 +31,7 @@ final class AgentInvitationReissueController extends Controller
         return redirect()->route('owner.agents.index');
     }
 
-    public function store(ReissueInvitationRequest $request, string $invitation, ReissueInvitation $reissue): Response|RedirectResponse
+    public function store(ReissueInvitationRequest $request, string $invitation, ReissueInvitation $reissue, SendInvitationMail $mail): Response|RedirectResponse
     {
         Gate::authorize('viewAgents', Invitation::class);
         $list = route('owner.agents.index');
@@ -38,6 +39,7 @@ final class AgentInvitationReissueController extends Controller
         return self::reissueInvitation(
             $request,
             $reissue,
+            $mail,
             $list,
             fn (): Invitation => InvitationRules::ofAgent($invitation),
             fn (string $message) => redirect($list)->withErrors([AgentInvitationController::ACTION_ERROR => $message]),

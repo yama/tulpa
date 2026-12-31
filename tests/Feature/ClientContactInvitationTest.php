@@ -491,7 +491,9 @@ test('招待は、会社の行をロックしてから、同じ会社の担当�
 
     post(contactInvitePath($client), [...CONTACT_INPUT, ...$key])->assertOk();
 
-    expect($sql)->toHaveCount(5)
+    // 最後の1つは、確定の後に、送った結果を付ける更新（ExecPlan 035 U3）
+    expect($sql)->toHaveCount(6)
+        ->and($sql[5] ?? '')->toStartWith('update `invitations` set `mail_result` = ?')->toContain('where `invitations`.`id` = ? and `token_hash` = ?')
         ->and($sql[0] ?? '')->toContain('from `clients`')->toContain('for update')
         ->and($sql[1] ?? '')->toContain('from `client_contacts`')
         ->and($sql[2] ?? '')->toContain('insert into `client_contacts`')

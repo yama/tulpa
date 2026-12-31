@@ -3,9 +3,12 @@
 namespace Database\Factories;
 
 use App\Actions\InvitationRules;
+use App\Enums\InvitationMailReason;
+use App\Enums\InvitationMailResult;
 use App\Enums\InvitationType;
 use App\Models\ClientContact;
 use App\Models\Invitation;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -57,5 +60,13 @@ class InvitationFactory extends Factory
     public function withToken(string $token): static
     {
         return $this->state(['token_hash' => InvitationRules::hash($token)]);
+    }
+
+    /**
+     * 登録リンクのメールの記録を付ける（付けなければ、記録の無い前からの招待と同じ）
+     */
+    public function mailed(InvitationMailResult $result, ?InvitationMailReason $reason = null, ?CarbonInterface $at = null): static
+    {
+        return $this->state(['mail_result' => $result, 'mail_reason' => $reason, 'mail_recorded_at' => $at ?? now()]);
     }
 }

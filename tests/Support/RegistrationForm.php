@@ -15,6 +15,9 @@ final class RegistrationForm
     /** 設定の環境変数（config/engineer_registration.php の順） */
     public const ENV = ['ENGINEER_REGISTRATION_ENABLED', 'ENGINEER_REGISTRATION_COMPANY_NAME', 'ENGINEER_REGISTRATION_PRIVACY_POLICY_URL', 'ENGINEER_REGISTRATION_CONTACT'];
 
+    /** 新規登録の通知の宛先の環境変数（ExecPlan 033 U1）。フォームを開くのには要らない */
+    public const NOTICE_ENV = 'ENGINEER_REGISTRATION_NOTIFICATION_ADDRESS';
+
     /**
      * 設定を入れる。省いた値は、開ける状態の例の値
      *
@@ -27,6 +30,7 @@ final class RegistrationForm
             'company_name' => '見本エージェント',
             'privacy_policy_url' => 'https://example.com/privacy',
             'contact' => 'contact@example.com',
+            'notification_address' => null,
             ...$values,
         ]]);
     }
@@ -39,7 +43,7 @@ final class RegistrationForm
     public static function env(array $values): void
     {
         $saved = [];
-        foreach (self::ENV as $key) {
+        foreach ([...self::ENV, self::NOTICE_ENV] as $key) {
             $saved[$key] = [getenv($key), $_ENV[$key] ?? null, $_SERVER[$key] ?? null];
             putenv($key);
             unset($_ENV[$key], $_SERVER[$key]);

@@ -5,7 +5,7 @@ namespace Tests\Support;
 use Pest\Browser\Api\PendingAwaitablePage;
 
 /**
- * 狭い画面（幅 390px）のブラウザで、人の操作を通すテストの共通の検査（ExecPlan 024 U4 のテストから 030 U3 で移した）
+ * 狭い画面（既定は幅 390px）のブラウザで、人の操作を通すテストの共通の検査（ExecPlan 024 U4 のテストから 030 U3 で移した）
  */
 final class NarrowJourney
 {
@@ -18,11 +18,11 @@ final class NarrowJourney
     /**
      * 新しいブラウザの狭い画面で $url を開く。前の人のブラウザは、開いたまま残る
      */
-    public static function open(string $url, bool $dark = false): PendingAwaitablePage
+    public static function open(string $url, bool $dark = false, int $width = 390): PendingAwaitablePage
     {
         BrowserMemory::forget();
         $page = $dark ? visit($url)->inDarkMode() : visit($url)->inLightMode();
-        $page->resize(390, 844);
+        $page->resize($width, 844);
 
         return $page;
     }
@@ -30,14 +30,14 @@ final class NarrowJourney
     /**
      * 着いた画面を、見出しとパスで確かめ（どちらも満たすまで待つ）、横にはみ出さず、JavaScript のエラーが無く、読みやすいことを見る
      */
-    public static function assertScreen(PendingAwaitablePage $page, string $path, string $heading): void
+    public static function assertScreen(PendingAwaitablePage $page, string $path, string $heading, int $width = 390): void
     {
         $page->assertScript('[...document.querySelectorAll("h1")].map((h1) => h1.textContent.trim()).join()', $heading)
             ->assertPathIs($path)
             // CSS の読み込みの前や、取得に失敗した画面を見て、コントラストとはみ出しの検査が空振りしないようにする
             ->assertScript('document.readyState', 'complete')
             ->assertScript('getComputedStyle(document.documentElement).getPropertyValue("--color-base-100").trim() !== ""')
-            ->assertScript('[innerWidth, document.documentElement.scrollWidth <= innerWidth]', [390, true])
+            ->assertScript('[innerWidth, document.documentElement.scrollWidth <= innerWidth]', [$width, true])
             // Readability は、送る領域の送りを外すので、その前に見る
             ->assertScript(self::VALUES_FIT);
         PageSmoke::assertClean($page);
