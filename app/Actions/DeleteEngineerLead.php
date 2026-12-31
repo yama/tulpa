@@ -6,6 +6,7 @@ use App\Exceptions\EngineerLeadNotDeletableException;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadFile;
+use App\Models\EngineerLeadMail;
 use App\Models\InterviewNote;
 use App\Models\Invitation;
 use App\Models\User;
@@ -21,8 +22,9 @@ use Illuminate\Support\Facades\Log;
  * - 確かめた後に割り込んだ記録と、ここで知らない表からの参照は、外部キーが拒む。これも同じ例外にする
  * - その見込みの面談メモを、本文を消したものも含めて、先に行ごと消す（ExecPlan 029 U3。access-control-and-roles.md「6.11」）。見込みを消せなければ、
  *   面談メモも残る
+ * - その見込みのメールの記録も、行ごと消す（ExecPlan 033 U1。access-control-and-roles.md「6.15」）。送っている途中でも消す
  * - 添えられたファイルは、行を消してから、確定する前に消す（ExecPlan 031 U1。access-control-and-roles.md「6.13」、
- *   hosting-and-operations-constraints.md「3.3」）。ファイルを消せなければ、面談メモも添付の行も見込みも残し、場所だけをログに残す。
+ *   hosting-and-operations-constraints.md「3.3」）。ファイルを消せなければ、面談メモもメールの記録も添付の行も見込みも残し、場所だけをログに残す。
  *   ファイルが既に無ければ、消せたものとして進める。ファイルを消した後にログか確定が失敗すると、ファイルの無い行が残るが、もう一度消せる
  * - 消した人の id・見込みの id・一緒に消した面談メモの件数をログに残す（日時はログの行に付く）。残せなければ消さないよう、トランザクションの中で書く。
  *   LOG_LEVEL を上げた環境でも残るよう warning にする。氏名とメールアドレスは入れない。
@@ -57,6 +59,7 @@ final class DeleteEngineerLead
 
             try {
                 $noteCount = InterviewNote::query()->where('engineer_lead_id', $current->id)->delete();
+                EngineerLeadMail::query()->where('engineer_lead_id', $current->id)->delete();
                 EngineerLeadFile::query()->where('engineer_lead_id', $current->id)->delete();
                 EngineerLead::query()->whereKey($current->id)->delete();
             } catch (QueryException $exception) {

@@ -20,9 +20,11 @@ if ($server === false) {
 $name = (string) stream_socket_get_name($server, false);
 echo substr($name, (int) strrpos($name, ':') + 1)."\n";
 
+$connections = 0;
 // 殺されずに残っても、60秒で終わる
 while (($client = @stream_socket_accept($server, 60)) !== false) {
     file_put_contents($log, "接続\n", FILE_APPEND);
+    $connections++;
     if ($mode === 'silent') {
         sleep(60);
     }
@@ -50,6 +52,13 @@ while (($client = @stream_socket_accept($server, 60)) !== false) {
         }
         if (($mode === 'hang-ehlo' && $command === 'EHLO') || ($mode === 'hang-mail' && $command === 'MAIL')) {
             sleep(60);
+        }
+        if ($mode === 'hang-first' && $command === 'MAIL' && $connections === 1) {
+            // 相手があきらめて切るまで黙り、次の接続には答える
+            while (fgets($client) !== false) {
+                continue;
+            }
+            break;
         }
         if ($command === 'STAR') {
             if ($encryption === 'hang') {

@@ -6,6 +6,7 @@ use App\Enums\EngineerLeadFileType;
 use App\Http\Requests\ClientRequest;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadFile;
+use App\Models\EngineerLeadMail;
 use App\Models\User;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -585,6 +586,8 @@ test('[U3-19] 前から同じメールアドレスの見込みがあっても無
     };
     $first = $send();
     EngineerLeadFile::query()->delete();
+    // メールの記録（ExecPlan 033）は見込みを指すので、先に消す
+    EngineerLeadMail::query()->delete();
     EngineerLead::query()->delete();
     $file = EngineerLeadFiles::attach(EngineerLead::factory()->createOne(['email' => 'hanako@example.com']), content: '前のファイル');
     $before = $file->refresh()->getAttributes();

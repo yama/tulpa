@@ -58,6 +58,7 @@ test('部品に渡した文字は、エスケープされて1回だけ出る', f
         ->and(substr_count($html, e(COMPONENT_TEXT)))->toBe(1);
 })->with([
     'ボタン' => '<x-button>{{ $text }}</x-button>',
+    '折り返す文' => '<x-wrapped-text>{{ $text }}</x-wrapped-text>',
     'カード' => '<x-card>{{ $text }}</x-card>',
     '縦の並び' => '<x-stack>{{ $text }}</x-stack>',
     'リンクの文字' => '<x-link href="/">{{ $text }}</x-link>',
