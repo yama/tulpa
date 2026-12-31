@@ -166,7 +166,7 @@ test('[U5-4] 見込みが1人でも20人でも、補足が1通でも10通でも�
         EngineerLead::factory()->count($leads)->has(InterviewSupplement::factory()->fromLink()->count($supplements))->create();
         actingAs(User::query()->findOrFail($agent->id));
         $queries = [];
-        NarrowSelect::assertNarrow(fn () => get('/agent/engineers')->assertOk()->assertSee("本人の補足 {$supplements}件"), ['users', 'engineer_leads']);
+        NarrowSelect::assertNarrow(fn () => get('/agent/engineers')->assertOk()->assertSee("本人の補足 {$supplements}件"), ['users', 'engineer_leads', 'interview_supplements']);
         $counts[] = count($queries);
         expect(implode("\n", $queries))->not->toContain('`content`');
     }
