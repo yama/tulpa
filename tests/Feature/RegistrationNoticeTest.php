@@ -365,12 +365,20 @@ test('[U1-8][U1-11] 送信先が、つながらない・宛先を断る・認証
         default => FakeSmtpServer::start('reject'),
     };
     MailConfig::use('smtp', $mode === 'broken' ? ['smtp' => ['transport' => 'nashi']] : [], url: 'https://tulpa.example.com', port: $server === null ? FakeSmtpServer::closedPort() : $server->port);
-    $started = hrtime(true);
+    // 1通ごとの時間（始めから、記録に結果が付くまで）
+    $marks = [hrtime(true)];
+    DB::listen(function (QueryExecuted $query) use (&$marks): void {
+        if (str_starts_with($query->sql, 'update `engineer_lead_mails`')) {
+            $marks[] = hrtime(true);
+        }
+    });
 
     [$response, $log] = TraceLog::capture(fn (): TestResponse => noticeRegister());
 
-    // 1通ごとに15秒までで諦め、続けて受付完了メールを送る
-    expect((hrtime(true) - $started) / 1e9)->toBeLessThan(30.0)
+    // 1通目は通知、2通目は受付完了メール。どちらも15秒までで諦める
+    expect($marks)->toHaveCount(3)
+        ->and(($marks[1] - $marks[0]) / 1e9)->toBeLessThan(15.0)
+        ->and(($marks[2] - $marks[1]) / 1e9)->toBeLessThan(15.0)
         ->and($shape($response))->toBe($shape($sent))
         ->and(noticeResults())->toBe([['sent', null], ['failed', $reason]])
         ->and(EngineerLead::query()->count())->toBe(2);
