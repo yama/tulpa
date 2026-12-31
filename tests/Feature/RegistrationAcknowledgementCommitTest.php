@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Tests\Support\MailConfig;
+use Tests\Support\ParallelProcesses;
 use Tests\Support\RegistrationForm;
 use Tests\Support\RegistrationMails;
 use Tests\Support\RegistrationUploads;
@@ -73,40 +74,12 @@ test('[U2-6] 回数は、登録が確定した後、登録のロックを持っ�
 
 test('[U2-6] 既定の file のキャッシュで、別々のプロセスから同時に登録されても、受付完了メールは2通を越えない', function (int $before, int $together) {
     $directory = storage_path('framework/testing/ack-'.Str::random(8));
-    $name = config()->string('database.default');
     $settings = [
-        'database.default' => $name,
-        "database.connections.{$name}" => config("database.connections.{$name}"),
         'cache.default' => 'file',
         'cache.limiter' => null,
         'cache.stores.file' => ['driver' => 'file', 'path' => $directory, 'lock_path' => $directory],
-        'logging.default' => 'null',
     ];
-    $run = function (int $count) use ($settings): array {
-        $processes = [];
-        foreach (range(1, $count) as $number) {
-            $process = proc_open([PHP_BINARY, base_path('tests/Fixtures/registration/register.php')], [['pipe', 'r'], ['pipe', 'w']], $pipes);
-            if ($process === false) {
-                throw new RuntimeException('登録のプロセスを起動できない');
-            }
-            fwrite($pipes[0], json_encode(['config' => $settings, 'ip' => "192.0.2.{$number}"], JSON_THROW_ON_ERROR)."\n");
-            $processes[] = [$process, $pipes];
-        }
-        // 全部の用意ができてから、一斉に始める
-        foreach ($processes as [, $pipes]) {
-            expect(fgets($pipes[1]))->toBe("ready\n");
-        }
-        foreach ($processes as [, $pipes]) {
-            fwrite($pipes[0], "go\n");
-        }
-        $sent = [];
-        foreach ($processes as [$process, $pipes]) {
-            $sent[] = trim((string) stream_get_contents($pipes[1]));
-            proc_close($process);
-        }
-
-        return $sent;
-    };
+    $run = fn (int $count): array => ParallelProcesses::start('register.php', array_map(fn (int $number): array => ['ip' => "192.0.2.{$number}"], range(1, $count)), $settings)->finish();
 
     try {
         $sent = [...($before > 0 ? $run($before) : []), ...$run($together)];

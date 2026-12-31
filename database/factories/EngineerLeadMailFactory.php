@@ -27,6 +27,7 @@ class EngineerLeadMailFactory extends Factory
             'result' => EngineerLeadMailResult::Sent,
             'reason' => null,
             'recorded_at' => now(),
+            'sent_by_user_id' => null,
         ];
     }
 

@@ -75,7 +75,7 @@ test('[U1-14] マイグレーションは、見込みの行がある状態で進
         $migration = require database_path("migrations/{$name}.php");
 
         return $migration instanceof Migration ? $migration : throw new UnexpectedValueException("{$name} が Migration を返さない");
-    }, ['2026_12_31_000100_create_engineer_lead_mails_table', '2026_12_31_000101_add_type_check_to_engineer_lead_mails_table', '2026_12_31_000102_add_result_check_to_engineer_lead_mails_table', '2026_12_31_000103_add_reason_check_to_engineer_lead_mails_table']);
+    }, ['2026_12_31_000100_create_engineer_lead_mails_table', '2026_12_31_000101_add_type_check_to_engineer_lead_mails_table', '2026_12_31_000102_add_result_check_to_engineer_lead_mails_table', '2026_12_31_000103_add_reason_check_to_engineer_lead_mails_table', '2026_12_31_000104_add_sent_by_user_id_to_engineer_lead_mails_table']);
     $run = function (Migration $migration, string $direction): void {
         $step = [$migration, $direction];
         is_callable($step) ? $step() : throw new UnexpectedValueException("マイグレーションに {$direction} が無い");

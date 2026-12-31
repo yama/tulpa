@@ -5,6 +5,7 @@ use App\Models\EngineerLead;
 use App\Models\EngineerLeadMail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Pest\Browser\Api\PendingAwaitablePage;
 use Tests\Support\BrowserActions;
 use Tests\Support\BrowserUploads;
 use Tests\Support\MailConfig;
@@ -69,4 +70,38 @@ test('狭い画面で登録すると、受付の画面に受付のメールの�
     $limited->resize(375, 800)->assertSee('送らなかった（同じメールアドレスへ送る上限（24時間に2通）に達しています）')->assertScript('document.documentElement.scrollWidth <= innerWidth');
     PageSmoke::assertClean($limited);
     Readability::assertClean($limited);
+});
+
+test('狭い画面で、ダッシュボードの2つの表示から詳細へ進み、受付完了メールを送り直せる。送れない設定の理由も読めて、横にはみ出さない', function () {
+    // 空白の無い長い共有アドレスでも、画面を横に広げない
+    RegistrationForm::config(['notification_address' => str_repeat('a', 64).'@example.com']);
+    MailConfig::use('array', environment: 'testing', url: 'https://tulpa.example.com');
+    $lead = EngineerLead::factory()->createOne(['name' => '山田 花子', 'email' => 'hanako@example.com']);
+    EngineerLeadMail::factory()->for($lead)->failed()->createOne();
+    EngineerLeadMail::factory()->for($lead)->acknowledgement()->failed(EngineerLeadMailReason::Unencrypted)->createOne();
+    actingAs(User::factory()->agent()->createOne(['name' => '佐藤']));
+    $check = function (PendingAwaitablePage $page): void {
+        $page->assertScript('document.documentElement.scrollWidth <= innerWidth');
+        PageSmoke::assertClean($page);
+        Readability::assertClean($page);
+    };
+
+    $page = visit('/agent');
+    $page->resize(375, 800)->assertSee('の登録の通知を、共有アドレスへ送れませんでした。')->assertSee('受付のメールを送れませんでした');
+    $check($page);
+
+    // actingAs のログインはメモリにあるので、それを捨てる BrowserActions::press() は使わない
+    $page->assertVisible("a[href$='/agent/engineer-leads/{$lead->id}']")->click("a[href$='/agent/engineer-leads/{$lead->id}']");
+    $page->assertPathIs("/agent/engineer-leads/{$lead->id}")->assertSee('受付完了メールを送り直す');
+    $check($page);
+
+    $page->assertVisible('form[action$="/acknowledgement"] button')->click('form[action$="/acknowledgement"] button');
+    $page->assertSee('受付完了メールを送りました。')->assertSee('送った人');
+    $check($page);
+    expect($lead->mails()->count())->toBe(3);
+
+    MailConfig::use('smtp', environment: 'local', url: 'https://tulpa.example.com');
+    $blocked = visit("/agent/engineer-leads/{$lead->id}");
+    $blocked->resize(375, 800)->assertSee('メールを送れない設定なので、受付完了メールを送り直せません。');
+    $check($blocked);
 });

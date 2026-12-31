@@ -12,6 +12,7 @@ use App\Http\Controllers\Agent\ContractTermsController;
 use App\Http\Controllers\Agent\DashboardController;
 use App\Http\Controllers\Agent\EngineerController;
 use App\Http\Controllers\Agent\EngineerInvitationController;
+use App\Http\Controllers\Agent\EngineerLeadAcknowledgementController;
 use App\Http\Controllers\Agent\EngineerLeadAssigneeController;
 use App\Http\Controllers\Agent\EngineerLeadController;
 use App\Http\Controllers\Agent\EngineerLeadDeletionController;
@@ -203,6 +204,8 @@ Route::middleware([
         Route::post('/agent/engineer-leads/{engineerLead}/interview-notes', [InterviewNoteController::class, 'store'])->name('agent.engineers.leads.interview-notes.store');
         Route::get('/agent/engineer-leads/{engineerLead}/interview-notes/{interviewNote}/erasure', [InterviewNoteErasureController::class, 'show'])->scopeBindings()->name('agent.engineers.leads.interview-notes.erasure.show');
         Route::delete('/agent/engineer-leads/{engineerLead}/interview-notes/{interviewNote}/erasure', [InterviewNoteErasureController::class, 'destroy'])->scopeBindings()->name('agent.engineers.leads.interview-notes.erasure.destroy');
+        // 受付完了メールの送り直し（ExecPlan 033 U3）。見込みの update で判定する。宛先と文は受け取らない
+        Route::post('/agent/engineer-leads/{engineerLead}/acknowledgement', [EngineerLeadAcknowledgementController::class, 'store'])->name('agent.engineers.leads.acknowledgement.store');
         // 見込みエンジニアの削除（ExecPlan 028 U4）。確認の画面を挟む。どちらも見込みの delete で判定する
         Route::get('/agent/engineer-leads/{engineerLead}/deletion', [EngineerLeadDeletionController::class, 'show'])->name('agent.engineers.leads.deletion.show');
         Route::delete('/agent/engineer-leads/{engineerLead}/deletion', [EngineerLeadDeletionController::class, 'destroy'])->name('agent.engineers.leads.deletion.destroy');

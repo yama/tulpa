@@ -5,11 +5,12 @@
     状態と、それを変える画面への入口も、見出しで分けて出す（ExecPlan 029 U1）。初回面談の日時と、次のアクション期日も同じ（同 U2）。期日は日付だけを出す。
     面談メモは、新しい順に並べる（同 U3）
     添えられたファイルは、登録内容の1項目として、取り出すリンクと、ウイルスの検査をしていないことを出す（ExecPlan 031 U1）
-    登録を知らせるメールの結果は、新しい順に並べる（ExecPlan 033 U1）
+    登録を知らせるメールの結果は、新しい順に並べる（ExecPlan 033 U1）。受付完了メールを送り直すボタンか、送り直せない理由も出す（同 U3）
     重複の候補と、消す画面への入口か消せない理由も出す（ExecPlan 028 U4）
     「正式登録」には、登録した本人が登録内容を見られ、補足を書けることと、見せていないときはそのことも出す（ExecPlan 034 U1）
     本人の補足は、面談メモと別の見出しに出す（同 U3）
 --}}
+@use('App\View\AgentDisplay')
 @use('App\View\EngineerLeadDisplay')
 <x-layouts::app :title="$lead->name">
     <x-page :heading="$lead->name">
@@ -19,6 +20,7 @@
         <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadInterviewController::ERROR" />
         <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadNextActionController::ERROR" />
         <x-form-error :name="\App\Http\Controllers\Agent\InterviewNoteErasureController::ERROR" />
+        <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadAcknowledgementController::ERROR" />
         <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadDeletionController::ERROR" />
         @include('agent.engineers.leads.duplicates')
         <x-section heading="担当者">
@@ -121,11 +123,15 @@
                         <x-description-list.item term="種類">{{ $mail->type->label() }}</x-description-list.item>
                         <x-description-list.item term="日時">{{ EngineerLeadDisplay::dateTime($mail->recorded_at) }}</x-description-list.item>
                         <x-description-list.item term="結果">{{ EngineerLeadDisplay::mailResult($mail) }}</x-description-list.item>
+                        @if ($mail->sentBy !== null)
+                            <x-description-list.item term="送った人">{{ AgentDisplay::name($mail->sentBy) }}</x-description-list.item>
+                        @endif
                     </x-description-list>
                 </x-card>
             @empty
                 <p>{{ EngineerLeadDisplay::NOT_RECORDED }}</p>
             @endforelse
+            @include('agent.engineers.leads.resend-acknowledgement')
         </x-section>
         <x-section heading="登録の削除">
             @if ($undeletableReason !== null)

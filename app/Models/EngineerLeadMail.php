@@ -16,7 +16,7 @@ use Illuminate\Support\Carbon;
 
 // 見込みエンジニアに結ぶメールの記録（ExecPlan 033 U1。access-control-and-roles.md「6.15」、data-model.md「3.1」）。1通が1行。
 // 送る前に「送信前」で作り、結果は1回だけ付ける。見込みを消す操作（DeleteEngineerLead）が一緒に消す。宛先・件名・本文・送信サーバーの応答は
-// 持たない。一括代入できる列を持たない
+// 持たない。手で送った分だけが、送った人を持つ（U3。空なら自動）。一括代入できる列を持たない
 /**
  * キャストした値（Larastan はマイグレーションから文字列と読むので、型を明示する）
  *
@@ -48,12 +48,18 @@ class EngineerLeadMail extends Model
     }
 
     /**
-     * 登録と同じ日時で、「送信前」の記録を1件残す。登録と同じトランザクションの中で呼ぶ
+     * 「送信前」の記録を1件残す。自動の分は、登録と同じトランザクションの中で呼び、登録と同じ日時にする。手で送る分は、送った人と今の日時を残す
      */
-    public static function recordPending(EngineerLead $lead, EngineerLeadMailType $type): self
+    public static function recordPending(EngineerLead $lead, EngineerLeadMailType $type, ?User $sentBy = null): self
     {
         $mail = new self;
-        $mail->forceFill(['engineer_lead_id' => $lead->id, 'type' => $type, 'result' => EngineerLeadMailResult::Pending, 'recorded_at' => $lead->created_at])->save();
+        $mail->forceFill([
+            'engineer_lead_id' => $lead->id,
+            'type' => $type,
+            'result' => EngineerLeadMailResult::Pending,
+            'recorded_at' => $sentBy === null ? $lead->created_at : now(),
+            'sent_by_user_id' => $sentBy?->id,
+        ])->save();
 
         return $mail;
     }
@@ -80,6 +86,32 @@ class EngineerLeadMail extends Model
     public function isUnknown(): bool
     {
         return $this->result === EngineerLeadMailResult::Pending && $this->recorded_at->lt(now()->subMinutes(self::UNKNOWN_AFTER_MINUTES));
+    }
+
+    /**
+     * 送れなかったか、送れたか分からないか（ダッシュボードで知らせる。open-questions.md「2.20」）。送ろうとしなかった分は含まない
+     */
+    public function isUndelivered(): bool
+    {
+        return $this->result === EngineerLeadMailResult::Failed || $this->isUnknown();
+    }
+
+    /**
+     * いちばん新しい、新規登録の通知（無ければ null）
+     */
+    public static function latestNotice(): ?self
+    {
+        return self::query()->where('type', EngineerLeadMailType::RegistrationNotice)->orderByDesc('id')->first();
+    }
+
+    /**
+     * 手で送った人
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function sentBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sent_by_user_id');
     }
 
     /**

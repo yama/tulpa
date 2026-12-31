@@ -88,13 +88,23 @@ function noticeRegister(array $values = []): TestResponse
 }
 
 /**
- * 詳細の「登録のメール」の節の文字（空白をまとめ、受付完了メールの記録を除く）
+ * 詳細の「登録のメール」の節の、記録の文字（空白をまとめる）。受付完了メールの記録と、記録の後の送り直すボタンは除く
  */
 function noticeSection(EngineerLead $lead): string
 {
-    $text = noticeText((string) get(route('agent.engineers.leads.show', $lead))->assertOk()->getContent(), '//main//section[h2="登録のメール"]');
+    $cards = RegistrationMails::cards($lead);
+    if ($cards === []) {
+        return noticeText((string) get(route('agent.engineers.leads.show', $lead))->assertOk()->getContent(), '//main//section[h2="登録のメール"]');
+    }
 
-    return (string) preg_replace('/ 種類 受付完了メール 日時 \S+ \S+ 結果 .*?(?= 種類 |$)/u', '', $text);
+    $texts = [];
+    foreach ($cards as $cells) {
+        if (($cells['種類'] ?? '') !== '受付完了メール') {
+            $texts[] = implode(' ', array_map(fn (string $term, string $value): string => "{$term} {$value}", array_keys($cells), $cells));
+        }
+    }
+
+    return implode(' ', ['登録のメール', ...$texts]);
 }
 
 function noticeText(string $html, string $path): string
@@ -143,7 +153,7 @@ test('[U1-1] 正常系の通し: 登録すると受付の画面が出て、共�
     get($link)->assertRedirect();
     noticeAgent();
     $html = (string) get($link)->assertOk()->getContent();
-    expect(noticeText($html, '//main//section[h2="登録のメール"]'))->toBe('登録のメール 種類 受付完了メール 日時 2027-01-05 10:00 結果 送った 種類 新規登録の通知 日時 2027-01-05 10:00 結果 送った');
+    expect(noticeText($html, '//main//section[h2="登録のメール"]'))->toBe('登録のメール 種類 受付完了メール 日時 2027-01-05 10:00 結果 送った 種類 新規登録の通知 日時 2027-01-05 10:00 結果 送った 登録フォームに入力されたメールアドレスへ、登録したときと同じ文を送ります。 受付完了メールを送り直す');
 });
 
 test('[U1-2] 通知の件名・本文・ヘッダーに入力した値が無く、添付も無い。同じメールアドレスの登録かファイルがあっても、日時とリンクのほかは同じ', function () {

@@ -88,6 +88,14 @@ final class EngineerLeadDisplay
     }
 
     /**
+     * 登録した人へ受付のメールを送れなかったか、送れたか分からないことの、ダッシュボードの行の表記
+     */
+    public static function undeliveredAcknowledgement(EngineerLeadMail $mail): string
+    {
+        return $mail->isUnknown() ? '受付のメールを送れたか分かりません' : '受付のメールを送れませんでした';
+    }
+
+    /**
      * 状態の表記
      */
     public static function stateLabel(EngineerLead $lead): string

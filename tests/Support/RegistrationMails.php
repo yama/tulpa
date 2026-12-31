@@ -83,6 +83,23 @@ final class RegistrationMails
      */
     public static function shown(EngineerLead $lead): array
     {
+        $rows = [];
+        foreach (self::cards($lead) as $cells) {
+            $type = $cells['種類'] ?? throw new LogicException('種類が無い');
+            isset($rows[$type]) && throw new LogicException("{$type} が2つある");
+            $rows[$type] = $cells['結果'] ?? '';
+        }
+
+        return $rows;
+    }
+
+    /**
+     * 詳細の「登録のメール」に出ている記録（項目の名前 => 値）。並びは画面のまま
+     *
+     * @return list<array<string, string>>
+     */
+    public static function cards(EngineerLead $lead): array
+    {
         $document = new DOMDocument;
         $document->loadHTML('<?xml encoding="UTF-8">'.get(route('agent.engineers.leads.show', $lead))->assertOk()->getContent(), LIBXML_NOERROR);
         $path = new DOMXPath($document);
@@ -95,9 +112,7 @@ final class RegistrationMails
             foreach ($list->getElementsByTagName('dt') as $index => $term) {
                 $cells[trim($term->textContent)] = trim((string) preg_replace('/\s+/u', ' ', (string) $list->getElementsByTagName('dd')->item($index)?->textContent));
             }
-            $type = $cells['種類'] ?? throw new LogicException('種類が無い');
-            isset($rows[$type]) && throw new LogicException("{$type} が2つある");
-            $rows[$type] = $cells['結果'] ?? '';
+            $rows[] = $cells;
         }
 
         return $rows;
