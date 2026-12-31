@@ -17,12 +17,16 @@ use Tests\Support\PageHeading;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\get;
+use function Pest\Laravel\travelTo;
 
 // エンジニア本人の契約の一覧と詳細の画面（ExecPlan 011 U8。requirements.md「5.2.3」、access-control-and-roles.md「3.3」「4」の補足「6.4」、
 // project-contract-lifecycle.md「4.3」「4.4」）。Policy そのものは ClientContractPolicyTest。
 // テストの名前の先頭の [U8-n] は、ExecPlan の受け入れ条件の [U8] の n 行目
 
 uses(RefreshDatabase::class);
+
+// 契約の開始の前に固定する。開始した契約の詳細には稼働報告へのリンクが足されるので、実際の日付のままだと、日が過ぎたときに落ちる
+beforeEach(fn () => travelTo(CarbonImmutable::parse('2026-12-15 10:00')));
 
 /** 開けるロール。RouteAccess の表から作らず直に書く */
 const ENGINEER_CONTRACT_SCREEN_ROLES = [UserRole::Engineer];

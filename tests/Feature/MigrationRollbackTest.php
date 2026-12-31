@@ -14,7 +14,7 @@ test('マイグレーションを全部戻して、もう一度実行できる',
     try {
         expect(Artisan::call('migrate:fresh'))->toBe(0);
         $migrated = $tables();
-        expect($migrated)->toContain('users', 'engineer_leads', 'engineers', 'skill_sheets', 'clients', 'client_contacts', 'projects', 'contracts', 'work_records', 'work_record_revisions', 'work_reports', 'work_report_events', 'work_report_files', 'invitations', 'password_reset_events', 'interview_supplements', 'engineer_lead_mails');
+        expect($migrated)->toContain('users', 'engineer_leads', 'engineers', 'skill_sheets', 'clients', 'client_contacts', 'projects', 'contracts', 'work_records', 'work_record_revisions', 'work_reports', 'work_report_events', 'work_report_files', 'invitations', 'password_reset_events', 'interview_supplements', 'interview_supplement_links', 'engineer_lead_mails');
 
         expect(Artisan::call('migrate:reset'))->toBe(0)
             ->and($tables())->toBe(['migrations'])

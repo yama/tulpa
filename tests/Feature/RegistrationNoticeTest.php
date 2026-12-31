@@ -560,7 +560,7 @@ test('[U1-13] 見込みを消すと、その見込みの記録だけが消え、
         ->and(EngineerLead::query()->pluck('id')->all())->toBe([$kept->engineer_lead_id]);
 });
 
-test('[U1-13] 面談メモ → メールの記録 → 添付の行 → 見込みの行 の順に消す', function () {
+test('[U1-13] 面談メモ → 補足 → 補足のリンク → メールの記録 → 添付の行 → 見込みの行 の順に消す', function () {
     Storage::fake(EngineerLeadFile::DISK);
     $lead = EngineerLead::factory()->createOne();
     EngineerLeadMail::factory()->for($lead)->createOne();
@@ -574,7 +574,7 @@ test('[U1-13] 面談メモ → メールの記録 → 添付の行 → 見込み
 
     app(DeleteEngineerLead::class)->handle(noticeAgent(), $lead);
 
-    expect($deleted)->toBe(['interview_notes', 'engineer_lead_mails', 'engineer_lead_files', 'engineer_leads']);
+    expect($deleted)->toBe(['interview_notes', 'interview_supplements', 'interview_supplement_links', 'engineer_lead_mails', 'engineer_lead_files', 'engineer_leads']);
 });
 
 test('[U1-13] 応答の後の処理が動く前に見込みが消されていたら、送らず、例外にもログにもならず、記録も作られない', function (?string $address) {

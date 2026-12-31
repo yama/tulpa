@@ -75,7 +75,7 @@ bash scripts/sail-worktree-init.sh
 - オーナーとエージェントはエージェント用の入口（`/agent`）、エンジニアは `/engineer`、クライアント担当者は `/client` に着きます。ほかのロールの入口は 403 です
 - `APP_ENV` が `local`・`testing` 以外だと、何も作らずに例外で止まります。本番の最初のオーナーは `tulpa:create-owner` で作ります（[installation.md](installation.md)）
 - この表は `tests/Feature/DevelopmentUserSeederTest.php` が Seeder の値と突き合わせます。変えるときは両方を変えます
-- あわせて、エンジニア（`engineer@tulpa.test`）のプロフィール・スキルシート・元の見込みエンジニアと、まだ正式登録していない見込みエンジニア2人を作ります（`database/seeders/DevelopmentEngineerSeeder.php`）。このうち佐藤 花子（`lead-sato@tulpa.test`）には、架空の職務経歴書のファイルが付きます。見込みエンジニアはログインできません
+- あわせて、エンジニア（`engineer@tulpa.test`）のプロフィール・スキルシート・元の見込みエンジニアと、まだ正式登録していない見込みエンジニア2人を作ります（`database/seeders/DevelopmentEngineerSeeder.php`）。このうち佐藤 花子（`lead-sato@tulpa.test`）には、架空の職務経歴書のファイルと、リンクから届いたことにした面談の補足が付きます。見込みエンジニアはログインできません
 - あわせて、クライアント1社と、その担当者（`client@tulpa.test` に結ぶ）・案件1件、エンジニアのその案件の契約（エージェント - エンジニア間は条件を一度変えた2件、エージェント - クライアント間は1件。期間は最初に実行した月の3か月前の1日から1年）を作ります（`database/seeders/DevelopmentClientSeeder.php`）。画面でこのエンジニアのこの案件の契約を作り変えた後（途中終了・開始前の修正・契約の追加など）に実行すると、契約には触らず、その旨を1行出力します
 
 確認のコマンド:
@@ -169,4 +169,10 @@ git add -A public/build
 
 - この手順はローカル開発用です
 - 本番導入時の手順、バックアップ、ログ運用、障害対応は別文書で整理します
+- 開発用のデータを入れた DB で `./vendor/bin/sail artisan migrate:rollback` を実行すると、「リンクから届いた面談の補足があるので、マイグレーションを戻せない」と出て、そこで止まります。戻すと、リンクから届いた文と本人が書いた文の区別や、本文を消した人の記録が失われるためで、故障ではありません。戻すのをやめるなら `./vendor/bin/sail artisan migrate` で元へ進めます。戻すなら、リンクから届いた補足を次のコマンドで消してから、もう一度実行します。消した補足は元に戻りません。初回導入のように一度に `migrate` した DB では、ほかの表も全部消えるので、いくつかだけ戻すときは `--step=<数>` を付けます
+
+  ```bash
+  ./vendor/bin/sail artisan tinker --execute="App\Models\InterviewSupplement::where('source', 'link')->delete();"
+  ```
+
 - 共有ホスティング前提の導入制約は [../architecture/hosting-and-operations-constraints.md](../architecture/hosting-and-operations-constraints.md) を参照してください

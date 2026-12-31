@@ -18,6 +18,7 @@ use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\InterviewNote;
 use App\Models\InterviewSupplement;
+use App\Models\InterviewSupplementLink;
 use App\Models\Invitation;
 use App\Models\Project;
 use App\Models\User;
@@ -31,6 +32,7 @@ use Illuminate\Support\MessageBag;
 use Illuminate\Support\ViewErrorBag;
 use Tests\Support\InviteForm;
 use Tests\Support\OldInputScreens;
+use Tests\Support\RegistrationForm;
 use Tests\Support\WorkReportUploads;
 
 use function Pest\Laravel\actingAs;
@@ -390,6 +392,7 @@ const OLD_INPUT_EXEMPT_ROUTES = [
     'engineer.work-records.end.create' => '記録を選ぶボタンだけで、打つ欄が無い',
     'home' => '入口へ送るだけ',
     'engineer-registration.received' => '欄が無く、送った直後だけ開ける',
+    'interview-supplement-links.received' => '同上',
     'agent.clients.contracts.work-reports.files.show' => 'ファイルの取り出し',
     'agent.engineers.leads.file' => 'ファイルの取り出し',
     'engineer.contracts.work-reports.file' => 'ファイルの取り出し',
@@ -407,6 +410,8 @@ const OLD_INPUT_SCREENS_WITHOUT_FIELDS = [
     'agent.clients.contracts.show' => '見るだけ',
     'agent.engineers.show' => '見るだけ',
     'agent.engineers.leads.deletion.show' => '確かめて消すボタンだけ',
+    'agent.engineers.leads.interview-supplements.erasure.show' => '確かめて本文を消すボタンだけ',
+    'agent.engineers.leads.supplement-link.create' => '確かめて補足を書くリンクを出すボタンだけ',
     'agent.engineers.leads.interview-notes.erasure.show' => '確かめて面談メモの本文を消すボタンだけ',
     'engineer.profile.interview-supplements.erasure.show' => '確かめて補足の本文を消すボタンだけ',
     'client.dashboard' => '見るだけ',
@@ -447,7 +452,12 @@ test('欄のあるどの画面も、別の画面の直前の入力と誤りの�
         'client' => $client->id, 'clientContact' => ClientContact::factory()->for($client)->createOne()->id, 'project' => $contract->project_id, 'contract' => $contract->id, 'engineer' => $engineer->id, 'month' => '2027-01',
         'engineerLead' => $lead->id, 'interviewNote' => InterviewNote::factory()->for($lead)->for($agent, 'author')->createOne()->id, 'interviewSupplement' => InterviewSupplement::factory()->for($engineer->engineerLead()->sole())->createOne()->id, 'invitation' => $invitation->uuid, 'token' => $token, 'user' => $agent->id, 'workRecord' => $record->id, 'workReport' => $report->id,
     ];
+    // 面談の補足を書くリンクは、会社名などの設定がそろっているときだけ開ける
+    RegistrationForm::config();
+    InterviewSupplementLink::factory()->withToken($supplementToken = str_repeat('b', 40))->createOne();
     $special = [
+        'interview-supplement-links.show' => ['token' => $supplementToken],
+        'agent.engineers.leads.interview-supplements.erasure.show' => ['interviewSupplement' => InterviewSupplement::factory()->for($lead)->fromLink()->createOne()->id],
         'owner.agents.invitations.reissue.show' => ['invitation' => $agentInvitation->uuid],
         'agent.clients.contracts.edit' => ['contract' => Contract::factory()->createOne(['start_date' => '2027-05-01'])->id],
         'engineer.work-records.close.edit' => ['workRecord' => WorkRecord::factory()->for($contract)->inProgress()->createOne(['work_date' => '2027-02-10'])->id],
@@ -500,8 +510,8 @@ test('欄のあるどの画面も、別の画面の直前の入力と誤りの�
     // 欄の無かった画面。欄のある画面がここに入ったら、欄が出る値を上の $special に足す
     expect($withoutFields)->toEqualCanonicalizing(array_keys(OLD_INPUT_SCREENS_WITHOUT_FIELDS));
     // 開くとほかの画面へ送るもの。欄のある画面がここに入ったら、開ける値を上の $special に足す
-    expect($redirected)->toEqualCanonicalizing(['agent.engineers.invitations.reissue.show', 'agent.clients.contacts.invitations.reissue.show', 'owner.agents.invitations.reissue.show', 'owner.password-resets.show']);
-    expect($checked)->toContain('agent.clients.contracts.terms.edit')->toContain('client.work-reports.show')->toContain('engineer.work-records.close.edit')->toContain('invitations.show')->toContain('password.reset')->toContain('owner.agents.index')->toContain('owner.agents.invitations.create')->toContain('owner.password-resets.index')->toContain('engineer.profile.interview-supplements.create');
+    expect($redirected)->toEqualCanonicalizing(['agent.engineers.invitations.reissue.show', 'agent.engineers.leads.supplement-link.reissue.show', 'agent.clients.contacts.invitations.reissue.show', 'owner.agents.invitations.reissue.show', 'owner.password-resets.show']);
+    expect($checked)->toContain('agent.clients.contracts.terms.edit')->toContain('client.work-reports.show')->toContain('engineer.work-records.close.edit')->toContain('invitations.show')->toContain('password.reset')->toContain('owner.agents.index')->toContain('owner.agents.invitations.create')->toContain('owner.password-resets.index')->toContain('engineer.profile.interview-supplements.create')->toContain('interview-supplement-links.show');
 });
 
 test('どの入力も、戻る先の画面を覚える', function () {

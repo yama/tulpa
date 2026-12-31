@@ -31,6 +31,7 @@ final class EngineerLeadDeletionController extends Controller
             ? view('agent.engineers.leads.delete', [
                 'lead' => $engineerLead,
                 'interviewNoteCount' => $engineerLead->interviewNotes()->count(),
+                'supplementCount' => $engineerLead->interviewSupplements()->count(),
                 'hasFile' => $engineerLead->file()->exists(),
             ])
             : redirect()->route('agent.engineers.leads.show', $engineerLead);
