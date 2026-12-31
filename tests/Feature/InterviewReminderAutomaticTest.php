@@ -499,13 +499,13 @@ test('[038 U2-18] 15分ごとに登録され、重なりの防止は30分で切�
 });
 
 test('その日の面談に入るのは、0:00 から 23:59:59 までで、正式登録済みと見送りは入らない', function () {
-    $of = fn (?string $time, array $attributes = []): EngineerLead => InterviewReminders::lead(null, ['interview_scheduled_at' => $time, ...$attributes]);
+    $of = fn (?string $time, ?EngineerLeadStatus $status = null): EngineerLead => InterviewReminders::lead(null, ['interview_scheduled_at' => $time, 'status' => $status]);
     $of('2027-01-13 23:59:59');
     $first = $of('2027-01-14 00:00:00');
     $last = $of('2027-01-14 23:59:59');
     $of('2027-01-15 00:00:00');
     $of(null);
-    $of('2027-01-14 10:00:00', ['status' => EngineerLeadStatus::NotPursued]);
+    $of('2027-01-14 10:00:00', EngineerLeadStatus::NotPursued);
     Engineer::factory()->for($of('2027-01-14 10:00:00'))->createOne();
 
     expect(EngineerLead::query()->interviewOn(now())->orderBy('id')->pluck('id')->all())->toBe([$first->id, $last->id]);
