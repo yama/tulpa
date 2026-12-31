@@ -31,7 +31,17 @@ const INVITATION_MAIL_SCREEN = '/agent/engineers/invitations/create';
 
 const INVITATION_MAIL_BUTTON = 'main button:text-is("登録リンクを作る")';
 
-const INVITATION_MAIL_SENDING = '送信しています。登録リンクの画面が出るまで、このままお待ちください。';
+const INVITATION_MAIL_SENDING = '送信しています。登録リンクの画面が出るまで、このままお待ちください。途中で止めたときは、画面を読み込み直し、招待中の人の「登録リンクのメール」で結果を確かめてください。';
+
+/** 送信中の文が、画面からも、フォームの枠からもはみ出さない */
+const INVITATION_MAIL_SENDING_FITS = <<<'JS'
+    (() => {
+        const text = document.querySelector('main form [x-text]');
+        const box = text.getBoundingClientRect();
+
+        return box.height > 0 && box.right <= innerWidth && text.scrollWidth <= text.clientWidth && document.documentElement.scrollWidth <= innerWidth;
+    })()
+    JS;
 
 /** ボタンを押せないかと、送信中の文 */
 const INVITATION_MAIL_STATE = '[document.querySelector("main form button").disabled, document.querySelector("main form [x-text]").textContent].join()';
@@ -119,7 +129,7 @@ test('送信を待つ間は、ボタンを押せず、送信中と分かり、�
 
     BrowserActions::press($page, INVITATION_MAIL_BUTTON);
 
-    $page->assertScript(INVITATION_MAIL_STATE, 'true,'.INVITATION_MAIL_SENDING);
+    $page->assertScript(INVITATION_MAIL_STATE, 'true,'.INVITATION_MAIL_SENDING)->assertScript(INVITATION_MAIL_SENDING_FITS);
     // ボタンを通らない送信（描き直す前の2回目など）も止める
     $page->script("document.querySelector('main form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))");
     $page->assertScript('window.stopped.join()', 'false,true');
@@ -138,7 +148,7 @@ test('[U2] 再発行も、待つ間は押せず、送信中と分かり、2つ�
 
     NarrowJourney::press($page, '再発行する', tabs: true);
 
-    $page->assertScript(INVITATION_MAIL_STATE, 'true,'.INVITATION_MAIL_SENDING);
+    $page->assertScript(INVITATION_MAIL_STATE, 'true,'.INVITATION_MAIL_SENDING)->assertScript(INVITATION_MAIL_SENDING_FITS);
     $page->script("document.querySelector('main form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))");
     $page->assertScript('window.stopped.join()', 'false,true');
     $page->script("window.holds = false; window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))");
