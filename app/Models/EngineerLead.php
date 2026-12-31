@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\EngineerLeadMailType;
 use App\Enums\EngineerLeadStatus;
 use App\Enums\FirstContactMethod;
 use App\Enums\UserRole;
@@ -85,6 +86,26 @@ class EngineerLead extends Model
     public function file(): HasOne
     {
         return $this->hasOne(EngineerLeadFile::class);
+    }
+
+    /**
+     * この見込みに結ぶメールの記録（ExecPlan 033 U1）
+     *
+     * @return HasMany<EngineerLeadMail, $this>
+     */
+    public function mails(): HasMany
+    {
+        return $this->hasMany(EngineerLeadMail::class);
+    }
+
+    /**
+     * いちばん新しい、受付完了メールの記録（ExecPlan 033 U3）
+     *
+     * @return HasOne<EngineerLeadMail, $this>
+     */
+    public function latestAcknowledgement(): HasOne
+    {
+        return $this->hasOne(EngineerLeadMail::class)->ofMany(['id' => 'max'], fn (Builder $query) => $query->where('type', EngineerLeadMailType::RegistrationAcknowledgement));
     }
 
     /**

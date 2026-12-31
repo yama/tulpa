@@ -1,14 +1,14 @@
 # 登録した人に受付完了メール、共有アドレスに新規登録の通知が届くようにする
 
-Status: todo
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `.env.example`・`app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/EngineerRegistrationController.php`・`app/Http/Controllers/EngineerRegistrationReceivedController.php`・`app/Http/Requests/`・`app/Mail/`・`app/Models/EngineerLead.php`・`app/Models/EngineerLeadMail.php`・`app/Notifications/`・`app/Services/`・`app/View/`・`config/engineer_registration.php`・`database/factories/`・`database/migrations/`・`database/seeders/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
-Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/InviteEngineer.php`・`app/Actions/RegisterInvitedEngineer.php`・`app/Enums/UserRole.php`・`app/Http/Requests/LoginRequest.php`・`app/Policies/`・`app/Services/LinkIssuance.php`・`config/mail.php`・`resources/views/auth/`・`resources/views/client/`・`resources/views/engineer/`・`tests/Feature/UserRoleTest.php`
+Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeliverPasswordResetMail.php`・`app/Actions/InviteEngineer.php`・`app/Actions/PasswordResetRules.php`・`app/Actions/RegisterInvitedEngineer.php`・`app/Actions/SendPasswordChangedNotice.php`・`app/Actions/SendPasswordResetMail.php`・`app/Enums/MailFailureKind.php`・`app/Enums/UserRole.php`・`app/Exceptions/MailSendFailedException.php`・`app/Exceptions/OutboundMailBlockedException.php`・`app/Http/Requests/LoginRequest.php`・`app/Policies/`・`app/Services/LinkIssuance.php`・`app/Services/MailFailureLogger.php`・`app/Services/MailSecrets.php`・`app/Services/MailSettings.php`・`app/Services/OutboundMailManager.php`・`app/Services/SmtpEncryption.php`・`config/mail.php`・`resources/views/auth/`・`resources/views/client/`・`resources/views/engineer/`・`tests/Feature/UserRoleTest.php`
 レビュー強度: 重要 — 未ログインの人の操作で外へメールを送り、見込みエンジニアの個人情報に送信の記録を足し、設計書どおりに送り直しのルートを足すため（`.agents/PLANS.md`「レビュー強度」の重要の 1・3・5）。厳格の項目には触れない（理由は `Decision Log`）
 Milestone: M3
 Depends On: 026, 028, 029
-Approved: 2026-12-30 AI（PoCの自走）
-Next Actor: AI
+Approved: 2026-12-31 AI（PoCの自走）
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -104,15 +104,23 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 
 ## Progress
 
-- [ ] U1: 登録があると、共有アドレスに通知が届き、その結果を見込みの詳細で見られる
-- [ ] U2: 登録した人に、受付完了メールが届く。同じメールアドレスへは、続けて何通も送らない
-- [ ] U3: 送れなかったことにダッシュボードで気づき、受付完了メールを送り直せる
-- [ ] U4: 導入者が手順を読んで受付を始められ、登録から通知・送り直しまでを、狭い画面のブラウザで通す
+- [x] U1: （2026-12-31 06:44 JST）登録があると、共有アドレスに通知が届き、その結果を見込みの詳細で見られる。検証: 029d0fa で全19スイートが通過。MariaDB 10.6 と CI と同じ PHP の値での pest の全件は、U2 で `main` を取り込んだ版でまとめて流す。レビュー: 独立レビューで合格（修正必須0。推奨は U2 の最初の取り込みで直す）
+- [x] U2: （2026-12-31 09:45 JST）登録した人に、受付完了メールが届く。同じメールアドレスへは、続けて何通も送らない。検証: 3429083 で全19スイートが通過（1つ前の 16f0ada は、テストに使わない語を直に書いて `TerminologyTest` が落ちた）。レビュー: 独立レビューで合格（修正必須0。`Excluded` に `SmtpEncryption.php` を足した再了承も合格。推奨は U3 の最初に直す）
+- [x] U3: （2026-12-31 11:55 JST）送れなかったことにダッシュボードで気づき、受付完了メールを送り直せる。検証: cd91514 で全19スイートが通過。レビュー: 独立レビューで合格（修正必須0。推奨の、送った人の外部キーが削除を拒むことのテストは U4 で足す）。4人の同時の送り直しと、送り直しと削除の重なりを、MySQL 8.0 と MariaDB 10.6 で別々のプロセスから競わせ、送れたのは毎回1通、500・デッドロックは0件
+- [x] U4: （2026-12-31 14:33 JST）導入者が手順を読んで受付を始められ、登録から通知・送り直しまでを、狭い画面のブラウザで通す。検証: c2a6621 で全19スイートが通過。035 の入った `main` を取り込んだ後の版（e7177b5）の全スイート・MariaDB・CI と同じ PHP の値は、この記録の後に見て、結果は PR に書く。レビュー: c2a6621 は合格（修正必須0）。その後は PR 全体の独立レビューで見る
 
 ## Surprises & Discoveries
 
 - Observation: ログインの処理は、ログインの後に元の画面へ戻さず、いつもロールの入口へ送る。通知のリンクを未ログインで開いた人は、ログインの後にダッシュボードに着く。
   Evidence: 計画の作成時に、`app/Http/Controllers/Auth/LoginController.php` と `bootstrap/` に `intended` が無いことを見た。
+- Observation: 計画が求める追加（見出し「登録のメール」と、記録を消す順）で、並びを完全一致で見る前からのテスト2件が落ちた。計画の一覧に無かった。
+  Evidence: `EngineerLeadContactTest` と `EngineerLeadFileTest`。並びに1項目ずつ足した（029d0fa）。確かめる強さは変わらない。
+- Observation: U2 で、「期待を変えてよい」一覧に無い前からのテストが3つ変わった。
+  Evidence: `RegistrationNoticeTest` の時間の上限（15秒 → 30秒。2通を続けて送るため。U3 の最初に1通ごとの15秒へ戻す）、`EngineerRegistrationTest` の問い合わせの一覧（id で読む2件を足した）、`EngineerLeadForeignKeyTest` の外部キーの一覧（`main` の取り込みで両方を残した）。独立レビューは、どれも緩めていないと判定した。
+- Observation: 幅375pxで撮ったダッシュボードの画像が、幅426pxになった。
+  Evidence: U3 の画像を統括役が見て気づいた。ページが横に広がっている疑いがある。いつからかと原因を測り、U4 の「狭い画面で横にはみ出さない」で直して、ブラウザテストで見る。
+- Observation: `f0594e5` の全スイートで `laravel-pest` が落ちた。
+  Evidence: 独立レビューが、落ちうる原因を2つ再現した。(1) ダッシュボードのビューに `class` を直に書いた（`ViewStyleTest`）。部品へ移した（346e3ff）。(2) 記録に応答の文が無いことを「550」で探していて、行の通し番号と偶然重なる。応答の文で探す形に変えた（c2a6621）。
 
 ## Decision Log
 
@@ -149,10 +157,24 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
   Rationale: Laravel の `file` のキャッシュの `increment` は、読んでから書く形で、同時に足すと数え落とす（`FileStore` のコードを読んで確かめた）。登録はこのロックで1件ずつになるので、保存先によらず正しく数えられる。登録の確定が失敗すると数えすぎるが、送りすぎる側にはならない。
   Alternatives: 原子的に足せる保存先を必須にする（`hosting-and-operations-constraints.md`「3.2」の既定は `file`）。
   Date/Author: 2026-12-30 AI（計画のレビューの指摘。仮決め）
+- Decision: 026 が入れた、送れる設定の判定・本番以外の守り・失敗の種類・再設定のメールの11ファイルを `Excluded` に足し、AI が再了承する（PoC の自走）。
+  Rationale: 着手の最初に足すと計画で決めていた。範囲を狭めるだけで、作るものは変わらない。この版を含む U1 の独立レビューの合格を条件にする。
+  弱さ: 本番で暗号化できない送信サーバーへ送らないこと（2026-12-31 のメンテナ決定）は、並行する別の PR が同じファイルを変える。後から入るほうが取り込む。
+  覆すと変わるもの: `Excluded` だけ。
+  Date/Author: 2026-12-31 AI
+- Decision: 並行する計画の今の状態。026・030・031・032 は `main` にある。034 と 037 は実装中、035・036 は未着手。
+  Rationale: `Interfaces and Dependencies` の「着手中」は、この行で読み替える。
+  Date/Author: 2026-12-31 AI
+- Decision: `Excluded` に `app/Services/SmtpEncryption.php` を足して、AI が再了承する（PoC の自走。U2 の独立レビューの合格を条件とする）。U2 に、暗号化を始められないときの理由と、詳細に出す種類を絞る条件を足す。
+  Rationale: 着手の後に `main` へ入った PR #105 の守りのファイルで、この計画が変える必要は無い。条件の2つは、#105 で増えた失敗の種類と、ExecPlan 038 からの頼みを受ける。弱さ: 守りの側に不具合が見つかると、この計画では直せず、止まって別の PR にする。覆すと変わるもの: この1ファイルに触れるかだけ。
+  Date/Author: 2026-12-31 AI（U1 の独立レビューの指摘への対応）
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- できたこと: 登録フォームから登録した人に受付完了メールが、導入者が決めた共有アドレスに新規登録の通知が届く。送れなかったことはダッシュボードと見込みの詳細で分かり、受付完了メールは手で送り直せる。メールを設定しない環境は、今までどおり動く
+- 目的との比較: 登録 → 2通 → 通知のリンク → 詳細 → 送り直しを、狭い画面のブラウザテストで通した。`docs/architecture/open-questions.md` 7.25 の「登録を知らせるメールができるまで、実際の受付に使わない」の条件は満たした。受付を始めるには、手順書に並べたほかの条件（認証と権限の点検を含む）も要る。本物の送信サーバーと受信箱では試していない
+- 残したこと: 面談のリマインダー（ExecPlan 038）、通知の送り直し、届かなかったメールの検知。受け入れた弱さは同 2.20
+- 学んだこと: 記録やログに「無いこと」を短い数字で探すと、通し番号と偶然重なって落ちる。探すのは、記号を含む文の全体にする。画面の幅は、幅を測るテストだけでなく画像でも見ると、最初から広がっていた表に気づける
 
 ## Context and Orientation
 
@@ -222,6 +244,9 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 - [U2] 受付完了メールに失敗しても通知は「送った」になり、通知に失敗しても受付完了メールは「送った」になる
 - [U2] 送れない設定では、受付の画面に、今までどおり「受付のメールは届きません」と問い合わせ先が出る。共有アドレスだけが無いときは、受付完了メールは届く
 - [U2] 受付の画面を、送信せずに直接開いたときと読み込み直したときの動きは、028 のまま
+- [U2] 断られた登録（入力の誤り・件数の上限・保存の失敗など）は、同じメールアドレスの受付完了メールの回数に数えない
+- [U2] 本番で、送信サーバーが暗号化を始められないときは、2種類のメールとも「送れなかった」になり、詳細の理由が「ほかの理由」でなく、暗号化を始められないことだと分かる
+- [U2] 詳細の「登録のメール」に出るのは、登録の2種類（新規登録の通知・受付完了）の記録だけ。後の計画が同じ表に別の種類を足しても、ここに混ざらない
 - [U3] 正常系の通し: 受付完了メールの送信に失敗した見込みがあるとき、佐藤のダッシュボードの「初回連絡が未実施の登録者」の「山田 花子」の行に、受付のメールを送れなかったことが出る。送信先を直してから、詳細で「受付完了メールを送り直す」を押すと、`hanako@example.com` に1通届き、詳細に、佐藤が送った日時と「送った」が、前の「送れなかった」と並んで新しい順に出る。ダッシュボードの行の表示は消える
 - [U3] 受付完了メールが「送れたか分からない」（10分たった「送信前」）の人も、「送れなかった」人と同じに、ダッシュボードの行に出る。10分以内の「送信前」は出ない
 - [U3] 上の権限の表の「送り直す」のとおりに応答する。`EngineerPolicyTest` の期待は変わらない。担当者でない鈴木と、高橋も送り直せる

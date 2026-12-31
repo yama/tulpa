@@ -494,7 +494,7 @@ test('詳細は、担当者・初回連絡・状態・初回面談・次のア�
     actingAs(leadContactUser(UserRole::Agent));
     $url = route('agent.engineers.leads.show', $lead);
 
-    expect(leadContactTexts($url, '//h2'))->toBe(['担当者', '初回連絡', '状態', '初回面談', '次のアクション期日', '面談メモ', '正式登録', '登録内容', '登録の削除'])
+    expect(leadContactTexts($url, '//h2'))->toBe(['担当者', '初回連絡', '状態', '初回面談', '次のアクション期日', '面談メモ', '正式登録', '登録内容', '登録のメール', '登録の削除'])
         ->and(leadContactTexts($url, '//section[h2="正式登録"]/p')[0])->toStartWith('招待中です。');
 });
 

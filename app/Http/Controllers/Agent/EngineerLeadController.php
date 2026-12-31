@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Agent;
 
 use App\Actions\DeleteEngineerLead;
+use App\Actions\ResendRegistrationAcknowledgement;
+use App\Enums\EngineerLeadMailType;
 use App\Http\Controllers\Controller;
 use App\Models\EngineerLead;
 use App\Models\InterviewNote;
@@ -20,11 +22,11 @@ use Illuminate\View\View;
  * 見込みエンジニアの詳細（ExecPlan 011 U7。requirements.md「5.3.3」）。一覧はエンジニアの一覧の画面に並べる。
  * ルートのロールの制限（オーナーとエージェント）に加えて、Policy を通す。招待への入口か、今の状態（招待中・正式登録済み）と（ExecPlan 023 U3）、
  * 担当者の選択肢・初回連絡の今の記録も出す（ExecPlan 028 U3）、重複の候補・消す操作か消せない理由も出す（同 U4）。面談メモも並べる（ExecPlan 029 U3）。正式登録した本人に登録内容を見せていないときは、そのことも出す（ExecPlan 034 U1）。本人の補足も、面談メモと分けて並べる（同 U3）。
- * 添えられたファイルの名前と大きさも出す（ExecPlan 031 U1）。登録内容の編集は作らない（access-control-and-roles.md「6.10」）
+ * 添えられたファイルの名前と大きさ（ExecPlan 031 U1）と、登録のメールの記録（ExecPlan 033 U1）も出す。受付完了メールは送り直せ、送れない設定なら理由を出す（同 U3）。登録内容の編集は作らない（access-control-and-roles.md「6.10」）
  */
 final class EngineerLeadController extends Controller
 {
-    public function show(Request $request, EngineerLead $engineerLead, EngineerLeadDuplicates $duplicates): View
+    public function show(Request $request, EngineerLead $engineerLead, EngineerLeadDuplicates $duplicates, ResendRegistrationAcknowledgement $resend): View
     {
         Gate::authorize('view', $engineerLead);
         Gate::authorize('viewAny', InterviewNote::class);
@@ -42,8 +44,12 @@ final class EngineerLeadController extends Controller
             'undeletableReason' => DeleteEngineerLead::blockedReason($engineerLead),
             'engineer' => $registeredUser?->engineer,
             'isShownToEngineer' => $registeredUser !== null && OwnEngineerLead::isOwn($registeredUser, $engineerLead),
+            'resendProblems' => $resend->settingsProblems(),
             'file' => $engineerLead->file()->first(['id', 'engineer_lead_id', 'name', 'size']),
             'interviewNotes' => $engineerLead->interviewNotes()->withNamesNewestFirst()->get(),
+            'mails' => $engineerLead->mails()->whereIn('type', EngineerLeadMailType::registration())->newestFirst()
+                ->with(['sentBy' => fn ($query) => $query->select(AgentDisplay::NAME_COLUMNS)])
+                ->get(['id', 'engineer_lead_id', 'type', 'result', 'reason', 'recorded_at', 'sent_by_user_id']),
             'supplements' => $engineerLead->interviewSupplements()->newestFirst()->get(),
             'invitation' => $engineerLead->invitation()->first(['id', 'engineer_lead_id', 'expires_at']),
         ]);
