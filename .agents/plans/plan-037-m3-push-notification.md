@@ -1,6 +1,6 @@
 # 稼働報告の差戻しに、スマホのプッシュ通知で気づけるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `.env.example`・`app/Actions/`・`app/Console/Commands/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/WorkReportReturnController.php`・`app/Http/Controllers/Auth/LoginController.php`・`app/Http/Controllers/Client/WorkReportReturnController.php`・`app/Http/Controllers/Engineer/`・`app/Http/Requests/`・`app/Models/PushSubscription.php`・`app/Services/`・`app/View/`・`composer.json`・`composer.lock`・`config/web_push.php`・`database/factories/`・`database/migrations/`・`docs/setup/installation.md`・`lang/`・`public/build/`・`public/push-worker.js`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/ReturnWorkReport.php`・`app/Actions/WorkReportRules.php`・`app/Console/Commands/CreateOwnerCommand.php`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/PasswordResetController.php`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Models/User.php`・`app/Policies/`・`app/Providers/`・`app/Services/LinkIssuance.php`・`bootstrap/`・`config/auth.php`・`config/session.php`・`public/app-icons/`・`resources/views/agent/`・`resources/views/client/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/ReturnWorkReport.php
 Milestone: M3
 Depends On: 017, 027, 032
 Approved: 2026-12-31 AI（PoCの自走）
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -118,7 +118,7 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
 - [x] U2: （2026-12-31 08:17 JST）エンジニアが「プロフィール」で、この端末で通知を受け取る・やめるを選べる。使えない端末では、理由と次にすることが分かる。検証: 50c8e99 で全19スイート、MariaDB 10.6 の pest、CI と同じ PHP の値での pest（各4129件）が通過。レビュー: 独立レビューで合格（修正必須0。推奨のやり直しの待ちは U3 の最初に直す）
 - [x] U3: （2026-12-31 10:32 JST）ログアウトした端末・別の人がログインした端末・パスワードを決め直した人の登録が消える。検証: 4acb6dc で全19スイートが通過（1つ前の f8fc2f9 は、プロフィールのビューを直に描くテストが落ちた）。レビュー: 独立レビューで合格（修正必須0。`route:list` の前後の比較で、守りが変わったのは `POST /logout` の1本だけ。登録のやり直しの待ちで、8人同時の失敗は MySQL 8.0 で 61 → 2／320件、MariaDB 10.6 で1件。推奨1件は U4 の最初に直す）
 - [x] U4: （2026-12-31 13:22 JST）稼働報告が差し戻されると、受け取ると選んだ端末に「差戻しがあります」と出て、押すとホームが開く。検証: d9b6f3f で全19スイート、1d0737e で MariaDB 10.6 の pest と CI と同じ PHP の値での pest（各4478件）が通過。レビュー: 1回目（1d0737e）は不合格（本体に誤りは無く、エージェントの道で断られる差戻しを通るテストが無かった）。直して合格（修正必須0。推奨1件は U5 の最初に直す）
-- [ ] U5: 導入する人が手順を読んで通知を始められ、狭い画面で、受け取るところからログアウトまでを通す
+- [x] U5: （2026-12-31 15:10 JST）導入する人が手順を読んで通知を始められ、狭い画面で、受け取るところからログアウトまでを通す。検証: 0d8022a で全19スイートが通過。033・035 の入った `main` を取り込んだ後の版（bc5ce27）は、この記録の後に CI で見て、結果は PR に書く。レビュー: 0d8022a は合格（修正必須0。外への通信0、壊した17通りをすべて検出）。その後は PR 全体の独立レビューで見る
 
 ## Surprises & Discoveries
 
@@ -179,7 +179,10 @@ AI が決めてよいこと: クラスの分け方と名前、列の名前と型
 
 ## Outcomes & Retrospective
 
-（完了時に書く。次は必ず書き、完了の報告にも入れる: 本物の配信サービスを通した通知は、まだ一度も確かめていないこと。`Artifacts and Notes` の項目が残っていること。ログアウトが 419 で断られる環境では登録が残ること）
+- できたこと: エンジニアが「プロフィール」で受け取ると選んだ端末に、稼働報告が差し戻されたときだけ「差戻しがあります」と通知を送る。同じ画面でやめられ、ログアウトすると消える。鍵を作るまで画面には何も出ず、今までどおり動く
+- 目的との比較: 受け取る → 差戻し → 1通 → 報告を開く → やめる → ログアウトで0件、を狭い画面のブラウザテストで通した。相手は手元の偽の配信先で、本物の Google・Apple のサーバーと、実際の iPhone・Android では一度も試していない（リリースの前に人が確かめる。項目は `Artifacts and Notes`）
+- 残したこと: `Artifacts and Notes` の、人が見る項目の全部。ログアウトが 419 で断られる環境（送信元のヘッダーを送らない古いブラウザで、セッションが切れた後）では登録が残る。Firefox と Windows の Edge への対応、400・403 を返し続ける登録の片付け、配信先を1か所にまとめた見張り。受け入れた弱さは `docs/architecture/open-questions.md` 2.24
+- 学んだこと: 外へつなぐ機能のテストは、差し替えの設定1つで本物の相手へつながりうる。最初の単位から、差し替えが無ければ通信の前に止まる仕組みを `TestCase` に置く。同じ操作に入口が2つある（担当者とエージェント）ときは、正しい場合だけでなく、断られる場合も両方の入口で確かめる
 
 ## Context and Orientation
 
