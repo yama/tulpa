@@ -401,7 +401,8 @@ test('[U1-8][U1-11] 送信先が、つながらない・宛先を断る・認証
         // もう1行は、受付完了メールの分
         ->and(substr_count(trim($log), "\n"))->toBe(1);
     $row = json_encode(DB::table('engineer_lead_mails')->get(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-    foreach ([...NOTICE_SECRETS, 'leads@', 'example.com', 'unknown', 'denied', '550', '535', '127.0.0.1', 'himitsu'] as $secret) {
+    // 応答の番号だけを探すと、行とログの id（通し番号）にたまたま当たるので、応答の文ごと探す
+    foreach ([...NOTICE_SECRETS, 'leads@', 'example.com', '550 5.1.1', 'unknown', '535 denied', 'denied', '127.0.0.1', 'himitsu'] as $secret) {
         expect(strtolower($log))->not->toContain(strtolower($secret))
             ->and(strtolower($row))->not->toContain(strtolower($secret));
     }

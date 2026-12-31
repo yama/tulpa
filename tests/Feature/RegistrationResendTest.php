@@ -310,8 +310,9 @@ test('[U3-7] 送り直しに失敗すると、500 でなく、送れなかった
     $response->assertRedirect(route('agent.engineers.leads.show', $lead));
     get(route('agent.engineers.leads.show', $lead))->assertOk()->assertSee("受付完了メールを送り直せませんでした。結果: 送れなかった（{$label}）");
     expect(resendResults()[1])->toBe(['failed', $reason])
-        ->and($log)->toContain('"type":"registration_acknowledgement","reason":"'.$reason.'"');
-    foreach (['hanako', '山田', 'unknown', '550'] as $secret) {
+        ->and($log)->toContain('"type":"registration_acknowledgement","reason":"'.$reason.'"}');
+    // 応答の番号だけを探すと、ログの id（通し番号）にたまたま当たるので、応答の文ごと探す
+    foreach (['hanako', '山田', 'unknown', '550 5.1.1'] as $secret) {
         expect(strtolower($log))->not->toContain($secret);
     }
 })->with([
