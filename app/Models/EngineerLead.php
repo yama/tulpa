@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\EngineerLeadMailType;
 use App\Enums\EngineerLeadStatus;
 use App\Enums\FirstContactMethod;
+use App\Enums\InterviewSupplementSource;
 use App\Enums\UserRole;
 use Database\Factories\EngineerLeadFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
+use LogicException;
 
 // 見込みエンジニア（登録フォームから入った、正式登録の前の人）。同意の日時と示した文はサーバーが決め、担当者・初回連絡・状態・面談・
 // 次のアクション期日は、エージェントとオーナーの操作だけが変えるので、一括代入の対象にしない（ExecPlan 028・029）。
@@ -37,6 +39,13 @@ class EngineerLead extends Model
 {
     /** @use HasFactory<EngineerLeadFactory> */
     use HasFactory;
+
+    /** 本文のある補足の件数・そのうちリンクから届いた件数・いちばん新しい日時（withSupplementSummary() が足す列の名前。列は持たない） */
+    private const SUPPLEMENT_COUNT = 'supplement_count';
+
+    private const LINKED_SUPPLEMENT_COUNT = 'linked_supplement_count';
+
+    private const LATEST_SUPPLEMENT_AT = 'latest_supplement_at';
 
     /**
      * この見込みから正式登録されたエンジニア
@@ -176,6 +185,59 @@ class EngineerLead extends Model
         $query->whereNull('first_contacted_at')->whereDoesntHave('engineer')
             ->whereDoesntHave('invitation', fn (Builder $invitation) => $invitation->unexpired());
         $query->where(fn (Builder $status) => $status->whereNull('status')->orWhereNotIn('status', EngineerLeadStatus::notContacting()));
+    }
+
+    /**
+     * 本文のある補足の件数・そのうちリンクから届いた件数・いちばん新しい日時を、問い合わせに足す（ExecPlan 036 U5）。
+     *
+     * 見込みを読む1つの問い合わせで全部を読むので、間に補足が届いても消えても、値どうしが食い違わない。
+     * 足した値は supplementCount()・linkedSupplementCount()・latestSupplementAt() で読む
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function withSupplementSummary(Builder $query): void
+    {
+        $notErased = fn (Builder $supplements) => $supplements->scopes('notErased');
+        $linked = fn (Builder $supplements) => $supplements->where('source', InterviewSupplementSource::Link)->scopes('notErased');
+
+        $query
+            ->withCount(['interviewSupplements as '.self::SUPPLEMENT_COUNT => $notErased, 'interviewSupplements as '.self::LINKED_SUPPLEMENT_COUNT => $linked])
+            ->withMax(['interviewSupplements as '.self::LATEST_SUPPLEMENT_AT => $notErased], 'logged_at')
+            ->withCasts([self::LATEST_SUPPLEMENT_AT => 'datetime']);
+    }
+
+    /**
+     * 本文のある補足の件数（withSupplementSummary() で取り出した見込みだけ。取り出していなければ例外）
+     */
+    public function supplementCount(): int
+    {
+        return $this->summarizedCount(self::SUPPLEMENT_COUNT);
+    }
+
+    /**
+     * 本文のある補足のうち、リンクから届いた件数（同上）
+     */
+    public function linkedSupplementCount(): int
+    {
+        return $this->summarizedCount(self::LINKED_SUPPLEMENT_COUNT);
+    }
+
+    /**
+     * 本文のある補足の、いちばん新しい日時。無ければ null（同上）
+     */
+    public function latestSupplementAt(): ?Carbon
+    {
+        $latest = $this->getAttribute(self::LATEST_SUPPLEMENT_AT);
+
+        return $latest instanceof Carbon ? $latest : null;
+    }
+
+    private function summarizedCount(string $column): int
+    {
+        $count = $this->getAttribute($column);
+
+        return is_int($count) ? $count : throw new LogicException("見込み {$this->id} の補足の件数を取り出していない（withSupplementSummary() を使う）");
     }
 
     /**

@@ -2,8 +2,8 @@
     エンジニアの一覧（ExecPlan 011 U7。requirements.md「5.3.3」）。エンジニアは稼働中か未稼働かを出す（稼働中は、日本時間の今日を期間に含む
     agent_engineer か client_engineer_direct の契約があること。project-contract-lifecycle.md「4.3」）。
     見込みエンジニアは、まだエンジニアに結ばれていない人だけを出す（ExecPlan 011 の Decision Log）。並べ替え・検索・ページ送りは作らない
-    登録フォームの設定の状態は、どの状態でも見込みエンジニアの表と一緒に出す（ExecPlan 028 U1）。重複の候補（同 U4）は、狭い画面でも
-    横に隠れないよう、氏名と同じ列に出す
+    登録フォームの設定の状態は、どの状態でも見込みエンジニアの表と一緒に出す（ExecPlan 028 U1）。重複の候補（同 U4）と、
+    届いた補足の件数（ExecPlan 036 U5）は、狭い画面でも横に隠れないよう、氏名と同じ列に出す
     招待中の人は、狭い画面でもボタンが横に隠れないよう、表でなくカードで並べる（ExecPlan 023 U2）
 --}}
 @use('App\View\EngineerLeadDisplay')
@@ -43,7 +43,7 @@
             <x-table :headings="['氏名', '状態', EngineerLeadDisplay::NEXT_ACTION, 'メールアドレス', '登録日時']" empty="正式登録の前の見込みエンジニアはいません。" wide>
                 @foreach ($leads as $lead)
                     <tr>
-                        <td><x-link :href="route('agent.engineers.leads.show', $lead)">{{ $lead->name }}</x-link>@if (in_array($lead->id, $duplicateLeadIds, true))<p>重複の候補あり</p>@endif</td>
+                        <td><x-link :href="route('agent.engineers.leads.show', $lead)">{{ $lead->name }}</x-link>@if (in_array($lead->id, $duplicateLeadIds, true))<p>重複の候補あり</p>@endif @if (($supplements = EngineerLeadDisplay::supplementSummary($lead)) !== null)<p>{{ $supplements }}</p>@endif</td>
                         <td>{{ EngineerLeadDisplay::stateLabel($lead) }}</td>
                         <td>{{ $lead->next_action_on === null ? '' : EngineerLeadDisplay::date($lead->next_action_on) }}</td>
                         <td>{{ $lead->email }}</td>

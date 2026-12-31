@@ -1,11 +1,14 @@
 <?php
 
+use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\InterviewNote;
+use App\Models\InterviewSupplement;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\PageSmoke;
 use Tests\Support\Readability;
+use Tests\Support\RegistrationForm;
 
 use function Pest\Laravel\actingAs;
 
@@ -67,6 +70,29 @@ test('[028 U5] 空白の無い長い氏名・メールアドレス・メモの�
         $page = visit($url);
         $page->resize(375, 800);
         $page->assertSee($text)->assertScript('document.documentElement.scrollWidth <= innerWidth');
+        PageSmoke::assertClean($page);
+        Readability::assertClean($page);
+    }
+});
+
+test('[036 U5] 重複の候補・補足の件数・登録の通知の設定の不足が一緒に出ても、一覧とエンジニアの詳細は、狭い画面で横にはみ出さず、件数は横に送らずに読める', function () {
+    RegistrationForm::config();
+    config(['engineer_registration.notification_address' => 'not-an-address']);
+    $leads = EngineerLead::factory()->count(2)->create(['name' => str_repeat('a', 180), 'email' => 'same@example.com']);
+    InterviewSupplement::factory()->for($leads->firstOrFail())->fromLink()->count(2)->create(['logged_at' => '2027-02-02 15:30:00']);
+    $registered = EngineerLead::factory()->createOne(['email' => 'hanako@example.com']);
+    InterviewSupplement::factory()->for($registered)->fromLink()->createOne(['logged_at' => '2027-02-02 15:30:00']);
+    $engineer = Engineer::factory()->for($registered)->createOne();
+    actingAs(User::factory()->agent()->createOne());
+
+    foreach (['/agent/engineers' => ['重複の候補あり', '通知のメールを送りません', '本人の補足 2件（いちばん新しいもの: 2027-02-02 15:30）'], "/agent/engineers/{$engineer->id}" => ['そのうち1件は、リンクから届いた文です。', '本人の補足 1件（いちばん新しいもの: 2027-02-02 15:30）']] as $url => $texts) {
+        $page = visit($url);
+        $page->resize(375, 800);
+        foreach ($texts as $text) {
+            $page->assertSee($text);
+        }
+        $page->assertScript('document.documentElement.scrollWidth <= innerWidth')
+            ->assertScript("(() => { const p = [...document.querySelectorAll('main p')].filter((p) => p.textContent.includes('いちばん新しいもの')); return p.length === 1 && p[0].getBoundingClientRect().right <= innerWidth; })()");
         PageSmoke::assertClean($page);
         Readability::assertClean($page);
     }

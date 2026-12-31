@@ -34,8 +34,11 @@
 
         @if ($engineer->engineerLead !== null)
             <x-section :heading="EngineerLeadDisplay::SUPPLEMENTS">
-                @if ($latestSupplement !== null)
-                    <p>{{ EngineerLeadDisplay::SUPPLEMENTS }} {{ $supplementCount }}件（いちばん新しいもの: {{ EngineerLeadDisplay::dateTime($latestSupplement->logged_at) }}）</p>
+                @if (($supplements = EngineerLeadDisplay::supplementSummary($engineer->engineerLead)) !== null)
+                    <p>{{ $supplements }}</p>
+                    @if ($engineer->engineerLead->linkedSupplementCount() > 0)
+                        <p>そのうち{{ $engineer->engineerLead->linkedSupplementCount() }}件は、{{ EngineerLeadDisplay::SUPPLEMENT_FROM_LINK }}</p>
+                    @endif
                     <p><x-link :href="route('agent.engineers.leads.show', $engineer->engineerLead)">見込みエンジニアの詳細で読む</x-link></p>
                 @elseif ($canWriteSupplement)
                     <x-empty-state>本人の補足はまだありません。</x-empty-state>

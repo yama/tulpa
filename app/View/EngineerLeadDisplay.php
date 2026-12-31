@@ -53,6 +53,16 @@ final class EngineerLeadDisplay
     }
 
     /**
+     * 本文のある補足の件数といちばん新しい日時の表記（例: 本人の補足 2件（いちばん新しいもの: 2027-02-02 15:30））。無ければ null（ExecPlan 036 U5）
+     */
+    public static function supplementSummary(EngineerLead $lead): ?string
+    {
+        $count = $lead->supplementCount();
+
+        return $count === 0 ? null : self::SUPPLEMENTS." {$count}件（いちばん新しいもの: ".self::dateTime($lead->latestSupplementAt()).'）';
+    }
+
+    /**
      * 日付の表記（例: 2027-01-08）。過ぎていても、同じ形で日付だけを出す
      */
     public static function date(?CarbonInterface $date): string

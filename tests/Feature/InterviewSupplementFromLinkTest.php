@@ -257,8 +257,8 @@ test('[U1-6] 補足2通（1通は本文を消してある）と面談メモ1件�
     $response->assertRedirect('/agent/engineers')->assertSessionHasNoErrors();
     expect(trim($log))->toEndWith('見込みエンジニアを消した {"user_id":'.$agent->id.',"engineer_lead_id":'.$lead->id.',"interview_note_count":1,"interview_supplement_count":2}')
         ->and($log)->not->toContain('Naiyou')
-        // 補足は、面談メモの後、添付と見込みの前
-        ->and($tables)->toBe(['interview_notes', 'interview_supplements', 'interview_supplement_links', 'engineer_lead_files', 'engineer_leads'])
+        // 補足は、面談メモの後、メールの記録・添付・見込みの前
+        ->and($tables)->toBe(['interview_notes', 'interview_supplements', 'interview_supplement_links', 'engineer_lead_mails', 'engineer_lead_files', 'engineer_leads'])
         ->and(InterviewSupplement::query()->sole()->id)->toBe($kept->id)
         ->and(InterviewNote::query()->count())->toBe(0)
         ->and(EngineerLead::query()->whereKey($lead->id)->exists())->toBeFalse();
