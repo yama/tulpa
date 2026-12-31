@@ -3,10 +3,10 @@
 namespace App\Actions;
 
 use App\Enums\InvitationMailOutcome;
+use App\Enums\InvitationMailResult;
 use App\Exceptions\MailSendFailedException;
 use App\Mail\InvitationLinkMail;
 use App\Services\LinkIssuance;
-use App\Services\MailSettings;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Contracts\Mail\Factory as MailFactory;
@@ -15,10 +15,10 @@ use SensitiveParameter;
 use Throwable;
 
 /**
- * 発行か再発行した登録リンクを、招待したメールアドレスへ送り、結果を返す（ExecPlan 035 U1・U2。access-control-and-roles.md「6.17」）。
+ * 発行か再発行した登録リンクを、招待したメールアドレスへ送り、結果を招待の行に残して返す（ExecPlan 035 U1〜U3。access-control-and-roles.md「6.17」）。
  *
  * - 発行か再発行が確定した後に、トランザクションとロックの外で呼ぶ（送信を待つ間、行をロックし続けないように。確定に失敗した招待のリンクを送らないように）
- * - 送れなくても例外を投げない。登録リンクを見せられるのは、この後の応答の1回だけのため
+ * - 送れなくても、結果を残せなくても、例外を投げない。登録リンクを見せられるのは、この後の応答の1回だけのため
  * - ログには、招待の id・種類・番号だけを残す。リンク・宛先・送信サーバーの応答は残さない
  */
 final class SendInvitationMail
@@ -30,7 +30,7 @@ final class SendInvitationMail
     private const COUNTED_SECONDS = 3601;
 
     public function __construct(
-        private readonly MailSettings $settings,
+        private readonly InvitationMailRecord $record,
         private readonly LinkIssuance $links,
         private readonly MailFactory $mail,
         private readonly CacheFactory $cache,
@@ -38,9 +38,24 @@ final class SendInvitationMail
 
     public function handle(IssuedInvitation $issued): InvitationMailOutcome
     {
-        if (! $this->settings->isSendable()) {
+        // 送れる設定かは、招待と一緒に保存した記録に従う。送れない設定なら「送らなかった」が済んでいる
+        if ($issued->invitation->mail_result !== InvitationMailResult::Pending) {
             return InvitationMailOutcome::Unsendable;
         }
+
+        $outcome = $this->send($issued);
+        try {
+            $this->record->finish($issued->invitation, $outcome);
+        } catch (Throwable $exception) {
+            // 一覧では「送信前」のまま残り、時間がたつと、送れたか分からないと出る
+            self::log('登録リンクのメールの結果を記録できなかった', ['invitation_id' => $issued->invitation->id, 'exception_type' => $exception::class, 'code' => $exception->getCode()]);
+        }
+
+        return $outcome;
+    }
+
+    private function send(IssuedInvitation $issued): InvitationMailOutcome
+    {
         $invitation = $issued->invitation;
 
         try {

@@ -6,7 +6,7 @@ use App\Actions\SendInvitationMail;
 
 /**
  * 登録リンクのメールを送った結果（ExecPlan 035 U1。access-control-and-roles.md「6.17」）。送れなかったものは MailFailureKind の種類ごとに分ける。
- * 送信サーバーの応答の文と宛先は持たない
+ * 送信サーバーの応答の文と宛先は持たない。招待の行に残すのは InvitationMailResult と InvitationMailReason
  */
 enum InvitationMailOutcome
 {
@@ -29,6 +29,35 @@ enum InvitationMailOutcome
             MailFailureKind::Undelivered => self::Undelivered,
             MailFailureKind::Unencrypted => self::Unencrypted,
             MailFailureKind::Error => self::Error,
+        };
+    }
+
+    /**
+     * 招待の行に残す結果
+     */
+    public function result(): InvitationMailResult
+    {
+        return match ($this) {
+            self::Sent => InvitationMailResult::Sent,
+            self::Refused, self::Undelivered, self::Unencrypted, self::Error => InvitationMailResult::Failed,
+            self::Unsendable, self::LimitReached, self::Uncountable => InvitationMailResult::Skipped,
+        };
+    }
+
+    /**
+     * 招待の行に残す理由の種類
+     */
+    public function recordedReason(): ?InvitationMailReason
+    {
+        return match ($this) {
+            self::Sent => null,
+            self::Refused => InvitationMailReason::Refused,
+            self::Undelivered => InvitationMailReason::Undelivered,
+            self::Unencrypted => InvitationMailReason::Unencrypted,
+            self::Error => InvitationMailReason::Error,
+            self::Unsendable => InvitationMailReason::MailUnsendable,
+            self::LimitReached => InvitationMailReason::LimitReached,
+            self::Uncountable => InvitationMailReason::Uncounted,
         };
     }
 

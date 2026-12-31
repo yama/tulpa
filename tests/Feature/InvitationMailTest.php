@@ -1,9 +1,17 @@
 <?php
 
+use App\Actions\CancelInvitation;
 use App\Actions\DeactivateClientContact;
+use App\Actions\InviteAgent;
+use App\Actions\InviteClientContact;
 use App\Actions\InviteEngineer;
+use App\Actions\RegisterInvitedAgent;
+use App\Actions\RegisterInvitedClientContact;
+use App\Actions\RegisterInvitedEngineer;
 use App\Actions\ReissueInvitation;
 use App\Enums\InvitationMailOutcome;
+use App\Enums\InvitationMailReason;
+use App\Enums\InvitationMailResult;
 use App\Enums\MailFailureKind;
 use App\Enums\UserRole;
 use App\Exceptions\InvitationGoneException;
@@ -19,6 +27,7 @@ use App\Services\LinkIssuance;
 use App\Services\MailSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\ArrayStore;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Log\Events\MessageLogged;
@@ -43,13 +52,14 @@ use Tests\Support\SessionClient;
 use Tests\Support\TraceLog;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\delete;
 use function Pest\Laravel\get;
 use function Pest\Laravel\post;
 use function Pest\Laravel\travelTo;
 use function Pest\Laravel\withHeaders;
 use function Pest\Laravel\withSession;
 
-// 招待を作るか再発行すると、登録リンクのメールが本人に届き、送れたかがリンクと同じ画面で分かる（ExecPlan 035 U1・U2。access-control-and-roles.md「6.17」、open-questions.md「2.22」）。
+// 招待を作るか再発行すると、登録リンクのメールが本人に届き、送れたかがリンクと同じ画面で分かる（ExecPlan 035 U1〜U3。access-control-and-roles.md「6.17」、open-questions.md「2.22」）。
 // メールは、メモリに溜める array のメーラーか、127.0.0.1 の偽の送信先だけへ渡す。確定と送信の順番は InvitationMailCommitTest、ボタンの動きは tests/Browser/InvitationMailTest
 
 uses(RefreshDatabase::class);
@@ -869,3 +879,299 @@ test('[U2] エージェントは、エンジニアと担当者の招待を再発
 
     expect(invitationMailRecipients())->toBe([$email, $email]);
 })->with([['engineer', 'hanako@example.com'], ['contact', 'ichiro@example.com']]);
+
+/**
+ * 招待の行に残った、メールの記録
+ *
+ * @return array{string|null, string|null, string|null}
+ */
+function invitationMailRecord(): array
+{
+    $row = DB::table('invitations')->sole(['mail_result', 'mail_reason', 'mail_recorded_at']);
+    $text = fn (mixed $value): ?string => is_string($value) ? $value : null;
+
+    return [$text($row->mail_result), $text($row->mail_reason), $text($row->mail_recorded_at)];
+}
+
+/**
+ * 「招待中」の画面に、招待が1件だけあり、メールの結果が $expected と完全に同じ文で出る
+ */
+function invitationMailAssertListed(string $kind, string $expected): void
+{
+    $html = (string) get(invitationMailList($kind))->assertOk()->getContent();
+    expect(preg_match_all('~<dt[^>]*>\s*登録リンクのメール\s*</dt>\s*<dd[^>]*>\s*(.*?)\s*</dd>~su', $html, $results))->toBe(1)
+        ->and($results[1][0] ?? '')->toBe($expected);
+}
+
+/**
+ * メールを送る操作を通さずに、招待だけを確定させる（送信の途中で処理が止まったのと同じ）。リンクの元の値を返す
+ */
+function invitationMailStopped(string $kind, string $name, string $email): string
+{
+    $issued = match ($kind) {
+        'engineer' => app(InviteEngineer::class)->handle($name, $email),
+        'contact' => app(InviteClientContact::class)->handle(Client::factory()->createOne(), $name, $email),
+        'agent' => app(InviteAgent::class)->handle($name, $email),
+        default => throw new InvalidArgumentException("知らない種類: {$kind}"),
+    };
+
+    return $issued->token;
+}
+
+test('[U3] 「招待中」に、送った結果と日時が出る。再発行すると新しい結果に替わり、登録か取り消しで行ごと消える', function (string $kind, string $name, string $email) {
+    invitationMailLogin(UserRole::Owner);
+    invitationMailToken(invitationMailInvite($email, $name, invitationMailScreen($kind)), InvitationMailOutcome::Sent);
+    invitationMailAssertListed($kind, '送った（2027-01-05 10:00）');
+    expect(invitationMailRecord())->toBe(['sent', null, '2027-01-05 10:00:00']);
+
+    invitationMailAt('11:00:00');
+    $server = FakeSmtpServer::start('reject');
+    MailConfig::use('smtp', url: INVITATION_MAIL_URL, port: $server->port);
+    invitationMailToken(invitationMailReissue($kind), InvitationMailOutcome::Refused);
+    invitationMailAssertListed($kind, '送れなかった（2027-01-05 11:00）。送信サーバーが断りました。');
+
+    invitationMailAt('12:00:00');
+    MailConfig::use('smtp', environment: 'local', url: INVITATION_MAIL_URL);
+    invitationMailToken(invitationMailReissue($kind), InvitationMailOutcome::Unsendable);
+    invitationMailAssertListed($kind, '送らなかった（2027-01-05 12:00）。メールを送れない設定です。');
+
+    invitationMailAt('13:00:00');
+    MailConfig::use('array', environment: 'testing', url: INVITATION_MAIL_URL);
+    $token = invitationMailToken(invitationMailReissue($kind), InvitationMailOutcome::Sent);
+    // 前の理由は残らない
+    invitationMailAssertListed($kind, '送った（2027-01-05 13:00）');
+    expect(invitationMailRecord())->toBe(['sent', null, '2027-01-05 13:00:00']);
+
+    $cancel = str_replace('/reissue', '', invitationMailReissueForm($kind)[0]);
+    if ($kind === 'contact') {
+        delete($cancel, ['_token' => INVITATION_MAIL_CSRF])->assertRedirect(invitationMailList($kind));
+        get(invitationMailList($kind))->assertOk()->assertDontSee('登録リンクのメール</dt>', false);
+        expect(DB::table('invitations')->count())->toBe(0);
+
+        return;
+    }
+    invitationMailRegister($token, $name, $email);
+    expect(DB::table('invitations')->count())->toBe(0);
+})->with('招待中の種類');
+
+test('[U3] どの結果でも、理由の種類が行に残って「招待中」に出る。行に、リンクの元の値・本文・送信サーバーの応答の文は無い', function (string $mode, InvitationMailOutcome $outcome, string $result, ?string $reason, string $listed) {
+    invitationMailLogin();
+    if ($mode === 'limit') {
+        foreach (range(1, 5) as $number) {
+            invitationMailInvite()->assertOk();
+            invitationMailCancel();
+        }
+    }
+    $server = match ($mode) {
+        'reject', 'silent' => FakeSmtpServer::start($mode),
+        'plain' => FakeSmtpServer::start(encryption: 'none'),
+        'compose', 'local' => FakeSmtpServer::start(),
+        default => null,
+    };
+    $server === null || MailConfig::use('smtp', environment: $mode === 'local' ? 'local' : 'production', url: INVITATION_MAIL_URL, port: $server->port);
+    $mode === 'cache' && config(['cache.default' => 'nashi']);
+    // 送信に1分かかったとする。日時は、結果が付いたとき
+    Event::listen(MessageSending::class, fn () => invitationMailAt('10:01:00'));
+
+    $token = invitationMailToken(invitationMailInvite($mode === 'compose' ? 'hanako(x)@example.com' : 'hanako@example.com'), $outcome);
+
+    config(['cache.default' => 'array']);
+    $recordedAt = in_array($mode, ['sent', 'reject', 'silent', 'plain'], true) ? '10:01' : '10:00';
+    expect(invitationMailRecord())->toBe([$result, $reason, "2027-01-05 {$recordedAt}:00"]);
+    $row = (string) json_encode(DB::table('invitations')->sole(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    foreach ([$token, 'invitations/', '招待されました', 'denied', 'unknown', '550', '127.0.0.1'] as $secret) {
+        expect(stripos($row, $secret))->toBeFalse($secret);
+    }
+    invitationMailAssertListed('engineer', str_replace('{時刻}', "2027-01-05 {$recordedAt}", $listed));
+})->with([
+    '送った' => ['sent', InvitationMailOutcome::Sent, 'sent', null, '送った（{時刻}）'],
+    '断られた' => ['reject', InvitationMailOutcome::Refused, 'failed', 'refused', '送れなかった（{時刻}）。送信サーバーが断りました。'],
+    '渡せない' => ['silent', InvitationMailOutcome::Undelivered, 'failed', 'undelivered', '送れなかった（{時刻}）。送信サーバーへ渡せませんでした。'],
+    '暗号化できない' => ['plain', InvitationMailOutcome::Unencrypted, 'failed', 'unencrypted', '送れなかった（{時刻}）。送信サーバーと、暗号化した通信を始められませんでした。'],
+    '組み立てられない' => ['compose', InvitationMailOutcome::Error, 'failed', 'error', '送れなかった（{時刻}）。メールを作れないなど、ほかの理由です。'],
+    '送れない設定' => ['local', InvitationMailOutcome::Unsendable, 'skipped', 'mail_unsendable', '送らなかった（{時刻}）。メールを送れない設定です。'],
+    '上限' => ['limit', InvitationMailOutcome::LimitReached, 'skipped', 'limit_reached', '送らなかった（{時刻}）。同じメールアドレスへ送る上限に達しています。'],
+    '数えられない' => ['cache', InvitationMailOutcome::Uncountable, 'skipped', 'uncounted', '送らなかった（{時刻}）。同じメールアドレスへ送った回数を数えられませんでした。'],
+]);
+
+test('[U3] 送信の間は「送信前」で、発行でも再発行でも、前の結果は残っていない', function (string $kind, string $name, string $email) {
+    invitationMailLogin(UserRole::Owner);
+    $during = [];
+    Event::listen(MessageSending::class, function () use (&$during): void {
+        $during[] = invitationMailRecord();
+    });
+    invitationMailInvite($email, $name, invitationMailScreen($kind))->assertOk();
+    DB::table('invitations')->update(['mail_result' => 'failed', 'mail_reason' => 'refused']);
+    invitationMailAt('10:30:00');
+
+    invitationMailToken(invitationMailReissue($kind), InvitationMailOutcome::Sent);
+
+    expect($during)->toBe([['pending', null, '2027-01-05 10:00:00'], ['pending', null, '2027-01-05 10:30:00']]);
+})->with('招待中の種類');
+
+test('[U3] 送信の途中で処理が止まると、10:10:00 までは「送信前」、10:10:01 からは送れたか分からないことと、再発行できることが出る', function (string $kind, string $name, string $email) {
+    invitationMailLogin(UserRole::Owner);
+    invitationMailStopped($kind, $name, $email);
+
+    foreach (['10:00:00', '10:10:00', '10:10:00.999999'] as $time) {
+        invitationMailAt($time);
+        invitationMailAssertListed($kind, '送信前（2027-01-05 10:00）');
+    }
+    invitationMailAt('10:10:01');
+    invitationMailAssertListed($kind, '送れたか分からない（2027-01-05 10:00）。10分たっても結果が付いていません。本人に届いていなければ、再発行できます。');
+
+    $token = invitationMailToken(invitationMailReissue($kind), InvitationMailOutcome::Sent);
+    invitationMailAssertListed($kind, '送った（2027-01-05 10:10）');
+    // 送ったと分かっていれば、時間がたっても変わらない
+    invitationMailAt('18:00:00');
+    invitationMailAssertListed($kind, '送った（2027-01-05 10:10）');
+    invitationMailRegister($token, $name, $email);
+})->with('招待中の種類');
+
+test('[U3] 前からある招待は「記録なし」と出て、そのまま登録でき、再発行すると結果が付く', function (string $kind, string $name, string $email, bool $reissues) {
+    invitationMailLogin(UserRole::Owner);
+    $token = invitationMailStopped($kind, $name, $email);
+    DB::table('invitations')->update(['mail_result' => null, 'mail_reason' => null, 'mail_recorded_at' => null]);
+    invitationMailAt('10:30:00');
+    invitationMailAssertListed($kind, '記録なし');
+
+    if ($reissues) {
+        $token = invitationMailToken(invitationMailReissue($kind), InvitationMailOutcome::Sent);
+        invitationMailAssertListed($kind, '送った（2027-01-05 10:30）');
+    }
+    invitationMailRegister($token, $name, $email);
+})->with('招待中の種類')->with(['再発行する' => true, 'しない' => false]);
+
+test('[U3] 送信している間に、再発行・取り消し・登録が済んでも、応答は 200 で、新しい版の記録を上書きせず、行を作り直さない', function (string $kind, string $name, string $email, string $interruption, bool $isReissue) {
+    invitationMailLogin(UserRole::Owner);
+    $isReissue && invitationMailInvite($email, $name, invitationMailScreen($kind))->assertOk();
+    $interrupted = 0;
+    $after = null;
+    Event::listen(MessageSending::class, function (MessageSending $event) use ($kind, $interruption, &$interrupted, &$after): void {
+        $interrupted++;
+        preg_match('~/invitations/([A-Za-z0-9]{40})~', (string) $event->message->getTextBody(), $link);
+        $invitation = Invitation::query()->sole();
+        invitationMailAt('10:03:00');
+        match ($interruption) {
+            '再発行' => app(ReissueInvitation::class)->handle($invitation, $invitation->version),
+            '取り消し' => app(CancelInvitation::class)->handle($invitation),
+            default => app(match ($kind) {
+                'engineer' => RegisterInvitedEngineer::class,
+                'contact' => RegisterInvitedClientContact::class,
+                default => RegisterInvitedAgent::class,
+            })->handle($link[1] ?? '', '登録した人', 'himitsu-no-aikotoba'),
+        };
+        invitationMailAt('10:04:00');
+        $after = DB::table('invitations')->get()->toJson();
+    });
+
+    $response = $isReissue ? invitationMailReissue($kind) : invitationMailInvite($email, $name, invitationMailScreen($kind));
+
+    invitationMailToken($response, InvitationMailOutcome::Sent);
+    expect($interrupted)->toBe(1)
+        ->and(DB::table('invitations')->get()->toJson())->toBe($after)
+        ->and(User::query()->where('email', $email)->count())->toBe($interruption === '登録' ? 1 : 0);
+    $interruption === '再発行'
+        ? expect(invitationMailRecord())->toBe(['pending', null, '2027-01-05 10:03:00'])
+        : expect(DB::table('invitations')->count())->toBe(0);
+})->with('招待中の種類')->with(['再発行', '取り消し', '登録'])->with(['発行の間' => false, '再発行の間' => true]);
+
+test('[U3] 結果を書けなくても、登録リンクと送った結果が出る。「招待中」では「送信前」のまま残り、ログとトレースに、リンクの元の値と宛先は無い', function (bool $isReissue, bool $isSent) {
+    invitationMailLogin();
+    $isReissue && invitationMailInvite()->assertOk();
+    $isSent || MailConfig::use('smtp', url: INVITATION_MAIL_URL, port: FakeSmtpServer::closedPort());
+    $failed = 0;
+    DB::connection()->beforeExecuting(function (string $sql, array $bindings) use (&$failed): void {
+        if (str_starts_with($sql, 'update `invitations` set `mail_result`')) {
+            $failed++;
+            // DB の例外の文には、束縛した値も入る
+            throw new QueryException('mysql', $sql, [...array_values($bindings), 'hanako@example.com'], new RuntimeException('切れた'));
+        }
+    });
+
+    [$response, $log] = TraceLog::capture(fn (): TestResponse => $isReissue ? invitationMailReissue() : invitationMailInvite());
+
+    $token = invitationMailToken($response, $isSent ? InvitationMailOutcome::Sent : InvitationMailOutcome::Undelivered);
+    $invitation = Invitation::query()->sole();
+    expect($failed)->toBe(1)
+        ->and($log)->toContain('登録リンクのメールの結果を記録できなかった {"invitation_id":'.$invitation->id.',')
+        ->and($invitation->token_hash)->toBe(hash('sha256', $token));
+    foreach ([$token, substr($token, 0, 15), $invitation->token_hash, 'hanako', '花子', 'update `'] as $secret) {
+        expect(stripos($log, $secret))->toBeFalse($secret);
+    }
+    invitationMailAssertListed('engineer', '送信前（2027-01-05 10:00）');
+    invitationMailRegister($token, '山田 花子', 'hanako@example.com');
+})->with(['発行' => false, '再発行' => true])->with(['送った' => true, '送れなかった' => false]);
+
+test('[U3] オーナーの会社をまたぐ一覧とダッシュボードには、担当者の招待の結果を出さず、読まない', function () {
+    invitationMailLogin(UserRole::Owner);
+    invitationMailInvite('ichiro@example.com', '鈴木 一郎', invitationMailScreen('contact'))->assertOk();
+    invitationMailInvite()->assertOk();
+
+    DB::enableQueryLog();
+    get('/owner/agents')->assertOk()->assertSee('鈴木 一郎')->assertDontSee('登録リンクのメール</dt>', false)->assertDontSee('送った（');
+    $contacts = array_filter(array_column(DB::getQueryLog(), 'query'), fn (string $sql): bool => str_contains($sql, 'from `invitations`') && str_contains($sql, '`client_contact_id` in'));
+    DB::disableQueryLog();
+    expect($contacts)->toHaveCount(1)
+        ->and(implode('', $contacts))->not->toContain('mail_');
+    get('/agent')->assertOk()->assertDontSee('登録リンクのメール')->assertDontSee('送った（');
+});
+
+test('[U3] 結果を見られるのは、招待と再発行ができる人だけ', function (?UserRole $role, array $visible, array $forbidden) {
+    invitationMailLogin(UserRole::Owner);
+    foreach (['engineer' => 'hanako@example.com', 'contact' => 'ichiro@example.com', 'agent' => 'saburo@example.com'] as $kind => $email) {
+        invitationMailInvite($email, '招待した人', invitationMailScreen($kind))->assertOk();
+    }
+    auth()->logout();
+    $role === null || actingAs(User::factory()->createOne(['role' => $role]));
+
+    foreach (array_filter($visible, is_string(...)) as $kind) {
+        invitationMailAssertListed($kind, '送った（2027-01-05 10:00）');
+    }
+    foreach (array_filter($forbidden, is_string(...)) as $kind) {
+        $response = get(invitationMailList($kind))->assertDontSee('送った（');
+        $role === null ? $response->assertRedirect(route('login')) : $response->assertForbidden();
+    }
+})->with([
+    'オーナー' => [UserRole::Owner, ['engineer', 'contact', 'agent'], []],
+    'エージェント' => [UserRole::Agent, ['engineer', 'contact'], ['agent']],
+    'エンジニア' => [UserRole::Engineer, [], ['engineer', 'contact', 'agent']],
+    'クライアント担当者' => [UserRole::ClientContact, [], ['engineer', 'contact', 'agent']],
+    '未ログイン' => [null, [], ['engineer', 'contact', 'agent']],
+]);
+
+test('[U3] 「招待中」の問い合わせの数は、招待が増えても変わらず、招待の表を全列で読まない', function (string $kind) {
+    invitationMailLogin(UserRole::Owner);
+    $client = Client::factory()->createOne();
+    $add = function () use ($kind, $client): void {
+        $factory = Invitation::factory()->mailed(InvitationMailResult::Failed, InvitationMailReason::Refused);
+        match ($kind) {
+            'engineer' => $factory->createOne(),
+            'agent' => $factory->forAgent()->createOne(),
+            default => $factory->forContact(ClientContact::factory()->for($client)->createOne(['user_id' => null]))->createOne(),
+        };
+    };
+    $count = function () use ($kind): int {
+        $list = invitationMailList($kind);
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        get($list)->assertOk()->assertSee('送信サーバーが断りました');
+        $queries = array_column(DB::getQueryLog(), 'query');
+        DB::disableQueryLog();
+        $reads = array_values(preg_grep('/^select [^(]*from `invitations`/', $queries) ?: []);
+        expect($reads)->toHaveCount(1)
+            ->and($reads[0] ?? '')->toContain('`mail_result`')
+            ->and($reads[0] ?? '')->not->toContain('*')
+            ->and($reads[0] ?? '')->not->toContain('token_hash');
+
+        return count($queries);
+    };
+    $add();
+    $one = $count();
+    foreach (range(1, 4) as $number) {
+        $add();
+    }
+
+    expect($count())->toBe($one)
+        ->and(substr_count((string) get(invitationMailList($kind))->getContent(), '送信サーバーが断りました'))->toBe(5);
+})->with(['engineer', 'contact', 'agent']);

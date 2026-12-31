@@ -33,7 +33,7 @@ final class AgentController extends Controller
 
         return view('owner.agents.index', [
             // 期限切れも、再発行か取り消しまで残す（open-questions.md「2.8」）
-            'invitations' => Invitation::query()->where('type', InvitationType::Agent)->orderBy('id')->get(['id', 'uuid', 'name', 'email', 'expires_at', 'version']),
+            'invitations' => Invitation::query()->where('type', InvitationType::Agent)->orderBy('id')->get(Invitation::LISTED_COLUMNS),
             // 再発行できない理由。取り消しは、これによらずできる
             'linkRefusal' => $links->refusal(),
             // 再発行してもメールが送られない理由

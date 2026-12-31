@@ -39,7 +39,7 @@ final class EngineerController extends Controller
 
         return view('agent.engineers.index', [
             // 登録も取り消しもされていない、エンジニアの招待（担当者の招待は、クライアントの詳細に出す）。期限切れも、再発行か取り消しまで残す（open-questions.md「2.8」）
-            'invitations' => Invitation::query()->where('type', InvitationType::Engineer)->orderBy('id')->get(['id', 'uuid', 'name', 'email', 'expires_at', 'version']),
+            'invitations' => Invitation::query()->where('type', InvitationType::Engineer)->orderBy('id')->get(Invitation::LISTED_COLUMNS),
             // 再発行できない理由。取り消しは、これによらずできる
             'linkRefusal' => $links->refusal(),
             // 再発行してもメールが送られない理由
