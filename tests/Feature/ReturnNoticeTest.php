@@ -411,7 +411,7 @@ test('つながらない配信先は、2秒で諦める', function () {
 test('証明書を確かめられない配信先へは、中身を送らない', function () {
     $server = FakePushServer::start();
     try {
-        Http::globalOptions(['verify' => true]);
+        $server->distrust();
         $report = noticeReport();
         $phone = noticeDevice($report, 'phone');
 
@@ -497,7 +497,7 @@ test('ログ・例外の文・トレースに残るのは、登録の id・種�
     }
 })->with([
     '断る' => [fn (FakePushServer $server) => $server->reply(403, 'secret-body')],
-    '壊れた証明書' => [fn (FakePushServer $server) => Http::globalOptions(['verify' => true])],
+    '壊れた証明書' => [fn (FakePushServer $server) => $server->distrust()],
 ]);
 
 test('登録を読む DB の処理が失敗しても、差戻しは成功のままで、ログに値が残らない', function () {
@@ -534,6 +534,18 @@ test('本番以外では、鍵が正しくても通信が起きず、送らな�
 
 test('偽の応答を決めていない HTTP は、どのテストでも、外へ送られずに例外になる', function () {
     expect(fn () => Http::get('https://example.com/'))->toThrow(StrayRequestException::class);
+});
+
+test('テストの中の本物の通信は、つなぐ先が差し替わっていなければ、始まる前に止まる', function () {
+    $server = FakePushServer::start();
+    try {
+        // 設定を丸ごと置き換えると、差し替えも消える
+        Http::globalOptions(['verify' => true]);
+
+        expect(fn () => Http::get('https://localhost:1/'))->toThrow(RuntimeException::class, 'つなぐ先が、偽の配信先に差し替わっていない');
+    } finally {
+        $server->stop();
+    }
 });
 
 test('差し戻した人の画面は、相手が受け取る設定か、送れたかによらず同じで、通知のことは出ない', function (UserRole $role) {

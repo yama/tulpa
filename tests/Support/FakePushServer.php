@@ -5,6 +5,7 @@ namespace Tests\Support;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use OpenSSLAsymmetricKey;
+use Psr\Http\Message\RequestInterface;
 use RuntimeException;
 
 /**
@@ -19,6 +20,8 @@ final class FakePushServer
 
     /** @var resource|null */
     private $process;
+
+    private int $port = 0;
 
     private function __construct(private readonly string $directory) {}
 
@@ -43,7 +46,8 @@ final class FakePushServer
             }
             usleep(10_000);
         }
-        self::redirectAllTo((int) file_get_contents("{$directory}/port"), "{$directory}/server.pem");
+        $server->port = (int) file_get_contents("{$directory}/port");
+        self::redirectAllTo($server->port, "{$directory}/server.pem");
 
         return $server;
     }
@@ -54,6 +58,15 @@ final class FakePushServer
     public static function redirectAllTo(int $port, ?string $certificate = null): void
     {
         Http::preventStrayRequests(false);
+        // つなぐ先の差し替えが、ほかの設定で上書きされて消えていたら、通信の前に止める
+        Http::globalMiddleware(fn (callable $next): callable => function (RequestInterface $request, array $options) use ($next): mixed {
+            $curl = $options['curl'] ?? null;
+            if (! is_array($curl) || ! isset($curl[CURLOPT_CONNECT_TO], $curl[CURLOPT_RESOLVE])) {
+                throw new RuntimeException('つなぐ先が、偽の配信先に差し替わっていない');
+            }
+
+            return $next($request, $options);
+        });
         Http::globalOptions([
             'verify' => $certificate ?? true,
             'proxy' => '',
@@ -62,6 +75,14 @@ final class FakePushServer
                 CURLOPT_RESOLVE => array_map(fn (string $host): string => "{$host}:443:127.0.0.1", self::HOSTS),
             ],
         ]);
+    }
+
+    /**
+     * この配信先の証明書を、信じないようにする（つなぐ先は変えない）
+     */
+    public function distrust(): void
+    {
+        self::redirectAllTo($this->port);
     }
 
     /**
