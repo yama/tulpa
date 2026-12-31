@@ -1,6 +1,6 @@
 # ログインした直後の画面から、どのロールも今日することへ迷わず進めるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Http/Controllers/Agent/DashboardController.php`・`app/Http/Controllers/Engineer/HomeController.php`・`app/View/`・`lang/`・`public/build/`・`resources/css/`・`resources/views/agent/`・`resources/views/client/dashboard.blade.php`・`resources/views/components/`・`resources/views/engineer/dashboard.blade.php`・`resources/views/engineer/profile/`・`tests/`
 Excluded: `app/Enums/UserRole.php`・`app/Models/`・`app/Policies/`・`app/View/Navigation.php`・`database/`・`resources/views/layouts/`・`routes/`・`tests/Feature/UserRoleTest.php`・`tests/Support/RouteAccess.php`
@@ -111,9 +111,10 @@ AI が決めてよいこと: 部品の分け方と名前、対応の種類の一
 | `WorkReportFixedMonthTest` の、ホームのリンクの一覧（作業終了と「稼働」だけ） | 案件名のリンクが増える | U3 |
 | `ClientWorkReportScreenTest`「他社の担当者と、ClientContact の無いクライアント担当者には…」の、空の文2つ | 1つの文になる | U4 |
 | `LeadHandoverJourneyTest` の、スキルシートの登録の画面で長いメモが見えていること | 開いてから見る | U5 |
+| `EngineerHomeScreenTest` の「[U3-6][U4-2] 稼働中の契約が2件で…」「[U4-1] 稼働中の契約が2件なら…」と、`WorkReportFixedMonthTest` の「契約が2件で…」の2つ（着手のときの照合で足した） | リンクの一覧に案件名が増える | U3 |
 | 下部のタブの下端を `=== innerHeight` で見る検査（`NarrowJourney`・`InvitationJourneyTest`・`SkillSheetJourneyTest`・`WorkRecordJourneyTest`・`RoleJourneyTest`） | 1px 未満のずれを許す | U6 |
 
-変わらないはずのもの（変わったら作りを疑う）: 「今日は対応不要です」だけが出ることを見るテスト（`AgentWorkReportScreenTest`・`EngineerLeadContactTest`・`EngineerLeadStatusTest`・`EngineerLeadInterviewTest`・`EngineerRegistrationFileLimitScreenTest`。どれもクライアントか見込みがあるので、「はじめに」は出ない見込み。未確認）、ダッシュボードとホームの問い合わせの数と全列で読まない検査、`RouteAccessTest`、`NavigationTest`。
+変わらないはずのもの（変わったら作りを疑う）: `EngineerLeadContactTest`・`TodayInterviewsTest` の見出しの並び（まとめは見出しにしない）、`EngineerRegistrationFileLimitScreenTest`「[U4-4] PHP の設定で…」（クライアントも見込みも0件なので「はじめに」が出る。段落にしない）、`EngineerSkillSheetInitialValueTest`「[U2-1]」（見出しは開閉の外）、`EngineerLeadJourneyTest`・`WorkReportReviewJourneyTest`、「今日は対応不要です」だけが出ることを見るテスト（`AgentWorkReportScreenTest`・`EngineerLeadContactTest`・`EngineerLeadStatusTest`・`EngineerLeadInterviewTest`・`EngineerRegistrationFileLimitScreenTest`。どれもクライアントか見込みがあるので、「はじめに」は出ない見込み。未確認）、ダッシュボードとホームの問い合わせの数と全列で読まない検査、`RouteAccessTest`、`NavigationTest`。
 
 レビューで見てほしい点:
 
@@ -139,6 +140,8 @@ AI が決めてよいこと: 部品の分け方と名前、対応の種類の一
   Evidence: 計画の作成時に `routes/web.php` と `resources/views/agent/` を読んだ。だから、確認待ちを件数で切ると、切った分に気づけなくなる（2.26）。
 - Observation: 狭い画面の検査の一部は、下部のタブの下端を完全一致で見ている。019 で、ページの高さの端数で最大 0.5px ずれると分かっている。
   Evidence: `AnnualCalendarJourneyTest` だけが1px 未満を許している。入口の画面の高さはこの計画で変わるので、落ちうる。
+- Observation: 「3つとも0件で、受付の停止などの対応がある」状態は、今の実物では作れない。6種類のどれも、見込みかクライアントが1件以上要る。
+  Evidence: 着手のときの照合（2027-01-01。038 の最後の版）。`[U2]` の3行目の読み方は `Decision Log`。
 
 ## Decision Log
 
@@ -171,6 +174,17 @@ AI が決めてよいこと: 部品の分け方と名前、対応の種類の一
 - Decision: AI が PoC の自走（`.agents/poc-self-run.md`）で着手を了承する。この版の独立レビューの合格を条件とする。
   Rationale: 要件定義書 5.2.1・5.3.1 とロードマップの分割案 6 の範囲で、見てよい範囲・ルート・DB を変えない。残りは戻せる仮決めで、`open-questions.md` 2.26 に書いた。弱さの大きいもの: 期限の切れた招待はダッシュボードで気づけない。契約の期間と単価はホームに出ない。覆すと変わるもの: 対応の種類の一覧（U1）、エンジニアのホームのカード（U3）。
   Date/Author: 2026-12-31 AI
+- Decision: 着手のときに 033〜038 の実物と照合した。受け入れ条件は消さず、次のように読む。(1) `[U2]` の3行目の「対応があれば出ない」は、画面からは作れないので、種類の一覧に1件ある状態を渡して確かめる。(2) `[U3]` の「契約の終了日も出ない」は、その行の例（差戻しが無い）のとおり。差戻しの行には、前から契約の期間が出ていて、変えない。(3) `[U1]` の「1件から24件」は、件数のある3種類で見る。通知を送れなかったことは、登録フォームを開けている間だけ出る。(4) `[U1]` の面談21人の例は、初回連絡を記録済みにする。(5) `[U4]` の「空の枠が1つだけ」は、2つの見出しごと1つの枠にする。
+  Rationale: 規則（2.26）も実物も変えずに確かめられる。
+  Date/Author: 2027-01-01 AI（着手のとき）
+- Decision: まとめは見出しにせず、名前の付いた `nav` とリンクの並びにする。合計は出さない。同じ人が「今日の面談」と「初回連絡が未実施の登録者」の両方に出ることは、そのまま受け入れる。
+  Rationale: することが違う（面談に出る・連絡を記録する）。片方から外すと、2.25 か 7.28 の決まりが変わる。
+  弱さ: 同じ人を2回見る。
+  Date/Author: 2027-01-01 AI（着手のとき。仮決め）
+- Decision: 見込みを経ずにエンジニアを招待しただけでは、「はじめに」が残る。招待は数えない。
+  Rationale: 2.26 の条件（クライアント・エンジニア・見込みが0件）のとおり。クライアントを登録するか、招待した人が登録すれば消える。
+  弱さ: 招待した直後に、もう一度招待するように見えうる。
+  Date/Author: 2027-01-01 AI（着手のとき。仮決め）
 
 ## Outcomes & Retrospective
 
@@ -178,7 +192,7 @@ AI が決めてよいこと: 部品の分け方と名前、対応の種類の一
 
 ## Context and Orientation
 
-- エージェントとオーナーの入口は `DashboardController`（`app/Http/Controllers/Agent/`）と `resources/views/agent/dashboard.blade.php`。今の種類は、受付の停止・ファイルの受け取りの停止・確認待ちの稼働報告・初回連絡が未実施の登録者の4つ。「今日は対応不要です」の条件は、ビューの中に種類を並べて書いてあり、種類を足すと直し忘れうる
+- エージェントとオーナーの入口は `DashboardController`（`app/Http/Controllers/Agent/`）と `resources/views/agent/dashboard.blade.php`。今の種類は6つ（受付の停止・ファイルの受け取りの停止・新規登録の通知・今日の面談・確認待ちの稼働報告・初回連絡が未実施の登録者）。「今日は対応不要です」の条件は、ビューの中に種類を並べて書いてあり、種類を足すと直し忘れうる
 - 初回連絡は20人までで、件数は別に数えている。確認待ちは全件（`WorkReport::waitingOnAgentDashboard`）
 - エンジニアの入口は `HomeController`（`app/Http/Controllers/Engineer/`）と `resources/views/engineer/dashboard.blade.php`。今日の記録と今月の時間は、部品 `today-work-records` が1枚のカードに出す。この部品は、契約を選ぶ画面（`choose.blade.php`）でも使う
 - クライアント担当者の入口は `resources/views/client/dashboard.blade.php`。稼働報告の一覧そのもの
