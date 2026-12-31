@@ -1,6 +1,6 @@
 # 面談の当日に、担当者か本人へリマインダーが届くようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Console/Commands/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Requests/`・`app/Mail/`・`app/Models/EngineerLead.php`・`app/Models/EngineerLeadMail.php`・`app/Services/`・`app/View/`・`database/factories/`・`database/migrations/`・`database/seeders/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/console.php`・`routes/web.php`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeliverPasswordResetMail.php`・`app/Actions/PasswordResetRules.php`・`app/Actions/SendPasswordChangedNotice.php`・`app/Actions/SendPasswordResetMail.php`・`app/Console/Commands/CreateOwnerCommand.php`・`app/Console/Commands/PasswordResetLinkCommand.php`・`app/Enums/MailFailureKind.php`・`app/Enums/UserRole.php`・`app/Exceptions/MailSendFailedException.php`・`app/Exceptions/OutboundMailBlockedException.php`・`app/Http/Requests/LoginRequest.php`・`app/Services/LinkIssuance.php`・`app/Services/MailFailureLogger.php`・`app/Services/MailSecrets.php`・`app/Services/MailSettings.php`・`app/Services/OutboundMailManager.php`・`app/Services/SmtpEncryption.php`・`resources/views/auth/`・`resources/views/client/`・`resources/views/engineer/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeliverPasswordReset
 Milestone: M3
 Depends On: 026, 029, 032, 033
 Approved: 2026-12-31 AI（PoCの自走）
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -110,7 +110,7 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 - [x] U2: （2026-12-31 19:55 JST）面談の当日の朝、担当者へ自動で届く。同じ面談に2回は送らず、日時が変われば新しい日時で送る。検証: 4bf2a47 で全19スイートが通過。レビュー: 合格（修正必須0・推奨0。実行2つ・手の送信2つ・変更1つを別々のプロセスで競わせ、両方の DB で同じ日時は1通まで・例外0。壊した22通りのうち21を検出し、残る1つは動きの変わらない壊し方）
 - [x] U3: （2026-12-31 21:41 JST）見込みごとに、本人へ送る方式へ変えられ、本人に日時の知らせが届く。検証: 79c1403 で全19スイートが通過（037 の入った `main` を取り込んだ後）。レビュー: 253ce01 が1回で合格（修正必須0）。その後のテストの追加（同時の変更を含む）も合格。方式の変更・実行・手の送信・日時の変更・削除・正式登録を両方の DB で競わせ、違う宛先へ届くこと・デッドロックは0。推奨1件（担当者のアドレスを出さない）は U4 の始めで直す
 - [x] U4: （2026-12-31 23:10 JST）ダッシュボードの「今日の面談」で、メールや Cron が無くても気づける。検証: 89b148a で全19スイートが通過。レビュー: 1回で合格（修正必須0。送る・送らないの判定が変わっていないことも確認）。U3 の推奨（担当者のアドレスを出さない）と文2か所の直しを含む。推奨1件（「全部でN人」の検査に、対象外の人を混ぜる）は U5 の始めで足す
-- [ ] U5: 導入者が手順を読んで定期の実行を設定でき、気づいてから手で送るまでを、狭い画面のブラウザで通す
+- [x] U5: （2027-01-01 01:32 JST）導入者が手順を読んで定期の実行を設定でき、気づいてから手で送るまでを、狭い画面のブラウザで通す。検証: b24bdca で全19スイートが通過。レビュー: 1回で合格（修正必須0・推奨0。手引きのコマンドを、使い捨ての本番相当の環境で流した）。036 の入った `main` を取り込んだ最後の版は、手元の全スイートと PR の CI で見て、結果は PR に書く
 
 ## Surprises & Discoveries
 
@@ -191,7 +191,10 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- できたこと: 面談の当日の朝8時から、面談の予定があることが、担当者（既定）か本人へメールで1回届く。前日と当日は、詳細から手でも送れる。送り方は見込みごとに選べ、選ぶ前に宛先と文の見本が見える。ダッシュボードの「今日の面談」に、今日の人とリマインダーの結果が時刻の順に出る
+- 目的との比較: 「今日の面談」→ 詳細 → 送り方を変える → 手で送る → 結果、を狭い画面のブラウザテストで通した。Cron の無い環境でも、「今日の面談」と手の送信で同じ目的を満たす
+- 残したこと: 本物の Cron と送信サーバーで、朝に届くかを見ること（リリースの前に人が見る）。本人へ自動で送ることについての、法律の専門家の確認。「今日の面談」と「初回連絡が未実施の登録者」に同じ人が出る重なり（ExecPlan 039 で見る）。受け入れた弱さは `docs/architecture/open-questions.md` 2.25
+- 学んだこと: 画面に人の連絡先を足すときは、その画面を開ける人の全員に見せてよい根拠を、規則の節で先に確かめる。Pest の `click` は、押す対象が見えないと失敗せずに待ち続けるので、今ある `BrowserActions` を使う
 
 ## Context and Orientation
 
