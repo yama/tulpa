@@ -1,6 +1,6 @@
 # 登録した人に受付完了メール、共有アドレスに新規登録の通知が届くようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `.env.example`・`app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/EngineerRegistrationController.php`・`app/Http/Controllers/EngineerRegistrationReceivedController.php`・`app/Http/Requests/`・`app/Mail/`・`app/Models/EngineerLead.php`・`app/Models/EngineerLeadMail.php`・`app/Notifications/`・`app/Services/`・`app/View/`・`config/engineer_registration.php`・`database/factories/`・`database/migrations/`・`database/seeders/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeliverPasswordResetMail.php`・`app/Actions/InviteEngineer.php`・`app/Actions/PasswordResetRules.php`・`app/Actions/RegisterInvitedEngineer.php`・`app/Actions/SendPasswordChangedNotice.php`・`app/Actions/SendPasswordResetMail.php`・`app/Enums/MailFailureKind.php`・`app/Enums/UserRole.php`・`app/Exceptions/MailSendFailedException.php`・`app/Exceptions/OutboundMailBlockedException.php`・`app/Http/Requests/LoginRequest.php`・`app/Policies/`・`app/Services/LinkIssuance.php`・`app/Services/MailFailureLogger.php`・`app/Services/MailSecrets.php`・`app/Services/MailSettings.php`・`app/Services/OutboundMailManager.php`・`app/Services/SmtpEncryption.php`・`config/mail.php`・`resources/views/auth/`・`resources/views/client/`・`resources/views/engineer/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeliverPasswordReset
 Milestone: M3
 Depends On: 026, 028, 029
 Approved: 2026-12-31 AI（PoCの自走）
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -107,7 +107,7 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 - [x] U1: （2026-12-31 06:44 JST）登録があると、共有アドレスに通知が届き、その結果を見込みの詳細で見られる。検証: 029d0fa で全19スイートが通過。MariaDB 10.6 と CI と同じ PHP の値での pest の全件は、U2 で `main` を取り込んだ版でまとめて流す。レビュー: 独立レビューで合格（修正必須0。推奨は U2 の最初の取り込みで直す）
 - [x] U2: （2026-12-31 09:45 JST）登録した人に、受付完了メールが届く。同じメールアドレスへは、続けて何通も送らない。検証: 3429083 で全19スイートが通過（1つ前の 16f0ada は、テストに使わない語を直に書いて `TerminologyTest` が落ちた）。レビュー: 独立レビューで合格（修正必須0。`Excluded` に `SmtpEncryption.php` を足した再了承も合格。推奨は U3 の最初に直す）
 - [x] U3: （2026-12-31 11:55 JST）送れなかったことにダッシュボードで気づき、受付完了メールを送り直せる。検証: cd91514 で全19スイートが通過。レビュー: 独立レビューで合格（修正必須0。推奨の、送った人の外部キーが削除を拒むことのテストは U4 で足す）。4人の同時の送り直しと、送り直しと削除の重なりを、MySQL 8.0 と MariaDB 10.6 で別々のプロセスから競わせ、送れたのは毎回1通、500・デッドロックは0件
-- [ ] U4: 導入者が手順を読んで受付を始められ、登録から通知・送り直しまでを、狭い画面のブラウザで通す
+- [x] U4: （2026-12-31 14:33 JST）導入者が手順を読んで受付を始められ、登録から通知・送り直しまでを、狭い画面のブラウザで通す。検証: c2a6621 で全19スイートが通過。035 の入った `main` を取り込んだ後の版（e7177b5）の全スイート・MariaDB・CI と同じ PHP の値は、この記録の後に見て、結果は PR に書く。レビュー: c2a6621 は合格（修正必須0）。その後は PR 全体の独立レビューで見る
 
 ## Surprises & Discoveries
 
@@ -119,6 +119,8 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
   Evidence: `RegistrationNoticeTest` の時間の上限（15秒 → 30秒。2通を続けて送るため。U3 の最初に1通ごとの15秒へ戻す）、`EngineerRegistrationTest` の問い合わせの一覧（id で読む2件を足した）、`EngineerLeadForeignKeyTest` の外部キーの一覧（`main` の取り込みで両方を残した）。独立レビューは、どれも緩めていないと判定した。
 - Observation: 幅375pxで撮ったダッシュボードの画像が、幅426pxになった。
   Evidence: U3 の画像を統括役が見て気づいた。ページが横に広がっている疑いがある。いつからかと原因を測り、U4 の「狭い画面で横にはみ出さない」で直して、ブラウザテストで見る。
+- Observation: `f0594e5` の全スイートで `laravel-pest` が落ちた。
+  Evidence: 独立レビューが、落ちうる原因を2つ再現した。(1) ダッシュボードのビューに `class` を直に書いた（`ViewStyleTest`）。部品へ移した（346e3ff）。(2) 記録に応答の文が無いことを「550」で探していて、行の通し番号と偶然重なる。応答の文で探す形に変えた（c2a6621）。
 
 ## Decision Log
 
@@ -169,7 +171,10 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- できたこと: 登録フォームから登録した人に受付完了メールが、導入者が決めた共有アドレスに新規登録の通知が届く。送れなかったことはダッシュボードと見込みの詳細で分かり、受付完了メールは手で送り直せる。メールを設定しない環境は、今までどおり動く
+- 目的との比較: 登録 → 2通 → 通知のリンク → 詳細 → 送り直しを、狭い画面のブラウザテストで通した。`docs/architecture/open-questions.md` 7.25 の「登録を知らせるメールができるまで、実際の受付に使わない」の条件は満たした。受付を始めるには、手順書に並べたほかの条件（認証と権限の点検を含む）も要る。本物の送信サーバーと受信箱では試していない
+- 残したこと: 面談のリマインダー（ExecPlan 038）、通知の送り直し、届かなかったメールの検知。受け入れた弱さは同 2.20
+- 学んだこと: 記録やログに「無いこと」を短い数字で探すと、通し番号と偶然重なって落ちる。探すのは、記号を含む文の全体にする。画面の幅は、幅を測るテストだけでなく画像でも見ると、最初から広がっていた表に気づける
 
 ## Context and Orientation
 
