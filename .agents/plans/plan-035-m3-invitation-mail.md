@@ -1,6 +1,6 @@
 # 招待の登録リンクを、メールでも届けられるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/IssuesInvitations.php`・`app/Http/Controllers/OperatesListedInvitations.php`・`app/Http/Controllers/Owner/`・`app/Mail/`・`app/Models/Invitation.php`・`app/Services/`・`app/View/`・`database/factories/`・`database/migrations/`・`docs/setup/installation.md`・`lang/`・`public/build/`・`resources/views/`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeliverPasswordResetMail.php`・`app/Actions/InvitationEmail.php`・`app/Actions/InvitedUser.php`・`app/Actions/RegisterInvitedAgent.php`・`app/Actions/RegisterInvitedClientContact.php`・`app/Actions/RegisterInvitedEngineer.php`・`app/Actions/SendPasswordResetMail.php`・`app/Enums/MailFailureKind.php`・`app/Enums/UserRole.php`・`app/Exceptions/MailSendFailedException.php`・`app/Exceptions/OutboundMailBlockedException.php`・`app/Models/User.php`・`app/Policies/`・`app/Services/LinkIssuance.php`・`app/Services/MailFailureLogger.php`・`app/Services/MailSecrets.php`・`app/Services/MailSettings.php`・`app/Services/OutboundMailManager.php`・`config/`・`resources/views/auth/`・`resources/views/client/`・`resources/views/engineer/`・`routes/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeliverPasswordReset
 Milestone: M3
 Depends On: 023, 024, 026, 030
 Approved: 2026-12-31 AI（PoCの自走）
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -117,7 +117,7 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 - [x] U1: （2026-12-31 07:57 JST）招待を作ると、本人に登録リンクのメールが届き、送れたかがリンクと同じ画面で分かる（3種類とも）。検証: c5724b4 で全19スイートが通過。レビュー: 独立レビューで合格（修正必須0。差分とテストを読んだ判定で、レビュー役はテストを走らせていない。推奨2件は U2 の最初に直す）
 - [x] U2: （2026-12-31 09:32 JST）再発行すると、新しい登録リンクのメールが届き、送れたかがその場で分かる。検証: 8b12a6c で全19スイート、MariaDB 10.6 の pest、CI と同じ PHP の値での pest（各4288件）が通過。レビュー: 独立レビューで合格（修正必須0。`file` と `database` のキャッシュで同じ宛先へ24プロセスを6回ずつ競わせ、送れたのは毎回5通。推奨1件は U3 の最初に直す）
 - [x] U3: （2026-12-31 11:46 JST）「招待中」の一覧で、一人ひとりにメールを送れたかが分かる。検証: 91c3708 で全19スイート、MariaDB 10.6 の pest、CI と同じ PHP の値での pest（各4347件）が通過。レビュー: 独立レビューで合格（修正必須0・推奨0。期待を変えてよいテストを足した再了承も合格）。送信中の再発行・取り消し・登録を、MySQL 8.0 と MariaDB 10.6 で別々のプロセスから1200組競わせ、例外・デッドロック・古い結果の上書きは0件
-- [ ] U4: 導入者が手順を読んで招待のメールを始められ、招待から登録までを、狭い画面のブラウザで通す
+- [x] U4: （2026-12-31 13:20 JST）導入者が手順を読んで招待のメールを始められ、招待から登録までを、狭い画面のブラウザで通す。検証: 1f8673e で全19スイート、MariaDB 10.6 の pest、CI と同じ PHP の値での pest（各4347件）が通過。レビュー: PR 全体の独立レビューで一緒に見る（判定は PR のコメント）
 
 ## Surprises & Discoveries
 
@@ -164,7 +164,10 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- できたこと: エンジニア・クライアント担当者・エージェントを招待・再発行すると、本人に登録リンクのメールが届く。送れたかと理由が、その場と「招待中」の一覧で分かる。送れなくても招待は残り、画面のリンクを渡せる。導入者は `docs/setup/installation.md` の手順で始められる
+- 目的との比較: 招待 → メールのリンク → 登録 → ログインを、狭い画面のブラウザテスト（明るい表示と暗い表示）で通した。本物の送信サーバーと受信箱では試していない（リリースの前に人が確かめる）
+- 残したこと: 送った結果の履歴（いちばん新しい1回分だけ）、後から戻ってきたメールの検知、エージェントのダッシュボードへの表示。受け入れた弱さは `docs/architecture/open-questions.md` 2.22 と PR の本文
+- 学んだこと: 表に列を足す計画は、その表の行を全列で比べるテスト（`MigrationWithRowsTest`）の期待を必ず変える。計画の「期待を変えてよい」一覧を作るとき、足す表の名前でテストを検索しておく。同時の要求は、別々のプロセスで競わせるとテストで見えない所まで確かめられた
 
 ## Context and Orientation
 
