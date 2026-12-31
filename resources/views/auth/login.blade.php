@@ -14,5 +14,6 @@
             <x-button>ログイン</x-button>
         </x-stack>
     </form>
+    @includeWhen(session()->has(\App\Http\Controllers\Auth\LoginController::LOGGED_OUT), 'auth.push-unsubscribe')
     <p><x-link :href="route('password.request')">パスワードを忘れた</x-link></p>
 </x-layouts::guest>
