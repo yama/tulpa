@@ -27,6 +27,7 @@ use Tests\Support\NarrowSelect;
 use Tests\Support\PageHeading;
 use Tests\Support\ResetLink;
 use Tests\Support\SessionClient;
+use Tests\Support\StoredText;
 use Tests\Support\TraceLog;
 
 use function Pest\Laravel\actingAs;
@@ -318,10 +319,10 @@ test('パスワードが条件に合わなければ、理由を日本語で出�
     $client = new SessionClient;
 
     $client->post($path, [...RESET_INPUT, 'password' => $password, 'password_confirmation' => $confirmation])->assertRedirect($path);
-    // セッションの保存先は Base64 などに変えない（serialize）ので、値をそのまま探せる
+    // セッションは JSON で保存され、NUL などが \uXXXX の形になるので、元の文字に戻して探す
     expect($client->storedSession())->toContain('hanako@example.com')
-        ->and($client->storedSession())->not->toContain($password)
-        ->and($client->storedSession())->not->toContain($confirmation);
+        ->and(StoredText::plain($client->storedSession()))->not->toContain($password)
+        ->and(StoredText::plain($client->storedSession()))->not->toContain($confirmation);
     $html = (string) $client->get($path)->assertOk()->getContent();
 
     expect($html)->toMatch('/<p id="error-password" role="alert"[^>]*>'.preg_quote($message, '/').'/')
