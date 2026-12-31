@@ -30,13 +30,6 @@ final class FakePushBrowser
             };
             // 画面が受け止めなかった失敗。どのテストの一覧にも無いので、起きれば落ちる
             window.addEventListener('unhandledrejection', () => called('unhandled'));
-            // 画面が読み直しを繰り返しても、テストが終わるようにする
-            const loads = Number(sessionStorage.getItem('fakePushLoads')) + 1;
-            sessionStorage.setItem('fakePushLoads', loads);
-            if (loads > 40) {
-                window.stop();
-                throw new Error('画面の読み直しが多すぎる');
-            }
             const never = new Promise(() => {});
             if (OPTIONS.hangs) {
                 // 画面の待つ時間（10秒以上）を縮める
@@ -103,6 +96,9 @@ final class FakePushBrowser
     /** @var array<string, mixed> */
     private static array $options = [];
 
+    /** 返した画面の数。画面が読み直しを繰り返しても、テストが終わるようにする */
+    private int $pages = 0;
+
     /**
      * これから開く画面の API を差し替える。もう一度呼ぶと、次に開く画面から変わる
      *
@@ -128,6 +124,9 @@ final class FakePushBrowser
         $response = $next($request);
         $html = $response->getContent();
         if (is_string($html) && str_contains($html, '<head>')) {
+            if (++$this->pages > 60) {
+                return $response->setContent('<p>画面の読み直しが多すぎる</p>');
+            }
             $script = str_replace('OPTIONS', json_encode(self::$options, JSON_THROW_ON_ERROR | JSON_HEX_TAG), self::SCRIPT);
             $response->setContent(str_replace('<head>', "<head><script>{$script}</script>", $html));
         }

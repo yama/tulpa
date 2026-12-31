@@ -55,7 +55,8 @@ test('ログに残る文が、漏れなく、実物のとおりに書いてあ�
 
     expect($messages)->toHaveCount(5);
     foreach ($messages as $message) {
-        expect(pushGuide())->toContain($message);
+        // 一部だけが合うものは数えない
+        expect(pushGuide())->toMatch('/(?:^|`)'.preg_quote($message, '/').'(?:`| \{)/m');
     }
 });
 

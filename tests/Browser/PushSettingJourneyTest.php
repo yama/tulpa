@@ -54,6 +54,7 @@ function assertPushScreen(PendingAwaitablePage $page, string $text, bool $canRec
     $page->assertSee($text)
         ->assertScript('[...document.querySelectorAll("main button")].some((button) => button.textContent.trim() === "'.PUSH_RECEIVE.'" && button.checkVisibility())', $canReceive)
         ->assertScript('[innerWidth, document.documentElement.scrollWidth <= innerWidth]', [390, true])
+        ->assertScript('[...document.querySelectorAll("main .card p")].every((text) => text.scrollWidth <= text.clientWidth && text.getBoundingClientRect().right <= text.closest(".card").getBoundingClientRect().right)')
         ->assertVisible('main a:text-is("スキルシートを登録する")')
         ->assertDontSee('JavaScript が動かないので');
     PageSmoke::assertClean($page);
