@@ -175,7 +175,7 @@ git add -A public/build
   ./vendor/bin/sail artisan tinker --execute="App\Models\InterviewSupplement::where('source', 'link')->delete();"
   ```
 
-- 面談のリマインダー（ExecPlan 038）より前へ `migrate:rollback` で戻す前に、次のコマンドが `0` を出すことを確かめます。数えるのは、リマインダーの送信の記録（`engineer_lead_mails` の `interview_reminder_agent` と `interview_reminder_lead`）です。担当者宛ての記録だけがあるまま戻すと、途中で止まり、見込みエンジニアごとに選んだリマインダーの送り方が消えます。`migrate` で進め直しても、全員が既定の「担当者へ知らせる」になります
+- 面談のリマインダー（ExecPlan 038）より前へ `migrate:rollback` で戻すと、見込みエンジニアごとに選んだリマインダーの送り方が消えます。`migrate` で進め直しても、全員が既定の「担当者へ知らせる」になります。戻す前に、次のコマンドが `0` を出すことを確かめます。数えるのは、リマインダーの送信の記録（`engineer_lead_mails` の `interview_reminder_agent` と `interview_reminder_lead`）です。記録があるまま戻すと、途中で止まります。担当者宛ての記録だけがあるときは、止まる前に送り方も消えます
 
   ```bash
   ./vendor/bin/sail artisan tinker --execute="echo App\Models\EngineerLeadMail::whereIn('type', ['interview_reminder_agent', 'interview_reminder_lead'])->count();"

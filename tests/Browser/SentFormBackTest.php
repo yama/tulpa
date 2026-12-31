@@ -35,7 +35,8 @@ const SENT_FORM_FILLED = <<<'JS'
 function backToSentForm(PendingAwaitablePage $page, string $path, string $heading): void
 {
     BrowserMemory::forget();
-    $page->script('void setTimeout(() => history.back(), 0)');
+    // 前の画面も同じ URL と見出しのことがあるので、移り終わるまで待つ back() を使う
+    $page->back();
     $page->assertScript('[performance.getEntriesByType("navigation")[0].type, location.pathname, document.querySelector("h1")?.textContent.trim(), document.readyState]', ['back_forward', $path, $heading, 'complete'])
         // ブラウザが欄に値を戻すのを待つ
         ->assertScript('new Promise((resolve) => setTimeout(() => resolve(performance.getEntriesByType("navigation")[0].loadEventEnd > 0), 100))');
