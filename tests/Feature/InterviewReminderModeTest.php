@@ -1,9 +1,11 @@
 <?php
 
+use App\Actions\SaveInterviewReminderMode;
 use App\Actions\SendInterviewReminder;
 use App\Enums\EngineerLeadStatus;
 use App\Enums\InterviewReminderMode;
 use App\Enums\InterviewReminderRefusal;
+use App\Exceptions\InterviewReminderModeNotSavedException;
 use App\Http\Controllers\Agent\EngineerLeadInterviewReminderController;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
@@ -12,6 +14,7 @@ use App\Models\EngineerLeadMail;
 use App\Models\InterviewNote;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -289,6 +292,16 @@ test('[038 U3-5] 詳細を開いた後に送り方が変わっていたら、ど
     '担当者へ' => [InterviewReminderMode::Lead, InterviewReminderMode::Agent, '担当者へ知らせる', '担当者の佐藤へ、', 'sato@example.com'],
 ]);
 
+test('[038 U3-5] 担当者と本人のメールアドレスが同じでも、詳細を開いた後に送り方が変わっていたら送らない', function () {
+    $lead = InterviewReminders::lead(User::factory()->agent()->createOne(['email' => 'hanako@example.com']));
+    actingAs(User::factory()->agent()->createOne());
+    $opened = InterviewReminders::opened($lead) ?? throw new LogicException('ボタンが無い');
+    remindModeSet($lead, InterviewReminderMode::Lead);
+
+    post(InterviewReminders::url($lead), $opened)->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR => SendInterviewReminder::CHANGED]);
+    expect(remindModeSent())->toBe([]);
+});
+
 test('[038 U3-6] 実行が対象を調べた後、その人の番の前に送り方が変わったら、新しい送り方の宛先にだけ、その送り方の文で届く', function (InterviewReminderMode $from, InterviewReminderMode $to, string $recipient, string $text) {
     InterviewReminders::lead(User::factory()->agent()->createOne(['email' => 'first@example.com']), ['interview_scheduled_at' => '2027-01-14 09:30:00']);
     $second = InterviewReminders::lead(InterviewReminders::sato(), ['reminder_mode' => $from]);
@@ -370,6 +383,18 @@ test('[038 U3-9] 画面を開いた後に、別の人が送り方を変えてい
     '変わっていた' => ['agent', '画面を開いた後に、リマインダーの送り方が変わっています。今の送り方は「本人へ送る」です。今回の操作は反映していません。'],
     '開いたときの値が無い' => [null, '画面を開いた時点の送り方が送られなかったので、変わっていないかを確かめられません。今の送り方は「本人へ送る」です。今回の操作は反映していません。'],
 ]);
+
+test('[038 U3-9] 操作は、渡された見込みでなく、最初にロックして読み直した今の行と比べる', function () {
+    $stale = InterviewReminders::lead();
+    remindModeSet($stale, InterviewReminderMode::Lead);
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = $query->sql;
+    });
+
+    expect(fn () => (new SaveInterviewReminderMode)->handle($stale, 'agent', InterviewReminderMode::Agent))->toThrow(InterviewReminderModeNotSavedException::class)
+        ->and($queries[0])->toContain('`engineer_leads`')->toEndWith('for update');
+});
 
 test('[038 U3-9] 正式登録済みの人の送り方は変えられず、画面も開けず、詳細にリンクが無い', function () {
     $lead = InterviewReminders::lead();

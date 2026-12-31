@@ -51,3 +51,24 @@ test('狭い画面で、見込みの詳細から面談のリマインダーを�
     '担当者へ' => [fn () => InterviewReminders::sato(), '担当者の佐藤へ、2027-01-14 10:00 の面談の予定があることを、メールで知らせます。'],
     '共有アドレスへ' => [fn () => null, '担当者が未定なので、共有アドレスへ、2027-01-14 10:00 の面談の予定があることを、メールで知らせます。'],
 ]);
+
+test('狭い画面で、送り方を変える画面の宛先と文の見本を読んで、「本人へ送る」に変えられ、長い会社名でも横にはみ出さない', function (string $company, string $contact) {
+    travelTo(CarbonImmutable::parse('2027-01-13 10:00:00', 'Asia/Tokyo'));
+    RegistrationForm::config(['company_name' => $company, 'contact' => $contact]);
+    MailConfig::use('array', environment: 'testing', url: 'https://tulpa.example.com');
+    $lead = InterviewReminders::lead(InterviewReminders::sato());
+    actingAs(User::factory()->agent()->createOne(['name' => '鈴木']));
+
+    $page = visit(route('agent.engineers.leads.show', $lead, absolute: false));
+    $page->resize(375, 800)->click('リマインダーの送り方を変える');
+    $page->assertSee('hanako@example.com（本人）')->assertSee('sato@example.com（担当者の佐藤）')->assertSee($company)->assertSee($contact)
+        ->assertScript('document.documentElement.scrollWidth <= innerWidth');
+    PageSmoke::assertClean($page);
+    Readability::assertClean($page);
+
+    $page->select('reminder_mode', 'lead')->press('保存する');
+    $page->assertSee('リマインダーの送り方を「本人へ送る」にしました。')->assertSee('本人（hanako@example.com）へ、')
+        ->assertScript('document.documentElement.scrollWidth <= innerWidth');
+    PageSmoke::assertClean($page);
+    Readability::assertClean($page);
+})->with(['例の値' => ['見本エージェント', 'contact@example.com'], '空白の無い長い値' => [str_repeat('a', 120), str_repeat('b', 120)]]);
