@@ -23,6 +23,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -675,6 +676,17 @@ test('[038 U1-15] 送れるのは、エージェントとオーナーだけ。�
         remindPress($target)->assertSessionHasNoErrors();
         Mail::assertSentCount($index + 1);
     }
+});
+
+test('[038 U1-15] ルートのロールの制限だけに頼らず、見込みの update の判定を通す。断られたら送らない', function () {
+    $lead = InterviewReminders::lead(InterviewReminders::sato());
+    remindSuzuki();
+    $opened = InterviewReminders::opened($lead) ?? [];
+    Gate::before(fn (User $user, string $ability): ?bool => $ability === 'update' ? false : null);
+
+    post(InterviewReminders::url($lead), $opened)->assertForbidden();
+    Mail::assertNothingSent();
+    expect(EngineerLeadMail::query()->count())->toBe(0);
 });
 
 test('送った人が無効になると、氏名にそのことが添えられる。<b> を含む氏名は、文字として出る', function () {
