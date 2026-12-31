@@ -456,6 +456,25 @@ test('証明書を確かめられない配信先へは、中身を送らない',
     }
 });
 
+test('偽の配信先は、1バイトも送られなかった接続を数えず、途中まで送られた要求は残す', function (int $method) {
+    $server = FakePushServer::start();
+    try {
+        // 順に受けるので、最後の要求が残っていれば、前の接続は処理が済んでいる
+        foreach (['', 'P', "POST /a HTTP/1.1\r\nHost: x\r\n", '', "POST /b HTTP/1.1\r\nHost: x\r\nContent-Length: 9\r\n\r\nabc"] as $bytes) {
+            $server->sendRaw($bytes, $method);
+        }
+        for ($tries = 0; count($server->requests()) < 3 && $tries < 500; $tries++) {
+            usleep(10_000);
+        }
+
+        expect(array_map(fn (array $request): array => [$request['head'], $request['body']], $server->requests()))->toBe([
+            ['P', ''], ["POST /a HTTP/1.1\r\nHost: x\r\n", ''], ["POST /b HTTP/1.1\r\nHost: x\r\nContent-Length: 9\r\n\r\n", 'abc'],
+        ]);
+    } finally {
+        $server->stop();
+    }
+})->with(['TLS 1.2' => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT, 'TLS 1.3' => STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT]);
+
 test('送っている間に、次の端末の登録が消えた・持ち主が替わった・持ち主がエンジニアでなくなったら、そこへは送らない', function (Closure $change) {
     $report = noticeReport();
     [$phone, $pc] = [noticeDevice($report, 'phone'), noticeDevice($report, 'pc')];

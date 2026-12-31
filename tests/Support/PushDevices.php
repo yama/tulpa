@@ -6,6 +6,7 @@ use App\Services\Base64Url;
 use App\Services\PushDevice;
 use App\Services\WebPushPrivateKey;
 use Illuminate\Cookie\CookieValuePrefix;
+use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Arr;
 use Illuminate\Testing\TestResponse;
 use Minishlink\WebPush\VAPID;
@@ -104,7 +105,7 @@ final class PushDevices
      */
     private static function send(string $method, string $path, ?string $token, ?string $body = null): TestResponse
     {
-        $cookies = $token === null ? [] : [PushDevice::COOKIE => encrypt(CookieValuePrefix::create(PushDevice::COOKIE, app('encrypter')->getKey()).$token, false)];
+        $cookies = $token === null ? [] : [PushDevice::COOKIE => encrypt(CookieValuePrefix::create(PushDevice::COOKIE, app(Encrypter::class)->getKey()).$token, false)];
         $headers = $body === null ? [] : ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'];
 
         return call($method, $path, [], $cookies, [], $headers, $body);

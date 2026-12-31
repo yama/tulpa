@@ -86,6 +86,22 @@ final class FakePushServer
     }
 
     /**
+     * 配信先へ、書いたとおりのバイトだけを送って切る（HTTP クライアントを通さない）
+     *
+     * @param  int  $method  TLS の版（STREAM_CRYPTO_METHOD_…）
+     */
+    public function sendRaw(string $bytes, int $method): void
+    {
+        $context = stream_context_create(['ssl' => ['cafile' => "{$this->directory}/server.pem", 'peer_name' => self::HOSTS[0]]]);
+        $connection = stream_socket_client("tcp://127.0.0.1:{$this->port}", timeout: 5, context: $context);
+        if ($connection === false || stream_socket_enable_crypto($connection, true, $method) !== true) {
+            throw new RuntimeException('偽の配信先へつながらない');
+        }
+        fwrite($connection, $bytes);
+        fclose($connection);
+    }
+
+    /**
      * これから返す応答。0 なら、つながった後に黙ったまま
      */
     public function reply(int $status, string $body = '', ?string $location = null): void

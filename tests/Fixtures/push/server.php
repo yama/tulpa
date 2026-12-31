@@ -21,6 +21,12 @@ while (is_dir($directory)) {
     while (! str_ends_with($head, "\r\n\r\n") && ($line = fgets($connection)) !== false) {
         $head .= $line;
     }
+    if ($head === '') {
+        // 1バイトも送らずに切った相手は、要求と数えない。curl は、版によって、握手を終えてから証明書を断って切る（8.18 で確かめた。8.5 と 8.14 は握手の途中で切る）
+        fclose($connection);
+
+        continue;
+    }
     $length = preg_match('/^content-length: (\d+)/mi', $head, $matches) === 1 ? (int) $matches[1] : 0;
     $body = $length > 0 ? (string) stream_get_contents($connection, $length) : '';
     file_put_contents("{$directory}/requests", json_encode([$head, base64_encode($body)], JSON_THROW_ON_ERROR)."\n", FILE_APPEND);
