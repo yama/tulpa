@@ -9,7 +9,7 @@
 | 文書 | 対象読者 | 役割 |
 |------|------|------|
 | [development.md](./development.md) | 開発者 | ローカルでコードを確認・実装するための暫定セットアップ |
-| [installation.md](./installation.md) | 導入者 | 将来の本番導入手順の受け皿 |
+| [installation.md](./installation.md) | 導入者 | サーバーに入れて使うための手引き。最短の手順は「まず動かす」 |
 
 ---
 
@@ -18,4 +18,4 @@
 - ローカル開発や検証を始めるときは [development.md](./development.md) を見る
 - 実運用前提の導入方法を知りたいときは [installation.md](./installation.md) を見る
 
-現時点では Tulpa は開発中であり、導入者向けの正式ガイドは未整備です。
+Tulpa は開発中で、正式版はまだありません。
