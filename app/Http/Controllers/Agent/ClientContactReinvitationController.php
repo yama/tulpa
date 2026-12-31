@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Agent;
 
 use App\Actions\ReinviteClientContact;
+use App\Actions\SendInvitationMail;
 use App\Enums\InvitationType;
 use App\Exceptions\ClientContactNotInvitableException;
 use App\Http\Controllers\Controller;
@@ -11,6 +12,7 @@ use App\Http\Requests\InviteClientContactRequest;
 use App\Models\ClientContact;
 use App\Models\Invitation;
 use App\Services\LinkIssuance;
+use App\Services\MailSettings;
 use App\View\OldInputScreen;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,7 +30,7 @@ final class ClientContactReinvitationController extends Controller
 {
     use IssuesInvitations;
 
-    public function create(Request $request, ClientContact $clientContact, LinkIssuance $links): Response|RedirectResponse
+    public function create(Request $request, ClientContact $clientContact, LinkIssuance $links, MailSettings $mail): Response|RedirectResponse
     {
         Gate::authorize('update', $clientContact);
         Gate::authorize('create', [Invitation::class, InvitationType::ClientContact]);
@@ -42,10 +44,10 @@ final class ClientContactReinvitationController extends Controller
 
         OldInputScreen::keepOnlyFor($request, route('agent.clients.contacts.reinvitations.create', $clientContact));
 
-        return self::invitationForm($request, $links, 'agent.clients.contacts.reinvite', ['contact' => $clientContact]);
+        return self::invitationForm($request, $links, $mail, 'agent.clients.contacts.reinvite', ['contact' => $clientContact]);
     }
 
-    public function store(InviteClientContactRequest $request, ClientContact $clientContact, ReinviteClientContact $reinvite): Response|RedirectResponse
+    public function store(InviteClientContactRequest $request, ClientContact $clientContact, ReinviteClientContact $reinvite, SendInvitationMail $mail): Response|RedirectResponse
     {
         try {
             // 送り直しかより先に見る。招待中・登録済みなら、そのことを伝えるほうが次にすることが分かる
@@ -53,6 +55,7 @@ final class ClientContactReinvitationController extends Controller
 
             return self::issueInvitation(
                 $request,
+                $mail,
                 route('agent.clients.contacts.reinvitations.create', $clientContact),
                 fn () => self::backToClient($clientContact, ClientContactInvitationController::RESENT),
                 fn (string $name, string $email) => $reinvite->handle($clientContact, $name, $email),

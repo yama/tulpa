@@ -16,11 +16,12 @@ use Illuminate\Database\UniqueConstraintViolationException;
  *
  * - 登録リンクを出せない設定（LinkIssuance）なら、作らない
  * - 登録済みと招待中のメールアドレス（どの種類の招待も）には作らない（InvitationEmail）
+ * - メールの記録（InvitationMailRecord）を、招待と一緒に保存する
  * - 確かめた後に同じメールアドレスの招待が割り込んだら、招待の表の一意制約が止め、招待中という理由の拒否にする
  */
 final class IssueInvitation
 {
-    public function __construct(private readonly LinkIssuance $links) {}
+    public function __construct(private readonly LinkIssuance $links, private readonly InvitationMailRecord $mail) {}
 
     /**
      * @param  Closure(Invitation): mixed  $save  招待を保存する（相手の列を入れ、相手の行も一緒に変えるなら、ここでトランザクションにする）
@@ -42,6 +43,7 @@ final class IssueInvitation
 
         $token = InvitationRules::newToken();
         $invitation = InvitationRules::newInvitation($type, $name, $email, $token);
+        $this->mail->start($invitation);
 
         try {
             $save($invitation);

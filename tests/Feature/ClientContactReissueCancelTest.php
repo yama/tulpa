@@ -335,10 +335,12 @@ test('未招待の P の招待は、会社・担当者の順に主キーでロ�
         ->and($queries[0][1] ?? null)->toBe([$contact->client_id])
         ->and($sql[1] ?? '')->toContain('from `client_contacts`')->toContain('where `client_contacts`.`id` = ?')->toContain('for update')
         ->and($queries[1][1] ?? null)->toBe([$contact->id])
-        ->and($writes)->toHaveCount(2)
+        // 最後の1つは、確定の後に、送った結果を付ける更新（ExecPlan 035 U3）
+        ->and($writes)->toHaveCount(3)
         ->and($writes[0] ?? '')->toStartWith('update `client_contacts`')
         ->and($writes[1] ?? '')->toStartWith('insert into `invitations`')
-        ->and($sql[count($sql) - 1] ?? '')->toContain('from `users`')->toContain('lock in share mode');
+        ->and($sql[count($sql) - 1] ?? '')->toStartWith('update `invitations` set `mail_result` = ?')->toContain('where `invitations`.`id` = ? and `token_hash` = ?')
+        ->and($sql[count($sql) - 2] ?? '')->toContain('from `users`')->toContain('lock in share mode');
 });
 
 test('登録済み・招待中・同じ会社のほかの担当者のメールアドレスでは、理由を出して招待の画面へ戻し、担当者の行も招待も変わらない', function (string $existing, string $message) {
@@ -576,11 +578,14 @@ test('再発行と取り消しは、担当者の行、招待の順に主キー�
         : delete(heldCancelPath($contact, $invitation))->assertRedirect(heldPage($contact));
 
     $sql = array_column($queries, 0);
+    $writes = array_values(preg_grep('/^(update|delete from) `invitations`/', $sql) ?: []);
     expect($sql[0] ?? '')->toContain('from `client_contacts`')->toContain('where `client_contacts`.`id` = ?')->toContain('for update')
         ->and($queries[0][1] ?? null)->toBe([$contact->id])
         ->and($sql[1] ?? '')->toContain('from `invitations`')->toContain('where `invitations`.`id` = ?')->toContain('for update')
         ->and($queries[1][1] ?? null)->toBe([$invitation->id])
-        ->and(preg_grep('/^(update|delete from) `invitations`/', $sql))->toHaveCount(1);
+        // 再発行の最後の1つは、確定の後に、送った結果を付ける更新（ExecPlan 035 U3）
+        ->and($writes)->toHaveCount($reissues ? 2 : 1);
+    $reissues && expect($writes[1] ?? '')->toStartWith('update `invitations` set `mail_result` = ?')->toContain('where `invitations`.`id` = ? and `token_hash` = ?');
 })->with(['再発行' => true, '取り消し' => false]);
 
 test('再発行・取り消しのロックの前に、登録・再発行・取り消しが済むと、招待を書かずに今の状態を伝える', function (string $operation, string $interruption, string $message) {

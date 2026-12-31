@@ -7,6 +7,7 @@
             <x-description-list.item term="状態">{{ \App\View\ClientContactDisplay::stateLabel($contact) }}</x-description-list.item>
             @if ($contact->invitation !== null)
                 @include('agent.invitations.expiry', ['invitation' => $contact->invitation])
+                @include('agent.invitations.mail-result', ['invitation' => $contact->invitation])
             @endif
         </x-description-list>
         @if ($contact->invitation !== null)

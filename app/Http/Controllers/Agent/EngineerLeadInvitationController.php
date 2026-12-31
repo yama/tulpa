@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Agent;
 
 use App\Actions\InviteEngineer;
+use App\Actions\SendInvitationMail;
 use App\Enums\InvitationType;
 use App\Exceptions\EngineerLeadNotInvitableException;
 use App\Http\Controllers\Controller;
@@ -11,6 +12,7 @@ use App\Http\Requests\InviteEngineerRequest;
 use App\Models\EngineerLead;
 use App\Models\Invitation;
 use App\Services\LinkIssuance;
+use App\Services\MailSettings;
 use App\View\OldInputScreen;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,7 +33,7 @@ final class EngineerLeadInvitationController extends Controller
     /** 見込みの詳細に出す誤りの名前（欄に結び付かない） */
     public const ERROR = 'lead_invitation';
 
-    public function create(Request $request, EngineerLead $engineerLead, LinkIssuance $links): Response|RedirectResponse
+    public function create(Request $request, EngineerLead $engineerLead, LinkIssuance $links, MailSettings $mail): Response|RedirectResponse
     {
         Gate::authorize('view', $engineerLead);
         Gate::authorize('create', [Invitation::class, InvitationType::Engineer]);
@@ -44,10 +46,10 @@ final class EngineerLeadInvitationController extends Controller
             return redirect()->route('agent.engineers.leads.show', $engineerLead);
         }
 
-        return self::invitationForm($request, $links, 'agent.engineers.leads.invite', ['lead' => $engineerLead]);
+        return self::invitationForm($request, $links, $mail, 'agent.engineers.leads.invite', ['lead' => $engineerLead]);
     }
 
-    public function store(InviteEngineerRequest $request, EngineerLead $engineerLead, InviteEngineer $invite): Response|RedirectResponse
+    public function store(InviteEngineerRequest $request, EngineerLead $engineerLead, InviteEngineer $invite, SendInvitationMail $mail): Response|RedirectResponse
     {
         Gate::authorize('view', $engineerLead);
 
@@ -57,6 +59,7 @@ final class EngineerLeadInvitationController extends Controller
 
             return self::issueInvitation(
                 $request,
+                $mail,
                 route('agent.engineers.leads.invitations.create', $engineerLead),
                 fn () => self::backToLead($engineerLead, EngineerInvitationController::RESENT),
                 fn (string $name, string $email) => $invite->handle($name, $email, $engineerLead),

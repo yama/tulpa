@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\CancelInvitation;
 use App\Actions\ReissueInvitation;
+use App\Actions\SendInvitationMail;
 use App\Exceptions\InvitationGoneException;
 use App\Exceptions\InvitationRefusedException;
 use App\Exceptions\LinkNotIssuableException;
@@ -18,7 +19,7 @@ use Illuminate\Support\Facades\Gate;
 /**
  * 招待中の人の再発行と取り消しの、権限の判定と応答（ExecPlan 023 U2、024 U2、030 U2。access-control-and-roles.md「6.7」「6.8」「6.12」）。どの種類の招待も同じ。
  *
- * - 新しいリンクは、発行と同じ画面に、応答としてそのまま出す
+ * - 新しいリンクは、発行と同じ画面に、応答としてそのまま出す。再発行が確定した後に、本人へメールでも送り、結果を同じ画面に出す（SendInvitationMail。同「6.17」）
  * - 探し方（$find）は種類ごとに違う。ほかの種類の招待を 404 にするのは、探す側（InvitationRules）
  */
 trait OperatesListedInvitations
@@ -30,7 +31,7 @@ trait OperatesListedInvitations
      *
      * @param-immediately-invoked-callable $find
      */
-    private static function reissueInvitation(ReissueInvitationRequest $request, ReissueInvitation $reissue, string $list, Closure $find, Closure $refused): Response|RedirectResponse
+    private static function reissueInvitation(ReissueInvitationRequest $request, ReissueInvitation $reissue, SendInvitationMail $mail, string $list, Closure $find, Closure $refused): Response|RedirectResponse
     {
         try {
             $found = $find();
@@ -43,7 +44,7 @@ trait OperatesListedInvitations
             return $refused($exception->getMessage());
         }
 
-        return response()->view('agent.invitations.issued', ['issued' => $issued], headers: ['Cache-Control' => 'no-store']);
+        return response()->view('agent.invitations.issued', ['issued' => $issued, 'mail' => $mail->handle($issued)], headers: ['Cache-Control' => 'no-store']);
     }
 
     /**

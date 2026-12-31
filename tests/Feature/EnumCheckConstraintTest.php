@@ -4,6 +4,8 @@ use App\Enums\ContractPartyType;
 use App\Enums\EngineerLeadMailReason;
 use App\Enums\EngineerLeadMailResult;
 use App\Enums\EngineerLeadMailType;
+use App\Enums\InvitationMailReason;
+use App\Enums\InvitationMailResult;
 use App\Enums\PasswordResetEventType;
 use App\Enums\ProjectStatus;
 use App\Enums\UserRole;
@@ -12,6 +14,7 @@ use App\Enums\WorkReportFileType;
 use App\Enums\WorkReportStatus;
 use App\Models\Contract;
 use App\Models\EngineerLeadMail;
+use App\Models\Invitation;
 use App\Models\PasswordResetEvent;
 use App\Models\Project;
 use App\Models\User;
@@ -39,6 +42,7 @@ $createRow = fn (string $table): int => match ($table) {
     'work_report_files' => WorkReportFile::factory()->createOne()->id,
     'password_reset_events' => PasswordResetEvent::factory()->createOne()->id,
     'engineer_lead_mails' => EngineerLeadMail::factory()->createOne()->id,
+    'invitations' => Invitation::factory()->createOne()->id,
     default => throw new InvalidArgumentException("行の作り方を知らない表: {$table}"),
 };
 
@@ -83,6 +87,8 @@ dataset('enum check columns', [
     'engineer_lead_mails.type' => ['engineer_lead_mails', 'type', EngineerLeadMailType::class],
     'engineer_lead_mails.result' => ['engineer_lead_mails', 'result', EngineerLeadMailResult::class],
     'engineer_lead_mails.reason' => ['engineer_lead_mails', 'reason', EngineerLeadMailReason::class],
+    'invitations.mail_result' => ['invitations', 'mail_result', InvitationMailResult::class],
+    'invitations.mail_reason' => ['invitations', 'mail_reason', InvitationMailReason::class],
 ]);
 
 test('Enum の外の値の更新と挿入を拒否する', function (string $table, string $column, string $enum) use ($createRow, $insertCopy, $expectCheckViolation, $enumValues) {

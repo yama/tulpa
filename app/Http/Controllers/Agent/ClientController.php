@@ -7,6 +7,7 @@ use App\Http\Requests\ClientRequest;
 use App\Models\Client;
 use App\Models\Invitation;
 use App\Services\LinkIssuance;
+use App\Services\MailSettings;
 use App\View\Notice;
 use App\View\OldInputScreen;
 use Illuminate\Http\RedirectResponse;
@@ -46,7 +47,7 @@ final class ClientController extends Controller
         return redirect()->route('agent.clients.show', $client)->with(Notice::SESSION_KEY, 'クライアントを登録しました。');
     }
 
-    public function show(Client $client, LinkIssuance $links): View
+    public function show(Client $client, LinkIssuance $links, MailSettings $mail): View
     {
         Gate::authorize('view', $client);
         Gate::authorize('viewAny', Invitation::class);
@@ -55,7 +56,7 @@ final class ClientController extends Controller
         // 出す列だけを取り出す
         $client->load([
             'contacts' => fn ($query) => $query->select(['id', 'client_id', 'user_id', 'name', 'email', 'is_active'])->orderBy('id'),
-            'contacts.invitation' => fn ($query) => $query->select(['id', 'uuid', 'client_contact_id', 'name', 'expires_at', 'version']),
+            'contacts.invitation' => fn ($query) => $query->select([...Invitation::LISTED_COLUMNS, 'client_contact_id']),
             'projects' => fn ($query) => $query->select(['id', 'client_id', 'title', 'status'])->orderBy('id'),
             'contracts' => fn ($query) => $query
                 ->select(['contracts.id', 'contracts.project_id', 'contracts.engineer_id', 'contracts.contract_party_type', 'contracts.start_date', 'contracts.end_date'])
@@ -70,6 +71,8 @@ final class ClientController extends Controller
             'client' => $client,
             // 登録リンクを出せない理由。取り消しは、これによらずできる
             'linkRefusal' => $links->refusal(),
+            // 再発行してもメールが送られない理由
+            'mailRefusals' => $mail->refusals(),
         ]);
     }
 
