@@ -32,7 +32,7 @@ function isTerminalSilent($process): bool
 }
 
 /**
- * 端末から実行し、質問が出るたびに答えを打って Enter を押す
+ * 端末から実行し、質問が出るたびに答えを打って Enter を押す。色を付けると、質問の文の途中に制御文字が入って見つけられないので、付けさせない
  *
  * @param  array<string, string>  $answers  質問の文 => 打つ文字
  * @return array{int, string} 終了コードと、端末に出たもの
@@ -45,7 +45,7 @@ function createOwnerInTerminal(array $answers): array
         $value = config("database.connections.{$connection}.{$key}");
         $environment['DB_'.strtoupper($key)] = is_scalar($value) ? (string) $value : '';
     }
-    $process = proc_open([PHP_BINARY, base_path('artisan'), 'tulpa:create-owner'], [['pty'], ['pty'], ['pty']], $pipes, base_path(), [...getenv(), ...$environment]);
+    $process = proc_open([PHP_BINARY, base_path('artisan'), 'tulpa:create-owner', '--no-ansi'], [['pty'], ['pty'], ['pty']], $pipes, base_path(), [...getenv(), ...$environment]);
     if ($process === false) {
         throw new RuntimeException('仮想端末でコマンドを始められない');
     }
