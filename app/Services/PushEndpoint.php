@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use GuzzleHttp\Psr7\Uri;
 use SensitiveParameter;
 
 /**
@@ -27,7 +28,9 @@ final class PushEndpoint
     {
         return strlen($url) <= self::MAX_LENGTH
             && preg_match('/\Ahttps:\/\/'.self::HOST.'\/'.self::REST.'\z/', $url) === 1
-            && preg_match('/'.self::DOT_SEGMENT.'/', $url) !== 1;
+            && preg_match('/'.self::DOT_SEGMENT.'/', $url) !== 1
+            // HTTP クライアントが書き換える書き方（空のクエリなど）。上の検査の後なので、読み方のずれは残らない
+            && (string) new Uri($url) === $url;
     }
 
     /**

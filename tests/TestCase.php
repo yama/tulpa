@@ -4,6 +4,7 @@ namespace Tests;
 
 use App\Services\WebPushPrivateKey;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Http;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -13,5 +14,8 @@ abstract class TestCase extends BaseTestCase
 
         // 差戻しの通知の鍵は「無し」から始める。手元の .env に鍵があっても、結果が変わらないように（ExecPlan 037）
         config(['web_push' => ['public_key' => null, 'private_key' => new WebPushPrivateKey(null)]]);
+
+        // 偽の応答を決めていない HTTP は、外へ送らずに例外にする（同 U4）
+        Http::preventStrayRequests();
     }
 }

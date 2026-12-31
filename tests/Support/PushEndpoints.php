@@ -63,6 +63,7 @@ final class PushEndpoints
             '% で書いた上のディレクトリ' => ['https://fcm.googleapis.com/secret/%2e%2E', $google],
             'パスが無い' => ['https://fcm.googleapis.com', $google],
             'パスの無いクエリ' => ['https://fcm.googleapis.com?secret', $google],
+            '空のクエリ' => ['https://fcm.googleapis.com/secret?', $google],
             '2049文字' => [str_pad('https://fcm.googleapis.com/secret', 2049, 'x'), $google],
             '空' => ['', self::UNREADABLE],
         ];

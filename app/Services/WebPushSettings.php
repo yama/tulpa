@@ -42,6 +42,21 @@ final class WebPushSettings
     }
 
     /**
+     * 送るときに、配信先へ名乗る値（連絡先と鍵）。使えない設定なら null。秘密の鍵を含む
+     *
+     * @return array{subject: string, publicKey: string, privateKey: string}|null
+     */
+    public function vapid(): ?array
+    {
+        $public = $this->publicKey();
+        $private = $this->privateKey();
+
+        return is_string($public) && is_string($private) && $this->isUsable()
+            ? ['subject' => config()->string('app.url'), 'publicKey' => $public, 'privateKey' => $private]
+            : null;
+    }
+
+    /**
      * 使えない理由と直し方のすべて。使えるなら空。鍵の値は含まない
      *
      * @return list<string>
