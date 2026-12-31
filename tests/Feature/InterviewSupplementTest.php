@@ -116,7 +116,7 @@ test('[U3-1] 正常系の通し: 花子が書くと、本人のプロフィー�
     expect(array_slice(supplementSection('/engineer/profile', '面談の補足') ?? [], 2))->toBe(['2027-02-01 10:00', SUPPLEMENT_TEXT]);
     $stored = storedSupplements();
     expect($stored)->toHaveCount(1)
-        ->and(array_diff_key($stored[0], ['id' => true]))->toBe(['engineer_lead_id' => $engineer->engineer_lead_id, 'source' => 'engineer', 'content' => SUPPLEMENT_TEXT, 'logged_at' => '2027-02-01 10:00:00', 'erased_at' => null]);
+        ->and(array_diff_key($stored[0], ['id' => true]))->toBe(['engineer_lead_id' => $engineer->engineer_lead_id, 'source' => 'engineer', 'content' => SUPPLEMENT_TEXT, 'logged_at' => '2027-02-01 10:00:00', 'erased_at' => null, 'erased_by_user_id' => null]);
 
     foreach ([UserRole::Agent, UserRole::Owner] as $role) {
         supplementLogin($role);
@@ -279,7 +279,7 @@ test('[U3-6] オーナー・エージェント・クライアント担当者は�
     expect(storedSupplements())->toBe($stored);
 });
 
-test('[U3-6][U4-2] 補足のルートは、本人が書く画面と送信、本文を消す確認と操作、リンクを受け取った人の3つと、担当者がリンクを出す・出し直す・取り消す5つだけで、直すルートと、担当者が書く・消すルートは無い', function () {
+test('[U3-6][U4-2] 補足のルートは、本人が書く画面と送信、本文を消す確認と操作、リンクを受け取った人の3つと、担当者がリンクを出す・出し直す・取り消す5つと、リンクから届いた文の本文を消す確認と操作だけで、直すルートと、担当者が書くルートは無い', function () {
     $routes = [];
     foreach (Route::getRoutes()->getRoutes() as $route) {
         if (str_contains($route->uri().$route->getActionName(), 'supplement') || str_contains($route->getActionName(), 'Supplement')) {
@@ -287,7 +287,7 @@ test('[U3-6][U4-2] 補足のルートは、本人が書く画面と送信、本�
         }
     }
 
-    expect($routes)->toBe(['GET|HEAD interview-supplements/received', 'GET|HEAD interview-supplements/{token}', 'POST interview-supplements/{token}', 'GET|HEAD agent/engineer-leads/{engineerLead}/supplement-link/create', 'POST agent/engineer-leads/{engineerLead}/supplement-link/create', 'GET|HEAD agent/engineer-leads/{engineerLead}/supplement-link/reissue', 'POST agent/engineer-leads/{engineerLead}/supplement-link/reissue', 'DELETE agent/engineer-leads/{engineerLead}/supplement-link', 'GET|HEAD engineer/profile/interview-supplements/create', 'POST engineer/profile/interview-supplements', 'GET|HEAD engineer/profile/interview-supplements/{interviewSupplement}/erasure', 'DELETE engineer/profile/interview-supplements/{interviewSupplement}/erasure']);
+    expect($routes)->toBe(['GET|HEAD interview-supplements/received', 'GET|HEAD interview-supplements/{token}', 'POST interview-supplements/{token}', 'GET|HEAD agent/engineer-leads/{engineerLead}/interview-supplements/{interviewSupplement}/erasure', 'DELETE agent/engineer-leads/{engineerLead}/interview-supplements/{interviewSupplement}/erasure', 'GET|HEAD agent/engineer-leads/{engineerLead}/supplement-link/create', 'POST agent/engineer-leads/{engineerLead}/supplement-link/create', 'GET|HEAD agent/engineer-leads/{engineerLead}/supplement-link/reissue', 'POST agent/engineer-leads/{engineerLead}/supplement-link/reissue', 'DELETE agent/engineer-leads/{engineerLead}/supplement-link', 'GET|HEAD engineer/profile/interview-supplements/create', 'POST engineer/profile/interview-supplements', 'GET|HEAD engineer/profile/interview-supplements/{interviewSupplement}/erasure', 'DELETE engineer/profile/interview-supplements/{interviewSupplement}/erasure']);
 });
 
 test('[U3-6] Policy: 自分の登録への読み書きだけを許し、ほかのエンジニアは 404、ほかのロールは 403。一覧はオーナーとエージェントだけ。直す・消す操作は無い', function () {
@@ -337,7 +337,7 @@ test('[U3-7] 見込みの id・日時・消した日時を送っても、見込�
     $stored = storedSupplements();
     expect($stored)->toHaveCount(1)
         ->and($stored[0]['id'])->not->toBe(999)
-        ->and(array_diff_key($stored[0], ['id' => true]))->toBe(['engineer_lead_id' => $engineer->engineer_lead_id, 'source' => 'engineer', 'content' => SUPPLEMENT_TEXT, 'logged_at' => '2027-02-01 10:00:00', 'erased_at' => null]);
+        ->and(array_diff_key($stored[0], ['id' => true]))->toBe(['engineer_lead_id' => $engineer->engineer_lead_id, 'source' => 'engineer', 'content' => SUPPLEMENT_TEXT, 'logged_at' => '2027-02-01 10:00:00', 'erased_at' => null, 'erased_by_user_id' => null]);
 });
 
 test('[U3-8] 本文が空・空白だけ・長すぎる・文字でないなら、理由が出て増えず、入力は残る', function (array $input, string $message) {
@@ -530,7 +530,7 @@ test('[U4-1] 正常系の通し: 花子が2件のうち1件を、本文の出る
 
     $response = delete(supplementErasure($erased))->assertRedirect('/engineer/profile')->assertSessionHas('notice', '面談の補足の本文を消しました。');
     expect((string) $response->baseResponse)->not->toContain(SUPPLEMENT_TEXT);
-    expect(storedSupplements()[0])->toBe(['id' => $erased->id, 'engineer_lead_id' => $engineer->engineer_lead_id, 'source' => 'engineer', 'content' => null, 'logged_at' => '2027-02-01 10:00:00', 'erased_at' => '2027-02-01 15:00:00'])
+    expect(storedSupplements()[0])->toBe(['id' => $erased->id, 'engineer_lead_id' => $engineer->engineer_lead_id, 'source' => 'engineer', 'content' => null, 'logged_at' => '2027-02-01 10:00:00', 'erased_at' => '2027-02-01 15:00:00', 'erased_by_user_id' => null])
         ->and(storedSupplements()[1])->toMatchArray(['content' => '残す補足', 'erased_at' => null])
         ->and(json_encode(session()->all(), JSON_UNESCAPED_UNICODE))->not->toContain(SUPPLEMENT_TEXT);
 

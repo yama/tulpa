@@ -99,7 +99,7 @@ test('[U1-1] 正常系の通し: 正式登録の前の見込みの詳細に、�
     $rows = linkSupplementRows();
     actingAs(User::factory()->createOne(['role' => $role]));
 
-    expect(linkSupplementSection($lead))->toBe([LINK_SUPPLEMENT_ENTRY, LINK_SUPPLEMENT_MARK, '届いた日時', '2027-02-01 09:00', '本文', LINK_SUPPLEMENT_TEXT])
+    expect(linkSupplementSection($lead))->toBe([LINK_SUPPLEMENT_ENTRY, LINK_SUPPLEMENT_MARK, '届いた日時', '2027-02-01 09:00', '本文', LINK_SUPPLEMENT_TEXT, '本文を消す画面へ進む'])
         ->and(linkSupplementSection($lead, '面談メモ'))->toBe(['面談メモを書く', '面談メモはまだありません。']);
 
     put("/agent/engineer-leads/{$lead->id}/state", ['opened_status' => 'on_hold', 'status' => 'follow_up'])->assertSessionHasNoErrors();
@@ -178,10 +178,10 @@ test('[U1-3] メールアドレスが違う人の詳細では、書けない理�
 
 test('[U1-3] 本文を消してあるリンクの文は、「本人が消した」とは出さない', function () {
     $lead = linkSupplementLead();
-    InterviewSupplement::factory()->for($lead)->fromLink()->erased()->createOne();
+    InterviewSupplement::factory()->for($lead)->fromLink()->erased()->createOne(['erased_by_user_id' => User::factory()->agent()->createOne(['name' => '田中'])->id]);
     actingAs(User::factory()->agent()->createOne());
 
-    expect(linkSupplementSection($lead))->toBe([LINK_SUPPLEMENT_ENTRY, LINK_SUPPLEMENT_MARK, '本文は 2027-02-01 10:00 に消した']);
+    expect(linkSupplementSection($lead))->toBe([LINK_SUPPLEMENT_ENTRY, LINK_SUPPLEMENT_MARK, '田中が 2027-02-01 10:00 に消した']);
 });
 
 test('[U1-4] 花子が、リンクから届いた補足の番号で消す確認を開いても、消す操作を送っても、無い番号と1字も違わない 404 で、行は変わらない', function (bool $isErased) {

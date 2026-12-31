@@ -72,6 +72,14 @@ final class EnumCheckGate
             'integers' => ['erased_at'],
             'expression' => '(content IS NULL) = (erased_at IS NOT NULL)',
         ],
+        // 本文を消した人があるのは、リンクから届いた文の本文を消したときだけで、そのときはいつもある（ExecPlan 036 U4）
+        [
+            'table' => 'interview_supplements',
+            'name' => 'interview_supplements_eraser_check',
+            'strings' => ['source'],
+            'integers' => ['erased_by_user_id', 'erased_at'],
+            'expression' => "(erased_by_user_id IS NOT NULL) = (CAST(source AS BINARY) = 'link' AND erased_at IS NOT NULL)",
+        ],
     ];
 
     /** 表と列の名前として受け付ける形（SQL に埋め込むため） */

@@ -23,6 +23,7 @@ use App\Http\Controllers\Agent\EngineerLeadNextActionController;
 use App\Http\Controllers\Agent\EngineerLeadStatusController;
 use App\Http\Controllers\Agent\InterviewNoteController;
 use App\Http\Controllers\Agent\InterviewNoteErasureController;
+use App\Http\Controllers\Agent\InterviewSupplementErasureController as AgentInterviewSupplementErasureController;
 use App\Http\Controllers\Agent\InterviewSupplementLinkController as AgentInterviewSupplementLinkController;
 use App\Http\Controllers\Agent\InterviewSupplementLinkReissueController;
 use App\Http\Controllers\Agent\InvitationReissueController;
@@ -215,6 +216,9 @@ Route::middleware([
         Route::post('/agent/engineer-leads/{engineerLead}/interview-notes', [InterviewNoteController::class, 'store'])->name('agent.engineers.leads.interview-notes.store');
         Route::get('/agent/engineer-leads/{engineerLead}/interview-notes/{interviewNote}/erasure', [InterviewNoteErasureController::class, 'show'])->scopeBindings()->name('agent.engineers.leads.interview-notes.erasure.show');
         Route::delete('/agent/engineer-leads/{engineerLead}/interview-notes/{interviewNote}/erasure', [InterviewNoteErasureController::class, 'destroy'])->scopeBindings()->name('agent.engineers.leads.interview-notes.erasure.destroy');
+        // リンクから届いた面談の補足の本文を、確認の画面を挟んで消す（ExecPlan 036 U4）
+        Route::get('/agent/engineer-leads/{engineerLead}/interview-supplements/{interviewSupplement}/erasure', [AgentInterviewSupplementErasureController::class, 'show'])->scopeBindings()->name('agent.engineers.leads.interview-supplements.erasure.show');
+        Route::delete('/agent/engineer-leads/{engineerLead}/interview-supplements/{interviewSupplement}/erasure', [AgentInterviewSupplementErasureController::class, 'destroy'])->scopeBindings()->name('agent.engineers.leads.interview-supplements.erasure.destroy');
         // 正式登録の前の人に渡す、面談の補足を書くリンクを出す（ExecPlan 036 U2）。入力の画面と送信を同じ URI にする理由は、エンジニアの招待と同じ
         Route::get('/agent/engineer-leads/{engineerLead}/supplement-link/create', [AgentInterviewSupplementLinkController::class, 'create'])->name('agent.engineers.leads.supplement-link.create');
         Route::post('/agent/engineer-leads/{engineerLead}/supplement-link/create', [AgentInterviewSupplementLinkController::class, 'store'])->name('agent.engineers.leads.supplement-link.store');

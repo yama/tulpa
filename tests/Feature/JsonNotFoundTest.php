@@ -177,6 +177,8 @@ function numberedData(): array
             'engineer' => Engineer::factory()->createOne()->id,
             'engineerLead' => $lead->id,
             'interviewNote' => $note->id,
+            // リンクから届いた文の本文は、エージェントとオーナーが消せる
+            'interviewSupplement' => InterviewSupplement::factory()->for($lead)->fromLink()->createOne()->id,
             'agent' => User::factory()->agent()->createOne()->id,
             'user' => User::factory()->agent()->createOne()->id,
             'clientContact' => $invited->id,

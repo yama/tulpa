@@ -177,6 +177,8 @@ final class RouteAccess
             'DELETE /agent/engineer-leads/{engineerLead}/deletion' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/engineer-leads/{engineerLead}/invitations/create' => self::roles(UserRole::Agent, UserRole::Owner),
             'POST /agent/engineer-leads/{engineerLead}/invitations/create' => self::roles(UserRole::Agent, UserRole::Owner),
+            'GET|HEAD /agent/engineer-leads/{engineerLead}/interview-supplements/{interviewSupplement}/erasure' => self::roles(UserRole::Agent, UserRole::Owner),
+            'DELETE /agent/engineer-leads/{engineerLead}/interview-supplements/{interviewSupplement}/erasure' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/engineer-leads/{engineerLead}/supplement-link/create' => self::roles(UserRole::Agent, UserRole::Owner),
             'POST /agent/engineer-leads/{engineerLead}/supplement-link/create' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/engineer-leads/{engineerLead}/supplement-link/reissue' => self::roles(UserRole::Agent, UserRole::Owner),

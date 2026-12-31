@@ -45,7 +45,7 @@ final class EngineerLeadController extends Controller
             'isShownToEngineer' => $registeredUser !== null && OwnEngineerLead::isOwn($registeredUser, $engineerLead),
             'file' => $engineerLead->file()->first(['id', 'engineer_lead_id', 'name', 'size']),
             'interviewNotes' => $engineerLead->interviewNotes()->withNamesNewestFirst()->get(),
-            'supplements' => $engineerLead->interviewSupplements()->newestFirst()->get(),
+            'supplements' => $engineerLead->interviewSupplements()->with('erasedBy:id,name')->newestFirst()->get(),
             'supplementLinkProblems' => $supplementLinks->problems(),
             'supplementLink' => $engineerLead->interviewSupplementLink()->first(['id', 'token_hash', 'expires_at', 'received_count']),
             'invitation' => $engineerLead->invitation()->first(['id', 'engineer_lead_id', 'expires_at']),

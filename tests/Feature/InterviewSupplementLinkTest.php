@@ -34,6 +34,7 @@ use Tests\Support\PageHeading;
 use Tests\Support\PolicyProbe;
 use Tests\Support\RegistrationForm;
 use Tests\Support\SessionClient;
+use Tests\Support\StoredText;
 use Tests\Support\TraceLog;
 
 use function Pest\Laravel\actingAs;
@@ -157,19 +158,6 @@ function linkAnswer(TestResponse $response): array
 }
 
 /**
- * JSON の \uXXXX の形の文字を、元の文字に戻したもの（入れ子の JSON の、バックスラッシュが重なった形も）。
- * セッションは JSON で保存されるので、戻さないと、日本語が残っていても見つからない
- */
-function linkPlain(string $stored): string
-{
-    return (string) preg_replace_callback('/(?:\\\\+u[0-9a-f]{4})+/i', function (array $matches): string {
-        $decoded = json_decode('"'.preg_replace('/\\\\+u/', '\\u', $matches[0]).'"');
-
-        return is_string($decoded) ? $decoded : $matches[0];
-    }, $stored);
-}
-
-/**
  * 受け取った人に出してはいけない値のうち、応答の本文かヘッダーに出ているもの
  *
  * @param  TestResponse<Response>  $response
@@ -178,7 +166,7 @@ function linkPlain(string $stored): string
 function linkLeaks(TestResponse $response): array
 {
     // 文字の実体参照・URL の符号・JSON の \uXXXX の形で出たものも、元の文字に戻して見る
-    $all = linkPlain(rawurldecode(html_entity_decode($response->headers."\n".$response->getContent())));
+    $all = StoredText::plain(rawurldecode(html_entity_decode($response->headers."\n".$response->getContent())));
     $found = array_filter(LINK_SECRETS, fn (string $pattern): bool => preg_match($pattern, $all) === 1);
 
     return array_keys($found);
@@ -316,18 +304,18 @@ test('[U2-5] 送った後の画面は、リンクの値も書いた文も出さ�
     $guest = new SessionClient('10.0.0.1');
     // 入力の誤りで戻る前は、本文がセッションにある（下の「残らない」が、読める形で見ていること）
     $guest->post(LINK_PATH, ['content' => LINK_TEXT.str_repeat('長', 5000)]);
-    expect(linkPlain($guest->storedSession()))->toContain(LINK_TEXT);
+    expect(StoredText::plain($guest->storedSession()))->toContain(LINK_TEXT);
     $location = (string) $guest->post(LINK_PATH, ['content' => LINK_TEXT])->headers->get('Location');
     expect($location)->toBe(url(LINK_RECEIVED))->and($location)->not->toContain(LINK_TOKEN);
 
     // 送った直後（画面を開く前）も、画面を開いた後も、書いた文は、送った人のセッションに残らない
-    expect(linkPlain($guest->storedSession()))->toContain('interview_supplement_received')->and(linkPlain($guest->storedSession()))->not->toContain('チームの設計');
+    expect(StoredText::plain($guest->storedSession()))->toContain('interview_supplement_received')->and(StoredText::plain($guest->storedSession()))->not->toContain('チームの設計');
 
     foreach (range(1, 3) as $ignored) {
         $guest->get(LINK_RECEIVED)->assertOk()->assertDontSee(LINK_TEXT)->assertDontSee(LINK_TOKEN);
     }
     expect(InterviewSupplement::query()->count())->toBe(1)
-        ->and(linkPlain($guest->storedSession()))->not->toContain('チームの設計');
+        ->and(StoredText::plain($guest->storedSession()))->not->toContain('チームの設計');
 
     $other = new SessionClient('10.0.0.2');
     $other->get(LINK_UNKNOWN);
@@ -488,7 +476,7 @@ test('[U2-8] 見込みの id・日時・どこから届いたか・消した日�
 
     $row = get_object_vars(DB::table('interview_supplements')->sole());
     expect($row['id'])->not->toBe(999)
-        ->and(array_diff_key($row, ['id' => true]))->toBe(['engineer_lead_id' => $lead->id, 'source' => 'link', 'content' => LINK_TEXT, 'logged_at' => '2027-02-01 10:00:00', 'erased_at' => null])
+        ->and(array_diff_key($row, ['id' => true]))->toBe(['engineer_lead_id' => $lead->id, 'source' => 'link', 'content' => LINK_TEXT, 'logged_at' => '2027-02-01 10:00:00', 'erased_at' => null, 'erased_by_user_id' => null])
         ->and(DB::table('interview_supplement_links')->sole())->toMatchObject(['received_count' => 1, 'expires_at' => '2027-02-08 10:00:00']);
 });
 
@@ -1185,12 +1173,12 @@ test('[U3-2][U3-3] 出し直しの後、新しいリンクの元の値が、DB�
     $agent = linkAgent();
     [$issued, $log] = TraceLog::capture(fn (): TestResponse => linkReissue($agent, $lead));
     $token = basename(linkUrl($issued));
-    $session = linkPlain($agent->storedSession());
+    $session = StoredText::plain($agent->storedSession());
     $detail = (string) $agent->get("/agent/engineer-leads/{$lead->id}")->assertOk()->getContent();
     $rows = DB::table('interview_supplement_links')->get()->toJson();
 
     expect($session)->toContain('_token')->and($rows)->toContain(hash('sha256', $token))
-        ->and($log.$session.$rows.$detail.linkPlain($agent->storedSession()))->not->toContain($token)
+        ->and($log.$session.$rows.$detail.StoredText::plain($agent->storedSession()))->not->toContain($token)
         ->and($detail)->not->toContain(hash('sha256', $token));
 });
 

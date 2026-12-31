@@ -410,6 +410,7 @@ const OLD_INPUT_SCREENS_WITHOUT_FIELDS = [
     'agent.clients.contracts.show' => '見るだけ',
     'agent.engineers.show' => '見るだけ',
     'agent.engineers.leads.deletion.show' => '確かめて消すボタンだけ',
+    'agent.engineers.leads.interview-supplements.erasure.show' => '確かめて本文を消すボタンだけ',
     'agent.engineers.leads.supplement-link.create' => '確かめて補足を書くリンクを出すボタンだけ',
     'agent.engineers.leads.interview-notes.erasure.show' => '確かめて面談メモの本文を消すボタンだけ',
     'engineer.profile.interview-supplements.erasure.show' => '確かめて補足の本文を消すボタンだけ',
@@ -456,6 +457,7 @@ test('欄のあるどの画面も、別の画面の直前の入力と誤りの�
     InterviewSupplementLink::factory()->withToken($supplementToken = str_repeat('b', 40))->createOne();
     $special = [
         'interview-supplement-links.show' => ['token' => $supplementToken],
+        'agent.engineers.leads.interview-supplements.erasure.show' => ['interviewSupplement' => InterviewSupplement::factory()->for($lead)->fromLink()->createOne()->id],
         'owner.agents.invitations.reissue.show' => ['invitation' => $agentInvitation->uuid],
         'agent.clients.contracts.edit' => ['contract' => Contract::factory()->createOne(['start_date' => '2027-05-01'])->id],
         'engineer.work-records.close.edit' => ['workRecord' => WorkRecord::factory()->for($contract)->inProgress()->createOne(['work_date' => '2027-02-10'])->id],

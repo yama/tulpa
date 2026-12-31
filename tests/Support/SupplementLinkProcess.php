@@ -12,7 +12,7 @@ final class SupplementLinkProcess
     private function __construct(private readonly Process $process) {}
 
     /**
-     * @param  array{token?: string, content?: string, lead?: int, stamp?: string}  $input
+     * @param  array{token?: string, content?: string, lead?: int, stamp?: string, supplement?: int, actor?: int}  $input
      */
     public static function start(string $action, array $input): self
     {
@@ -28,7 +28,7 @@ final class SupplementLinkProcess
                 'cache.default' => 'array',
                 'logging.default' => 'null',
             ],
-            'action' => $action, 'token' => '', 'content' => '', 'lead' => 0, 'stamp' => '', ...$input,
+            'action' => $action, 'token' => '', 'content' => '', 'lead' => 0, 'stamp' => '', 'supplement' => 0, 'actor' => 0, ...$input,
         ], JSON_THROW_ON_ERROR));
         $process->setTimeout(60);
         $process->start();
@@ -49,7 +49,7 @@ final class SupplementLinkProcess
     }
 
     /**
-     * 終わりまで待った結果（送ったときは応答の状態コード、出した・出し直したときは元の値か refused、取り消したときは cancelled か gone）
+     * 終わりまで待った結果（送ったときは応答の状態コード、出した・出し直したときは元の値か refused、取り消したときは cancelled か gone、本文を消したときは erased・already・registered・missing、ほかは registered・deleted）
      */
     public function result(): string
     {
