@@ -603,7 +603,9 @@ test('リンクの元の値は、DB・セッション・キャッシュ・キュ
         ->and($client->storedSession())->toContain('one_time_forms')
         ->and($cache)->toContain('invitation-mail:')
         ->and($rows.$client->storedSession().$cache)->not->toContain($token)
-        ->and(stripos($cache, 'hanako'))->toBeFalse();
+        ->and(stripos($cache, 'hanako'))->toBeFalse()
+        // 鍵を混ぜないハッシュだと、メールアドレスを当てはめて宛先を確かめられる
+        ->and($cache)->not->toContain(hash('sha256', 'hanako@example.com'));
     Queue::assertNothingPushed();
 })->with(['sync', 'database']);
 
