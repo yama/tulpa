@@ -1,6 +1,6 @@
 # 正式登録の前の人が、渡されたリンクから面談の補足を書いて送れるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/`・`app/Services/`・`app/View/`・`database/factories/`・`database/migrations/`・`database/seeders/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/InvitationRules.php`・`app/Actions/InvitedUser.php`・`app/Actions/InviteEngineer.php`・`app/Actions/IssueInvitation.php`・`app/Actions/RegisterInvitedEngineer.php`・`app/Actions/ReissueInvitation.php`・`app/Enums/UserRole.php`・`app/Http/Controllers/Auth/`・`app/Http/Controllers/Client/`・`app/Http/Controllers/Owner/`・`app/Http/Requests/LoginRequest.php`・`app/Models/Invitation.php`・`app/Models/User.php`・`app/Policies/EngineerDataPolicy.php`・`resources/views/auth/`・`resources/views/client/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/InvitationRules.php`
 Milestone: M3
 Depends On: 028, 029, 034
 Approved: 2026-12-31 AI（PoCの自走）
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -125,7 +125,7 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 - [x] U3: （2026-12-31 14:09 JST）担当者が、リンクを出し直し、取り消せる。検証: f49e1fc で全19スイート、MariaDB 10.6 の pest、CI と同じ PHP の値での pest（各4369件）が通過。レビュー: 合格（修正必須0。別々の接続で5つの組を両方の DB で計140回競わせ、例外・デッドロック0。推奨1件〔GET の権限の検査〕は U4 の最初に足す）
 - [x] U4: （2026-12-31 17:13 JST）担当者が、頼まれたときや他人が書いたと分かったときに、リンクから届いた文の本文を消せ、跡が残る。検証: 90db3b0 で全19スイートが通過（1つ前の 8227adc は、開発用のデータのテストの準備が、足した DB の制約に断られて1件落ちた）。レビュー: 1回目（85d7cff）は不合格（本体に誤りは無く、消した本文がどこにも残らないことの検査が空振り）。8227adc で直し、90db3b0 まで合格（修正必須0）。消去・送信・出し直し・正式登録・削除を両方の DB で計96回競わせ、例外・デッドロック0
 - [x] U5: （2026-12-31 20:19 JST）担当者が、エンジニアの一覧とエンジニアの詳細で、補足が届いたことに気づける。検証: 7bf0631 で全19スイートが通過（033・035・037 の入った `main` を取り込んだ後）。レビュー: 1回目（803c1ee）は不合格（本体に誤りは無く、取り込みで 033 の消す順のテストの期待が古いままだった）。直して合格（修正必須0）。送信・送り直し・消去・削除を両方の DB で計64回競わせ、例外・デッドロック0
-- [ ] U6: リンクを出してから、書いて送り、担当者が読んで状態を変えるまでを、狭い画面のブラウザで通す
+- [x] U6: （2026-12-31 23:51 JST）リンクを出してから、書いて送り、担当者が読んで状態を変えるまでを、狭い画面のブラウザで通す。検証: ecb4c2b で全19スイートが通過。レビュー: ecb4c2b が1回で合格（修正必須0・推奨0。「戻る」の守りを外すと落ちることも確認）。この記録を足した最後の版は、手元の全スイートと PR の CI で見て、結果は PR に書く
 
 ## Surprises & Discoveries
 
@@ -192,7 +192,10 @@ AI が決めてよいこと: 操作・コントローラー・部品の分け方
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- できたこと: 担当者が見込みの詳細で「書くだけのリンク」を出して渡すと、正式登録の前の人が、ログインせずに面談の補足を3通まで書いて送れる。担当者は、本人が書いたか確かめていない印の付いた文を時間の順に読み、判断を見直せる。一覧に件数と日時が出る。誤った文は消せる
+- 目的との比較: リンクを出す → 本人が送る → 書き足す → 担当者が読む → 状態を変える、を狭い画面のブラウザテストで通した。要件 4.4.4 のいちばんの目的（面談の後、判断の前に補足を受ける）を満たす
+- 残したこと: 実際の担当者が画面を見て、印に気づけるか・本人の文と見分けられるかを確かめること。Safari と Firefox での「戻る」の動き。正式登録の後に文を消す手段（リリースの前に人が決める。7.25）。受け入れた弱さは `docs/architecture/open-questions.md` 2.23
+- 学んだこと: 並行する計画を取り込んだ後は、衝突しなかったテストの期待も古くなる。変えた表と操作の名前で `tests/` 全体を探す。Pest の `not->toContain` は、2つ目の引数を説明ではなく探す値として扱うので、空振りになる
 
 ## Context and Orientation
 
