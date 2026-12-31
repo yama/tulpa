@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Agent;
 
 use App\Actions\InvitationRules;
 use App\Actions\ReissueInvitation;
+use App\Actions\SendInvitationMail;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\OperatesListedInvitations;
 use App\Http\Requests\ReissueInvitationRequest;
@@ -27,13 +28,14 @@ final class InvitationReissueController extends Controller
         return redirect()->route('agent.engineers.index');
     }
 
-    public function store(ReissueInvitationRequest $request, string $invitation, ReissueInvitation $reissue): Response|RedirectResponse
+    public function store(ReissueInvitationRequest $request, string $invitation, ReissueInvitation $reissue, SendInvitationMail $mail): Response|RedirectResponse
     {
         $list = route('agent.engineers.index');
 
         return self::reissueInvitation(
             $request,
             $reissue,
+            $mail,
             $list,
             fn (): Invitation => InvitationRules::ofEngineer($invitation),
             fn (string $message) => redirect($list)->withErrors([EngineerInvitationController::ACTION_ERROR => $message]),

@@ -1,6 +1,6 @@
 # 招待の登録リンクを、メールでも届けられるようにする
 
-Status: todo
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Controllers/IssuesInvitations.php`・`app/Http/Controllers/OperatesListedInvitations.php`・`app/Http/Controllers/Owner/`・`app/Mail/`・`app/Models/Invitation.php`・`app/Services/`・`app/View/`・`database/factories/`・`database/migrations/`・`docs/setup/installation.md`・`lang/`・`public/build/`・`resources/views/`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeliverPasswordResetMail.php`・`app/Actions/InvitationEmail.php`・`app/Actions/InvitedUser.php`・`app/Actions/RegisterInvitedAgent.php`・`app/Actions/RegisterInvitedClientContact.php`・`app/Actions/RegisterInvitedEngineer.php`・`app/Actions/SendPasswordResetMail.php`・`app/Enums/MailFailureKind.php`・`app/Enums/UserRole.php`・`app/Exceptions/MailSendFailedException.php`・`app/Exceptions/OutboundMailBlockedException.php`・`app/Models/User.php`・`app/Policies/`・`app/Services/LinkIssuance.php`・`app/Services/MailFailureLogger.php`・`app/Services/MailSecrets.php`・`app/Services/MailSettings.php`・`app/Services/OutboundMailManager.php`・`config/`・`resources/views/auth/`・`resources/views/client/`・`resources/views/engineer/`・`routes/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeliverPasswordReset
 Milestone: M3
 Depends On: 023, 024, 026, 030
 Approved: 2026-12-31 AI（PoCの自走）
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -82,7 +82,7 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 
 単位ごとと完了時に `bash scripts/verify.sh` を全スイートで通す（合否の見方は `execplan-run`）。関連テストは MariaDB 10.6 でも通す。完了の前に、CI と同じ PHP の値で pest を1回流す（`Concrete Steps`）。
 
-前のテストのうち期待を変えてよいのは、次だけ。どれも U3 で、確定の後に結果を1回書き足すことによる。確定までの問い合わせの並びと中身は、今の期待のまま見張り続け、足すのは確定の後の `invitations` の更新1回だけとする。取り消しの側の期待は変えない。
+前のテストのうち期待を変えてよいのは、次だけ。どれも U3 で、確定の後に結果を1回書き足すことによる。確定までの問い合わせの並びと中身は、今の期待のまま見張り続け、足すのは確定の後の `invitations` の更新1回だけとする。取り消しの側の期待は変えない。最後の1つ（`MigrationWithRowsTest`）だけは、足した列を比べる対象から外すもので、前からの列の比較は残す。
 
 | ファイル | テスト | 変わるもの |
 |---|---|---|
@@ -90,6 +90,7 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 | `ClientContactReissueCancelTest` | 「再発行と取り消しは、担当者の行、招待の順に主キーでロックしてから書く」 | 再発行の `invitations` への書き込み 1 → 2 |
 | `ClientContactReissueCancelTest` | 「未招待の P の招待は、会社・担当者の順に主キーでロックしてから確かめ…」 | 書き込み 2 → 3。「最後の問い合わせ」を、確定までの最後と読む |
 | `ClientContactInvitationTest` | 「招待は、会社の行をロックしてから、同じ会社の担当者かを確かめ…」 | 問い合わせの数 5 → 6 |
+| `MigrationWithRowsTest` | 「再設定・エージェントの招待・無効化のマイグレーションは、行があっても続けて進められ、…」 | `invitations` の比較から、この計画が足す3列（`mail_result`・`mail_reason`・`mail_recorded_at`）だけを除く（`users` の `is_active` と同じ形） |
 
 期待を変えずに通すもの（作り方を縛る）:
 
@@ -113,10 +114,10 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 
 ## Progress
 
-- [ ] U1: 招待を作ると、本人に登録リンクのメールが届き、送れたかがリンクと同じ画面で分かる（3種類とも）
-- [ ] U2: 再発行すると、新しい登録リンクのメールが届き、送れたかがその場で分かる
-- [ ] U3: 「招待中」の一覧で、一人ひとりにメールを送れたかが分かる
-- [ ] U4: 導入者が手順を読んで招待のメールを始められ、招待から登録までを、狭い画面のブラウザで通す
+- [x] U1: （2026-12-31 07:57 JST）招待を作ると、本人に登録リンクのメールが届き、送れたかがリンクと同じ画面で分かる（3種類とも）。検証: c5724b4 で全19スイートが通過。レビュー: 独立レビューで合格（修正必須0。差分とテストを読んだ判定で、レビュー役はテストを走らせていない。推奨2件は U2 の最初に直す）
+- [x] U2: （2026-12-31 09:32 JST）再発行すると、新しい登録リンクのメールが届き、送れたかがその場で分かる。検証: 8b12a6c で全19スイート、MariaDB 10.6 の pest、CI と同じ PHP の値での pest（各4288件）が通過。レビュー: 独立レビューで合格（修正必須0。`file` と `database` のキャッシュで同じ宛先へ24プロセスを6回ずつ競わせ、送れたのは毎回5通。推奨1件は U3 の最初に直す）
+- [x] U3: （2026-12-31 11:46 JST）「招待中」の一覧で、一人ひとりにメールを送れたかが分かる。検証: 91c3708 で全19スイート、MariaDB 10.6 の pest、CI と同じ PHP の値での pest（各4347件）が通過。レビュー: 独立レビューで合格（修正必須0・推奨0。期待を変えてよいテストを足した再了承も合格）。送信中の再発行・取り消し・登録を、MySQL 8.0 と MariaDB 10.6 で別々のプロセスから1200組競わせ、例外・デッドロック・古い結果の上書きは0件
+- [x] U4: （2026-12-31 13:20 JST）導入者が手順を読んで招待のメールを始められ、招待から登録までを、狭い画面のブラウザで通す。検証: 1f8673e で全19スイート、MariaDB 10.6 の pest、CI と同じ PHP の値での pest（各4347件）が通過。レビュー: PR 全体の独立レビューで一緒に見る（判定は PR のコメント）
 
 ## Surprises & Discoveries
 
@@ -124,6 +125,10 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
   Evidence: 計画の作成時に `phpunit.xml` と、026 の作業ブランチの判定を読んだ。
 - Observation: 確定の後の書き込みで、問い合わせの数を完全一致で見る4つのテストの期待が変わる。
   Evidence: 計画の作成時に、招待に触れるテストを読んだ。一覧は `Quality Gates and Review`。
+- Observation: 着手の前に、本番のメールの暗号化を必須にする直し（PR #105）が `main` に入り、失敗の種類 `Unencrypted` が増えた。この計画の「失敗の3つ」は4つになる。
+  Evidence: `main`（04c1557）の `app/Enums/MailFailureKind.php`。U1 に条件を1行足した。034 も入っている。033 は実装中で、まだ無い。
+- Observation: `InvitationRules::COLUMNS` に、足した3列を加えなくても、再発行で記録は空にならない。
+  Evidence: 再発行は、読んだ行に値を入れて保存する。`Context and Orientation` の「足さないと空になる」とは違った。通しのテストと、独立レビューの競争で確かめた（U3）。
 
 ## Decision Log
 
@@ -153,10 +158,16 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
   弱さ: メンテナは「2.22」の仮決めをまだ見ていない。特に、いつも送ること（宛先の打ち間違いで、リンクがすぐ他人に届く）、メールに誰からの招待かを書かないこと、別々の宛先への合計に上限が無いこと。区切りの報告で見せる。
   覆すと変わるもの: 「2.22」の各項目に書いた。
   Date/Author: 2026-12-31 AI
+- Decision: 期待を変えてよい前からのテストに、`MigrationWithRowsTest` を足す（4つ → 5つ）。この版での再了承は、U3 の独立レビューの合格を条件とする。
+  Rationale: このテストは `invitations` の行を全列の完全一致で比べる。列を足す設計では、値が null でも必ず落ちる。足した3列だけを除けば、前からの列が変わらないことと、進める・戻す確認は残る。弱さ: 足した3列が、戻して進めた後に null に戻ることは、このテストでは見えない（U3 の自分のマイグレーションのテストで見る）。覆すと、結果を別の表に持つ設計に変わる。実装役が、計画の止める条件に従って止めて報告した。
+  Date/Author: 2026-12-31 AI（PoCの自走）
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- できたこと: エンジニア・クライアント担当者・エージェントを招待・再発行すると、本人に登録リンクのメールが届く。送れたかと理由が、その場と「招待中」の一覧で分かる。送れなくても招待は残り、画面のリンクを渡せる。導入者は `docs/setup/installation.md` の手順で始められる
+- 目的との比較: 招待 → メールのリンク → 登録 → ログインを、狭い画面のブラウザテスト（明るい表示と暗い表示）で通した。本物の送信サーバーと受信箱では試していない（リリースの前に人が確かめる）
+- 残したこと: 送った結果の履歴（いちばん新しい1回分だけ）、後から戻ってきたメールの検知、エージェントのダッシュボードへの表示。受け入れた弱さは `docs/architecture/open-questions.md` 2.22 と PR の本文
+- 学んだこと: 表に列を足す計画は、その表の行を全列で比べるテスト（`MigrationWithRowsTest`）の期待を必ず変える。計画の「期待を変えてよい」一覧を作るとき、足す表の名前でテストを検索しておく。同時の要求は、別々のプロセスで競わせるとテストで見えない所まで確かめられた
 
 ## Context and Orientation
 
@@ -221,6 +232,7 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 - [U1] 発行の応答は `no-store` のまま。読み込み直しても、もう1通は送られない。リンクの元の値は、DB・セッション・キャッシュのどこにも無い
 - [U1] 失敗の3つで、ログに残るのは招待の id・失敗の種類・番号だけ。元の値・`hanako@example.com`・「山田 花子」・SMTP の応答の文は、ログ・例外の文・トレース・キャッシュのキーのどれにも無い。例外の引数を残す PHP の設定（`zend.exception_ignore_args=0`）で確かめる
 - [U1] 上の権限の表のうち、招待の分のとおりに応答する
+- [U1] 本番で、送信サーバーが暗号化を始められないときも、上の失敗の3つと同じに、招待は残り、画面のリンクから登録できる。画面に出る理由は、ほかの3つと取り違えない
 - [U2] 正常系の通し: 花子の招待を 2027-01-06 09:00 に再発行すると、新しいリンクと「2027-01-13 09:00」の入ったメールが1通届き、結果がその場に出る。前のメールのリンクは、使えないリンクの画面（404）になり、新しいリンクで登録できる。担当者とエージェントも同じ
 - [U2] 「招待中」の再発行の説明に、押すと本人へメールが送られることが出る。送れない設定では、代わりに、送られないことと理由が出る。登録リンクを出せない設定では、今の理由だけが出る
 - [U2] 失敗の3つ・上限・回数を数える所の失敗では、再発行は済み、新しいリンクと結果が出る。上限は U1 の発行と同じ数に入る。送れない設定では、再発行だけが済む
@@ -234,7 +246,7 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 - [U3] 結果を書けなくても（DB の失敗）、画面には登録リンクと送った結果が出る。一覧では「送信前」のまま残り、報告された例外に、元の値と宛先は無い
 - [U3] 記録の行に、元の値・本文・SMTP の応答の文は無い。オーナーの会社をまたぐ一覧と、ダッシュボードには、結果が出ない。上の権限の表の「結果を見る」のとおりになる
 - [U3] 一覧の問い合わせの数は、招待が増えても変わらず、`invitations` を全列で読まない。結果の列に CHECK 制約があり、`EnumCheckGateTest` が通る。マイグレーションは、3種類の招待がある状態で進めて戻せ、前からの列の値は変わらない
-- [U3] 期待を変えたテストは、`Quality Gates and Review` の4つだけ。4つとも、確定までの問い合わせの並びを今と同じに見る
+- [U3] 期待を変えたテストは、`Quality Gates and Review` の5つだけ。問い合わせを見る4つは、確定までの並びを今と同じに見る。`MigrationWithRowsTest` は、足した3列のほかの全部の列を今と同じに比べる
 - [U4] 導入者が `docs/setup/installation.md` だけを読んで、招待のメールを始める条件、試し方、送れないときに画面のリンクを渡すこと、送信サーバーが遅いと画面が待つこと、開発環境ではログに登録リンクが残ることが分かる。書いたコマンドと画面の名前が実物と合う
 - [U4] 幅 390px のブラウザで、佐藤が花子を招待し、送った結果を見て、一覧でも確かめ、再発行する。ログアウトし、最後に送られたメールのリンクから花子が登録してログインできる。明るい表示と暗い表示の両方で通る
 - [U4] 幅 390px で、送れなかった・送れない設定・上限の画面と、空白の無い長い氏名・メールアドレスの「招待中」が、横にはみ出さず、登録リンクと「リンクを写す」が、送らずに下部のタブに隠れない。前からのブラウザテストが、期待を変えずに通る

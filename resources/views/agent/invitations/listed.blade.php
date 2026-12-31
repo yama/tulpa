@@ -5,6 +5,7 @@
             <x-description-list.item term="氏名">{{ $invitation->name }}</x-description-list.item>
             <x-description-list.item term="メールアドレス">{{ $invitation->email }}</x-description-list.item>
             @include('agent.invitations.expiry')
+            @include('agent.invitations.mail-result')
         </x-description-list>
         @include('agent.invitations.operations')
     </x-stack>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Agent;
 use App\Actions\CancelInvitation;
 use App\Actions\InvitationRules;
 use App\Actions\InviteClientContact;
+use App\Actions\SendInvitationMail;
 use App\Enums\InvitationType;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\IssuesInvitations;
@@ -14,6 +15,7 @@ use App\Models\Client;
 use App\Models\ClientContact;
 use App\Models\Invitation;
 use App\Services\LinkIssuance;
+use App\Services\MailSettings;
 use App\View\OldInputScreen;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,23 +40,24 @@ final class ClientContactInvitationController extends Controller
     /** 招待が残っていても、取り消されていても、登録が済んでいても合う文にする */
     public const RESENT = 'この送信は既に受け付けたか、画面が古くなっているので、招待は作っていません。前に招待した人は、クライアントの詳細の「クライアント担当者」で確かめてください。もう一度招待するなら、入力し直してください。';
 
-    public function create(Request $request, Client $client, LinkIssuance $links): Response
+    public function create(Request $request, Client $client, LinkIssuance $links, MailSettings $mail): Response
     {
         Gate::authorize('view', $client);
         Gate::authorize('create', ClientContact::class);
         Gate::authorize('create', [Invitation::class, InvitationType::ClientContact]);
         OldInputScreen::keepOnlyFor($request, route('agent.clients.contacts.invitations.create', $client));
 
-        return self::invitationForm($request, $links, 'agent.clients.contacts.invite', ['client' => $client]);
+        return self::invitationForm($request, $links, $mail, 'agent.clients.contacts.invite', ['client' => $client]);
     }
 
-    public function store(InviteClientContactRequest $request, Client $client, InviteClientContact $invite): Response|RedirectResponse
+    public function store(InviteClientContactRequest $request, Client $client, InviteClientContact $invite, SendInvitationMail $mail): Response|RedirectResponse
     {
         Gate::authorize('view', $client);
         $form = route('agent.clients.contacts.invitations.create', $client);
 
         return self::issueInvitation(
             $request,
+            $mail,
             $form,
             fn () => redirect($form)->withErrors([self::RESENT_ERROR => self::RESENT]),
             fn (string $name, string $email) => $invite->handle($client, $name, $email),
