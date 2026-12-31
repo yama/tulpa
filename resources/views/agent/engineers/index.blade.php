@@ -26,7 +26,7 @@
             @endforeach
         </x-section>
         <x-section heading="エンジニア">
-            <x-table :headings="['氏名', 'メールアドレス', '稼働']" empty="エンジニアはまだ登録されていません。">
+            <x-table :headings="['氏名', 'メールアドレス', '稼働']" empty="エンジニアはまだ登録されていません。" wide>
                 @foreach ($engineers as $engineer)
                     <tr>
                         <td><x-link :href="route('agent.engineers.show', $engineer)">{{ $engineer->user->name }}</x-link></td>

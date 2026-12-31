@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Collection;
 
 /**
  * ダッシュボードの「今日の面談」に出す人（ExecPlan 038 U4。access-control-and-roles.md「6.20」、ui-and-screen-design.md「3.2」）。出すのは
- * x-today-interviews。メールの設定と定期の実行によらない。面談の時刻を過ぎても、その日の終わりまで出す
+ * agent/dashboard/today-interviews。メールの設定と定期の実行によらない。面談の時刻を過ぎても、その日の終わりまで出す
  */
 final readonly class TodayInterviews
 {
