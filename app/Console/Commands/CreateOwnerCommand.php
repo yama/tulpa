@@ -69,6 +69,8 @@ final class CreateOwnerCommand extends Command
 
     /**
      * 表示しない入力で聞く。表示しない入力ができなければ、表示して聞く代わりに例外にする（setHiddenFallback(false)）
+     *
+     * 前後の空白もパスワードの一部なので削らない（setTrimmable(false)）。そうすると、端末で押した Enter の改行も答えに残るので、最後の1つだけを外す
      */
     private function askHidden(string $label): string
     {
@@ -78,6 +80,6 @@ final class CreateOwnerCommand extends Command
             ->setTrimmable(false);
         $answer = $this->output->askQuestion($question);
 
-        return is_string($answer) ? $answer : '';
+        return is_string($answer) ? (string) preg_replace('/\r?\n\z/', '', $answer) : '';
     }
 }
