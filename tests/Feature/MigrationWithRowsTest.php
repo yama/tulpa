@@ -1,11 +1,16 @@
 <?php
 
+use App\Enums\InterviewReminderMode;
 use App\Enums\UserRole;
 use App\Models\ClientContact;
 use App\Models\EngineerLead;
+use App\Models\EngineerLeadMail;
+use App\Models\InterviewSupplement;
+use App\Models\InterviewSupplementLink;
 use App\Models\Invitation;
 use App\Models\PasswordResetEvent;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Artisan;
@@ -55,6 +60,49 @@ test('再設定・エージェントの招待・無効化のマイグレーシ�
         expect(Artisan::call('migrate:reset'))->toBe(0)
             ->and(Artisan::call('migrate'))->toBe(0)
             ->and(DB::table('users')->count())->toBe(0);
+    } finally {
+        RefreshDatabaseState::$migrated = false;
+        Artisan::call('migrate:fresh');
+    }
+});
+
+test('[038] 036（面談の補足を書くリンク）と 038（面談のリマインダー）のマイグレーションは、両方の行があっても、まとめて戻して、また進められる。リマインダーの記録があれば戻せず、補足とリンクは残る', function () {
+    $added = count(array_filter(glob(database_path('migrations/*.php')) ?: [], fn (string $path): bool => basename($path) >= '2026_12_31_000800'));
+    $rows = fn (): array => array_map(
+        fn (string $table): array => DB::table($table)->orderBy('id')->get()->map(fn (object $row): array => Arr::except(get_object_vars($row), match ($table) {
+            'engineer_leads' => 'reminder_mode',
+            'engineer_lead_mails' => 'interview_scheduled_at',
+            default => ['source', 'erased_by_user_id'],
+        }))->all(),
+        ['engineer_leads', 'engineer_lead_mails', 'interview_supplements'],
+    );
+
+    try {
+        expect(Artisan::call('migrate:fresh'))->toBe(0);
+        $lead = EngineerLead::factory()->createOne(['reminder_mode' => InterviewReminderMode::Lead]);
+        EngineerLeadMail::factory()->for($lead)->createOne();
+        InterviewSupplement::factory()->for($lead)->createOne();
+        InterviewSupplement::factory()->for($lead)->erased()->createOne();
+        InterviewSupplementLink::factory()->for($lead)->createOne();
+        $before = $rows();
+        $reminder = EngineerLeadMail::factory()->for($lead)->leadReminder('2027-01-14 10:00:00')->createOne();
+        $supplements = DB::table('interview_supplements')->orderBy('id')->get()->toJson();
+
+        expect(fn () => Artisan::call('migrate:rollback', ['--step' => $added]))->toThrow(QueryException::class, 'engineer_lead_mails_type_check');
+        expect(DB::table('interview_supplements')->orderBy('id')->get()->toJson())->toBe($supplements)
+            ->and(DB::table('interview_supplement_links')->count())->toBe(1)
+            ->and(DB::table('engineer_lead_mails')->where('id', $reminder->id)->value('type'))->toBe('interview_reminder_lead')
+            ->and(Artisan::call('migrate'))->toBe(0);
+
+        $reminder->delete();
+        expect(Artisan::call('migrate:rollback', ['--step' => $added]))->toBe(0)
+            ->and(Schema::hasTable('interview_supplement_links'))->toBeFalse()
+            ->and(Schema::hasColumn('engineer_leads', 'reminder_mode'))->toBeFalse()
+            ->and($rows())->toBe($before)
+            ->and(Artisan::call('migrate'))->toBe(0)
+            ->and($rows())->toBe($before)
+            ->and(DB::table('engineer_leads')->value('reminder_mode'))->toBe('agent')
+            ->and(DB::table('interview_supplements')->pluck('source')->all())->toBe(['engineer', 'engineer']);
     } finally {
         RefreshDatabaseState::$migrated = false;
         Artisan::call('migrate:fresh');
