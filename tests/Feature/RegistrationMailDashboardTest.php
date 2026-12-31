@@ -93,8 +93,8 @@ test('[U3-1][U3-2][U3-11] 初回連絡が未実施の人の行に、いちばん
 
 test('[U3-1] 通知だけに失敗した人の行には、受付のメールのことは出ない', function () {
     $lead = EngineerLead::factory()->createOne(['name' => '山田 花子']);
-    EngineerLeadMail::factory()->for($lead)->failed()->createOne();
     EngineerLeadMail::factory()->for($lead)->acknowledgement()->createOne();
+    EngineerLeadMail::factory()->for($lead)->failed()->createOne();
 
     expect(mailDashboardNames())->toBe(['山田 花子']);
 });

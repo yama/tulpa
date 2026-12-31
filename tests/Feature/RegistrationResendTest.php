@@ -136,10 +136,11 @@ test('[U3-1] 送り直すと、登録した人に同じ文が1通届き、詳細
 });
 
 test('自動で送った2通の記録には、送った人が入らない。手で送った分だけに入る', function () {
+    // エージェントがログインしたまま登録フォームを送っても、自動の分は空
+    $agent = resendAgent();
     post('/engineer-registration', RegistrationForm::input())->assertSessionHasNoErrors();
     expect(EngineerLeadMail::query()->pluck('sent_by_user_id')->all())->toBe([null, null]);
 
-    $agent = resendAgent();
     resendPress(EngineerLead::query()->sole());
 
     expect(EngineerLeadMail::query()->orderBy('id')->pluck('sent_by_user_id')->all())->toBe([null, null, $agent->id]);
