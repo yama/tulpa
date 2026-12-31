@@ -7,7 +7,7 @@ use App\Models\EngineerLeadMail;
 /**
  * 面談のリマインダーを送れない理由（ExecPlan 038 U1。access-control-and-roles.md「6.20」）。画面だけに出し、DB には残さない
  */
-enum InterviewReminderBlock
+enum InterviewReminderRefusal
 {
     case NotScheduled;
     case NotPursued;

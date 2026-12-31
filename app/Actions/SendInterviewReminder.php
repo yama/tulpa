@@ -70,8 +70,8 @@ final class SendInterviewReminder
         return DB::transaction(function () use ($leadId, $sentBy, $check): array {
             $current = EngineerLead::query()->whereKey($leadId)->lockForUpdate()->firstOrFail(InterviewReminderRules::LEAD_COLUMNS);
             $plan = $this->rules->judge($current);
-            if ($plan->block !== null) {
-                throw new InterviewReminderNotSentException($plan->block->message());
+            if ($plan->refusal !== null) {
+                throw new InterviewReminderNotSentException($plan->refusal->message());
             }
             $check($plan);
 

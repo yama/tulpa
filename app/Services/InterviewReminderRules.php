@@ -5,8 +5,8 @@ namespace App\Services;
 use App\Enums\EngineerLeadMailResult;
 use App\Enums\EngineerLeadMailType;
 use App\Enums\EngineerLeadStatus;
-use App\Enums\InterviewReminderBlock;
 use App\Enums\InterviewReminderFallback;
+use App\Enums\InterviewReminderRefusal;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadMail;
@@ -41,17 +41,17 @@ final class InterviewReminderRules
             default => '',
         };
 
-        $block = self::leadBlock($lead, $isRegistered, $records) ?? match (true) {
-            ! $this->mail->isSendable() => InterviewReminderBlock::MailUnsendable,
-            $address === '' => InterviewReminderBlock::RecipientMissing,
+        $refusal = self::leadRefusal($lead, $isRegistered, $records) ?? match (true) {
+            ! $this->mail->isSendable() => InterviewReminderRefusal::MailUnsendable,
+            $address === '' => InterviewReminderRefusal::RecipientMissing,
             default => null,
         };
 
         return new InterviewReminderPlan(
-            block: $block,
-            problems: match ($block) {
-                InterviewReminderBlock::MailUnsendable => $this->mail->refusals(),
-                InterviewReminderBlock::RecipientMissing => $this->shared->addressProblems(),
+            refusal: $refusal,
+            problems: match ($refusal) {
+                InterviewReminderRefusal::MailUnsendable => $this->mail->refusals(),
+                InterviewReminderRefusal::RecipientMissing => $this->shared->addressProblems(),
                 default => [],
             },
             agent: $fallback === null ? $assignee : null,
@@ -82,18 +82,18 @@ final class InterviewReminderRules
      *
      * @param  Collection<int, EngineerLeadMail>  $records  リマインダーの記録（作った順）
      */
-    private static function leadBlock(EngineerLead $lead, bool $isRegistered, Collection $records): ?InterviewReminderBlock
+    private static function leadRefusal(EngineerLead $lead, bool $isRegistered, Collection $records): ?InterviewReminderRefusal
     {
         $scheduledAt = $lead->interview_scheduled_at;
 
         return match (true) {
-            $isRegistered => InterviewReminderBlock::Registered,
-            $lead->status === EngineerLeadStatus::NotPursued => InterviewReminderBlock::NotPursued,
-            $scheduledAt === null => InterviewReminderBlock::NotScheduled,
-            now()->gte($scheduledAt) => InterviewReminderBlock::Started,
-            now()->lt($scheduledAt->copy()->subDay()->startOfDay()) => InterviewReminderBlock::TooEarly,
-            $records->contains(fn (EngineerLeadMail $mail): bool => self::isFor($mail, $scheduledAt) && $mail->isSending()) => InterviewReminderBlock::Sending,
-            self::isDelivered($records, $scheduledAt) => InterviewReminderBlock::AlreadySent,
+            $isRegistered => InterviewReminderRefusal::Registered,
+            $lead->status === EngineerLeadStatus::NotPursued => InterviewReminderRefusal::NotPursued,
+            $scheduledAt === null => InterviewReminderRefusal::NotScheduled,
+            now()->gte($scheduledAt) => InterviewReminderRefusal::Started,
+            now()->lt($scheduledAt->copy()->subDay()->startOfDay()) => InterviewReminderRefusal::TooEarly,
+            $records->contains(fn (EngineerLeadMail $mail): bool => self::isFor($mail, $scheduledAt) && $mail->isSending()) => InterviewReminderRefusal::Sending,
+            self::isDelivered($records, $scheduledAt) => InterviewReminderRefusal::AlreadySent,
             default => null,
         };
     }

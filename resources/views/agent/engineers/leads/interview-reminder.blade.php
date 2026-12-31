@@ -6,8 +6,8 @@
 @use('App\View\AgentDisplay')
 @use('App\View\EngineerLeadDisplay')
 <x-section :heading="EngineerLeadDisplay::INTERVIEW_REMINDER">
-    @if ($reminder->block !== null)
-        <p>{{ $reminder->block->message() }}</p>
+    @if ($reminder->refusal !== null)
+        <p>{{ $reminder->refusal->message() }}</p>
         @if ($reminder->problems !== [])
             <p>設定（.env）に、次の足りない所か違う所があります。</p>
             <x-message-list :items="$reminder->problems" />

@@ -5,7 +5,7 @@ use App\Actions\SendInterviewReminder;
 use App\Enums\EngineerLeadMailReason;
 use App\Enums\EngineerLeadMailType;
 use App\Enums\EngineerLeadStatus;
-use App\Enums\InterviewReminderBlock;
+use App\Enums\InterviewReminderRefusal;
 use App\Enums\UserRole;
 use App\Http\Controllers\Agent\EngineerLeadInterviewReminderController;
 use App\Mail\InterviewReminderAgentMail;
@@ -115,23 +115,23 @@ function remindRecipients(): array
 }
 
 /** 画面にボタンが無く、理由が出ること */
-function remindExpectNoButton(EngineerLead $lead, InterviewReminderBlock $block): void
+function remindExpectNoButton(EngineerLead $lead, InterviewReminderRefusal $refusal): void
 {
     expect(InterviewReminders::opened($lead))->toBeNull()
-        ->and(InterviewReminders::section($lead))->toContain($block->message());
+        ->and(InterviewReminders::section($lead))->toContain($refusal->message());
 }
 
 /**
  * 画面にボタンが無く理由が出て、直接送っても、送られず、記録も増えず、同じ理由が出ること
  */
-function remindExpectBlocked(EngineerLead $lead, InterviewReminderBlock $block): void
+function remindExpectRefused(EngineerLead $lead, InterviewReminderRefusal $refusal): void
 {
     $count = EngineerLeadMail::query()->count();
     $sent = count(remindRecipients());
 
-    remindExpectNoButton($lead, $block);
+    remindExpectNoButton($lead, $refusal);
     post(InterviewReminders::url($lead), InterviewReminders::fresh($lead))->assertRedirect(route('agent.engineers.leads.show', $lead))
-        ->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR => $block->message()]);
+        ->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR => $refusal->message()]);
     expect(remindRecipients())->toHaveCount($sent)
         ->and(EngineerLeadMail::query()->count())->toBe($count);
 }
@@ -212,16 +212,16 @@ test('[038 U1-3] 前日の0:00から面談の時刻の前まで送れ、前日�
     '面談の1秒前' => ['2027-01-14 09:59:59', '本日'],
 ]);
 
-test('[038 U1-3] 前々日までと、面談の時刻からは、ボタンが無く理由が出て、直接送っても送られない', function (string $now, InterviewReminderBlock $block) {
+test('[038 U1-3] 前々日までと、面談の時刻からは、ボタンが無く理由が出て、直接送っても送られない', function (string $now, InterviewReminderRefusal $refusal) {
     remindAt($now);
     $lead = InterviewReminders::lead(InterviewReminders::sato());
     remindSuzuki();
 
-    remindExpectBlocked($lead, $block);
+    remindExpectRefused($lead, $refusal);
 })->with([
-    '前々日の最後' => ['2027-01-12 23:59:59', InterviewReminderBlock::TooEarly],
-    '面談の時刻' => ['2027-01-14 10:00:00', InterviewReminderBlock::Started],
-    '翌日' => ['2027-01-15 08:00:00', InterviewReminderBlock::Started],
+    '前々日の最後' => ['2027-01-12 23:59:59', InterviewReminderRefusal::TooEarly],
+    '面談の時刻' => ['2027-01-14 10:00:00', InterviewReminderRefusal::Started],
+    '翌日' => ['2027-01-15 08:00:00', InterviewReminderRefusal::Started],
 ]);
 
 test('[038 U1-3] 面談の前に開いた画面から、面談の時刻に押しても送られない', function () {
@@ -231,7 +231,7 @@ test('[038 U1-3] 面談の前に開いた画面から、面談の時刻に押し
     $opened = InterviewReminders::opened($lead) ?? [];
     remindAt('2027-01-14 10:00:00');
 
-    post(InterviewReminders::url($lead), $opened)->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR => InterviewReminderBlock::Started->message()]);
+    post(InterviewReminders::url($lead), $opened)->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR => InterviewReminderRefusal::Started->message()]);
     Mail::assertNothingSent();
     expect(EngineerLeadMail::query()->count())->toBe(0);
 });
@@ -285,7 +285,7 @@ test('[038 U1-5] 担当者に送れず、共有アドレスも空か形が違う
     $lead = InterviewReminders::lead();
     remindSuzuki();
 
-    remindExpectBlocked($lead, InterviewReminderBlock::RecipientMissing);
+    remindExpectRefused($lead, InterviewReminderRefusal::RecipientMissing);
     expect(InterviewReminders::section($lead))->toContain($problem);
 
     // 担当者が居れば、共有アドレスが無くても送れる
@@ -305,27 +305,27 @@ test('[038 U1-5] 送れない設定では、設定が足りないことが出て
     $opened = InterviewReminders::opened($lead) ?? [];
     MailConfig::use('log', url: 'https://tulpa.example.com');
 
-    remindExpectBlocked($lead, InterviewReminderBlock::MailUnsendable);
+    remindExpectRefused($lead, InterviewReminderRefusal::MailUnsendable);
     expect(InterviewReminders::section($lead))->toContain('メーラー log は、メールを外へ送りません');
-    post(InterviewReminders::url($lead), $opened)->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR => InterviewReminderBlock::MailUnsendable->message()]);
+    post(InterviewReminders::url($lead), $opened)->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR => InterviewReminderRefusal::MailUnsendable->message()]);
     Mail::assertNothingSent();
     expect(EngineerLeadMail::query()->count())->toBe(0);
 });
 
-test('[038 U1-6] 確定日時が空・見送り・正式登録済みなら、ボタンが無く理由が出て、直接送っても送られない', function (Closure $change, InterviewReminderBlock $block) {
+test('[038 U1-6] 確定日時が空・見送り・正式登録済みなら、ボタンが無く理由が出て、直接送っても送られない', function (Closure $change, InterviewReminderRefusal $refusal) {
     $lead = InterviewReminders::lead(InterviewReminders::sato());
     remindSuzuki();
     $opened = InterviewReminders::opened($lead) ?? [];
     $change($lead);
 
-    remindExpectBlocked($lead, $block);
+    remindExpectRefused($lead, $refusal);
     // 変わる前に開いた画面からでも同じ
-    post(InterviewReminders::url($lead), $opened)->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR => $block->message()]);
+    post(InterviewReminders::url($lead), $opened)->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR => $refusal->message()]);
     Mail::assertNothingSent();
 })->with([
-    '確定日時が空' => [fn (EngineerLead $lead) => $lead->forceFill(['interview_scheduled_at' => null])->save(), InterviewReminderBlock::NotScheduled],
-    '見送り' => [fn (EngineerLead $lead) => $lead->forceFill(['status' => EngineerLeadStatus::NotPursued])->save(), InterviewReminderBlock::NotPursued],
-    '正式登録済み' => [fn (EngineerLead $lead) => Engineer::factory()->for($lead)->createOne(), InterviewReminderBlock::Registered],
+    '確定日時が空' => [fn (EngineerLead $lead) => $lead->forceFill(['interview_scheduled_at' => null])->save(), InterviewReminderRefusal::NotScheduled],
+    '見送り' => [fn (EngineerLead $lead) => $lead->forceFill(['status' => EngineerLeadStatus::NotPursued])->save(), InterviewReminderRefusal::NotPursued],
+    '正式登録済み' => [fn (EngineerLead $lead) => Engineer::factory()->for($lead)->createOne(), InterviewReminderRefusal::Registered],
 ]);
 
 test('[038 U1-6] 保留と招待中の人は送れる', function (Closure $change) {
@@ -355,21 +355,21 @@ test('[038 U1-7] 「送った」後は、同じ日時には送れず、日時が
     remindSuzuki();
     $move = fn (string $time) => $lead->forceFill(['interview_scheduled_at' => "2027-01-14 {$time}:00"])->save();
     remindPress($lead)->assertSessionHasNoErrors();
-    remindExpectBlocked($lead, InterviewReminderBlock::AlreadySent);
+    remindExpectRefused($lead, InterviewReminderRefusal::AlreadySent);
 
     // 送らずに戻す
     $move('11:00');
     expect(InterviewReminders::opened($lead))->not->toBeNull();
     $move('10:00');
-    remindExpectBlocked($lead, InterviewReminderBlock::AlreadySent);
+    remindExpectRefused($lead, InterviewReminderRefusal::AlreadySent);
 
     // 11:00 の分を送ってから戻す。どの記録も同じ秒に並ぶ
     $move('11:00');
     remindPress($lead)->assertSessionHasNoErrors();
-    remindExpectBlocked($lead, InterviewReminderBlock::AlreadySent);
+    remindExpectRefused($lead, InterviewReminderRefusal::AlreadySent);
     $move('10:00');
     remindPress($lead)->assertSessionHasNoErrors();
-    remindExpectBlocked($lead, InterviewReminderBlock::AlreadySent);
+    remindExpectRefused($lead, InterviewReminderRefusal::AlreadySent);
 
     $texts = array_map(fn (InterviewReminderAgentMail $mail): string => (string) preg_replace('/.*日時: (\S+ \S+)\n.*/s', '$1', $mail->render()), remindSent());
     expect($texts)->toBe(['2027-01-14 10:00', '2027-01-14 11:00', '2027-01-14 10:00'])
@@ -415,7 +415,7 @@ test('[038 U1-7] 「送信前」から10分ちょうどまでは送れず、1秒
     EngineerLeadMail::factory()->for($lead)->agentReminder('2027-01-14 10:00:00')->pending()->createOne(['recorded_at' => '2027-01-14 08:20:00']);
     remindSuzuki();
 
-    remindExpectBlocked($lead, InterviewReminderBlock::Sending);
+    remindExpectRefused($lead, InterviewReminderRefusal::Sending);
 
     remindAt('2027-01-14 08:30:01');
     expect(RegistrationMails::cards($lead, '面談のリマインダー')[0]['結果'])->toBe('送れたか分からない（10分たっても結果が付いていません）');
@@ -458,7 +458,7 @@ test('[038 U1-8] 同じ画面から2回送っても、別の人が前に開い�
         if ($user !== null) {
             actingAs($user);
         }
-        post(InterviewReminders::url($lead), $opened)->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR => InterviewReminderBlock::AlreadySent->message()]);
+        post(InterviewReminders::url($lead), $opened)->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR => InterviewReminderRefusal::AlreadySent->message()]);
     }
     expect(remindRecipients())->toBe(['sato@example.com'])
         ->and(RegistrationMails::cards($lead, '面談のリマインダー'))->toHaveCount(1);
@@ -482,8 +482,8 @@ test('[038 U1-9] 本番以外で MAIL_MAILER=smtp のとき、手で送ろうと
     $server = FakeSmtpServer::start();
     MailConfig::use('smtp', environment: $environment, url: 'https://tulpa.example.com', port: $server->port);
 
-    remindExpectNoButton($lead, InterviewReminderBlock::MailUnsendable);
-    post(InterviewReminders::url($lead), $opened)->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR => InterviewReminderBlock::MailUnsendable->message()]);
+    remindExpectNoButton($lead, InterviewReminderRefusal::MailUnsendable);
+    post(InterviewReminders::url($lead), $opened)->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR => InterviewReminderRefusal::MailUnsendable->message()]);
 
     expect($server->received())->toBe('')
         ->and(EngineerLeadMail::query()->count())->toBe(0);
@@ -593,7 +593,7 @@ test('[038 U1-11][038 U1-13] 送った後に結果を書けなくても 500 に�
         ->and($log)->not->toContain('sato')
         ->and($log)->not->toContain('山田')
         ->and($log)->not->toContain('10:00');
-    remindExpectNoButton($lead, InterviewReminderBlock::Sending);
+    remindExpectNoButton($lead, InterviewReminderRefusal::Sending);
 });
 
 test('[038 U1-12] 送っている間に見込みが消されたら、送った人には見込みがもう無いことが出て、記録は作り直されない', function (bool $isAccepted) {

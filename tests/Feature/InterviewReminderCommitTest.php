@@ -2,7 +2,7 @@
 
 use App\Actions\SendInterviewReminder;
 use App\Enums\EngineerLeadMailReason;
-use App\Enums\InterviewReminderBlock;
+use App\Enums\InterviewReminderRefusal;
 use App\Http\Controllers\Agent\EngineerLeadInterviewReminderController;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadMail;
@@ -98,7 +98,7 @@ test('[038 U1-8] 3人が同じ画面から同時に送っても、届くのは1�
     expect(array_filter($results, fn (string $result): bool => str_starts_with($result, 'sent ')))->toHaveCount(1)
         ->and(array_values(array_unique(array_filter($results, fn (string $result): bool => ! str_starts_with($result, 'sent ')))))
         // 先の人の送信がまだ終わっていなければ「送っている途中」、終わっていれば「送ってある」
-        ->each->toBeIn(['refused '.InterviewReminderBlock::Sending->message(), 'refused '.InterviewReminderBlock::AlreadySent->message()])
+        ->each->toBeIn(['refused '.InterviewReminderRefusal::Sending->message(), 'refused '.InterviewReminderRefusal::AlreadySent->message()])
         ->and(RegistrationMails::results(InterviewReminders::TYPE))->toBe([['sent', null]]);
 });
 
@@ -118,10 +118,10 @@ test('[038 U1-8] ほかの操作が見込みの行をロックしている間の
         ->and(EngineerLeadMail::query()->where('result', 'sent')->whereNotNull('sent_by_user_id')->count())->toBe(0);
 })->with([
     '日時' => [fn (EngineerLead $lead) => $lead->forceFill(['interview_scheduled_at' => '2027-01-14 11:00:00'])->save(), 'refused '.SendInterviewReminder::CHANGED],
-    '見送り' => [fn (EngineerLead $lead) => $lead->forceFill(['status' => 'not_pursued'])->save(), 'refused '.InterviewReminderBlock::NotPursued->message()],
+    '見送り' => [fn (EngineerLead $lead) => $lead->forceFill(['status' => 'not_pursued'])->save(), 'refused '.InterviewReminderRefusal::NotPursued->message()],
     '担当者' => [fn (EngineerLead $lead) => $lead->forceFill(['assigned_agent_id' => null])->save(), 'refused '.SendInterviewReminder::CHANGED],
     '担当者の無効化' => [fn (EngineerLead $lead) => User::query()->whereKey($lead->assigned_agent_id)->update(['is_active' => false]), 'refused '.SendInterviewReminder::CHANGED],
-    '別の人の送信' => [fn (EngineerLead $lead) => EngineerLeadMail::factory()->for($lead)->agentReminder('2027-01-14 10:00:00')->createOne(), 'refused '.InterviewReminderBlock::AlreadySent->message()],
+    '別の人の送信' => [fn (EngineerLead $lead) => EngineerLeadMail::factory()->for($lead)->agentReminder('2027-01-14 10:00:00')->createOne(), 'refused '.InterviewReminderRefusal::AlreadySent->message()],
     '削除' => [fn (EngineerLead $lead) => $lead->delete(), 'missing'],
 ]);
 

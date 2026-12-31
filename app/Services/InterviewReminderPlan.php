@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
-use App\Enums\InterviewReminderBlock;
 use App\Enums\InterviewReminderFallback;
+use App\Enums\InterviewReminderRefusal;
 use App\Models\User;
 
 /**
@@ -12,7 +12,7 @@ use App\Models\User;
 final readonly class InterviewReminderPlan
 {
     /**
-     * @param  InterviewReminderBlock|null  $block  送れない理由（送れるなら null）
+     * @param  InterviewReminderRefusal|null  $refusal  送れない理由（送れるなら null）
      * @param  list<string>  $problems  足りない設定と直し方（設定で送れないときだけ）
      * @param  User|null  $agent  知らせる担当者（共有アドレスへ送るなら null）
      * @param  InterviewReminderFallback|null  $fallback  共有アドレスへ送る理由（担当者へ送るなら null）
@@ -20,7 +20,7 @@ final readonly class InterviewReminderPlan
      * @param  string  $openedKey  判定に使った値を表す文字列。画面が隠し欄に入れて送り、変わっていれば送らない
      */
     public function __construct(
-        public ?InterviewReminderBlock $block,
+        public ?InterviewReminderRefusal $refusal,
         public array $problems,
         public ?User $agent,
         public ?InterviewReminderFallback $fallback,
