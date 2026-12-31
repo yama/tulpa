@@ -9,6 +9,7 @@
     - 選んだファイルが大きすぎれば、送る前に伝えて、送らない（同 U4。入力が残る）。大きさを見るだけで、通信はしない。「戻る」で復元された画面でも
       見直す。JavaScript が動かなくても送れて、サーバーが同じ文で断る（EngineerRegistrationRequest）。境目はサーバーと同じ
     - 送信中はボタンを押せなくし、「戻る」で前の画面が復元されたら戻す
+    - 登録を受け付けた後に「戻る」で開くと、欄を空にする（x-sent-form-clear）
 --}}
 @use('App\Http\Requests\EngineerRegistrationRequest')
 @use('App\View\FieldValue')
@@ -31,6 +32,7 @@
     <form method="POST" action="{{ $settings->url('engineer-registration.store') }}" enctype="multipart/form-data" novalidate x-data="{ sending: false, tooLarge: '', measure() { this.tooLarge = (this.$refs.file?.files[0]?.size ?? 0) > {{ ($fileLimit?->kilobytes ?? 0) * 1024 }} ? {{ Js::from(EngineerRegistrationRequest::fileTooLarge()) }} : '' } }" x-on:submit="measure(); if (tooLarge !== '') { $event.preventDefault(); $refs.file.focus() } else { sending = true }" x-on:pageshow.window="sending = false; measure()">
         @csrf
         <input type="hidden" name="{{ EngineerRegistrationRequest::PURPOSE_KEY }}" value="{{ $purposeKey }}" autocomplete="off">
+        <x-sent-form-clear form="engineer-registration" />
         <x-hidden-field :name="EngineerRegistrationRequest::HIDDEN_FIELD" />
         <x-stack>
             <x-input name="name" label="氏名" type="text" required autocomplete="name" />

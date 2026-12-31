@@ -3,6 +3,7 @@
     <p>ログインに使うメールアドレスを送ってください。パスワードを決め直すリンクを、メールで送ります。</p>
     <form method="POST" action="{{ route('password.email') }}" novalidate>
         @csrf
+        <x-sent-form-clear form="forgot-password" />
         <x-stack>
             <x-input name="email" label="メールアドレス" type="email" required autocomplete="username" />
             <x-button>リンクを送る</x-button>
