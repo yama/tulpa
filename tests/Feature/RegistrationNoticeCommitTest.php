@@ -75,7 +75,14 @@ test('[U1-14] マイグレーションは、見込みの行がある状態で進
         $migration = require database_path("migrations/{$name}.php");
 
         return $migration instanceof Migration ? $migration : throw new UnexpectedValueException("{$name} が Migration を返さない");
-    }, ['2026_12_31_000100_create_engineer_lead_mails_table', '2026_12_31_000101_add_type_check_to_engineer_lead_mails_table', '2026_12_31_000102_add_result_check_to_engineer_lead_mails_table', '2026_12_31_000103_add_reason_check_to_engineer_lead_mails_table', '2026_12_31_000104_add_sent_by_user_id_to_engineer_lead_mails_table']);
+    }, ['2026_12_31_000100_create_engineer_lead_mails_table', '2026_12_31_000101_add_type_check_to_engineer_lead_mails_table', '2026_12_31_000102_add_result_check_to_engineer_lead_mails_table', '2026_12_31_000103_add_reason_check_to_engineer_lead_mails_table', '2026_12_31_000104_add_sent_by_user_id_to_engineer_lead_mails_table',
+        // 今の画面が読む列と値を足すもの（ExecPlan 038 U1・U3）
+        '2026_12_31_000900_add_interview_scheduled_at_to_engineer_lead_mails_table',
+        '2026_12_31_000901_allow_recipient_missing_in_reason_check_on_engineer_lead_mails_table',
+        '2026_12_31_000902_allow_interview_reminder_agent_in_type_check_on_engineer_lead_mails_table',
+        '2026_12_31_000905_allow_sender_missing_in_reason_check_on_engineer_lead_mails_table',
+        '2026_12_31_000906_allow_interview_reminder_lead_in_type_check_on_engineer_lead_mails_table',
+    ]);
     $run = function (Migration $migration, string $direction): void {
         $step = [$migration, $direction];
         is_callable($step) ? $step() : throw new UnexpectedValueException("マイグレーションに {$direction} が無い");

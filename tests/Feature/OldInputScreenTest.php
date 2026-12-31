@@ -325,19 +325,22 @@ test('見込みエンジニアの面談・期日・面談メモの誤りで戻�
     '面談メモ' => ['interview-notes/create', 'POST', ['content' => str_repeat('長', 5001)], '面談メモは 5000 文字以内で入力してください。'],
 ]);
 
-// 誤りになる状態は選択肢に無く、欄に戻せない（今の状態で開く）ので、上の「入力が残る」の代わりに、誤りの文だけを見る
-test('見込みエンジニアの状態の誤りで戻る前に別の見込みや別の画面を開いても、誤りの文は出ず、元の画面には残る', function () {
+// 誤りになる状態と送り方は選択肢に無く、欄に戻せない（今の状態で開く）ので、上の「入力が残る」の代わりに、誤りの文だけを見る
+test('見込みエンジニアの状態・リマインダーの送り方の誤りで戻る前に別の見込みや別の画面を開いても、誤りの文は出ず、元の画面には残る', function (string $screen, array $input, string $message) {
     actingAs(User::factory()->agent()->createOne());
-    [$url, $others] = oldInputLeadScreens('state');
+    [$url, $others] = oldInputLeadScreens($screen);
 
     foreach ($others as $other) {
         $usual = OldInputScreens::shown($other);
-        put($url, ['opened_status' => 'old', 'status' => 'x'])->assertRedirect($url);
+        put($url, $input)->assertRedirect($url);
         expect(OldInputScreens::shown($other))->toBe($usual, $other);
     }
-    put($url, ['opened_status' => 'old', 'status' => 'x'])->assertRedirect($url);
-    expect(OldInputScreens::shown($url)[1])->toBe(['状態は、選択肢から選んでください。']);
-});
+    put($url, $input)->assertRedirect($url);
+    expect(OldInputScreens::shown($url)[1])->toBe([$message]);
+})->with([
+    '状態' => ['state', ['opened_status' => 'old', 'status' => 'x'], '状態は、選択肢から選んでください。'],
+    'リマインダーの送り方' => ['interview-reminder/mode', ['opened_reminder_mode' => 'old', 'reminder_mode' => 'x'], 'リマインダーの送り方は、選択肢から選んでください。'],
+]);
 
 /**
  * 見込みエンジニアの1つの画面と、その間に開く画面（別の見込みの同じ画面を含む全部と、同じ見込みのほかの画面）
@@ -348,7 +351,7 @@ function oldInputLeadScreens(string $screen): array
 {
     [$lead, $other] = EngineerLead::factory()->count(2)->create();
     $others = [];
-    foreach (['', '/state', '/interview', '/next-action', '/interview-notes/create', '/first-contact', '/invitations/create'] as $name) {
+    foreach (['', '/state', '/interview', '/interview-reminder/mode', '/next-action', '/interview-notes/create', '/first-contact', '/invitations/create'] as $name) {
         $others[] = "/agent/engineer-leads/{$other->id}{$name}";
         if ($name !== "/{$screen}") {
             $others[] = "/agent/engineer-leads/{$lead->id}{$name}";

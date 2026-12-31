@@ -1,6 +1,6 @@
 # 面談の当日に、担当者か本人へリマインダーが届くようにする
 
-Status: todo
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Console/Commands/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Requests/`・`app/Mail/`・`app/Models/EngineerLead.php`・`app/Models/EngineerLeadMail.php`・`app/Services/`・`app/View/`・`database/factories/`・`database/migrations/`・`database/seeders/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/console.php`・`routes/web.php`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeliverPasswordResetMail.php`・`app/Actions/PasswordResetRules.php`・`app/Actions/SendPasswordChangedNotice.php`・`app/Actions/SendPasswordResetMail.php`・`app/Console/Commands/CreateOwnerCommand.php`・`app/Console/Commands/PasswordResetLinkCommand.php`・`app/Enums/MailFailureKind.php`・`app/Enums/UserRole.php`・`app/Exceptions/MailSendFailedException.php`・`app/Exceptions/OutboundMailBlockedException.php`・`app/Http/Requests/LoginRequest.php`・`app/Services/LinkIssuance.php`・`app/Services/MailFailureLogger.php`・`app/Services/MailSecrets.php`・`app/Services/MailSettings.php`・`app/Services/OutboundMailManager.php`・`app/Services/SmtpEncryption.php`・`resources/views/auth/`・`resources/views/client/`・`resources/views/engineer/`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeliverPasswordReset
 Milestone: M3
 Depends On: 026, 029, 032, 033
 Approved: 2026-12-31 AI（PoCの自走）
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -106,11 +106,11 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 
 ## Progress
 
-- [ ] U1: 担当者への面談のリマインダーを、詳細から手で送れ、結果が残る
-- [ ] U2: 面談の当日の朝、担当者へ自動で届く。同じ面談に2回は送らず、日時が変われば新しい日時で送る
-- [ ] U3: 見込みごとに、本人へ送る方式へ変えられ、本人に日時の知らせが届く
-- [ ] U4: ダッシュボードの「今日の面談」で、メールや Cron が無くても気づける
-- [ ] U5: 導入者が手順を読んで定期の実行を設定でき、気づいてから手で送るまでを、狭い画面のブラウザで通す
+- [x] U1: （2026-12-31 17:56 JST）担当者への面談のリマインダーを、詳細から手で送れ、結果が残る。検証: 491c2f1 で全19スイートが通過（1つ前の d8a21d2 は `laravel-build` だけ落ちた）。レビュー: 合格（修正必須0。別々のプロセスで競わせて両方の DB で最大1通・例外0、壊した33通りをすべて検出。推奨1件〔本人に出さない値の検査に記録を足す〕は U3 で行う）
+- [x] U2: （2026-12-31 19:55 JST）面談の当日の朝、担当者へ自動で届く。同じ面談に2回は送らず、日時が変われば新しい日時で送る。検証: 4bf2a47 で全19スイートが通過。レビュー: 合格（修正必須0・推奨0。実行2つ・手の送信2つ・変更1つを別々のプロセスで競わせ、両方の DB で同じ日時は1通まで・例外0。壊した22通りのうち21を検出し、残る1つは動きの変わらない壊し方）
+- [x] U3: （2026-12-31 21:41 JST）見込みごとに、本人へ送る方式へ変えられ、本人に日時の知らせが届く。検証: 79c1403 で全19スイートが通過（037 の入った `main` を取り込んだ後）。レビュー: 253ce01 が1回で合格（修正必須0）。その後のテストの追加（同時の変更を含む）も合格。方式の変更・実行・手の送信・日時の変更・削除・正式登録を両方の DB で競わせ、違う宛先へ届くこと・デッドロックは0。推奨1件（担当者のアドレスを出さない）は U4 の始めで直す
+- [x] U4: （2026-12-31 23:10 JST）ダッシュボードの「今日の面談」で、メールや Cron が無くても気づける。検証: 89b148a で全19スイートが通過。レビュー: 1回で合格（修正必須0。送る・送らないの判定が変わっていないことも確認）。U3 の推奨（担当者のアドレスを出さない）と文2か所の直しを含む。推奨1件（「全部でN人」の検査に、対象外の人を混ぜる）は U5 の始めで足す
+- [x] U5: （2027-01-01 01:32 JST）導入者が手順を読んで定期の実行を設定でき、気づいてから手で送るまでを、狭い画面のブラウザで通す。検証: b24bdca で全19スイートが通過。レビュー: 1回で合格（修正必須0・推奨0。手引きのコマンドを、使い捨ての本番相当の環境で流した）。036 の入った `main` を取り込んだ最後の版は、手元の全スイートと PR の CI で見て、結果は PR に書く
 
 ## Surprises & Discoveries
 
@@ -118,6 +118,12 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
   Evidence: Laravel 13 の公式の文書「Preventing Task Overlaps」。
 - Observation: 033 の U1 は、失敗の種類に「暗号化した通信を始められなかった」が足される前のブランチの上にある。その種類は「ほかの理由」になる。
   Evidence: `wt-033-impl` の `EngineerLeadMailReason::fromFailure()` の `default`。033 で直っていなければ、この計画の U1 で値を足す。
+- Observation: 着手のときに、033（PR #112）の `main` の実物を前提と照らした。違いは無い。
+  Evidence: `engineer_lead_mails` に `sent_by_user_id` があり、空なら自動の送信。「登録のメール」と通知の失敗の表示は `EngineerLeadMailType::registration()` の種類だけを見るので、リマインダーの種類をそこへ足さなければ混ざらない。036・037・039 はまだ `main` に無い。
+- Observation: ビューの変数やプロパティに `block`・`hidden`・`table` など Tailwind のクラスと同じ語を使うと、使わない CSS が1つ増え、コミットした生成物と合わなくなる。
+  Evidence: d8a21d2 で `laravel-build` が落ちた。名前を `refusal` に変えると、生成物は元のまま（491c2f1）。
+- Observation: 033 の送信の操作は、結果を書けないなどの例外も飲み込み、ログだけに残す。
+  Evidence: `DeliverEngineerLeadMail`。U2 の「思わぬ例外のときだけ終了コードが0でない」は、送った後の記録が「送信前」のままかを見て決める。
 
 ## Decision Log
 
@@ -151,10 +157,44 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 - Decision: AI が PoC の自走（`.agents/poc-self-run.md`）で着手を了承する。この版の独立レビューの合格を条件とする。
   Rationale: 面談の前日か当日の知らせ、2つの方式、送信の履歴は要件定義書 4.4.4・5.3 にあり、最初の設定は 2026-12-30 にメンテナが決めた（`open-questions.md` 7.27）。残りは戻せる仮決めで、2.25 に書いた。弱さの大きいもの: 本人へ送る方式を選んだとき、アドレスが打ち間違いなら、会社名と面談の日時が他人に届く。自動の送信は失敗してもやり直さない。覆すと変わるもの: 本人への文（U3）、送る時刻（U2）。
   Date/Author: 2026-12-31 AI
+- Decision: 着手のときに、受け入れ条件を2か所はっきりさせた（「自動で」の1語と、対象の人が居ない日の1行）。
+  Rationale: 計画の独立レビューの推奨。どちらも、決めた規則を変えずに確かめることを増やすだけで、再了承は要らない。
+  Date/Author: 2026-12-31 AI
+- Decision: `EngineerLeadMigrationTest` と `RegistrationNoticeCommitTest` の、戻して進めるマイグレーションの一覧に、この計画の3本を足す。値の期待は変えない。
+  Rationale: どちらも 033 の表を手で戻して進めた後に詳細の画面を開く。今の画面は、この計画の列を読む。`Quality Gates and Review` の一覧に無かったので、ここに理由を書く。
+  Date/Author: 2026-12-31 AI（U1）
+- Decision: 共有アドレスへ送ったリマインダーも、記録の種類は「担当者へ」にし、押す前の画面でだけ共有アドレスへ送ることを示す。
+  Rationale: 設計書 6.20 は種類を2つと決めている。後から宛先を見分けられない弱さは、PR の本文に書く。
+  Alternatives: 宛先の種類の列を足す（使う場面が少ない）。
+  Date/Author: 2026-12-31 AI（U1。仮決め）
+- Decision: `MigrationWithRowsTest` の、前からの行を比べる所で、U3 が足す `engineer_leads.reminder_mode` を除く。
+  Rationale: 列を足すたびに落ちる作りで、前からの計画も同じ形で除いている。`Quality Gates and Review` の一覧に無かったので、ここに理由を書く。前からの行の値が「担当者へ知らせる」になることは `[U3]` の3行目で別に見るので、見るものは減らない。
+  Date/Author: 2026-12-31 AI（U2 の完了時）
+- Decision: 結果を書けなかった1通は、端末の「送った」に数えず、「処理の途中で失敗した」に数えて終了コードを1にする。次の実行では送らない。
+  Rationale: 届いたかを確かめられない。人が気づけるほうへ倒す。
+  Date/Author: 2026-12-31 AI（U2。仮決め）
+- Decision: 方式を変える画面の宛先は、担当者へ送る分では氏名だけを出し、メールアドレスを出さない。本人と共有アドレスの分は、アドレスを出す。
+  Rationale: エージェントのメールアドレスを出すと決めてあるのは、オーナーの画面だけ（`access-control-and-roles.md` 6.12）。ほかのエージェントへ見せる根拠が無い。誰に届くかは氏名で分かる。
+  Date/Author: 2026-12-31 AI（U3 のレビューの推奨。仮決め）
+- Decision: 計画の一覧に無かった前からのテスト7つに、U3 で足した分だけを足す。`EngineerLeadScreenTest`・`EngineerScreenTest`（詳細のリンク1つ）、`RegistrationNoticeCommitTest`・`EngineerLeadMigrationTest`（戻して進めるマイグレーション）、`OldInputScreenTest`・`EngineerLeadContactTest`・`AgentDeactivationLeadTest`（対象の画面1つ）。
+  Rationale: どれも、画面・列・表が増えたら足す作りの表で、緩めた期待は無い。
+  Date/Author: 2026-12-31 AI（U3）
+- Decision: 「本人へ送る」に要る設定（会社名・問い合わせ先）が足りないときの理由を、`sender_missing` として足す。設定が足りなくても、この方式は選べる。
+  Rationale: 「知らせる相手が居ません」では、直し方が分からない。先に方式を選んでおき、後から設定しても動く。
+  Date/Author: 2026-12-31 AI（U3。仮決め）
+- Decision: 「今日の面談」に出す結果は、最後に届いた知らせが今の確定日時の分であるときだけ「送った」とする。10:00 の分を送り、15:00 に変えて送り、10:00 に戻した人は「まだ送っていません」と出る。
+  Rationale: 自動と手の送信の判定と同じ読み方にする。最後に届いた知らせは 15:00 なので、「送った」と出すと誤る。
+  Date/Author: 2026-12-31 AI（U4。仮決め）
+- Decision: 初回連絡が未実施で面談が今日の人は、「今日の面談」と「初回連絡が未実施の登録者」の両方に出す。
+  Rationale: この計画に除く決まりが無い。欄どうしの重なりは、ダッシュボードの最終整理（ExecPlan 039）で見る。
+  Date/Author: 2026-12-31 AI（U4。仮決め）
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- できたこと: 面談の当日の朝8時から、面談の予定があることが、担当者（既定）か本人へメールで1回届く。前日と当日は、詳細から手でも送れる。送り方は見込みごとに選べ、選ぶ前に宛先と文の見本が見える。ダッシュボードの「今日の面談」に、今日の人とリマインダーの結果が時刻の順に出る
+- 目的との比較: 「今日の面談」→ 詳細 → 送り方を変える → 手で送る → 結果、を狭い画面のブラウザテストで通した。Cron の無い環境でも、「今日の面談」と手の送信で同じ目的を満たす
+- 残したこと: 本物の Cron と送信サーバーで、朝に届くかを見ること（リリースの前に人が見る）。本人へ自動で送ることについての、法律の専門家の確認。「今日の面談」と「初回連絡が未実施の登録者」に同じ人が出る重なり（ExecPlan 039 で見る）。受け入れた弱さは `docs/architecture/open-questions.md` 2.25
+- 学んだこと: 画面に人の連絡先を足すときは、その画面を開ける人の全員に見せてよい根拠を、規則の節で先に確かめる。Pest の `click` は、押す対象が見えないと失敗せずに待ち続けるので、今ある `BrowserActions` を使う
 
 ## Context and Orientation
 
@@ -221,7 +261,8 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 - [U2] メンテナンス中（`artisan down`）に、コマンドを直接動かしても、送らず、記録も作らず、終了コード 0 で、メンテナンス中なので送らなかったことが端末に出る。1人目を送った後にメンテナンスに入れば、2人目からは送らない。`artisan up` の後の実行が面談の前なら、残りの人に届く
 - [U2] `APP_ENV` が `production` 以外で `MAIL_MAILER=smtp` のとき、実行しても、偽の送信先に接続が来ない
 - [U2] 日時の変更: 08:00 に 10:00 の分を送り、08:05 に 15:00 へ変えると、08:15 の実行で 15:00 の分が届く。08:20 に 10:00 へ戻すと、08:30 の実行で 10:00 の分がもう一度届く（最後に届いた知らせが、いつも今の日時になる）
-- [U2] 08:05 に 15:00 へ変え、08:10 に 10:00 へ戻すと、08:15 の実行では何も届かない。15:00 の分が「送れなかった」か「送らなかった」後に 10:00 へ戻したときも届かない。10:00 の分も 15:00 の分も「送れなかった」後に戻したときも同じで、手では送れる
+- [U2] 08:05 に 15:00 へ変え、08:10 に 10:00 へ戻すと、08:15 の実行では何も届かない。15:00 の分が「送れなかった」か「送らなかった」後に 10:00 へ戻したときも届かない。10:00 の分も 15:00 の分も自動で「送れなかった」後に戻したときも同じで、手では送れる
+- [U2] 対象の人が1人も居ない日は、何も送らず、記録も作らず、終了コード 0 で終わる
 - [U2] 08:05 に 01-21 10:00 へ変えると、01-14 にはもう届かず、01-21 08:00 に届く
 - [U2] 当日の 13:00 に、確定日時を 15:00 と初めて入れると、13:15 の実行で届く
 - [U2] 実行の前に、確定日時を空にした・見送りにした・見込みを消した・正式登録が済んだ人には送られず、記録も作られない。対象を調べた後、その人の番が来る前に、同じ変更か、担当者の変更・無効化があったときは、新しい値で判定する（2人目の確保の直前に割り込ませて確かめる）

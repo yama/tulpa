@@ -5,8 +5,10 @@ namespace App\View;
 use App\Actions\SaveEngineerLeadStatus;
 use App\Enums\EngineerLeadStatus;
 use App\Enums\FirstContactMethod;
+use App\Enums\InterviewReminderMode;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadMail;
+use App\Services\InterviewReminderRules;
 use Carbon\CarbonInterface;
 
 /**
@@ -22,6 +24,18 @@ final class EngineerLeadDisplay
 
     /** 面談の候補日時と確定日時の、詳細の見出し */
     public const INTERVIEW = '初回面談';
+
+    /** 面談のリマインダーの、詳細の見出し（ExecPlan 038 U1） */
+    public const INTERVIEW_REMINDER = '面談のリマインダー';
+
+    /** 面談のリマインダーの送り方の入力欄の名前（ExecPlan 038 U3） */
+    public const REMINDER_MODE_FIELD = 'reminder_mode';
+
+    /** 今日の面談の、ダッシュボードの見出し（ExecPlan 038 U4） */
+    public const TODAY_INTERVIEWS = '今日の面談';
+
+    /** 今の確定日時の面談のリマインダーを、まだ送っていないときの表記 */
+    public const REMINDER_NOT_SENT = 'まだ送っていません';
 
     /** 次のアクション期日の、詳細と一覧の見出し */
     public const NEXT_ACTION = '次のアクション期日';
@@ -101,6 +115,16 @@ final class EngineerLeadDisplay
     }
 
     /**
+     * 今の確定日時の面談の、いちばん新しいリマインダーの結果。日時が変わる前の分は出さない。見込みの interviewReminders を読んでおく
+     */
+    public static function reminderResult(EngineerLead $lead): string
+    {
+        $mail = $lead->interview_scheduled_at === null ? null : InterviewReminderRules::latest($lead->interviewReminders, $lead->interview_scheduled_at);
+
+        return $mail === null ? self::REMINDER_NOT_SENT : self::mailResult($mail);
+    }
+
+    /**
      * 登録した人へ受付のメールを送れなかったか、送れたか分からないことの、ダッシュボードの行の表記
      */
     public static function undeliveredAcknowledgement(EngineerLeadMail $mail): string
@@ -137,6 +161,16 @@ final class EngineerLeadDisplay
         }
 
         return $options;
+    }
+
+    /**
+     * 面談のリマインダーの送り方の選択肢（値 => 表記）
+     *
+     * @return array<string, string>
+     */
+    public static function reminderModeOptions(): array
+    {
+        return array_column(array_map(fn (InterviewReminderMode $mode): array => [$mode->value, $mode->label()], InterviewReminderMode::cases()), 1, 0);
     }
 
     /**

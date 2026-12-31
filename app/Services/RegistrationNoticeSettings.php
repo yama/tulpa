@@ -32,17 +32,25 @@ final class RegistrationNoticeSettings
      */
     public function problems(): array
     {
-        $address = match ($this->addressProblem()) {
+        return [...$this->addressProblems(), ...$this->mail->refusals()];
+    }
+
+    /**
+     * 共有アドレスだけの、使えない理由と直し方（使えるなら空）。面談のリマインダーの、代わりの宛先にも使う（ExecPlan 038 U1）
+     *
+     * @return list<string>
+     */
+    public function addressProblems(): array
+    {
+        return match ($this->addressProblem()) {
             null => [],
             EngineerLeadMailReason::AddressMissing => ['共有アドレス（'.self::ENV.'）がありません。'],
             default => ['共有アドレス（'.self::ENV.'）の形が違います。メールアドレスを1つだけ書きます。'],
         };
-
-        return [...$address, ...$this->mail->refusals()];
     }
 
     /**
-     * 共有アドレス（前後の空白を除く。設定が無ければ空文字）。形が正しいかは skipReason() が見る
+     * 共有アドレス（前後の空白を除く。設定が無ければ空文字）。形が正しいかは skipReason() と addressProblems() が見る
      */
     public function address(): string
     {
