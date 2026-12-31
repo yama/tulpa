@@ -8,6 +8,7 @@ use App\Enums\FirstContactMethod;
 use App\Enums\InterviewReminderMode;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadMail;
+use App\Services\InterviewReminderRules;
 use Carbon\CarbonInterface;
 
 /**
@@ -29,6 +30,12 @@ final class EngineerLeadDisplay
 
     /** 面談のリマインダーの送り方の入力欄の名前（ExecPlan 038 U3） */
     public const REMINDER_MODE_FIELD = 'reminder_mode';
+
+    /** 今日の面談の、ダッシュボードの見出し（ExecPlan 038 U4） */
+    public const TODAY_INTERVIEWS = '今日の面談';
+
+    /** 今の確定日時の面談のリマインダーを、まだ送っていないときの表記 */
+    public const REMINDER_NOT_SENT = 'まだ送っていません';
 
     /** 次のアクション期日の、詳細と一覧の見出し */
     public const NEXT_ACTION = '次のアクション期日';
@@ -92,6 +99,16 @@ final class EngineerLeadDisplay
             $mail->reason !== null => "{$mail->result->label()}（{$mail->reason->label()}）",
             default => $mail->result->label(),
         };
+    }
+
+    /**
+     * 今の確定日時の面談の、いちばん新しいリマインダーの結果。日時が変わる前の分は出さない。見込みの interviewReminders を読んでおく
+     */
+    public static function reminderResult(EngineerLead $lead): string
+    {
+        $mail = $lead->interview_scheduled_at === null ? null : InterviewReminderRules::latest($lead->interviewReminders, $lead->interview_scheduled_at);
+
+        return $mail === null ? self::REMINDER_NOT_SENT : self::mailResult($mail);
     }
 
     /**

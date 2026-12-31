@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\EngineerLeadMailResult;
-use App\Enums\EngineerLeadMailType;
 use App\Enums\EngineerLeadStatus;
 use App\Enums\InterviewReminderFallback;
 use App\Enums\InterviewReminderMode;
@@ -36,8 +35,7 @@ final class InterviewReminderRules
     {
         $isRegistered = Engineer::query()->where('engineer_lead_id', $lead->id)->exists();
         $recipient = $this->recipient($lead, $lead->reminder_mode);
-        $records = EngineerLeadMail::query()->where('engineer_lead_id', $lead->id)->whereIn('type', EngineerLeadMailType::interviewReminders())
-            ->orderBy('id')->get(['id', 'type', 'result', 'recorded_at', 'interview_scheduled_at', 'sent_by_user_id']);
+        $records = $lead->interviewReminders()->get(['id', 'type', 'result', 'recorded_at', 'interview_scheduled_at', 'sent_by_user_id']);
 
         $leadRefusal = self::leadRefusal($lead, $isRegistered, $records);
         $refusal = $leadRefusal ?? ($this->mail->isSendable() ? $recipient->refusal : InterviewReminderRefusal::MailUnsendable);
@@ -137,6 +135,16 @@ final class InterviewReminderRules
     private static function isDelivered(Collection $records, CarbonInterface $scheduledAt, InterviewReminderMode $mode): bool
     {
         return self::latestFor($records, $scheduledAt)->contains(fn (EngineerLeadMail $mail): bool => $mail->type === $mode->mailType() && $mail->result === EngineerLeadMailResult::Sent);
+    }
+
+    /**
+     * 今の日時の面談の、いちばん新しい記録（まだ知らせていなければ null）。ダッシュボードの「今日の面談」が使う（ExecPlan 038 U4）
+     *
+     * @param  Collection<int, EngineerLeadMail>  $records  リマインダーの記録（作った順）
+     */
+    public static function latest(Collection $records, CarbonInterface $scheduledAt): ?EngineerLeadMail
+    {
+        return self::latestFor($records, $scheduledAt)->last();
     }
 
     /**

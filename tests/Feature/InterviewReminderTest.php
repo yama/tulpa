@@ -627,14 +627,15 @@ test('[038 U1-14] 「登録のメール」には登録の2種類だけ、「面�
 });
 
 test('[038 U1-14] リマインダーが失敗しても、ダッシュボードの通知と受付のメールの表示は変わらない', function (Closure $registration) {
-    $lead = InterviewReminders::lead(InterviewReminders::sato());
+    // 面談は明日。今日なら「今日の面談」に結果が出る（TodayInterviewsTest）
+    $lead = InterviewReminders::lead(InterviewReminders::sato(), ['interview_scheduled_at' => '2027-01-15 10:00:00']);
     $registration(EngineerLeadMail::factory()->for($lead));
     remindSuzuki();
     $main = fn (): string => (string) preg_replace('#^.*<main|</main>.*$#s', '', (string) get('/agent')->assertOk()->getContent());
     $before = $main();
 
-    EngineerLeadMail::factory()->for($lead)->agentReminder('2027-01-14 10:00:00')->failed()->createOne();
-    EngineerLeadMail::factory()->for($lead)->agentReminder('2027-01-14 10:00:00')->pending()->createOne(['recorded_at' => '2027-01-14 08:00:00']);
+    EngineerLeadMail::factory()->for($lead)->agentReminder('2027-01-15 10:00:00')->failed()->createOne();
+    EngineerLeadMail::factory()->for($lead)->agentReminder('2027-01-15 10:00:00')->pending()->createOne(['recorded_at' => '2027-01-14 08:00:00']);
 
     expect($main())->toBe($before);
 })->with([

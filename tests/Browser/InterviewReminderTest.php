@@ -1,6 +1,8 @@
 <?php
 
+use App\Enums\EngineerLeadMailReason;
 use App\Models\EngineerLead;
+use App\Models\EngineerLeadMail;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -72,3 +74,20 @@ test('狭い画面で、送り方を変える画面の宛先と文の見本を�
     PageSmoke::assertClean($page);
     Readability::assertClean($page);
 })->with(['例の値' => ['見本エージェント', 'contact@example.com'], '空白の無い長い値' => [str_repeat('a', 120), str_repeat('b', 120)]]);
+
+test('狭い画面のダッシュボードで「今日の面談」を読み、氏名から詳細へ進め、長い氏名と結果でも画面は横にはみ出さない', function (string $name, string $agent) {
+    travelTo(CarbonImmutable::parse('2027-01-14 08:30:00', 'Asia/Tokyo'));
+    RegistrationForm::config();
+    MailConfig::use('array', environment: 'testing', url: 'https://tulpa.example.com');
+    $lead = InterviewReminders::lead(User::factory()->agent()->createOne(['name' => $agent, 'is_active' => false]), ['name' => $name]);
+    EngineerLeadMail::factory()->for($lead)->agentReminder('2027-01-14 10:00:00')->skipped(EngineerLeadMailReason::RecipientMissing)->createOne();
+    actingAs(User::factory()->agent()->createOne(['name' => '鈴木']));
+
+    $page = visit('/agent');
+    $page->resize(375, 800)->assertSee('今日の面談')->assertSee('送らなかった（知らせる相手が居ません（担当者にも共有アドレスにも送れません））')
+        ->assertScript('document.documentElement.scrollWidth <= innerWidth');
+    PageSmoke::assertClean($page);
+    Readability::assertClean($page);
+
+    $page->click('section:has(h2:text-is("今日の面談")) a')->assertPathIs("/agent/engineer-leads/{$lead->id}")->assertSee('面談のリマインダー');
+})->with(['例の値' => ['山田 花子', '佐藤'], '空白の無い長い値' => [str_repeat('a', 180), str_repeat('d', 180)]]);

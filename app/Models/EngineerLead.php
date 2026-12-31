@@ -109,6 +109,16 @@ class EngineerLead extends Model
     }
 
     /**
+     * 面談のリマインダーの記録（作った順。ExecPlan 038 U4）
+     *
+     * @return HasMany<EngineerLeadMail, $this>
+     */
+    public function interviewReminders(): HasMany
+    {
+        return $this->mails()->whereIn('type', EngineerLeadMailType::interviewReminders())->orderBy('id');
+    }
+
+    /**
      * いちばん新しい、受付完了メールの記録（ExecPlan 033 U3）
      *
      * @return HasOne<EngineerLeadMail, $this>
