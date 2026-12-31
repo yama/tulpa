@@ -112,9 +112,8 @@ test('[U4-1] 正常系の通し: 2通のうち1通を、本文の出る確認の
     foreach (Schema::getTableListing(Schema::getCurrentSchemaName(), schemaQualified: false) as $table) {
         $places[$table] = DB::table($table)->get()->toJson();
     }
-    foreach ($places as $place => $text) {
-        expect(StoredText::plain($text))->not->toContain('チームの設計', $place);
-    }
+    $found = array_keys(array_filter($places, fn (string $text): bool => str_contains(StoredText::plain($text), 'チームの設計')));
+    expect($found)->toBe([]);
     // 上の読み方で、残した文は見つかる
     expect(StoredText::plain($places['interview_supplements']))->toContain('残す文')->and($session)->toContain('リンクから届いた文の本文を消しました。');
 })->with(['佐藤' => [UserRole::Agent, '佐藤'], '高橋' => [UserRole::Owner, '高橋']]);
