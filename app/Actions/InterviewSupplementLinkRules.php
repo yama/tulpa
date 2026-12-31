@@ -114,6 +114,26 @@ final class InterviewSupplementLinkRules
     }
 
     /**
+     * その見込みのリンクの行をロックする（無ければ null）。lockLead() の後に呼ぶ
+     */
+    public static function lockLinkOf(int $leadId): ?InterviewSupplementLink
+    {
+        return InterviewSupplementLink::query()->where('engineer_lead_id', $leadId)->lockForUpdate()->first(self::COLUMNS);
+    }
+
+    /**
+     * 新しい値・期限・通数にして保存する。新しく出すときも、出し直すときも同じ
+     */
+    public static function renew(InterviewSupplementLink $link): IssuedInterviewSupplementLink
+    {
+        $token = self::newToken();
+        $expiresAt = CarbonImmutable::now()->addDays(self::VALID_DAYS);
+        $link->forceFill(['token_hash' => self::hash($token), 'expires_at' => $expiresAt, 'received_count' => 0])->save();
+
+        return new IssuedInterviewSupplementLink($token, $expiresAt);
+    }
+
+    /**
      * その見込みが、正式登録されているか
      */
     public static function isRegistered(int $leadId): bool
@@ -125,7 +145,7 @@ final class InterviewSupplementLinkRules
     {
         // 期限は、ロックを待った後の時刻で見る
         if ($link === null || $isRegistered || ! hash_equals($link->token_hash, self::hash($token))
-            || $link->expires_at->lessThanOrEqualTo(CarbonImmutable::now()) || $link->received_count >= self::MAX_SUPPLEMENTS) {
+            || $link->isExpired() || $link->isFull()) {
             throw new UnusableInterviewSupplementLinkException;
         }
 

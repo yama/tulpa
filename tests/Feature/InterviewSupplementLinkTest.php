@@ -1,8 +1,10 @@
 <?php
 
+use App\Actions\CancelInterviewSupplementLink;
 use App\Actions\DeleteEngineerLead;
 use App\Actions\InterviewSupplementLinkRules;
 use App\Actions\IssueInterviewSupplementLink;
+use App\Actions\ReissueInterviewSupplementLink;
 use App\Actions\SendInterviewSupplement;
 use App\Enums\EngineerLeadStatus;
 use App\Enums\UserRole;
@@ -42,8 +44,8 @@ use function Pest\Laravel\post;
 use function Pest\Laravel\travelTo;
 use function Pest\Laravel\withSession;
 
-// 正式登録の前の人に渡す、面談の補足を書くリンク（ExecPlan 036 U2。access-control-and-roles.md「6.18」、open-questions.md「2.23」）。
-// テストの名前の先頭の [U2-n] は、受け入れ条件の [U2] の n 行目。別のプロセスと本当に重ねるのは InterviewSupplementLinkRaceTest、
+// 正式登録の前の人に渡す、面談の補足を書くリンク（ExecPlan 036 U2・U3。access-control-and-roles.md「6.18」、open-questions.md「2.23」）。
+// テストの名前の先頭の [Um-n] は、受け入れ条件の [Um] の n 行目。別のプロセスと本当に重ねるのは InterviewSupplementLinkRaceTest、
 // 別の画面の直前の入力の扱いの全部は OldInputScreenTest
 
 uses(RefreshDatabase::class);
@@ -856,4 +858,364 @@ test('リンクの表は、見込み1人に2行目と、同じ値のハッシュ
 
     expect(fn () => InterviewSupplementLink::factory()->createOne(['engineer_lead_id' => $link->engineer_lead_id]))->toThrow(UniqueConstraintViolationException::class)
         ->and(fn () => InterviewSupplementLink::factory()->withToken(LINK_TOKEN)->createOne())->toThrow(UniqueConstraintViolationException::class);
+});
+
+// ここから U3（出し直しと取り消し）
+
+function linkReissuePath(EngineerLead $lead): string
+{
+    return "/agent/engineer-leads/{$lead->id}/supplement-link/reissue";
+}
+
+/**
+ * 詳細に埋まっている、出し直しの印（ボタンが無ければ null）
+ */
+function linkStamp(SessionClient $client, EngineerLead $lead): ?string
+{
+    $html = (string) $client->get("/agent/engineer-leads/{$lead->id}")->assertOk()->getContent();
+
+    return preg_match('~action="[^"]*'.preg_quote(linkReissuePath($lead), '~').'">.*?name="stamp" value="(\w+)"~s', $html, $matches) === 1 ? $matches[1] : null;
+}
+
+/**
+ * 詳細を開いて、出し直す
+ *
+ * @return TestResponse<Response>
+ */
+function linkReissue(SessionClient $client, EngineerLead $lead): TestResponse
+{
+    return $client->post(linkReissuePath($lead), ['stamp' => linkStamp($client, $lead)]);
+}
+
+/**
+ * 取り消すボタンを押す
+ *
+ * @return TestResponse<Response>
+ */
+function linkCancel(SessionClient $client, EngineerLead $lead): TestResponse
+{
+    return $client->post("/agent/engineer-leads/{$lead->id}/supplement-link", ['_method' => 'DELETE']);
+}
+
+/**
+ * 詳細の「本人の補足」の、リンクの今の欄（見出し => 値）
+ *
+ * @return array<string, string>
+ */
+function linkNow(string $html): array
+{
+    preg_match('~<h2[^>]*>\s*本人の補足\s*</h2>(.*?)</section>~s', $html, $section);
+    preg_match_all('~<dt[^>]*>(.*?)</dt>\s*<dd[^>]*>(.*?)</dd>~s', $section[1] ?? '', $rows);
+
+    return array_combine(array_map(trim(...), $rows[1]), array_map(fn (string $value): string => trim(strip_tags($value)), $rows[2]));
+}
+
+test('[U3-1] 正常系の通し: 1通届いた後に別の人が出し直すと、期限と通数を数え直した新しいリンクになり、前のリンクは 404 で、届いた1通は残る。取り消すと、確認を挟まずに 404 になり、また出せる', function () {
+    $lead = linkLead();
+    $detail = "/agent/engineer-leads/{$lead->id}";
+    $first = linkUrl(linkIssue(linkAgent(), $lead));
+    $guest = new SessionClient('10.0.0.1');
+    $guest->post($first, ['content' => LINK_TEXT])->assertRedirect(url(LINK_RECEIVED));
+
+    travelTo(CarbonImmutable::parse('2027-02-03 10:00:00', 'Asia/Tokyo'));
+    $issued = linkReissue(linkAgent(), $lead)->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertSee('前に渡したリンクは、もう使えません。');
+    PageHeading::assertOne((string) $issued->getContent(), '補足を書くリンクを出し直しました');
+    $second = linkUrl($issued);
+    expect($second)->not->toBe($first)->and(substr_count((string) $issued->getContent(), '2027-02-10 10:00'))->toBe(1);
+    $guest->get($first)->assertNotFound();
+    $guest->post($first, ['content' => '前のリンクから'])->assertNotFound();
+    foreach (range(1, 3) as $count) {
+        $guest->post($second, ['content' => "{$count}通目"])->assertRedirect(url(LINK_RECEIVED));
+    }
+    $guest->post($second, ['content' => '4通目'])->assertNotFound();
+    expect(InterviewSupplement::query()->orderBy('id')->pluck('content')->all())->toBe([LINK_TEXT, '1通目', '2通目', '3通目']);
+
+    $takahashi = linkAgent(UserRole::Owner);
+    $third = linkUrl(linkReissue($takahashi, $lead));
+    $guest->get($third)->assertOk();
+    $takahashi->get($detail)->assertSee('リンクを取り消す');
+    linkCancel($takahashi, $lead)->assertRedirect(url($detail));
+    $takahashi->get($detail)->assertOk()->assertSee('補足を書くリンクを取り消しました。渡したリンクは、もう使えません。')->assertSee(linkIssuePath($lead))->assertSee(LINK_TEXT);
+    $guest->get($third)->assertNotFound();
+    expect(InterviewSupplementLink::query()->count())->toBe(0)->and(InterviewSupplement::query()->count())->toBe(4);
+
+    $guest->get(linkUrl(linkIssue($takahashi, $lead)))->assertOk();
+});
+
+test('[U3-2] 詳細に、使える・期限切れ・3通届いた・設定が足りないが、見分けられる形で出て、元の値は出ない', function (string $now, int $count, string $expected, bool $isConfigured = true) {
+    $lead = linkLead();
+    linkFor($lead, ['received_count' => $count]);
+    travelTo(CarbonImmutable::parse($now, 'Asia/Tokyo'));
+    actingAs(User::factory()->agent()->createOne());
+    if (! $isConfigured) {
+        RegistrationForm::config(['contact' => '']);
+    }
+
+    $page = get("/agent/engineer-leads/{$lead->id}")->assertOk()->assertDontSee(LINK_TOKEN)->assertDontSee(hash('sha256', LINK_TOKEN))->assertDontSee(linkIssuePath($lead));
+    expect(linkNow((string) $page->getContent()))->toBe(['リンクの今' => $expected, 'リンクの期限' => '2027-02-08 10:00', 'このリンクで届いた数' => "{$count}通（3通まで）"]);
+    // 期限切れでも、3通届いていても出し直せる。設定が足りなければ、取り消すボタンだけが出る
+    $isConfigured ? $page->assertSee('リンクを出し直す') : $page->assertDontSee('リンクを出し直す');
+    $page->assertSee('リンクを取り消す');
+})->with([
+    '出したばかり' => ['2027-02-01 10:00:00', 0, '使えます'],
+    '2通' => ['2027-02-01 10:00:00', 2, '使えます'],
+    '期限の1秒前' => ['2027-02-08 09:59:59', 0, '使えます'],
+    '期限ちょうど' => ['2027-02-08 10:00:00', 0, '期限切れで、使えません'],
+    '3通' => ['2027-02-01 10:00:00', 3, '3通届いたので、もう使えません'],
+    '3通で期限切れ' => ['2027-02-09 10:00:00', 3, '期限切れで、使えません'],
+    '設定が足りない' => ['2027-02-01 10:00:00', 1, '設定を直すまで使えません', false],
+]);
+
+test('[U3-2] リンクが無ければ、出す入口だけが出て、出し直す・取り消すボタンは出ない', function () {
+    $lead = linkLead();
+    actingAs(User::factory()->agent()->createOne());
+    $page = get("/agent/engineer-leads/{$lead->id}")->assertOk()->assertSee(linkIssuePath($lead))->assertDontSee('リンクを出し直す')->assertDontSee('リンクを取り消す');
+
+    expect(linkNow((string) $page->getContent()))->toBe([]);
+});
+
+test('[U3-2] 期限切れでも3通届いた後でも、出し直すと、開けて書ける', function (string $now, int $count) {
+    $lead = linkLead();
+    linkFor($lead, ['received_count' => $count]);
+    travelTo(CarbonImmutable::parse($now, 'Asia/Tokyo'));
+    $url = linkUrl(linkReissue(linkAgent(), $lead));
+    (new SessionClient('10.0.0.1'))->post($url, ['content' => LINK_TEXT])->assertRedirect(url(LINK_RECEIVED));
+
+    expect(InterviewSupplementLink::query()->sole()->received_count)->toBe(1);
+})->with(['期限切れ' => ['2027-02-08 10:00:00', 0], '3通' => ['2027-02-01 10:00:00', 3]]);
+
+test('[U3-3] 出し直しの応答の画面を読み込み直しても、リンクは変わらず使えるまま。URL を開き直すと詳細へ移る', function () {
+    $lead = linkLead();
+    linkFor($lead);
+    $agent = linkAgent();
+    $stamp = linkStamp($agent, $lead);
+    $url = linkUrl($agent->post(linkReissuePath($lead), ['stamp' => $stamp]));
+    $before = DB::table('interview_supplement_links')->get()->toJson();
+
+    $agent->post(linkReissuePath($lead), ['stamp' => $stamp])->assertRedirect(url("/agent/engineer-leads/{$lead->id}"));
+    $agent->get("/agent/engineer-leads/{$lead->id}")->assertSee(ReissueInterviewSupplementLink::ALREADY_REISSUED);
+    $agent->get(linkReissuePath($lead))->assertRedirect(url("/agent/engineer-leads/{$lead->id}"));
+    expect(DB::table('interview_supplement_links')->get()->toJson())->toBe($before);
+    (new SessionClient('10.0.0.1'))->get($url)->assertOk();
+});
+
+test('[U3-3] 古い画面から出し直しても、何も変わらず、理由が出る', function (Closure $change, string $message) {
+    $lead = linkLead();
+    linkFor($lead);
+    $sato = linkAgent();
+    $stamp = linkStamp($sato, $lead);
+    $change(linkAgent(), $lead);
+    $before = DB::table('interview_supplement_links')->get()->toJson();
+
+    $sato->post(linkReissuePath($lead), ['stamp' => $stamp])->assertRedirect(url("/agent/engineer-leads/{$lead->id}"));
+    $sato->get("/agent/engineer-leads/{$lead->id}")->assertOk()->assertSee($message);
+    expect(DB::table('interview_supplement_links')->get()->toJson())->toBe($before);
+})->with([
+    '別の人が出し直した' => [fn (SessionClient $tanaka, EngineerLead $lead) => linkReissue($tanaka, $lead)->assertOk(), ReissueInterviewSupplementLink::ALREADY_REISSUED],
+    '取り消した' => [fn (SessionClient $tanaka, EngineerLead $lead) => linkCancel($tanaka, $lead)->assertRedirect(), ReissueInterviewSupplementLink::GONE],
+    '取り消して、新しく出した' => [function (SessionClient $tanaka, EngineerLead $lead): void {
+        linkCancel($tanaka, $lead)->assertRedirect();
+        linkIssue($tanaka, $lead)->assertOk();
+    }, ReissueInterviewSupplementLink::ALREADY_REISSUED],
+    '正式登録した' => [fn (SessionClient $tanaka, EngineerLead $lead) => Engineer::factory()->for($lead)->createOne(), IssueInterviewSupplementLink::REGISTERED],
+]);
+
+test('[U3-3] 印の無い・違う・文字でない送信では、出し直さない', function (mixed $stamp) {
+    $lead = linkLead();
+    linkFor($lead);
+    $before = DB::table('interview_supplement_links')->get()->toJson();
+    actingAs(User::factory()->agent()->createOne());
+
+    post(linkReissuePath($lead), $stamp === null ? [] : ['stamp' => $stamp])->assertRedirect()->assertSessionHasErrors(['interview_supplement_link' => ReissueInterviewSupplementLink::ALREADY_REISSUED]);
+    expect(DB::table('interview_supplement_links')->get()->toJson())->toBe($before);
+})->with(['無い' => [null], '空' => [''], '違う' => ['abc'], '並び' => [['a']]]);
+
+test('[U3-3] 出せない設定のときは、出し直しても行は変わらず、設定を直すと前のリンクが使える。取り消しは、出せない設定でもできる', function (string $key) {
+    $lead = linkLead();
+    linkFor($lead);
+    $agent = linkAgent();
+    $guest = new SessionClient('10.0.0.1');
+    $stamp = linkStamp($agent, $lead);
+    $before = DB::table('interview_supplement_links')->get()->toJson();
+    RegistrationForm::config([$key => '']);
+    $agent->post(linkReissuePath($lead), ['stamp' => $stamp])->assertRedirect();
+    $agent->get("/agent/engineer-leads/{$lead->id}")->assertSee(IssueInterviewSupplementLink::MISCONFIGURED);
+    expect(DB::table('interview_supplement_links')->get()->toJson())->toBe($before);
+    RegistrationForm::config();
+    $guest->get(LINK_PATH)->assertOk();
+
+    RegistrationForm::config([$key => '']);
+    linkCancel($agent, $lead)->assertRedirect();
+    expect(InterviewSupplementLink::query()->count())->toBe(0);
+    RegistrationForm::config();
+    $guest->get(LINK_PATH)->assertNotFound();
+})->with(['company_name', 'privacy_policy_url', 'contact']);
+
+test('[U3-3] 本番の APP_URL が http:// のときも、出し直しは行を変えず、取り消しはできる', function () {
+    $lead = linkLead();
+    $link = linkFor($lead);
+    $before = DB::table('interview_supplement_links')->get()->toJson();
+    actingAs(User::factory()->agent()->createOne());
+    linkEnvironment('production', 'http://tulpa.example');
+
+    post(linkReissuePath($lead), ['stamp' => $link->stamp(), '_token' => LINK_CSRF])->assertRedirect()->assertSessionHasErrors(['interview_supplement_link' => IssueInterviewSupplementLink::MISCONFIGURED]);
+    expect(DB::table('interview_supplement_links')->get()->toJson())->toBe($before);
+    delete("/agent/engineer-leads/{$lead->id}/supplement-link", ['_token' => LINK_CSRF])->assertRedirect()->assertSessionHasNoErrors();
+    expect(InterviewSupplementLink::query()->count())->toBe(0);
+});
+
+test('[U3-3] もう取り消されたリンクを取り消すと、そのことが出る。正式登録の後でも取り消せて、補足は残る', function () {
+    $lead = linkLead();
+    linkFor($lead);
+    InterviewSupplement::factory()->for($lead)->fromLink()->createOne();
+    Engineer::factory()->for($lead)->createOne();
+    actingAs(User::factory()->agent()->createOne());
+    $path = "/agent/engineer-leads/{$lead->id}/supplement-link";
+
+    delete($path)->assertRedirect()->assertSessionHasNoErrors();
+    expect(InterviewSupplementLink::query()->count())->toBe(0)->and(InterviewSupplement::query()->count())->toBe(1);
+    delete($path)->assertRedirect()->assertSessionHasErrors(['interview_supplement_link' => AgentLinkController::ALREADY_CANCELLED]);
+});
+
+test('[U3-4] 見込みを読んだ後、ロックの前に見込みが消されると、出し直しも取り消しも 404 で、リンクはできない', function (string $method) {
+    $lead = linkLead();
+    $link = linkFor($lead);
+    actingAs(User::factory()->agent()->createOne());
+    $isDone = false;
+    // 送信の URL の見込みを読んだ直後
+    DB::listen(function (QueryExecuted $query) use (&$isDone, $lead): void {
+        if (! $isDone && str_starts_with($query->sql, 'select * from `engineer_leads`')) {
+            $isDone = true;
+            app(DeleteEngineerLead::class)->handle(User::factory()->agent()->createOne(), $lead);
+        }
+    });
+    $response = $method === 'reissue' ? post(linkReissuePath($lead), ['stamp' => $link->stamp()]) : delete("/agent/engineer-leads/{$lead->id}/supplement-link");
+
+    $response->assertNotFound();
+    expect($isDone)->toBeTrue()->and(InterviewSupplementLink::query()->count())->toBe(0);
+})->with(['reissue', 'cancel']);
+
+test('[U3-4] 出し直しも取り消しも、見込み → リンクの順にロックしてから、正式登録かを読み、書く', function () {
+    $lead = linkLead();
+    $link = linkFor($lead);
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = (string) preg_replace('/^(select|update|delete)\b.*?`(engineers|engineer_leads|interview_supplement_links)`.*?( for update)?$/', '$1 $2$3', $query->sql);
+    });
+    app(ReissueInterviewSupplementLink::class)->handle($lead, $link->stamp());
+    app(CancelInterviewSupplementLink::class)->handle($lead);
+
+    expect($queries)->toBe([
+        'select engineer_leads for update', 'select interview_supplement_links for update', 'select engineers', 'update interview_supplement_links',
+        'select engineer_leads for update', 'select interview_supplement_links for update', 'delete interview_supplement_links',
+    ]);
+});
+
+test('[U3-5] 出し直した・取り消した前のリンクは、開いても、どの入力で送っても、でたらめな値のリンクと同じ応答で、補足は増えず、ログにも書かない', function (string $action) {
+    $lead = linkLead();
+    linkFor($lead);
+    $agent = linkAgent();
+    $action === 'reissue' ? linkReissue($agent, $lead)->assertOk() : linkCancel($agent, $lead)->assertRedirect();
+    $guest = new SessionClient('10.0.0.1');
+    $guest->get(LINK_UNKNOWN);
+    $unknown = linkAnswer($guest->get(LINK_UNKNOWN));
+
+    [$answers, $log] = TraceLog::capture(fn (): array => array_map(linkAnswer(...), [
+        '開く' => $guest->get(LINK_PATH),
+        '送る' => $guest->post(LINK_PATH, ['content' => LINK_TEXT]),
+        '空で送る' => $guest->post(LINK_PATH, ['content' => '']),
+        '長すぎる' => $guest->post(LINK_PATH, ['content' => str_repeat('長', 5001)]),
+    ]));
+    foreach ($answers as $name => $answer) {
+        expect($answer)->toBe($unknown, $name);
+    }
+    expect($unknown[0])->toBe(404)->and(trim($log))->toBe('')->and(InterviewSupplement::query()->count())->toBe(0);
+})->with(['reissue', 'cancel']);
+
+test('[U3-6] エンジニアとクライアント担当者は、出し直しも取り消しも、id の有無によらず 403。未ログインは /login。リンクは変わらない', function () {
+    $lead = linkLead();
+    $link = linkFor($lead);
+    $before = DB::table('interview_supplement_links')->get()->toJson();
+    $sends = [];
+    foreach ([$lead->id, 999999] as $id) {
+        $path = "/agent/engineer-leads/{$id}/supplement-link";
+        $sends = [...$sends, fn (): TestResponse => get("{$path}/reissue"), fn (): TestResponse => post("{$path}/reissue", ['stamp' => $link->stamp()]), fn (): TestResponse => delete($path)];
+    }
+    foreach ($sends as $send) {
+        $send()->assertRedirect('/login');
+    }
+    foreach ([User::factory()->engineer()->createOne(), User::factory()->clientContact()->createOne()] as $user) {
+        actingAs($user);
+        foreach ($sends as $send) {
+            $send()->assertForbidden();
+        }
+    }
+    expect(DB::table('interview_supplement_links')->get()->toJson())->toBe($before);
+});
+
+test('[U3-6] 担当者でないエージェントも、オーナーも、出し直しと取り消しができる', function (UserRole $role) {
+    $lead = linkLead();
+    linkFor($lead);
+    $client = linkAgent($role);
+
+    linkReissue($client, $lead)->assertOk();
+    linkCancel($client, $lead)->assertRedirect();
+    expect(InterviewSupplementLink::query()->count())->toBe(0);
+})->with([UserRole::Agent, UserRole::Owner]);
+
+test('[U3-6] Policy: 出し直しと取り消しができるのはエージェントとオーナーだけ。Policy が拒否すれば 403 で、リンクは変わらない', function (string $ability) {
+    foreach (UserRole::cases() as $role) {
+        $expected = in_array($role, [UserRole::Agent, UserRole::Owner], true) ? 200 : 403;
+        expect(PolicyProbe::status(User::factory()->createOne(['role' => $role]), $ability, InterviewSupplementLink::class))->toBe($expected, $role->value);
+    }
+    $lead = linkLead();
+    $link = linkFor($lead);
+    actingAs(User::factory()->agent()->createOne());
+    Gate::before(fn (User $user, string $asked, array $arguments): ?bool => $asked === $ability && ($arguments[0] ?? null) === InterviewSupplementLink::class ? false : null);
+    $response = $ability === 'update' ? post(linkReissuePath($lead), ['stamp' => $link->stamp()]) : delete("/agent/engineer-leads/{$lead->id}/supplement-link");
+    $response->assertForbidden();
+    expect(InterviewSupplementLink::query()->sole()->token_hash)->toBe($link->token_hash);
+})->with(['update', 'delete']);
+
+test('[U3-2][U3-3] 出し直しの後、新しいリンクの元の値が、DB・セッション・ログ・詳細に無く、詳細の印から値やハッシュは分からない', function () {
+    $lead = linkLead();
+    linkFor($lead);
+    $agent = linkAgent();
+    [$issued, $log] = TraceLog::capture(fn (): TestResponse => linkReissue($agent, $lead));
+    $token = basename(linkUrl($issued));
+    $session = linkPlain($agent->storedSession());
+    $detail = (string) $agent->get("/agent/engineer-leads/{$lead->id}")->assertOk()->getContent();
+    $rows = DB::table('interview_supplement_links')->get()->toJson();
+
+    expect($session)->toContain('_token')->and($rows)->toContain(hash('sha256', $token))
+        ->and($log.$session.$rows.$detail.linkPlain($agent->storedSession()))->not->toContain($token)
+        ->and($detail)->not->toContain(hash('sha256', $token));
+});
+
+test('[U3-3] 出し直しの保存で DB の例外が起きても、前のリンクが使えるまま残り、ログ・トレース・500 の画面に、新しいリンクの値が無い', function () {
+    $lead = linkLead();
+    $link = linkFor($lead);
+    $before = DB::table('interview_supplement_links')->get()->toJson();
+    $agent = linkAgent();
+    $agent->get("/agent/engineer-leads/{$lead->id}");
+    config(['app.debug' => false]);
+    $new = 'Zk9newtok';
+    Str::createRandomStringsUsing(fn (int $length): string => substr(str_repeat($new, 10), 0, $length));
+    DB::connection()->beforeExecuting(function (string $query): void {
+        if (str_starts_with($query, 'update `interview_supplement_links`')) {
+            throw new RuntimeException('DB が落ちた');
+        }
+    });
+    try {
+        [$response, $log] = TraceLog::capture(fn (): TestResponse => $agent->post(linkReissuePath($lead), ['stamp' => $link->stamp()]));
+    } finally {
+        Str::createRandomStringsNormally();
+    }
+
+    $response->assertInternalServerError();
+    expect($log)->toContain('DB が落ちた')
+        ->and($log)->not->toContain($new)
+        ->and($response->headers.$response->getContent())->not->toContain($new)
+        ->and($agent->storedSession())->not->toContain($new)
+        ->and(DB::table('interview_supplement_links')->get()->toJson())->toBe($before);
 });

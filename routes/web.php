@@ -24,6 +24,7 @@ use App\Http\Controllers\Agent\EngineerLeadStatusController;
 use App\Http\Controllers\Agent\InterviewNoteController;
 use App\Http\Controllers\Agent\InterviewNoteErasureController;
 use App\Http\Controllers\Agent\InterviewSupplementLinkController as AgentInterviewSupplementLinkController;
+use App\Http\Controllers\Agent\InterviewSupplementLinkReissueController;
 use App\Http\Controllers\Agent\InvitationReissueController;
 use App\Http\Controllers\Agent\ProjectController;
 use App\Http\Controllers\Agent\WorkReportConfirmController as AgentWorkReportConfirmController;
@@ -217,6 +218,10 @@ Route::middleware([
         // 正式登録の前の人に渡す、面談の補足を書くリンクを出す（ExecPlan 036 U2）。入力の画面と送信を同じ URI にする理由は、エンジニアの招待と同じ
         Route::get('/agent/engineer-leads/{engineerLead}/supplement-link/create', [AgentInterviewSupplementLinkController::class, 'create'])->name('agent.engineers.leads.supplement-link.create');
         Route::post('/agent/engineer-leads/{engineerLead}/supplement-link/create', [AgentInterviewSupplementLinkController::class, 'store'])->name('agent.engineers.leads.supplement-link.store');
+        // 出し直すと、応答の画面にリンクを出す。その URL を開き直したときのために、GET も置く。取り消しは確認を挟まない（ExecPlan 036 U3）
+        Route::get('/agent/engineer-leads/{engineerLead}/supplement-link/reissue', [InterviewSupplementLinkReissueController::class, 'show'])->name('agent.engineers.leads.supplement-link.reissue.show');
+        Route::post('/agent/engineer-leads/{engineerLead}/supplement-link/reissue', [InterviewSupplementLinkReissueController::class, 'store'])->name('agent.engineers.leads.supplement-link.reissue.store');
+        Route::delete('/agent/engineer-leads/{engineerLead}/supplement-link', [AgentInterviewSupplementLinkController::class, 'destroy'])->name('agent.engineers.leads.supplement-link.destroy');
         // 見込みエンジニアの削除（ExecPlan 028 U4）。確認の画面を挟む。どちらも見込みの delete で判定する
         Route::get('/agent/engineer-leads/{engineerLead}/deletion', [EngineerLeadDeletionController::class, 'show'])->name('agent.engineers.leads.deletion.show');
         Route::delete('/agent/engineer-leads/{engineerLead}/deletion', [EngineerLeadDeletionController::class, 'destroy'])->name('agent.engineers.leads.deletion.destroy');

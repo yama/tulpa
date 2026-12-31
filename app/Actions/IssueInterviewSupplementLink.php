@@ -5,7 +5,6 @@ namespace App\Actions;
 use App\Exceptions\InterviewSupplementLinkNotIssuableException;
 use App\Models\EngineerLead;
 use App\Models\InterviewSupplementLink;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
@@ -44,16 +43,7 @@ final class IssueInterviewSupplementLink
                 throw new InterviewSupplementLinkNotIssuableException($reason);
             }
 
-            $token = InterviewSupplementLinkRules::newToken();
-            $expiresAt = CarbonImmutable::now()->addDays(InterviewSupplementLinkRules::VALID_DAYS);
-            (new InterviewSupplementLink)->forceFill([
-                'engineer_lead_id' => $lead->id,
-                'token_hash' => InterviewSupplementLinkRules::hash($token),
-                'expires_at' => $expiresAt,
-                'received_count' => 0,
-            ])->save();
-
-            return new IssuedInterviewSupplementLink($token, $expiresAt);
+            return InterviewSupplementLinkRules::renew((new InterviewSupplementLink)->forceFill(['engineer_lead_id' => $lead->id]));
         });
     }
 
