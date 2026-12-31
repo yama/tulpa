@@ -4,8 +4,8 @@ namespace App\Http\Requests;
 
 use App\Actions\InterviewSupplementLinkRules;
 use App\Exceptions\UnusableInterviewSupplementLinkException;
-use App\Http\Controllers\InterviewSupplementLinkController;
 use App\Services\LinkIssuance;
+use App\View\InterviewSupplementLinkScreen;
 use App\View\ReturnsToOwnScreen;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -33,7 +33,7 @@ final class SendInterviewSupplementRequest extends FormRequest
      */
     protected function getRedirectUrl(): string
     {
-        return InterviewSupplementLinkController::url(app(LinkIssuance::class), $this->token());
+        return InterviewSupplementLinkScreen::url(app(LinkIssuance::class), $this->token());
     }
 
     private function token(): string

@@ -57,6 +57,7 @@ use App\Http\Controllers\EngineerRegistrationController;
 use App\Http\Controllers\EngineerRegistrationReceivedController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InterviewSupplementLinkController;
+use App\Http\Controllers\InterviewSupplementReceivedController;
 use App\Http\Controllers\Owner\AgentController;
 use App\Http\Controllers\Owner\AgentDeactivationController;
 use App\Http\Controllers\Owner\AgentInvitationController;
@@ -94,7 +95,7 @@ Route::middleware([
 
     // 面談の補足を書くリンク（ExecPlan 036 U2）。{token} は行に結び付けず、使えない値の応答をどれも同じにする（UnusableInterviewSupplementLinkException）。
     // 開くことと送ることを合わせて、同じ IP から1分に30回まで。登録リンクとは別に数える（access-control-and-roles.md「6.18」）
-    Route::get('/interview-supplements/received', [InterviewSupplementLinkController::class, 'received'])->name('interview-supplement-links.received');
+    Route::get('/interview-supplements/received', [InterviewSupplementReceivedController::class, 'show'])->name('interview-supplement-links.received');
     Route::middleware('throttle:30,1,interview-supplement-links')->group(function () {
         Route::get('/interview-supplements/{token}', [InterviewSupplementLinkController::class, 'show'])->name('interview-supplement-links.show');
         Route::post('/interview-supplements/{token}', [InterviewSupplementLinkController::class, 'store'])->name('interview-supplement-links.store');

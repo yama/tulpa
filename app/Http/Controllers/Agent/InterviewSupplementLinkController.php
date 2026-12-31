@@ -6,10 +6,10 @@ use App\Actions\InterviewSupplementLinkRules;
 use App\Actions\IssueInterviewSupplementLink;
 use App\Exceptions\InterviewSupplementLinkNotIssuableException;
 use App\Http\Controllers\Controller;
-use App\Http\Controllers\InterviewSupplementLinkController as PublicInterviewSupplementLinkController;
 use App\Models\EngineerLead;
 use App\Models\InterviewSupplementLink;
 use App\Services\LinkIssuance;
+use App\View\InterviewSupplementLinkScreen;
 use App\View\OneTimeForm;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -66,7 +66,7 @@ final class InterviewSupplementLinkController extends Controller
 
         return response()->view('agent.engineers.leads.supplement-link.issued', [
             'lead' => $engineerLead,
-            'url' => PublicInterviewSupplementLinkController::url($links, $issued->token),
+            'url' => InterviewSupplementLinkScreen::url($links, $issued->token),
             'expiresAt' => $issued->expiresAt,
         ], headers: ['Cache-Control' => 'no-store']);
     }
