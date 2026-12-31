@@ -163,12 +163,14 @@ test('[U3-3] メールアドレスが違う人は、2つの詳細に、書けな
 });
 
 test('[U3-3] 見込みに結ばれていないエンジニアの詳細には見出しが出ず、正式登録していない見込みの詳細には、見出しと「まだありません」と、正式登録の後に書けることが出る', function () {
+    // 補足を書くリンクを出す入口は、会社名などの設定がそろっているときだけ出る（ExecPlan 036 U2）
+    RegistrationForm::config();
     $unlinked = Engineer::factory()->createOne();
     $lead = EngineerLead::factory()->createOne();
     supplementLogin(UserRole::Agent);
 
     expect(supplementSection("/agent/engineers/{$unlinked->id}", '本人の補足'))->toBeNull()
-        ->and(supplementSection("/agent/engineer-leads/{$lead->id}", '本人の補足'))->toContain(SUPPLEMENT_NONE)
+        ->and(supplementSection("/agent/engineer-leads/{$lead->id}", '本人の補足'))->toBe([SUPPLEMENT_NONE, '補足を書くリンクを出す画面へ進む'])
         ->and(implode(supplementSection("/agent/engineer-leads/{$lead->id}", '正式登録') ?? []))->toContain('招待から登録した人は、ログインした後、')->toContain('面談の補足を書けます。どちらも、招待のメールアドレスが下の「登録内容」と同じときだけです。');
     get("/agent/engineers/{$unlinked->id}")->assertDontSee('本人の補足');
 });

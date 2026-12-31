@@ -155,6 +155,19 @@ function linkAnswer(TestResponse $response): array
 }
 
 /**
+ * JSON の \uXXXX の形の文字を、元の文字に戻したもの（入れ子の JSON の、バックスラッシュが重なった形も）。
+ * セッションは JSON で保存されるので、戻さないと、日本語が残っていても見つからない
+ */
+function linkPlain(string $stored): string
+{
+    return (string) preg_replace_callback('/(?:\\\\+u[0-9a-f]{4})+/i', function (array $matches): string {
+        $decoded = json_decode('"'.preg_replace('/\\\\+u/', '\\u', $matches[0]).'"');
+
+        return is_string($decoded) ? $decoded : $matches[0];
+    }, $stored);
+}
+
+/**
  * 受け取った人に出してはいけない値のうち、応答の本文かヘッダーに出ているもの
  *
  * @param  TestResponse<Response>  $response
@@ -162,7 +175,8 @@ function linkAnswer(TestResponse $response): array
  */
 function linkLeaks(TestResponse $response): array
 {
-    $all = html_entity_decode($response->headers."\n".$response->getContent());
+    // 文字の実体参照・URL の符号・JSON の \uXXXX の形で出たものも、元の文字に戻して見る
+    $all = linkPlain(rawurldecode(html_entity_decode($response->headers."\n".$response->getContent())));
     $found = array_filter(LINK_SECRETS, fn (string $pattern): bool => preg_match($pattern, $all) === 1);
 
     return array_keys($found);
@@ -265,6 +279,14 @@ test('[U2-3] 漏れの検査は、ヘッダーに出した値も見つける', f
     expect(linkLeaks($response))->toBe(['メールアドレス']);
 });
 
+test('[U2-3] 漏れの検査は、URL の符号や JSON の形に変わった日本語も見つける', function (string $value) {
+    linkFor(linkLead());
+    $response = get(LINK_PATH)->assertOk();
+    $response->headers->set('X-Lead', $value);
+
+    expect(linkLeaks($response))->toBe(['氏名']);
+})->with(['URL の符号' => rawurlencode('山田 花子'), 'JSON' => (string) json_encode(['name' => '山田 花子']), '入れ子の JSON' => (string) json_encode(['lead' => json_encode(['name' => '山田 花子'])])]);
+
 test('[U2-3] 開いた画面に、会社名・登録フォームと同じ使い道・プライバシーポリシー・問い合わせ先・読む人・書かない情報の案内・確かめていないこと・3通までが出て、面談の結果が分かる語は出ない', function () {
     linkFor(linkLead());
     expect(preg_match('/見本エージェントが、(.+?)のために使います。/u', html_entity_decode((string) get('/engineer-registration')->assertOk()->getContent()), $form))->toBe(1);
@@ -290,20 +312,36 @@ test('[U2-4] 送った後の画面に、届いたこと・直す消すときの�
 test('[U2-5] 送った後の画面は、リンクの値も書いた文も出さず、読み込み直しても2通目は届かない。送っていない人が直に開くと、使えないリンクと同じ応答になる', function () {
     linkFor(linkLead());
     $guest = new SessionClient('10.0.0.1');
+    // 入力の誤りで戻る前は、本文がセッションにある（下の「残らない」が、読める形で見ていること）
+    $guest->post(LINK_PATH, ['content' => LINK_TEXT.str_repeat('長', 5000)]);
+    expect(linkPlain($guest->storedSession()))->toContain(LINK_TEXT);
     $location = (string) $guest->post(LINK_PATH, ['content' => LINK_TEXT])->headers->get('Location');
     expect($location)->toBe(url(LINK_RECEIVED))->and($location)->not->toContain(LINK_TOKEN);
+
+    // 送った直後（画面を開く前）も、画面を開いた後も、書いた文は、送った人のセッションに残らない
+    expect(linkPlain($guest->storedSession()))->toContain('interview_supplement_received')->and(linkPlain($guest->storedSession()))->not->toContain('チームの設計');
 
     foreach (range(1, 3) as $ignored) {
         $guest->get(LINK_RECEIVED)->assertOk()->assertDontSee(LINK_TEXT)->assertDontSee(LINK_TOKEN);
     }
     expect(InterviewSupplement::query()->count())->toBe(1)
-        // 書いた文は、送った人のセッションにも残らない
-        ->and($guest->storedSession())->not->toContain('チームの設計');
+        ->and(linkPlain($guest->storedSession()))->not->toContain('チームの設計');
 
     $other = new SessionClient('10.0.0.2');
     $other->get(LINK_UNKNOWN);
     expect(linkAnswer($other->get(LINK_RECEIVED)))->toBe(linkAnswer($other->get(LINK_UNKNOWN)));
 });
+
+test('[U2-5][U2-6] 送った後に、会社名などの設定が足りなくなると、送った後の画面も、使えないリンクと同じ応答になる', function (string $key) {
+    linkFor(linkLead());
+    $guest = new SessionClient('10.0.0.1');
+    $guest->get(LINK_UNKNOWN);
+    $unknown = linkAnswer($guest->get(LINK_UNKNOWN));
+    $guest->post(LINK_PATH, ['content' => LINK_TEXT])->assertRedirect(url(LINK_RECEIVED));
+    RegistrationForm::config([$key => '']);
+
+    expect(linkAnswer($guest->get(LINK_RECEIVED)))->toBe($unknown);
+})->with(['company_name', 'privacy_policy_url', 'contact']);
 
 /**
  * 使えないリンクの理由ごとの、その状態を作る操作
