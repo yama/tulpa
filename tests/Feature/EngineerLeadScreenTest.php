@@ -130,6 +130,7 @@ test('[U1-1] 経験年数の0年は「未登録」でなく「0年」と出る',
 });
 
 test('[U1-4] タグと引用符を含む値と、URL を含むメモは、詳細で文字のまま出て、リンクにならない', function () {
+    RegistrationForm::config();
     $raw = '<b>"値"</b> <a href="https://evil.example/">https://evil.example/</a>';
     $columns = ['name', 'email', 'residence', 'skills', 'desired_work_style', 'profile_text', 'consent_text'];
     $lead = EngineerLead::factory()->createOne([...array_fill_keys($columns, $raw), 'consented_at' => '2027-01-05 10:00:00']);
@@ -142,7 +143,7 @@ test('[U1-4] タグと引用符を含む値と、URL を含むメモは、詳細
         expect($details[$term])->toBe($raw);
     }
     expect($html)->not->toContain('<b>')
-        ->and(leadScreenLinks($html))->toBe([route('agent.engineers.leads.first-contact.edit', $lead), route('agent.engineers.leads.state.edit', $lead), route('agent.engineers.leads.interview.edit', $lead), route('agent.engineers.leads.interview-reminder.mode.edit', $lead), route('agent.engineers.leads.next-action.edit', $lead), route('agent.engineers.leads.interview-notes.create', $lead), route('agent.engineers.leads.invitations.create', $lead), route('agent.engineers.leads.deletion.show', $lead), route('agent.engineers.index')]);
+        ->and(leadScreenLinks($html))->toBe([route('agent.engineers.leads.first-contact.edit', $lead), route('agent.engineers.leads.state.edit', $lead), route('agent.engineers.leads.interview.edit', $lead), route('agent.engineers.leads.interview-reminder.mode.edit', $lead), route('agent.engineers.leads.next-action.edit', $lead), route('agent.engineers.leads.interview-notes.create', $lead), route('agent.engineers.leads.supplement-link.create', $lead), route('agent.engineers.leads.invitations.create', $lead), route('agent.engineers.leads.deletion.show', $lead), route('agent.engineers.index')]);
 });
 
 // 環境変数の値（null はキーが無い）と、一覧に出る文。環境変数から読むのは、config が値を読み替えると落ちるようにするため

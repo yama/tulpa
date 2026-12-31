@@ -10,7 +10,7 @@ use Illuminate\Support\Str;
  */
 final class EngineerRegistrationSettings
 {
-    /** 利用目的の文の、使い道の部分。本人が面談の補足を書く画面（ExecPlan 034 U3）も同じものを示す */
+    /** 利用目的の文の、使い道の部分。面談の補足を書く画面（ExecPlan 034 U3、036 U2）も同じものを示す */
     public const USES = '案件の紹介、面談の日程の連絡、エンジニアとしての登録の手続き';
 
     /** 利用目的の文。正本は access-control-and-roles.md「6.10」の「利用目的の文」で、変えるときは先にそちらを決める */
@@ -51,6 +51,24 @@ final class EngineerRegistrationSettings
             return ['切り替え（ENGINEER_REGISTRATION_ENABLED）の値が違います。開けるときは true、閉じておくときは false にします。'];
         }
 
+        $problems = $this->disclosureProblems();
+
+        // 氏名や連絡先を、暗号化しない通信で送らせない。要求が HTTPS で届いたかは、プロキシの後ろでは分からないので見ない
+        if (app()->isProduction() && ! str_starts_with(config()->string('app.url'), 'https://')) {
+            $problems[] = 'このサイトの URL（APP_URL）が https:// で始まっていません。';
+        }
+
+        return $problems;
+    }
+
+    /**
+     * 利用目的を示すのに要る値（会社名・プライバシーポリシーの URL・問い合わせ先）の、足りない所と違う所（無ければ空）。
+     * フォームを閉じているかによらず見る。面談の補足を書くリンク（ExecPlan 036 U2）も使う
+     *
+     * @return list<string>
+     */
+    public function disclosureProblems(): array
+    {
         $problems = [];
         if ($this->text('company_name') === '') {
             $problems[] = self::COMPANY_MISSING;
@@ -65,11 +83,6 @@ final class EngineerRegistrationSettings
 
         if ($this->text('contact') === '') {
             $problems[] = self::CONTACT_MISSING;
-        }
-
-        // 氏名や連絡先を、暗号化しない通信で送らせない。要求が HTTPS で届いたかは、プロキシの後ろでは分からないので見ない
-        if (app()->isProduction() && ! str_starts_with(config()->string('app.url'), 'https://')) {
-            $problems[] = 'このサイトの URL（APP_URL）が https:// で始まっていません。';
         }
 
         return $problems;

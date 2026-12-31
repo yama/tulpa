@@ -1,8 +1,11 @@
 <?php
 
+use App\Actions\EraseLinkedInterviewSupplement;
+use App\Enums\UserRole;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadFile;
+use App\Models\InterviewSupplement;
 use App\Models\SkillSheet;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -64,6 +67,20 @@ test('[031 U1] 見込みの1人にファイルが付き、2回実行してもフ
     expect($disk->allFiles())->toBe([$file->path])
         ->and($disk->size($file->path))->toBe($file->size)
         ->and($disk->mimeType($file->path))->toBe($file->type->mimeType());
+});
+
+test('[036 U1] 正式登録の前の見込みの1人に、リンクから届いた補足が1通付き、2回実行しても増えず、消した跡も書き戻さない', function () {
+    $seed = fn (): int => Artisan::call('db:seed', ['--class' => DatabaseSeeder::class, '--no-interaction' => true]);
+    $seed();
+    $supplement = InterviewSupplement::query()->sole();
+    expect($supplement->isFromLink())->toBeTrue()
+        ->and($supplement->content)->not->toBeEmpty()
+        ->and($supplement->engineerLead()->sole()->email)->toBe('lead-sato@tulpa.test')
+        ->and($supplement->engineerLead()->sole()->engineer()->exists())->toBeFalse();
+
+    (new EraseLinkedInterviewSupplement)->handle(User::query()->where('role', UserRole::Agent)->firstOrFail(), $supplement);
+    $seed();
+    expect(InterviewSupplement::query()->sole()->isErased())->toBeTrue();
 });
 
 test('環境が local・testing 以外なら、直に実行しても例外になり、どのテーブルにも行が増えない', function (string $environment) {

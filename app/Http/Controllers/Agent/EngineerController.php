@@ -53,8 +53,10 @@ final class EngineerController extends Controller
                 ->get(),
             'leads' => EngineerLead::query()
                 ->whereDoesntHave('engineer')
+                ->select(['id', 'name', 'email', 'created_at', 'status', 'next_action_on'])
+                ->withSupplementSummary()
                 ->orderBy('id')
-                ->get(['id', 'name', 'email', 'created_at', 'status', 'next_action_on']),
+                ->get(),
             'duplicateLeadIds' => $duplicates->unregisteredLeadIds(),
             'registrationSettings' => $registrationSettings,
             // 登録フォームで、添えるファイルを受け取れるか（ExecPlan 031 U4）。閉じていれば画面に出さないので、合計を数えない
@@ -70,12 +72,12 @@ final class EngineerController extends Controller
         Gate::authorize('view', $engineer);
         Gate::authorize('viewAny', InterviewSupplement::class);
 
-        // 見込みは、本人が補足を書けるか（OwnEngineerLead）を見る列だけを読む（ExecPlan 034 U3）。
+        // 見込みは、本人が補足を書けるか（OwnEngineerLead）を見る列と、補足の件数と日時だけを読む（ExecPlan 034 U3、036 U5）。
         // 契約は agent_client を含む全組み合わせ（エージェントとオーナーは全件を見る。access-control-and-roles.md「4」）。
         // 出す列だけを取り出す
         $engineer->load([
             'user' => fn ($query) => $query->select(['id', 'name', 'email']),
-            'engineerLead' => fn ($query) => $query->select(['id', 'email']),
+            'engineerLead' => fn ($query) => $query->select(['id', 'email'])->withSupplementSummary(),
             'skillSheet' => fn ($query) => $query->select(['id', 'engineer_id', 'skills', 'ai_skills', 'experience']),
             'contracts' => fn ($query) => $query
                 ->select(['id', 'project_id', 'engineer_id', 'contract_party_type', 'start_date', 'end_date'])
@@ -92,8 +94,6 @@ final class EngineerController extends Controller
         return view('agent.engineers.show', [
             'engineer' => $engineer,
             'canWriteSupplement' => $user !== null && $lead !== null && OwnEngineerLead::isOwn($user, $lead),
-            'supplementCount' => $lead?->interviewSupplements()->notErased()->count() ?? 0,
-            'latestSupplement' => $lead?->interviewSupplements()->notErased()->newestFirst()->first(['logged_at']),
         ]);
     }
 }

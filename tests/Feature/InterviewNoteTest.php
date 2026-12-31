@@ -548,7 +548,7 @@ test('[U3-12] 見込みを消したログに、一緒に消した面談メモの
 
     [$response, $log] = TraceLog::capture(fn (): TestResponse => delete(route('agent.engineers.leads.deletion.destroy', $lead)));
     $response->assertSessionHasNoErrors();
-    expect($log)->toContain('見込みエンジニアを消した {"user_id":'.$agent->id.',"engineer_lead_id":'.$lead->id.',"interview_note_count":'.$count.'}');
+    expect($log)->toContain('見込みエンジニアを消した {"user_id":'.$agent->id.',"engineer_lead_id":'.$lead->id.',"interview_note_count":'.$count.',"interview_supplement_count":0}');
     foreach (['Naiyou', '山田', 'hanako', 'Sato', $agent->email] as $secret) {
         expect($log)->not->toContain($secret);
     }

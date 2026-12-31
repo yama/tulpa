@@ -3,8 +3,10 @@
 namespace Database\Seeders;
 
 use App\Enums\EngineerLeadFileType;
+use App\Enums\InterviewSupplementSource;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadFile;
+use App\Models\InterviewSupplement;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
@@ -16,6 +18,7 @@ use RuntimeException;
  * local・testing 以外の環境では、何も作る前に例外で止まる。
  * 何度実行しても増えない（見込みはメールアドレスで探し、あれば上書きする）。
  * 見込みの1人には、登録フォームで添えたことにするファイルも作る（ExecPlan 031 U1）。
+ * 見込みの1人には、リンクから届いたことにする面談の補足も作る（ExecPlan 036 U1）。
  */
 class DevelopmentEngineerSeeder extends DevelopmentSeeder
 {
@@ -44,6 +47,11 @@ class DevelopmentEngineerSeeder extends DevelopmentSeeder
      * 登録フォームでファイルを添えたことにする見込みエンジニアのメールアドレス
      */
     public const LEAD_WITH_FILE_EMAIL = 'lead-sato@tulpa.test';
+
+    /**
+     * リンクから面談の補足が届いたことにする、正式登録の前の見込みエンジニアのメールアドレス
+     */
+    public const LEAD_WITH_SUPPLEMENT_EMAIL = 'lead-sato@tulpa.test';
 
     /**
      * エンジニア・スキルシート・見込みエンジニアを作る
@@ -76,6 +84,24 @@ class DevelopmentEngineerSeeder extends DevelopmentSeeder
         }
 
         $this->attachFile(EngineerLead::query()->where('email', self::LEAD_WITH_FILE_EMAIL)->firstOrFail());
+        $this->addSupplementFromLink(EngineerLead::query()->where('email', self::LEAD_WITH_SUPPLEMENT_EMAIL)->firstOrFail());
+    }
+
+    /**
+     * リンクから届いた補足を1通足す。リンクから届いたものがもうあれば、足さず、変えない
+     */
+    private function addSupplementFromLink(EngineerLead $lead): void
+    {
+        if ($lead->interviewSupplements()->where('source', InterviewSupplementSource::Link)->exists()) {
+            return;
+        }
+
+        (new InterviewSupplement)->forceFill([
+            'engineer_lead_id' => $lead->id,
+            'source' => InterviewSupplementSource::Link,
+            'content' => 'チームの設計を2年まとめた経験を、面談ではうまく話せませんでした。',
+            'logged_at' => now(),
+        ])->save();
     }
 
     /**
