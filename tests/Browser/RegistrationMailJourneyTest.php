@@ -1,8 +1,11 @@
 <?php
 
 use App\Enums\EngineerLeadMailReason;
+use App\Enums\InvitationMailReason;
+use App\Enums\InvitationMailResult;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadMail;
+use App\Models\Invitation;
 use App\Models\User;
 use Database\Seeders\DevelopmentUserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -90,6 +93,21 @@ test('[033 U4-2] 狭い画面で、未ログインの人が登録し、届いた
         ->and($acknowledgements[1]->getTextBody())->toBe($acknowledgement->getTextBody())
         ->and(RegistrationMails::messages(RegistrationMails::NOTICE))->toHaveCount(1);
 })->with(['明るい表示' => [false], '暗い表示' => [true]]);
+
+test('[033 U4-3] 一覧に、招待のメールの結果と、新規登録の通知の宛先か送らない理由が一緒に出ても、狭い画面で横にはみ出さず、招待中が先に並ぶ', function (int $width, bool $isSendable) {
+    $address = str_repeat('a', 64).'@'.str_repeat('b', 60).'.example.com';
+    RegistrationForm::config(['notification_address' => $address]);
+    MailConfig::use($isSendable ? 'array' : 'smtp', environment: $isSendable ? 'testing' : 'local');
+    Invitation::factory()->mailed(InvitationMailResult::Failed, InvitationMailReason::Unencrypted)->createOne(['name' => str_repeat('e', 180), 'email' => str_repeat('f', 60).'@example.com']);
+    actingAs(User::factory()->agent()->createOne());
+
+    $page = visit('/agent/engineers');
+    $page->resize($width, 844)
+        ->assertSee('。送信サーバーと、暗号化した通信を始められませんでした。')
+        ->assertSee($isSendable ? "{$address} へメールで送ります。" : '新しい登録があっても、通知のメールを送りません。')
+        ->assertScript('[...document.querySelectorAll("main h2")].map((heading) => heading.textContent.trim())', ['招待中', 'エンジニア', '見込みエンジニア']);
+    NarrowJourney::assertScreen($page, '/agent/engineers', 'エンジニア', $width);
+})->with(['幅375px' => [375], '幅390px' => [390]])->with(['送れる設定' => [true], '送れない設定' => [false]]);
 
 /**
  * 横に送る表が、どれも画面の幅に収まる枠の中にあるか。$scrolls は、中の表が枠より広い（横に送る）か
