@@ -1,6 +1,6 @@
 # 面談の当日に、担当者か本人へリマインダーが届くようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Console/Commands/`・`app/Enums/`・`app/Exceptions/`・`app/Http/Controllers/Agent/`・`app/Http/Requests/`・`app/Mail/`・`app/Models/EngineerLead.php`・`app/Models/EngineerLeadMail.php`・`app/Services/`・`app/View/`・`database/factories/`・`database/migrations/`・`database/seeders/`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/`・`routes/console.php`・`routes/web.php`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Actions/DeliverPasswordResetMail.php`・`app/Actions/PasswordResetRules.php`・`app/Actions/SendPasswordChangedNotice.php`・`app/Actions/SendPasswordResetMail.php`・`app/Console/Commands/CreateOwnerCommand.php`・`app/Console/Commands/PasswordResetLinkCommand.php`・`app/Enums/MailFailureKind.php`・`app/Enums/UserRole.php`・`app/Exceptions/MailSendFailedException.php`・`app/Exceptions/OutboundMailBlockedException.php`・`app/Http/Requests/LoginRequest.php`・`app/Services/LinkIssuance.php`・`app/Services/MailFailureLogger.php`・`app/Services/MailSecrets.php`・`app/Services/MailSettings.php`・`app/Services/OutboundMailManager.php`・`app/Services/SmtpEncryption.php`・`resources/views/auth/`・`resources/views/client/`・`resources/views/engineer/`・`tests/Feature/UserRoleTest.php`
@@ -118,6 +118,8 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
   Evidence: Laravel 13 の公式の文書「Preventing Task Overlaps」。
 - Observation: 033 の U1 は、失敗の種類に「暗号化した通信を始められなかった」が足される前のブランチの上にある。その種類は「ほかの理由」になる。
   Evidence: `wt-033-impl` の `EngineerLeadMailReason::fromFailure()` の `default`。033 で直っていなければ、この計画の U1 で値を足す。
+- Observation: 着手のときに、033（PR #112）の `main` の実物を前提と照らした。違いは無い。
+  Evidence: `engineer_lead_mails` に `sent_by_user_id` があり、空なら自動の送信。「登録のメール」と通知の失敗の表示は `EngineerLeadMailType::registration()` の種類だけを見るので、リマインダーの種類をそこへ足さなければ混ざらない。036・037・039 はまだ `main` に無い。
 
 ## Decision Log
 
@@ -150,6 +152,9 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
   Date/Author: 2026-12-31 AI（計画のレビューの指摘。仮決め）
 - Decision: AI が PoC の自走（`.agents/poc-self-run.md`）で着手を了承する。この版の独立レビューの合格を条件とする。
   Rationale: 面談の前日か当日の知らせ、2つの方式、送信の履歴は要件定義書 4.4.4・5.3 にあり、最初の設定は 2026-12-30 にメンテナが決めた（`open-questions.md` 7.27）。残りは戻せる仮決めで、2.25 に書いた。弱さの大きいもの: 本人へ送る方式を選んだとき、アドレスが打ち間違いなら、会社名と面談の日時が他人に届く。自動の送信は失敗してもやり直さない。覆すと変わるもの: 本人への文（U3）、送る時刻（U2）。
+  Date/Author: 2026-12-31 AI
+- Decision: 着手のときに、受け入れ条件を2か所はっきりさせた（「自動で」の1語と、対象の人が居ない日の1行）。
+  Rationale: 計画の独立レビューの推奨。どちらも、決めた規則を変えずに確かめることを増やすだけで、再了承は要らない。
   Date/Author: 2026-12-31 AI
 
 ## Outcomes & Retrospective
@@ -221,7 +226,8 @@ AI が決めてよいこと: 操作・部品・メールのクラスの分け方
 - [U2] メンテナンス中（`artisan down`）に、コマンドを直接動かしても、送らず、記録も作らず、終了コード 0 で、メンテナンス中なので送らなかったことが端末に出る。1人目を送った後にメンテナンスに入れば、2人目からは送らない。`artisan up` の後の実行が面談の前なら、残りの人に届く
 - [U2] `APP_ENV` が `production` 以外で `MAIL_MAILER=smtp` のとき、実行しても、偽の送信先に接続が来ない
 - [U2] 日時の変更: 08:00 に 10:00 の分を送り、08:05 に 15:00 へ変えると、08:15 の実行で 15:00 の分が届く。08:20 に 10:00 へ戻すと、08:30 の実行で 10:00 の分がもう一度届く（最後に届いた知らせが、いつも今の日時になる）
-- [U2] 08:05 に 15:00 へ変え、08:10 に 10:00 へ戻すと、08:15 の実行では何も届かない。15:00 の分が「送れなかった」か「送らなかった」後に 10:00 へ戻したときも届かない。10:00 の分も 15:00 の分も「送れなかった」後に戻したときも同じで、手では送れる
+- [U2] 08:05 に 15:00 へ変え、08:10 に 10:00 へ戻すと、08:15 の実行では何も届かない。15:00 の分が「送れなかった」か「送らなかった」後に 10:00 へ戻したときも届かない。10:00 の分も 15:00 の分も自動で「送れなかった」後に戻したときも同じで、手では送れる
+- [U2] 対象の人が1人も居ない日は、何も送らず、記録も作らず、終了コード 0 で終わる
 - [U2] 08:05 に 01-21 10:00 へ変えると、01-14 にはもう届かず、01-21 08:00 に届く
 - [U2] 当日の 13:00 に、確定日時を 15:00 と初めて入れると、13:15 の実行で届く
 - [U2] 実行の前に、確定日時を空にした・見送りにした・見込みを消した・正式登録が済んだ人には送られず、記録も作られない。対象を調べた後、その人の番が来る前に、同じ変更か、担当者の変更・無効化があったときは、新しい値で判定する（2人目の確保の直前に割り込ませて確かめる）
