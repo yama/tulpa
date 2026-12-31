@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\WorkReport;
 use App\Services\Base64Url;
 use App\Services\WebPushPrivateKey;
+use App\View\WorkRecordDisplay;
 use Carbon\CarbonImmutable;
 use GuzzleHttp\Exception\ConnectException;
 use Illuminate\Database\Events\QueryExecuted;
@@ -111,6 +112,16 @@ function noticeReturn(WorkReport $report, ?User $actor = null, array $input = []
         'comment' => NOTICE_COMMENT,
         ...$input,
     ]);
+}
+
+/**
+ * 差し戻した後に移る画面
+ */
+function noticeScreen(WorkReport $report, UserRole $role): string
+{
+    return $role === UserRole::ClientContact
+        ? route('client.work-reports.show', $report)
+        : route('agent.clients.contracts.work-reports.show', [$report->contract_id, '2027-01']);
 }
 
 /**
@@ -215,26 +226,47 @@ test('送る中身は aes128gcm で暗号化され、解くと種類だけ。業
     }
 });
 
-test('差戻しが断られたときは、何も送られない', function (array $input, UserRole $role, WorkReportStatus $status) {
+test('差戻しが断られたときは、担当者の道でもエージェントの道でも、何も送られない', function (array $input, UserRole $role, WorkReportStatus $status, string $error) {
     /** @var array<string, string> $input */
     $report = noticeReport($status);
     noticeDevice($report, 'phone');
     $sent = noticeFake();
 
-    $response = noticeReturn($report, noticeActor($report, $role), $input);
+    noticeReturn($report, noticeActor($report, $role), $input)->assertSessionHasErrors($error);
 
     expect($report->refresh()->status)->toBe($status)->and($sent->count())->toBe(0);
-    $role === UserRole::Engineer ? $response->assertForbidden() : $response->assertSessionHasErrors();
 })->with([
-    '古い画面' => [['opened_report' => '999'], UserRole::ClientContact, WorkReportStatus::Submitted],
-    '空のコメント' => [['comment' => ''], UserRole::ClientContact, WorkReportStatus::Submitted],
-    '空白だけのコメント' => [['comment' => '　 '], UserRole::Agent, WorkReportStatus::Submitted],
-    '担当者が確認済みを' => [[], UserRole::ClientContact, WorkReportStatus::Confirmed],
-    '権限なし' => [[], UserRole::Engineer, WorkReportStatus::Submitted],
+    // コントローラーの中で断られる（RULE_ERROR）
+    '担当者の古い画面' => [['opened_report' => '999'], UserRole::ClientContact, WorkReportStatus::Submitted, WorkRecordDisplay::RULE_ERROR],
+    'エージェントの古い画面' => [['opened_report' => '999'], UserRole::Agent, WorkReportStatus::Submitted, WorkRecordDisplay::RULE_ERROR],
+    'エージェントが確認済みを、古い画面で' => [['opened_report' => '999'], UserRole::Agent, WorkReportStatus::Confirmed, WorkRecordDisplay::RULE_ERROR],
+    'オーナーが確認済みを、古い画面で' => [['opened_report' => '999'], UserRole::Owner, WorkReportStatus::Confirmed, WorkRecordDisplay::RULE_ERROR],
+    '担当者が確認済みを' => [[], UserRole::ClientContact, WorkReportStatus::Confirmed, WorkRecordDisplay::RULE_ERROR],
+    'エージェントが差戻し済みを' => [[], UserRole::Agent, WorkReportStatus::Returned, WorkRecordDisplay::RULE_ERROR],
+    // コントローラーの前の、入力の検査で断られる
+    '担当者の空のコメント' => [['comment' => ''], UserRole::ClientContact, WorkReportStatus::Submitted, 'comment'],
+    'エージェントの空のコメント' => [['comment' => ''], UserRole::Agent, WorkReportStatus::Submitted, 'comment'],
+    '担当者の空白だけのコメント' => [['comment' => '　 '], UserRole::ClientContact, WorkReportStatus::Submitted, 'comment'],
+    'エージェントの空白だけのコメント' => [['comment' => '　 '], UserRole::Agent, WorkReportStatus::Submitted, 'comment'],
 ]);
 
-test('鍵が無いときは登録を読まずに、登録が0件のときは送らずに、差戻しは今と同じに済む', function (bool $hasKeys) {
+test('差し戻す権限の無い人が送っても、何も送られない', function (Closure $actor) {
+    /** @var Closure(): User $actor */
     $report = noticeReport();
+    noticeDevice($report, 'phone');
+    $sent = noticeFake();
+
+    $response = noticeReturn($report, $actor());
+
+    expect($response->status())->toBeIn([403, 404])->and($report->refresh()->status)->toBe(WorkReportStatus::Submitted)->and($sent->count())->toBe(0);
+})->with([
+    'エージェントの道へ、エンジニア' => [fn () => User::factory()->engineerRoleOnly()->createOne()],
+    '担当者の道へ、別の会社の担当者' => [fn () => noticeActor(noticeReport(), UserRole::ClientContact)],
+]);
+
+test('鍵が無いときは登録を読まずに、登録が0件のときは送らずに、差戻しは今と同じに済む', function (bool $hasKeys, UserRole $role) {
+    $report = noticeReport();
+    $actor = noticeActor($report, $role);
     if (! $hasKeys) {
         noticeDevice($report, 'phone');
         config(['web_push.public_key' => null]);
@@ -245,12 +277,12 @@ test('鍵が無いときは登録を読まずに、登録が0件のときは送�
         $sql[] = $query->sql;
     });
 
-    [$response, $log] = TraceLog::capture(fn (): TestResponse => noticeReturn($report));
+    [$response, $log] = TraceLog::capture(fn (): TestResponse => noticeReturn($report, $actor));
 
-    $response->assertRedirect(route('client.work-reports.show', $report))->assertSessionHas('notice', '2027年1月の稼働報告を差し戻しました');
+    $response->assertRedirect(noticeScreen($report, $role))->assertSessionHas('notice', '2027年1月の稼働報告を差し戻しました');
     expect($sent->count())->toBe(0)->and(trim($log))->toBe('')->and($report->refresh()->status)->toBe(WorkReportStatus::Returned)
         ->and(str_contains(implode("\n", $sql), 'push_subscriptions'))->toBe($hasKeys);
-})->with(['鍵なし' => false, '登録なし' => true]);
+})->with(['鍵なし' => false, '登録なし' => true])->with(['担当者' => UserRole::ClientContact, 'エージェント' => UserRole::Agent]);
 
 test('通信している間、差戻しは確定済みで、トランザクションは開いておらず、応答はもうできている', function (UserRole $role) {
     $report = noticeReport();
@@ -287,8 +319,9 @@ test('404 と 410 なら、その登録だけが消え、ほかの失敗では�
     [400, 'Refused', false], [401, 'Refused', false], [403, 'Refused', false], [413, 'Refused', false], [429, 'Refused', false], [500, 'Failed', false],
 ]);
 
-test('つながらない・途中で例外が起きる端末があっても、応答は同じで、ほかの端末へは送り、登録は残る', function (Closure $break, string $kind) {
+test('つながらない・途中で例外が起きる端末があっても、応答は同じで、ほかの端末へは送り、登録は残る', function (Closure $break, string $kind, UserRole $role) {
     $report = noticeReport();
+    $actor = noticeActor($report, $role);
     [$phone, $pc] = [noticeDevice($report, 'phone'), noticeDevice($report, 'pc')];
     $sent = noticeFake(during: function (string $name) use ($break, $phone): void {
         if ($name === 'phone') {
@@ -300,16 +333,16 @@ test('つながらない・途中で例外が起きる端末があっても、�
         $phone->subscription->forceFill(['p256dh' => Base64Url::encode("\x04".str_repeat('a', 64))])->save();
     }
 
-    [$response, $log] = TraceLog::capture(fn (): TestResponse => noticeReturn($report));
+    [$response, $log] = TraceLog::capture(fn (): TestResponse => noticeReturn($report, $actor));
 
-    $response->assertSessionHasNoErrors()->assertRedirect(route('client.work-reports.show', $report));
+    $response->assertSessionHasNoErrors()->assertRedirect(noticeScreen($report, $role));
     expect($sent->getArrayCopy())->toContain($pc->subscription->endpoint)
         ->and(noticeLeft())->toHaveCount(2)
         ->and(noticeFailures($log))->toBe([noticeFailure($phone, $kind)]);
 })->with([
     'つながらない' => [fn () => throw new ConnectException('つながらない secret-url', new GuzzleHttp\Psr7\Request('POST', 'https://fcm.googleapis.com/secret-url')), 'Undelivered'],
     '中身を作れない' => [fn () => null, 'Error'],
-]);
+])->with(['担当者' => UserRole::ClientContact, 'エージェント' => UserRole::Agent]);
 
 test('偽の配信先が受けた要求の URL が、DB の値と完全に同じ', function (string $endpoint) {
     $server = FakePushServer::start();
@@ -519,18 +552,19 @@ test('登録を読む DB の処理が失敗しても、差戻しは成功のま�
     PushDevices::assertHasNone($log, ['secret', 'push_subscriptions` where', '#0']);
 });
 
-test('本番以外では、鍵が正しくても通信が起きず、送らなかったことだけがログに残る', function (string $environment) {
+test('本番以外では、鍵が正しくても通信が起きず、送らなかったことだけがログに残る', function (string $environment, UserRole $role) {
     noticeIn($environment);
     $report = noticeReport();
+    $actor = noticeActor($report, $role);
     noticeDevice($report, 'phone');
     $sent = noticeFake();
 
-    [$response, $log] = TraceLog::capture(fn (): TestResponse => noticeReturn($report));
+    [$response, $log] = TraceLog::capture(fn (): TestResponse => noticeReturn($report, $actor));
 
     $response->assertSessionHasNoErrors();
     expect($sent->count())->toBe(0)->and(noticeLeft())->toHaveCount(1)
         ->and(preg_match('/\A\[[^\]]+\] '.$environment.'\.INFO: 本番の環境でないので、差戻しの通知を送らなかった *\z/u', trim($log)))->toBe(1);
-})->with(['local', 'staging', 'testing', 'Production']);
+})->with(['local', 'staging', 'testing', 'Production'])->with(['担当者' => UserRole::ClientContact, 'エージェント' => UserRole::Agent]);
 
 test('偽の応答を決めていない HTTP は、どのテストでも、外へ送られずに例外になる', function () {
     expect(fn () => Http::get('https://example.com/'))->toThrow(StrayRequestException::class);

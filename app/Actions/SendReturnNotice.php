@@ -71,6 +71,7 @@ final class SendReturnNotice
         try {
             $subscription = PushSubscription::query()->whereKey($id)->where('user_id', $userId)->first();
             $user = User::query()->whereKey($userId)->first(['id', 'role', 'is_active']);
+            // エンジニアは今の規則では無効にならない。isDeactivated() は、規則が変わったときの備え
             if ($subscription === null || $user?->role !== UserRole::Engineer || $user->isDeactivated()) {
                 return;
             }
