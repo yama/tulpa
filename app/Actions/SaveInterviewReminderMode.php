@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 final class SaveInterviewReminderMode
 {
     /**
-     * @param  string  $openedKey  画面を開いた時点の送り方の値（無いか、形が違えば空文字）
+     * @param  string  $openedKey  画面を開いた時点の送り方（openedKey()。無いか、形が違えば空文字）
      *
      * @throws InterviewReminderModeNotSavedException
      */
@@ -30,11 +30,19 @@ final class SaveInterviewReminderMode
             if (Engineer::query()->where('engineer_lead_id', $current->id)->exists()) {
                 throw InterviewReminderModeNotSavedException::registered();
             }
-            if ($current->reminder_mode->value !== $openedKey) {
+            if (self::openedKey($current) !== $openedKey) {
                 throw InterviewReminderModeNotSavedException::changed($current->reminder_mode, wasOpenedKeySent: $openedKey !== '');
             }
 
             $current->forceFill(['reminder_mode' => $mode])->save();
         });
+    }
+
+    /**
+     * 画面を開いた時点の送り方を表す文字列。別の見込みの画面の値を、同じ送り方でも受け付けないよう、見込みの id を含める
+     */
+    public static function openedKey(EngineerLead $lead): string
+    {
+        return "{$lead->id}:{$lead->reminder_mode->value}";
     }
 }
