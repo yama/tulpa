@@ -7,5 +7,4 @@
     <p>{{ $isMailSendable ? '入力されたメールアドレスへ、受付のメールを送ります。届かないことがありますが、登録は済んでいます。' : '受付のメールは届きません。' }}</p>
     <x-boxed-text>問い合わせ先: {{ $settings->contact() }}</x-boxed-text>
     <p><x-link :href="$settings->url('engineer-registration.create')">登録フォームへ戻る</x-link></p>
-    <x-sent-form-mark form="engineer-registration" />
 </x-layouts::guest>

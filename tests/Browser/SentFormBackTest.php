@@ -11,7 +11,7 @@ use Tests\Support\PageSmoke;
 use Tests\Support\RegistrationForm;
 use Tests\Support\WorkReportUploads;
 
-// ログイン無しで個人の情報を書くフォームを送り終えた後に「戻る」を押しても、書いた値が欄に出ないこと（x-sent-form-clear）。同じ端末を使う次の人に見せない。
+// ログイン無しで個人の情報を書くフォームを送り終えた後に「戻る」を押しても、書いた値が欄に出ないこと（フォームの autocomplete="off"）。同じ端末を使う次の人に見せない。
 // 面談の補足は InterviewSupplementLinkJourneyTest が見る。招待の登録と、パスワードを決め直す画面は、使い終えたリンクの画面になる
 
 uses(RefreshDatabase::class);
@@ -37,7 +37,7 @@ function backToSentForm(PendingAwaitablePage $page, string $path, string $headin
     BrowserMemory::forget();
     $page->script('void setTimeout(() => history.back(), 0)');
     $page->assertScript('[performance.getEntriesByType("navigation")[0].type, location.pathname, document.querySelector("h1")?.textContent.trim(), document.readyState]', ['back_forward', $path, $heading, 'complete'])
-        // pageshow は、読み込みが終わった直後に起きる
+        // ブラウザが欄に値を戻すのを待つ
         ->assertScript('new Promise((resolve) => setTimeout(() => resolve(performance.getEntriesByType("navigation")[0].loadEventEnd > 0), 100))');
 }
 
@@ -87,33 +87,6 @@ test('入力の誤りで戻った画面には書いた値が残り、直して�
         backToSentForm($page, '/engineer-registration', 'エンジニアの登録');
         $page->assertScript(SENT_FORM_FILLED, []);
     }
-});
-
-test('送る前に別の画面へ行って「戻る」と、書いた値は残る', function () {
-    $page = visit('/engineer-registration');
-    BrowserActions::enter($page, SENT_FORM_VALUES);
-    BrowserMemory::forget();
-    $page->navigate('/login');
-    $page->assertPathIs('/login');
-
-    backToSentForm($page, '/engineer-registration', 'エンジニアの登録');
-    $page->assertScript(SENT_FORM_FILLED, array_map(fn (string $name, string $value): string => "{$name}={$value}", array_keys(SENT_FORM_VALUES), SENT_FORM_VALUES));
-});
-
-test('送り終えた後に新しく開いて書いた値は、画面がそのまま復元されたときだけ消え、入力の誤りでは残る', function () {
-    $page = visit('/engineer-registration');
-    sendRegistrationForm($page);
-    $page->assertPathIs('/engineer-registration/received')->assertSee('登録を受け付けました');
-    BrowserActions::press($page, 'main a:text-is("登録フォームへ戻る")');
-    $page->assertPathIs('/engineer-registration');
-    BrowserActions::enter($page, ['name' => '鈴木 一郎']);
-    BrowserActions::press($page, 'main button[type=submit]');
-    $page->assertSee('まだ登録していません。')->assertScript(SENT_FORM_FILLED, ['name=鈴木 一郎']);
-
-    // ブラウザが、読み直さずに前の画面を復元したとき。画面のスクリプトが動き出してから起こす
-    $page->assertScript('document.readyState', 'complete')->assertScript('document.querySelector("main form")._x_dataStack !== undefined');
-    $page->script('window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))');
-    $page->assertScript(SENT_FORM_FILLED, []);
 });
 
 test('パスワードの再設定を頼んだ後に「戻る」を押すと、メールアドレスの欄は空で出る。入力の誤りでは残る', function () {

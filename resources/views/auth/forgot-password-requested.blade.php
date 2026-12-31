@@ -12,5 +12,4 @@
     </x-section>
     <p><x-link :href="route('password.request')">もう一度頼む</x-link></p>
     <p><x-link :href="route('login')">ログイン画面へ戻る</x-link></p>
-    <x-sent-form-mark form="forgot-password" />
 </x-layouts::guest>
