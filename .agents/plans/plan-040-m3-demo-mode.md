@@ -7,8 +7,8 @@ Excluded: `app/Actions/CreateFirstOwner.php`・`app/Console/Commands/CreateOwner
 レビュー強度: 厳格 — 本番で、招待を通さずにロールの付いたユーザーを作ってログインの手段を渡し、業務の全部の表を消すため（`.agents/PLANS.md`「レビュー強度」の厳格の 1「ロールの付け方」、重要の 1・2・3・4）
 Milestone: M3
 Depends On: 039
-Approved: 未
-Next Actor: human — 着手の了承
+Approved: 2026-12-31 AI（PoCの自走）
+Next Actor: AI
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -192,6 +192,9 @@ AI が決めてよいこと: クラス・表の列・URI・コマンドの名前
   Rationale: 統括役の依頼。033〜039 の表と画面は、作業ブランチと計画で読んだ。
   弱さ: `.agents/PLANS.md`「ExecPlan のファイルを作る時期」より早い。着手のときに実物と照らし直す。
   Date/Author: 2026-12-31 AI（計画作成時）
+- Decision: AI が PoC の自走（`.agents/poc-self-run.md`）で着手を了承する。この版の独立レビューの合格を条件とする。
+  Rationale: デモモードを作ることとリセットは、メンテナの依頼（`open-questions.md` 7.35）。見てよい範囲・4つのロールの権限・ログインの判定は変えない。残りは戻せる仮決めで、同 2.27 に書いた。弱さの大きいもの: デモのまま本物を入れ始めた人は、残して続けられない。クライアントを1件でも登録した後は始められない。覆すと変わるもの: 同 2.27 の「覆すと変わるもの」。
+  Date/Author: 2026-12-31 AI
 
 ## Outcomes & Retrospective
 
