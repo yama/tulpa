@@ -6,6 +6,8 @@ use App\Http\Controllers\Agent\EngineerLeadInterviewReminderController;
 use App\Models\EngineerLead;
 use App\Models\User;
 use App\Services\InterviewReminderRules;
+use Closure;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 
 use function Pest\Laravel\get;
@@ -76,5 +78,16 @@ final class InterviewReminders
     public static function fresh(EngineerLead $lead): array
     {
         return [EngineerLeadInterviewReminderController::OPENED_FIELD => app(InterviewReminderRules::class)->judge($lead->refresh())->openedKey];
+    }
+
+    /** 番号の回目の、見込みの行のロックの直前に、1回だけ割り込む */
+    public static function beforeLock(int $turn, Closure $interrupt): void
+    {
+        $locks = 0;
+        DB::beforeExecuting(function (string $sql) use (&$locks, $turn, $interrupt): void {
+            if (str_contains($sql, '`engineer_leads`') && str_ends_with($sql, 'for update') && ++$locks === $turn) {
+                $interrupt();
+            }
+        });
     }
 }

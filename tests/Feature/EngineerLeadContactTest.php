@@ -439,6 +439,7 @@ test('状態・面談・期日・面談メモの入力の誤りで戻る前に�
     '状態' => ['PUT', 'state.update', ['status' => 'x']],
     '面談' => ['PUT', 'interview.update', ['interview_candidates' => '1/12 午後', 'interview_scheduled_at' => 'x']],
     '期日' => ['PUT', 'next-action.update', ['next_action_on' => 'x']],
+    'リマインダーの送り方' => ['PUT', 'interview-reminder.mode.update', ['reminder_mode' => 'x']],
     '面談メモ' => ['POST', 'interview-notes.store', ['content' => str_repeat('長', 5001)]],
 ])->with(['同じ見込みの詳細' => true, '別の見込みの詳細' => false]);
 

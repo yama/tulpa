@@ -25,6 +25,7 @@ use App\Http\Controllers\Agent\EngineerLeadNextActionController;
 use App\Http\Controllers\Agent\EngineerLeadStatusController;
 use App\Http\Controllers\Agent\InterviewNoteController;
 use App\Http\Controllers\Agent\InterviewNoteErasureController;
+use App\Http\Controllers\Agent\InterviewReminderModeController;
 use App\Http\Controllers\Agent\InvitationReissueController;
 use App\Http\Controllers\Agent\ProjectController;
 use App\Http\Controllers\Agent\WorkReportConfirmController as AgentWorkReportConfirmController;
@@ -204,6 +205,8 @@ Route::middleware([
         Route::put('/agent/engineer-leads/{engineerLead}/interview', [EngineerLeadInterviewController::class, 'update'])->name('agent.engineers.leads.interview.update');
         // 面談のリマインダーを手で送る（ExecPlan 038 U1）。見込みの update で判定する。宛先と文は受け取らない
         Route::post('/agent/engineer-leads/{engineerLead}/interview-reminder', [EngineerLeadInterviewReminderController::class, 'store'])->name('agent.engineers.leads.interview-reminder.store');
+        Route::get('/agent/engineer-leads/{engineerLead}/interview-reminder/mode', [InterviewReminderModeController::class, 'edit'])->name('agent.engineers.leads.interview-reminder.mode.edit');
+        Route::put('/agent/engineer-leads/{engineerLead}/interview-reminder/mode', [InterviewReminderModeController::class, 'update'])->name('agent.engineers.leads.interview-reminder.mode.update');
         Route::get('/agent/engineer-leads/{engineerLead}/next-action', [EngineerLeadNextActionController::class, 'edit'])->name('agent.engineers.leads.next-action.edit');
         Route::put('/agent/engineer-leads/{engineerLead}/next-action', [EngineerLeadNextActionController::class, 'update'])->name('agent.engineers.leads.next-action.update');
         // 面談メモを書くことと、本文を消すこと（ExecPlan 029 U3）。読むのは詳細で、直すルートは作らない。ほかの見込みの面談メモは 404（scopeBindings）

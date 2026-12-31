@@ -3,17 +3,14 @@
 namespace App\Actions;
 
 use App\Enums\EngineerLeadMailResult;
-use App\Enums\EngineerLeadMailType;
 use App\Enums\InterviewReminderOutcome;
 use App\Exceptions\InterviewReminderNotSentException;
-use App\Mail\InterviewReminderAgentMail;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadMail;
 use App\Models\User;
+use App\Services\InterviewReminderMails;
 use App\Services\InterviewReminderPlan;
 use App\Services\InterviewReminderRules;
-use App\Services\LinkIssuance;
-use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Contracts\Mail\Mailer;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -21,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
- * 面談の予定があることを、担当者か共有アドレスへ知らせる（ExecPlan 038 U1・U2。access-control-and-roles.md「6.20」）。手で送ってよい人かは、呼ぶ側が
+ * 面談の予定があることを、担当者か共有アドレスか、見込みエンジニア本人へ知らせる（ExecPlan 038 U1〜U3。access-control-and-roles.md「6.20」）。手で送ってよい人かは、呼ぶ側が
  * 先に確かめる（EngineerLeadPolicy::update）
  *
  * - 見込みの行をロックしてから読み直して判定し（InterviewReminderRules）、「送信前」の行を足す（claim()）。外側のトランザクションの中から呼ばない
@@ -31,11 +28,11 @@ use LogicException;
  */
 final class SendInterviewReminder
 {
-    public const CHANGED = 'この画面を開いた後に、面談の確定日時・担当者・リマインダーの記録などが変わりました。今回は送っていません。下の「面談のリマインダー」で今の内容を確かめ、まだ要るときは、もう一度送ってください。';
+    public const CHANGED = 'この画面を開いた後に、面談の確定日時・担当者・リマインダーの送り方か記録などが変わりました。今回は送っていません。下の「面談のリマインダー」で今の内容を確かめ、まだ要るときは、もう一度送ってください。';
 
     public function __construct(
         private readonly InterviewReminderRules $rules,
-        private readonly LinkIssuance $links,
+        private readonly InterviewReminderMails $mails,
         private readonly DeliverEngineerLeadMail $deliver,
     ) {}
 
@@ -57,7 +54,7 @@ final class SendInterviewReminder
                 throw new InterviewReminderNotSentException(self::CHANGED);
             }
 
-            return EngineerLeadMail::recordPendingReminder($current, EngineerLeadMailType::InterviewReminderAgent, $actor);
+            return EngineerLeadMail::recordPendingReminder($current, $plan->recipient->mode->mailType(), $actor);
         });
         $this->deliver($record, $plan);
 
@@ -75,7 +72,7 @@ final class SendInterviewReminder
                 if (! $plan->isDueAutomatically) {
                     return null;
                 }
-                $record = EngineerLeadMail::recordPendingReminder($current, EngineerLeadMailType::InterviewReminderAgent, null);
+                $record = EngineerLeadMail::recordPendingReminder($current, $plan->recipient->mode->mailType(), null);
                 if ($plan->refusal !== null) {
                     $record->finish(EngineerLeadMailResult::Skipped, $plan->refusal->skipReason());
                 }
@@ -127,16 +124,9 @@ final class SendInterviewReminder
      */
     private function deliver(EngineerLeadMail $record, InterviewReminderPlan $plan): void
     {
-        $this->deliver->handle($record, fn () => null, fn (Mailer $mailer) => $mailer->to($plan->address)->sendNow(new InterviewReminderAgentMail(
-            self::scheduledAt($record),
-            isToday: self::scheduledAt($record)->isSameDay($record->recorded_at),
-            fallback: $plan->fallback,
-            url: $this->links->publicUrl('agent.engineers.leads.show', ['engineerLead' => (string) $record->engineer_lead_id]),
-        )));
-    }
-
-    private static function scheduledAt(EngineerLeadMail $record): CarbonInterface
-    {
-        return $record->interview_scheduled_at ?? throw new LogicException('面談の日時の無いリマインダーの記録');
+        $scheduledAt = $record->interview_scheduled_at ?? throw new LogicException('面談の日時の無いリマインダーの記録');
+        $this->deliver->handle($record, fn () => null, fn (Mailer $mailer) => $mailer->to($plan->recipient->address)->sendNow(
+            $this->mails->make($plan->recipient, $record->engineer_lead_id, $scheduledAt, isToday: $scheduledAt->isSameDay($record->recorded_at)),
+        ));
     }
 }

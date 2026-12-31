@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\EngineerLeadMailType;
 use App\Enums\EngineerLeadStatus;
 use App\Enums\FirstContactMethod;
+use App\Enums\InterviewReminderMode;
 use App\Enums\UserRole;
 use Carbon\CarbonInterface;
 use Database\Factories\EngineerLeadFactory;
@@ -31,13 +32,21 @@ use Illuminate\Support\Carbon;
  * @property EngineerLeadStatus|null $status 空なら、未判断
  * @property Carbon|null $interview_scheduled_at 面談の確定日時
  * @property Carbon|null $next_action_on 次のアクション期日
+ * @property InterviewReminderMode $reminder_mode 面談のリマインダーの送り方
  */
 #[Fillable(['name', 'email', 'residence', 'years_of_experience', 'skills', 'desired_work_style', 'profile_text'])]
-#[Hidden(['interview_candidates', 'interview_scheduled_at', 'next_action_on'])]
+#[Hidden(['interview_candidates', 'interview_scheduled_at', 'next_action_on', 'reminder_mode'])]
 class EngineerLead extends Model
 {
     /** @use HasFactory<EngineerLeadFactory> */
     use HasFactory;
+
+    /**
+     * 作った直後の、読み直していないモデルにも値があるよう、列の既定と同じものを入れる
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = ['reminder_mode' => InterviewReminderMode::Agent->value];
 
     /**
      * この見込みから正式登録されたエンジニア
@@ -194,6 +203,7 @@ class EngineerLead extends Model
             'status' => EngineerLeadStatus::class,
             'interview_scheduled_at' => 'datetime',
             'next_action_on' => 'date',
+            'reminder_mode' => InterviewReminderMode::class,
         ];
     }
 }

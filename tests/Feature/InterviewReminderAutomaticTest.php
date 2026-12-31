@@ -132,17 +132,6 @@ function remindAutoThree(): array
     ];
 }
 
-/** 番号の回目の、見込みの行のロックの直前に、1回だけ割り込む */
-function remindAutoBeforeLock(int $turn, Closure $interrupt): void
-{
-    $locks = 0;
-    DB::beforeExecuting(function (string $sql) use (&$locks, $turn, $interrupt): void {
-        if (str_contains($sql, '`engineer_leads`') && str_ends_with($sql, 'for update') && ++$locks === $turn) {
-            $interrupt();
-        }
-    });
-}
-
 test('[038 U2-1] 当日の8時の実行で担当者に1通届き、詳細に「自動」と「送った」が出る。続けて実行しても増えない。端末に出るのは件数だけ', function () {
     $lead = InterviewReminders::lead(InterviewReminders::sato());
 
@@ -363,7 +352,7 @@ test('[038 U2-12] 当日に、確定日時を初めて入れても、次の実�
 test('[038 U2-13] 確定日時を空にした・見送りにした・消した・正式登録が済んだ人には送られず、記録も作られない。実行の前でも、対象を調べた後でも同じ', function (Closure $change, bool $isInterrupting) {
     [$first, $second, $third] = remindAutoThree();
     if ($isInterrupting) {
-        remindAutoBeforeLock(2, fn () => $change($second));
+        InterviewReminders::beforeLock(2, fn () => $change($second));
     } else {
         $change($second);
     }
@@ -380,7 +369,7 @@ test('[038 U2-13] 確定日時を空にした・見送りにした・消した�
 
 test('[038 U2-13] 対象を調べた後、その人の番の前の変更は、新しい値で判定する', function (Closure $change, array $sent, int $sentCount) {
     [, $second] = remindAutoThree();
-    remindAutoBeforeLock(2, fn () => $change($second));
+    InterviewReminders::beforeLock(2, fn () => $change($second));
 
     expect(remindAutoRun('01-14 08:00'))->toBe([0, remindAutoCounts(sent: $sentCount)])
         ->and(remindAutoSent())->toBe(['sato@example.com 2027-01-14 09:30', ...$sent, 'takahashi@example.com 2027-01-14 11:00']);

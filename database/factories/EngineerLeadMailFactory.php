@@ -49,6 +49,14 @@ class EngineerLeadMailFactory extends Factory
         return $this->state(['type' => EngineerLeadMailType::InterviewReminderAgent, 'interview_scheduled_at' => $scheduledAt]);
     }
 
+    /**
+     * 本人への面談のリマインダー
+     */
+    public function leadReminder(CarbonInterface|string $scheduledAt): static
+    {
+        return $this->state(['type' => EngineerLeadMailType::InterviewReminderLead, 'interview_scheduled_at' => $scheduledAt]);
+    }
+
     public function pending(): static
     {
         return $this->state(['result' => EngineerLeadMailResult::Pending]);

@@ -5,6 +5,7 @@ namespace App\View;
 use App\Actions\SaveEngineerLeadStatus;
 use App\Enums\EngineerLeadStatus;
 use App\Enums\FirstContactMethod;
+use App\Enums\InterviewReminderMode;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadMail;
 use Carbon\CarbonInterface;
@@ -25,6 +26,9 @@ final class EngineerLeadDisplay
 
     /** 面談のリマインダーの、詳細の見出し（ExecPlan 038 U1） */
     public const INTERVIEW_REMINDER = '面談のリマインダー';
+
+    /** 面談のリマインダーの送り方の入力欄の名前（ExecPlan 038 U3） */
+    public const REMINDER_MODE_FIELD = 'reminder_mode';
 
     /** 次のアクション期日の、詳細と一覧の見出し */
     public const NEXT_ACTION = '次のアクション期日';
@@ -127,6 +131,16 @@ final class EngineerLeadDisplay
         }
 
         return $options;
+    }
+
+    /**
+     * 面談のリマインダーの送り方の選択肢（値 => 表記）
+     *
+     * @return array<string, string>
+     */
+    public static function reminderModeOptions(): array
+    {
+        return array_column(array_map(fn (InterviewReminderMode $mode): array => [$mode->value, $mode->label()], InterviewReminderMode::cases()), 1, 0);
     }
 
     /**

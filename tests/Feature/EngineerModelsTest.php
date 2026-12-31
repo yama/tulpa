@@ -107,7 +107,7 @@ test('3つのテーブルの列と、必須か任意かが、ExecPlan 009 の表
     expect(array_keys($columns, false, true))->toEqualCanonicalizing(['id', ...$required])
         ->and(array_keys($columns, true, true))->toEqualCanonicalizing([...$optional, 'created_at', 'updated_at']);
 })->with([
-    ['engineer_leads', ['name', 'email'], ['residence', 'years_of_experience', 'profile_text', 'skills', 'desired_work_style', 'consented_at', 'consent_text', 'assigned_agent_id', 'first_contacted_at', 'first_contact_method', 'status', 'interview_candidates', 'interview_scheduled_at', 'next_action_on']],
+    ['engineer_leads', ['name', 'email', 'reminder_mode'], ['residence', 'years_of_experience', 'profile_text', 'skills', 'desired_work_style', 'consented_at', 'consent_text', 'assigned_agent_id', 'first_contacted_at', 'first_contact_method', 'status', 'interview_candidates', 'interview_scheduled_at', 'next_action_on']],
     ['engineers', ['user_id'], ['engineer_lead_id']],
     ['skill_sheets', ['engineer_id', 'skills'], ['ai_skills', 'experience']],
 ]);

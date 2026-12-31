@@ -49,6 +49,10 @@ test('[028 U1-5][028 U3][029 U1-8][029 U2-9][029 U3][031 U1] 前からある見�
             '2026_12_31_000900_add_interview_scheduled_at_to_engineer_lead_mails_table',
             '2026_12_31_000901_allow_recipient_missing_in_reason_check_on_engineer_lead_mails_table',
             '2026_12_31_000902_allow_interview_reminder_agent_in_type_check_on_engineer_lead_mails_table',
+            '2026_12_31_000903_add_reminder_mode_to_engineer_leads_table',
+            '2026_12_31_000904_add_reminder_mode_check_to_engineer_leads_table',
+            '2026_12_31_000905_allow_sender_missing_in_reason_check_on_engineer_lead_mails_table',
+            '2026_12_31_000906_allow_interview_reminder_lead_in_type_check_on_engineer_lead_mails_table',
         ]);
         $run = function (Migration $migration, string $direction): void {
             $step = [$migration, $direction];
@@ -64,7 +68,7 @@ test('[028 U1-5][028 U3][029 U1-8][029 U2-9][029 U3][031 U1] 前からある見�
         DB::table('engineer_leads')->insert($before);
 
         $up();
-        $added = ['residence' => null, 'years_of_experience' => null, 'desired_work_style' => null, 'consented_at' => null, 'consent_text' => null, 'assigned_agent_id' => null, 'first_contacted_at' => null, 'first_contact_method' => null, 'status' => null, 'interview_candidates' => null, 'interview_scheduled_at' => null, 'next_action_on' => null];
+        $added = ['residence' => null, 'years_of_experience' => null, 'desired_work_style' => null, 'consented_at' => null, 'consent_text' => null, 'assigned_agent_id' => null, 'first_contacted_at' => null, 'first_contact_method' => null, 'status' => null, 'interview_candidates' => null, 'interview_scheduled_at' => null, 'next_action_on' => null, 'reminder_mode' => 'agent'];
         expect($row())->toBe($sorted([...$before, ...$added]));
 
         actingAs(User::factory()->agent()->createOne());
@@ -73,7 +77,7 @@ test('[028 U1-5][028 U3][029 U1-8][029 U2-9][029 U3][031 U1] 前からある見�
             ->assertSeeInOrder(['初回連絡', '未実施', '今の状態', '未判断', '面談の候補日時', '記録なし', '面談の確定日時', '記録なし', '今の期日', '記録なし', '居住地', '未登録', 'スキルシートか職務経歴書', 'なし', '同意の日時', '記録なし', '同意のときに示した文', '記録なし']);
 
         // 足した列に値がある行があっても戻せる
-        DB::table('engineer_leads')->update(['residence' => '東京都', 'years_of_experience' => 8, 'desired_work_style' => '週4日', 'consented_at' => '2027-01-05 10:00:00', 'consent_text' => '文', 'assigned_agent_id' => User::query()->value('id'), 'first_contacted_at' => '2027-01-05 15:30:00', 'first_contact_method' => 'email', 'status' => 'not_pursued', 'interview_candidates' => '1/12 午後', 'interview_scheduled_at' => '2027-01-14 10:00:00', 'next_action_on' => '2027-01-08']);
+        DB::table('engineer_leads')->update(['residence' => '東京都', 'years_of_experience' => 8, 'desired_work_style' => '週4日', 'consented_at' => '2027-01-05 10:00:00', 'consent_text' => '文', 'assigned_agent_id' => User::query()->value('id'), 'first_contacted_at' => '2027-01-05 15:30:00', 'first_contact_method' => 'email', 'status' => 'not_pursued', 'interview_candidates' => '1/12 午後', 'interview_scheduled_at' => '2027-01-14 10:00:00', 'next_action_on' => '2027-01-08', 'reminder_mode' => 'lead']);
         DB::table('interview_notes')->insert(['engineer_lead_id' => 1, 'author_user_id' => User::query()->value('id'), 'audience' => 'internal', 'content' => '本文', 'logged_at' => '2027-01-08 10:00:00']);
         DB::table('engineer_lead_files')->insert(['engineer_lead_id' => 1, 'name' => '職務経歴書.docx', 'path' => 'engineer-lead-files/a.docx', 'type' => 'docx', 'size' => 1]);
         $down();

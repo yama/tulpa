@@ -381,7 +381,7 @@ test('[U7-2] 見込みエンジニアの詳細に、氏名・メールアドレ�
     PageHeading::assertOne($html, '見込み <b>"一郎"</b>');
     expect($html)->not->toContain('<b>')
         ->and($html)->toContain('<title>'.e('見込み <b>"一郎"</b>').'</title>')
-        ->and(engineerScreenLinks($html))->toBe([route('agent.engineers.leads.first-contact.edit', $lead), route('agent.engineers.leads.state.edit', $lead), route('agent.engineers.leads.interview.edit', $lead), route('agent.engineers.leads.next-action.edit', $lead), route('agent.engineers.leads.interview-notes.create', $lead), route('agent.engineers.leads.invitations.create', $lead), route('agent.engineers.leads.deletion.show', $lead), route('agent.engineers.index')]);
+        ->and(engineerScreenLinks($html))->toBe([route('agent.engineers.leads.first-contact.edit', $lead), route('agent.engineers.leads.state.edit', $lead), route('agent.engineers.leads.interview.edit', $lead), route('agent.engineers.leads.interview-reminder.mode.edit', $lead), route('agent.engineers.leads.next-action.edit', $lead), route('agent.engineers.leads.interview-notes.create', $lead), route('agent.engineers.leads.invitations.create', $lead), route('agent.engineers.leads.deletion.show', $lead), route('agent.engineers.index')]);
 })->with(ENGINEER_SCREEN_ROLES);
 
 test('[U7-2] 見込みエンジニアのスキルと自由記述メモが空なら「未登録」と出る', function () {

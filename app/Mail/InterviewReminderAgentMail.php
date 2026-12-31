@@ -36,13 +36,29 @@ final class InterviewReminderAgentMail extends Mailable implements ShouldQueue
 
     public function content(): Content
     {
+        return new Content(text: 'mail.interview-reminder-agent', with: $this->values());
+    }
+
+    /**
+     * 届く文。送る前の見本に使う
+     */
+    public function sampleText(): string
+    {
+        return view('mail.interview-reminder-agent', $this->values())->render();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function values(): array
+    {
         // 文だけのメールなので、記号を HTML の書き方に直さない（HtmlString）
-        return new Content(text: 'mail.interview-reminder-agent', with: [
+        return [
             'day' => $this->day(),
             'scheduled' => $this->scheduledAt->format('Y-m-d H:i'),
             'because' => $this->fallback?->because(),
             'link' => new HtmlString($this->url),
-        ]);
+        ];
     }
 
     private function day(): string

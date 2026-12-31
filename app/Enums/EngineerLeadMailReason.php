@@ -22,6 +22,8 @@ enum EngineerLeadMailReason: string
     case Uncounted = 'uncounted';
     // 送らなかった: 面談を知らせる相手が居ない（担当者にも共有アドレスにも送れない。ExecPlan 038 U1。記録に付くのは自動の送信だけ）
     case RecipientMissing = 'recipient_missing';
+    // 送らなかった: 本人へのメールに書く、会社名か問い合わせ先の設定が無い（ExecPlan 038 U3。記録に付くのは自動の送信だけ）
+    case SenderMissing = 'sender_missing';
 
     public static function fromFailure(MailFailureKind $kind): self
     {
@@ -49,6 +51,7 @@ enum EngineerLeadMailReason: string
             self::LimitReached => '同じメールアドレスへ送る上限（24時間に2通）に達しています',
             self::Uncounted => '同じメールアドレスへ送った回数を数えられませんでした',
             self::RecipientMissing => '知らせる相手が居ません（担当者にも共有アドレスにも送れません）',
+            self::SenderMissing => '会社名か問い合わせ先の設定がありません',
         };
     }
 }

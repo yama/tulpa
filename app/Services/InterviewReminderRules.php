@@ -6,6 +6,7 @@ use App\Enums\EngineerLeadMailResult;
 use App\Enums\EngineerLeadMailType;
 use App\Enums\EngineerLeadStatus;
 use App\Enums\InterviewReminderFallback;
+use App\Enums\InterviewReminderMode;
 use App\Enums\InterviewReminderRefusal;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
@@ -15,7 +16,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
- * 面談のリマインダーを今送ってよいかと、誰へ送るかの判定（ExecPlan 038 U1・U2。access-control-and-roles.md「6.20」）。画面と、送る操作
+ * 面談のリマインダーを今送ってよいかと、誰へ送るかの判定（ExecPlan 038 U1〜U3。access-control-and-roles.md「6.20」）。画面と、送る操作
  * （SendInterviewReminder）の両方が、この1か所を使う。
  *
  * - 担当者・正式登録・前の記録は、呼ぶたびに DB から読む。見込みは渡された値を使うので、送る操作は、行をロックして読み直したものを渡す
@@ -24,49 +25,61 @@ use Illuminate\Database\Eloquent\Collection;
 final class InterviewReminderRules
 {
     /** 渡す見込みで取り出しておく列 */
-    public const LEAD_COLUMNS = ['id', 'status', 'assigned_agent_id', 'interview_scheduled_at'];
+    public const LEAD_COLUMNS = ['id', 'status', 'assigned_agent_id', 'interview_scheduled_at', 'email', 'reminder_mode'];
 
     /** 自動で送り始める、面談の当日の時刻（時） */
     public const AUTOMATIC_FROM_HOUR = 8;
 
-    public function __construct(private readonly MailSettings $mail, private readonly RegistrationNoticeSettings $shared) {}
+    public function __construct(private readonly MailSettings $mail, private readonly RegistrationNoticeSettings $shared, private readonly EngineerRegistrationSettings $registration) {}
 
     public function judge(EngineerLead $lead): InterviewReminderPlan
     {
         $isRegistered = Engineer::query()->where('engineer_lead_id', $lead->id)->exists();
-        $assignee = $lead->assigned_agent_id === null ? null : User::query()->find($lead->assigned_agent_id, ['id', 'name', 'email', 'role', 'is_active']);
-        $fallback = self::fallback($assignee);
+        $recipient = $this->recipient($lead, $lead->reminder_mode);
         $records = EngineerLeadMail::query()->where('engineer_lead_id', $lead->id)->whereIn('type', EngineerLeadMailType::interviewReminders())
-            ->orderBy('id')->get(['id', 'result', 'recorded_at', 'interview_scheduled_at', 'sent_by_user_id']);
-        $address = match (true) {
-            $assignee !== null && $fallback === null => $assignee->email,
-            $this->shared->addressProblems() === [] => $this->shared->address(),
-            default => '',
-        };
+            ->orderBy('id')->get(['id', 'type', 'result', 'recorded_at', 'interview_scheduled_at', 'sent_by_user_id']);
 
         $leadRefusal = self::leadRefusal($lead, $isRegistered, $records);
-        $refusal = $leadRefusal ?? match (true) {
-            ! $this->mail->isSendable() => InterviewReminderRefusal::MailUnsendable,
-            $address === '' => InterviewReminderRefusal::RecipientMissing,
-            default => null,
-        };
+        $refusal = $leadRefusal ?? ($this->mail->isSendable() ? $recipient->refusal : InterviewReminderRefusal::MailUnsendable);
 
         return new InterviewReminderPlan(
             refusal: $refusal,
-            problems: match ($refusal) {
-                InterviewReminderRefusal::MailUnsendable => $this->mail->refusals(),
-                InterviewReminderRefusal::RecipientMissing => $this->shared->addressProblems(),
+            problems: match (true) {
+                $refusal === InterviewReminderRefusal::MailUnsendable => $this->mail->refusals(),
+                $refusal === $recipient->refusal => $recipient->problems,
                 default => [],
             },
-            agent: $fallback === null ? $assignee : null,
-            fallback: $fallback,
-            address: $address,
+            recipient: $recipient,
             isDueAutomatically: $leadRefusal === null && self::isAutomaticTurn($lead->interview_scheduled_at, $records),
             openedKey: hash('sha256', json_encode([
-                $lead->interview_scheduled_at?->format('Y-m-d H:i:s'), $lead->status?->value, $isRegistered,
-                $lead->assigned_agent_id, $fallback?->name, $address, $records->last()?->id,
+                $lead->interview_scheduled_at?->format('Y-m-d H:i:s'), $lead->status?->value, $isRegistered, $lead->reminder_mode->value,
+                $lead->assigned_agent_id, $recipient->fallback?->name, $recipient->address, $records->last()?->id,
             ], JSON_THROW_ON_ERROR)),
         );
+    }
+
+    /**
+     * その送り方で送るときの宛先と、宛先か文に書く設定が足りずに送れない理由。別の送り方の宛先へ、代わりに送ることはしない
+     */
+    public function recipient(EngineerLead $lead, InterviewReminderMode $mode): InterviewReminderRecipient
+    {
+        if ($mode === InterviewReminderMode::Lead) {
+            $problems = $this->registration->senderProblems();
+
+            return new InterviewReminderRecipient($mode, $lead->email, refusal: $problems === [] ? null : InterviewReminderRefusal::SenderMissing, problems: $problems);
+        }
+
+        $assignee = $lead->assigned_agent_id === null ? null : User::query()->find($lead->assigned_agent_id, ['id', 'name', 'email', 'role', 'is_active']);
+        $fallback = self::fallback($assignee);
+        if ($assignee !== null && $fallback === null) {
+            return new InterviewReminderRecipient($mode, $assignee->email, agent: $assignee);
+        }
+
+        $problems = $this->shared->addressProblems();
+
+        return $problems === []
+            ? new InterviewReminderRecipient($mode, $this->shared->address(), fallback: $fallback)
+            : new InterviewReminderRecipient($mode, '', fallback: $fallback, refusal: InterviewReminderRefusal::RecipientMissing, problems: $problems);
     }
 
     /**
@@ -98,7 +111,7 @@ final class InterviewReminderRules
             now()->gte($scheduledAt) => InterviewReminderRefusal::Started,
             now()->lt($scheduledAt->copy()->subDay()->startOfDay()) => InterviewReminderRefusal::TooEarly,
             $records->contains(fn (EngineerLeadMail $mail): bool => self::isFor($mail, $scheduledAt) && $mail->isSending()) => InterviewReminderRefusal::Sending,
-            self::isDelivered($records, $scheduledAt) => InterviewReminderRefusal::AlreadySent,
+            self::isDelivered($records, $scheduledAt, $lead->reminder_mode) => InterviewReminderRefusal::AlreadySent,
             default => null,
         };
     }
@@ -112,18 +125,18 @@ final class InterviewReminderRules
     {
         return $scheduledAt !== null
             && now()->gte($scheduledAt->copy()->startOfDay()->setHour(self::AUTOMATIC_FROM_HOUR))
-            // 自動の「送れなかった」「送らなかった」と、送れたか分からない分も、知らせた1回に数える。手で「送れなかった」分だけは数えない
+            // どの送り方で送った分も数える。自動の「送れなかった」「送らなかった」と、送れたか分からない分も、知らせた1回に数える。手で「送れなかった」分だけは数えない
             && self::latestFor($records, $scheduledAt)->every(fn (EngineerLeadMail $mail): bool => $mail->sent_by_user_id !== null && $mail->result === EngineerLeadMailResult::Failed);
     }
 
     /**
-     * 最後に届いた知らせが、今の日時のものか
+     * 最後に届いた知らせが、今の日時のもので、今の送り方で届いたか。送り方を変えた後は、変えた後の送り方で、手で送れる
      *
      * @param  Collection<int, EngineerLeadMail>  $records
      */
-    private static function isDelivered(Collection $records, CarbonInterface $scheduledAt): bool
+    private static function isDelivered(Collection $records, CarbonInterface $scheduledAt, InterviewReminderMode $mode): bool
     {
-        return self::latestFor($records, $scheduledAt)->contains(fn (EngineerLeadMail $mail): bool => $mail->result === EngineerLeadMailResult::Sent);
+        return self::latestFor($records, $scheduledAt)->contains(fn (EngineerLeadMail $mail): bool => $mail->type === $mode->mailType() && $mail->result === EngineerLeadMailResult::Sent);
     }
 
     /**

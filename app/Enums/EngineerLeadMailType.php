@@ -3,7 +3,7 @@
 namespace App\Enums;
 
 /**
- * 見込みエンジニアに結ぶメールの種類（ExecPlan 033 U1・038 U1。access-control-and-roles.md「6.15」「6.20」）
+ * 見込みエンジニアに結ぶメールの種類（ExecPlan 033 U1・038 U1・U3。access-control-and-roles.md「6.15」「6.20」）
  */
 enum EngineerLeadMailType: string
 {
@@ -13,6 +13,8 @@ enum EngineerLeadMailType: string
     case RegistrationAcknowledgement = 'registration_acknowledgement';
     // 面談の予定があることを、担当者（代わりの共有アドレスを含む）へ知らせる
     case InterviewReminderAgent = 'interview_reminder_agent';
+    // 面談の予定があることを、見込みエンジニア本人へ知らせる
+    case InterviewReminderLead = 'interview_reminder_lead';
 
     /**
      * 登録を知らせるメールの種類（詳細の「登録のメール」に出すもの）。同じ表に別のメールの種類を足しても、ここには足さない
@@ -31,7 +33,7 @@ enum EngineerLeadMailType: string
      */
     public static function interviewReminders(): array
     {
-        return [self::InterviewReminderAgent];
+        return [self::InterviewReminderAgent, self::InterviewReminderLead];
     }
 
     /**
@@ -51,6 +53,7 @@ enum EngineerLeadMailType: string
             self::RegistrationNotice => '新規登録の通知',
             self::RegistrationAcknowledgement => '受付完了メール',
             self::InterviewReminderAgent => '担当者へ',
+            self::InterviewReminderLead => '本人へ',
         };
     }
 }

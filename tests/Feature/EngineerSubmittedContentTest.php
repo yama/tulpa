@@ -3,10 +3,12 @@
 use App\Actions\WriteInterviewNote;
 use App\Enums\EngineerLeadStatus;
 use App\Enums\FirstContactMethod;
+use App\Enums\InterviewReminderMode;
 use App\Enums\UserRole;
 use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadFile;
+use App\Models\EngineerLeadMail;
 use App\Models\InterviewSupplement;
 use App\Models\SkillSheet;
 use App\Models\User;
@@ -63,6 +65,8 @@ const SUBMITTED_SECRETS = [
     '面談メモ' => ['設計の経験が長い', '面談メモ'],
     '面談の確定日時' => ['2027-01-14', '2027/01/14', '1月14日'],
     '面談の候補日時' => ['候補は火曜の午後'],
+    'リマインダーの送り方' => ['リマインダー', '本人へ送る', '担当者へ知らせる', 'reminder'],
+    'リマインダーの記録' => ['2027-01-13', '2027/01/13', '1月13日'],
     '次のアクション期日' => ['2027-02-10', '2027/02/10', '2月10日'],
     '担当者' => ['佐藤'],
     '初回連絡の日時' => ['2027-01-06', '2027/01/06', '1月6日', '初回連絡'],
@@ -92,6 +96,8 @@ function submittedLead(array $attributes = []): EngineerLead
         'consented_at' => '2027-01-05 09:00:00', 'consent_text' => RegistrationForm::PURPOSE_TEXT,
         ...$attributes,
     ]);
+    $lead->forceFill(['reminder_mode' => InterviewReminderMode::Lead])->save();
+    EngineerLeadMail::factory()->for($lead)->leadReminder('2027-01-14 10:00:00')->createOne(['recorded_at' => '2027-01-13 17:00:00', 'sent_by_user_id' => $agent->id]);
     app(WriteInterviewNote::class)->handle($agent, $lead, '設計の経験が長い');
     EngineerLeadFiles::attach($lead);
     EngineerLead::factory()->createOne(['name' => 'やまだ はなこ', 'email' => 'hanako@example.com', 'skills' => '2件目のスキル']);
@@ -236,6 +242,8 @@ function submittedLeakSamples(): array
         '面談メモ' => fn (EngineerLead $lead): string => (string) $lead->interviewNotes()->sole()->content,
         '面談の確定日時' => fn (EngineerLead $lead): string => EngineerLeadDisplay::dateTime($lead->interview_scheduled_at),
         '面談の候補日時' => fn (EngineerLead $lead): string => (string) $lead->interview_candidates,
+        'リマインダーの送り方' => fn (EngineerLead $lead): string => $lead->reminder_mode->label(),
+        'リマインダーの記録' => fn (EngineerLead $lead): string => EngineerLeadDisplay::dateTime($lead->mails()->sole()->recorded_at),
         '次のアクション期日' => fn (EngineerLead $lead): string => EngineerLeadDisplay::date($lead->next_action_on),
         '担当者' => fn (EngineerLead $lead): string => (string) $lead->assignedAgent()->sole()->name,
         '初回連絡の日時' => fn (EngineerLead $lead): string => EngineerLeadDisplay::dateTime($lead->first_contacted_at),

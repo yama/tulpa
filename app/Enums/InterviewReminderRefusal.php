@@ -6,7 +6,7 @@ use App\Models\EngineerLeadMail;
 use LogicException;
 
 /**
- * 面談のリマインダーを送れない理由（ExecPlan 038 U1。access-control-and-roles.md「6.20」）。DB に残すのは、自動で送らなかったときの2つだけ（skipReason()）
+ * 面談のリマインダーを送れない理由（ExecPlan 038 U1。access-control-and-roles.md「6.20」）。DB に残すのは、自動で送らなかったときの3つだけ（skipReason()）
  */
 enum InterviewReminderRefusal
 {
@@ -19,6 +19,7 @@ enum InterviewReminderRefusal
     case AlreadySent;
     case MailUnsendable;
     case RecipientMissing;
+    case SenderMissing;
 
     /**
      * 画面の表記
@@ -35,6 +36,7 @@ enum InterviewReminderRefusal
             self::AlreadySent => '今の確定日時の面談のリマインダーは、送ってあります。確定日時が変わると、また送れます。',
             self::MailUnsendable => 'メールを送れない設定なので、リマインダーを送れません。',
             self::RecipientMissing => '知らせる相手が居ないので、リマインダーを送れません。有効なエージェントかオーナーを担当者にするか、設定（.env）の共有アドレスを直すと、送れます。',
+            self::SenderMissing => '会社名か問い合わせ先の設定が無いので、本人へリマインダーを送れません。',
         };
     }
 
@@ -46,6 +48,7 @@ enum InterviewReminderRefusal
         return match ($this) {
             self::MailUnsendable => EngineerLeadMailReason::MailUnsendable,
             self::RecipientMissing => EngineerLeadMailReason::RecipientMissing,
+            self::SenderMissing => EngineerLeadMailReason::SenderMissing,
             default => throw new LogicException("記録を残さない理由: {$this->name}"),
         };
     }

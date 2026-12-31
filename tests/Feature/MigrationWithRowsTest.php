@@ -21,6 +21,8 @@ test('再設定・エージェントの招待・無効化のマイグレーシ�
     $rows = fn (): array => array_map(
         fn (string $table): array => DB::table($table)->orderBy('id')->get()->map(fn (object $row): array => Arr::except(get_object_vars($row), match ($table) {
             'users' => 'is_active',
+            // ExecPlan 038 U3 が足す列。前からの行の値は InterviewReminderModeCommitTest が見る
+            'engineer_leads' => 'reminder_mode',
             // ExecPlan 035 が足す列。値は InvitationMailMigrationTest が見る
             'invitations' => ['mail_result', 'mail_reason', 'mail_recorded_at'],
             default => [],
