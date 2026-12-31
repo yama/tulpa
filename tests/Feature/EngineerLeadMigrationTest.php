@@ -25,7 +25,7 @@ test('[028 U1-5][028 U3][029 U1-8][029 U2-9][029 U3][031 U1] 前からある見�
 
     try {
         expect(Artisan::call('migrate:fresh'))->toBe(0);
-        // ExecPlan 028・029・031・033 で engineer_leads を変えたか、engineer_leads を指す表を足したもの（古い順）
+        // ExecPlan 028・029・031・033・038 で engineer_leads を変えたか、engineer_leads を指す表を足したもの（古い順）
         $migrations = array_map(function (string $name): Migration {
             $migration = require database_path("migrations/{$name}.php");
 
@@ -46,6 +46,9 @@ test('[028 U1-5][028 U3][029 U1-8][029 U2-9][029 U3][031 U1] 前からある見�
             '2026_12_31_000102_add_result_check_to_engineer_lead_mails_table',
             '2026_12_31_000103_add_reason_check_to_engineer_lead_mails_table',
             '2026_12_31_000104_add_sent_by_user_id_to_engineer_lead_mails_table',
+            '2026_12_31_000900_add_interview_scheduled_at_to_engineer_lead_mails_table',
+            '2026_12_31_000901_allow_recipient_missing_in_reason_check_on_engineer_lead_mails_table',
+            '2026_12_31_000902_allow_interview_reminder_agent_in_type_check_on_engineer_lead_mails_table',
         ]);
         $run = function (Migration $migration, string $direction): void {
             $step = [$migration, $direction];

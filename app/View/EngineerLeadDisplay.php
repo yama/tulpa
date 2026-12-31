@@ -23,6 +23,9 @@ final class EngineerLeadDisplay
     /** 面談の候補日時と確定日時の、詳細の見出し */
     public const INTERVIEW = '初回面談';
 
+    /** 面談のリマインダーの、詳細の見出し（ExecPlan 038 U1） */
+    public const INTERVIEW_REMINDER = '面談のリマインダー';
+
     /** 次のアクション期日の、詳細と一覧の見出し */
     public const NEXT_ACTION = '次のアクション期日';
 

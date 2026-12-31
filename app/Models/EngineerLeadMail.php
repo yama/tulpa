@@ -7,6 +7,7 @@ use App\Enums\EngineerLeadMailResult;
 use App\Enums\EngineerLeadMailType;
 use Database\Factories\EngineerLeadMailFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -16,7 +17,8 @@ use Illuminate\Support\Carbon;
 
 // 見込みエンジニアに結ぶメールの記録（ExecPlan 033 U1。access-control-and-roles.md「6.15」、data-model.md「3.1」）。1通が1行。
 // 送る前に「送信前」で作り、結果は1回だけ付ける。見込みを消す操作（DeleteEngineerLead）が一緒に消す。宛先・件名・本文・送信サーバーの応答は
-// 持たない。手で送った分だけが、送った人を持つ（U3。空なら自動）。一括代入できる列を持たない
+// 持たない。手で送った分だけが、送った人を持つ（U3。空なら自動）。面談のリマインダーは、どの日時の面談の知らせかも持つ（ExecPlan 038 U1。access-control-and-roles.md「6.20」）。その日時は、
+// 見込みの行と同じく、配列と JSON に出さない。一括代入できる列を持たない
 /**
  * キャストした値（Larastan はマイグレーションから文字列と読むので、型を明示する）
  *
@@ -24,8 +26,10 @@ use Illuminate\Support\Carbon;
  * @property EngineerLeadMailResult $result
  * @property EngineerLeadMailReason|null $reason 送れなかったか、送らなかったときだけ
  * @property Carbon $recorded_at
+ * @property Carbon|null $interview_scheduled_at 面談のリマインダーが知らせた、面談の確定日時（登録のメールでは空）
  */
 #[Fillable([])]
+#[Hidden(['interview_scheduled_at'])]
 class EngineerLeadMail extends Model
 {
     /** @use HasFactory<EngineerLeadMailFactory> */
@@ -52,14 +56,26 @@ class EngineerLeadMail extends Model
      */
     public static function recordPending(EngineerLead $lead, EngineerLeadMailType $type, ?User $sentBy = null): self
     {
+        return self::appendPending($lead, $type, ['recorded_at' => $sentBy === null ? $lead->created_at : now(), 'sent_by_user_id' => $sentBy?->id]);
+    }
+
+    /**
+     * 面談のリマインダーの「送信前」の記録を1件残す。見込みの行をロックして読んだ $lead を渡す
+     *
+     * @param  User|null  $sentBy  手で送った人（自動なら null）
+     */
+    public static function recordPendingReminder(EngineerLead $lead, EngineerLeadMailType $type, ?User $sentBy): self
+    {
+        return self::appendPending($lead, $type, ['recorded_at' => now(), 'sent_by_user_id' => $sentBy?->id, 'interview_scheduled_at' => $lead->interview_scheduled_at]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     */
+    private static function appendPending(EngineerLead $lead, EngineerLeadMailType $type, array $values): self
+    {
         $mail = new self;
-        $mail->forceFill([
-            'engineer_lead_id' => $lead->id,
-            'type' => $type,
-            'result' => EngineerLeadMailResult::Pending,
-            'recorded_at' => $sentBy === null ? $lead->created_at : now(),
-            'sent_by_user_id' => $sentBy?->id,
-        ])->save();
+        $mail->forceFill(['engineer_lead_id' => $lead->id, 'type' => $type, 'result' => EngineerLeadMailResult::Pending, ...$values])->save();
 
         return $mail;
     }
@@ -86,6 +102,14 @@ class EngineerLeadMail extends Model
     public function isUnknown(): bool
     {
         return $this->result === EngineerLeadMailResult::Pending && $this->recorded_at->lt(now()->subMinutes(self::UNKNOWN_AFTER_MINUTES));
+    }
+
+    /**
+     * まだ結果が付かず、送っている途中と見なすか
+     */
+    public function isSending(): bool
+    {
+        return $this->result === EngineerLeadMailResult::Pending && ! $this->isUnknown();
     }
 
     /**
@@ -137,6 +161,7 @@ class EngineerLeadMail extends Model
             'result' => EngineerLeadMailResult::class,
             'reason' => EngineerLeadMailReason::class,
             'recorded_at' => 'datetime',
+            'interview_scheduled_at' => 'datetime',
         ];
     }
 }

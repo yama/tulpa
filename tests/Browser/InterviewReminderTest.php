@@ -1,0 +1,53 @@
+<?php
+
+use App\Models\EngineerLead;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Pest\Browser\Api\PendingAwaitablePage;
+use Tests\Support\InterviewReminders;
+use Tests\Support\MailConfig;
+use Tests\Support\PageSmoke;
+use Tests\Support\Readability;
+use Tests\Support\RegistrationForm;
+
+use function Pest\Laravel\actingAs;
+use function Pest\Laravel\travelTo;
+
+// 面談のリマインダーの宛先・ボタン・結果・送れない理由を、狭い画面で読めて押せる（ExecPlan 038 U1）。ダッシュボードからの通しは U5
+
+uses(RefreshDatabase::class);
+
+test('狭い画面で、見込みの詳細から面談のリマインダーを送り、結果と、送れない理由を読めて、横にはみ出さない', function (Closure $assignee, string $before) {
+    travelTo(CarbonImmutable::parse('2027-01-14 08:30:00', 'Asia/Tokyo'));
+    RegistrationForm::config(['notification_address' => 'leads@example.com']);
+    MailConfig::use('array', environment: 'testing', url: 'https://tulpa.example.com');
+    /** @var User|null $user */
+    $user = $assignee();
+    $lead = InterviewReminders::lead($user);
+    actingAs(User::factory()->agent()->createOne(['name' => '鈴木']));
+    $open = function (EngineerLead $lead, string $text): PendingAwaitablePage {
+        $page = visit(route('agent.engineers.leads.show', $lead, absolute: false));
+        $page->resize(375, 800)->assertSee($text);
+
+        return $page;
+    };
+    $check = function (PendingAwaitablePage $page): void {
+        $page->assertScript('document.documentElement.scrollWidth <= innerWidth');
+        PageSmoke::assertClean($page);
+        Readability::assertClean($page);
+    };
+
+    $page = $open($lead, $before);
+    $check($page);
+    $page->assertVisible('form[action$="/interview-reminder"] button')->click('form[action$="/interview-reminder"] button');
+    $page->assertSee('面談のリマインダーを送りました。')->assertSee('2027-01-14 10:00 の面談')->assertSee('今の確定日時の面談のリマインダーは、送ってあります。');
+    $check($page);
+
+    // 知らせる相手が居ない見込みの、送れない理由と直し方
+    RegistrationForm::config(['notification_address' => str_repeat('a', 64)]);
+    $check($open(InterviewReminders::lead(), '知らせる相手が居ないので、リマインダーを送れません。'));
+})->with([
+    '担当者へ' => [fn () => InterviewReminders::sato(), '担当者の佐藤へ、2027-01-14 10:00 の面談の予定があることを、メールで知らせます。'],
+    '共有アドレスへ' => [fn () => null, '担当者が未定なので、共有アドレスへ、2027-01-14 10:00 の面談の予定があることを、メールで知らせます。'],
+]);

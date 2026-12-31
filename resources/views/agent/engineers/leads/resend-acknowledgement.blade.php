@@ -10,7 +10,7 @@
     @if ($resendProblems !== [])
         <p>{{ ResendRegistrationAcknowledgement::UNSENDABLE }}設定（.env）に、次の足りない所か違う所があります。</p>
         <x-message-list :items="$resendProblems" />
-    @elseif (ResendRegistrationAcknowledgement::isSending($latestAcknowledgement))
+    @elseif ($latestAcknowledgement->isSending())
         <p>{{ ResendRegistrationAcknowledgement::SENDING }}</p>
     @else
         <form method="POST" action="{{ route('agent.engineers.leads.acknowledgement.store', $lead) }}">

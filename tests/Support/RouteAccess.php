@@ -170,6 +170,7 @@ final class RouteAccess
             'POST /agent/engineer-leads/{engineerLead}/interview-notes' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/engineer-leads/{engineerLead}/interview-notes/{interviewNote}/erasure' => self::roles(UserRole::Agent, UserRole::Owner),
             'DELETE /agent/engineer-leads/{engineerLead}/interview-notes/{interviewNote}/erasure' => self::roles(UserRole::Agent, UserRole::Owner),
+            'POST /agent/engineer-leads/{engineerLead}/interview-reminder' => self::roles(UserRole::Agent, UserRole::Owner),
             'POST /agent/engineer-leads/{engineerLead}/acknowledgement' => self::roles(UserRole::Agent, UserRole::Owner),
             'GET|HEAD /agent/engineer-leads/{engineerLead}/deletion' => self::roles(UserRole::Agent, UserRole::Owner),
             'DELETE /agent/engineer-leads/{engineerLead}/deletion' => self::roles(UserRole::Agent, UserRole::Owner),

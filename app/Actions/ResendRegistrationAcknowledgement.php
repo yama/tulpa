@@ -2,7 +2,6 @@
 
 namespace App\Actions;
 
-use App\Enums\EngineerLeadMailResult;
 use App\Enums\EngineerLeadMailType;
 use App\Exceptions\AcknowledgementNotResentException;
 use App\Models\Engineer;
@@ -63,7 +62,7 @@ final class ResendRegistrationAcknowledgement
             if ($latest->id !== $seenMailId) {
                 throw new AcknowledgementNotResentException(self::ALREADY_RESENT);
             }
-            if (self::isSending($latest)) {
+            if ($latest->isSending()) {
                 throw new AcknowledgementNotResentException(self::SENDING);
             }
 
@@ -73,14 +72,6 @@ final class ResendRegistrationAcknowledgement
         $this->send->resend($record, $registeredAt);
 
         return $record->fresh();
-    }
-
-    /**
-     * まだ結果が付かず、送っている途中と見なすか
-     */
-    public static function isSending(EngineerLeadMail $mail): bool
-    {
-        return $mail->result === EngineerLeadMailResult::Pending && ! $mail->isUnknown();
     }
 
     /**

@@ -6,6 +6,7 @@
     面談メモは、新しい順に並べる（同 U3）
     添えられたファイルは、登録内容の1項目として、取り出すリンクと、ウイルスの検査をしていないことを出す（ExecPlan 031 U1）
     登録を知らせるメールの結果は、新しい順に並べる（ExecPlan 033 U1）。受付完了メールを送り直すボタンか、送り直せない理由も出す（同 U3）
+    面談のリマインダーを送るボタンか送れない理由と、送った記録も出す（ExecPlan 038 U1）
     重複の候補と、消す画面への入口か消せない理由も出す（ExecPlan 028 U4）
     「正式登録」には、登録した本人が登録内容を見られ、補足を書けることと、見せていないときはそのことも出す（ExecPlan 034 U1）
     本人の補足は、面談メモと別の見出しに出す（同 U3）
@@ -18,6 +19,7 @@
         <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadFirstContactController::ERROR" />
         <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadStatusController::ERROR" />
         <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadInterviewController::ERROR" />
+        <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadInterviewReminderController::ERROR" />
         <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadNextActionController::ERROR" />
         <x-form-error :name="\App\Http\Controllers\Agent\InterviewNoteErasureController::ERROR" />
         <x-form-error :name="\App\Http\Controllers\Agent\EngineerLeadAcknowledgementController::ERROR" />
@@ -62,6 +64,7 @@
             </x-card>
             <p><x-link :href="route('agent.engineers.leads.interview.edit', $lead)">面談の日時を記録する</x-link></p>
         </x-section>
+        @include('agent.engineers.leads.interview-reminder')
         <x-section :heading="EngineerLeadDisplay::NEXT_ACTION">
             <x-card>
                 <x-description-list>
