@@ -250,7 +250,7 @@ test('差戻しが断られたときは、担当者の道でもエージェン�
     'エージェントの空白だけのコメント' => [['comment' => '　 '], UserRole::Agent, WorkReportStatus::Submitted, 'comment'],
 ]);
 
-test('差し戻す権限の無い人が送っても、何も送られない', function (Closure $actor) {
+test('差し戻す権限の無い人が送っても、何も送られない', function (Closure $actor, int $status) {
     /** @var Closure(): User $actor */
     $report = noticeReport();
     noticeDevice($report, 'phone');
@@ -258,10 +258,10 @@ test('差し戻す権限の無い人が送っても、何も送られない', fu
 
     $response = noticeReturn($report, $actor());
 
-    expect($response->status())->toBeIn([403, 404])->and($report->refresh()->status)->toBe(WorkReportStatus::Submitted)->and($sent->count())->toBe(0);
+    expect($response->status())->toBe($status)->and($report->refresh()->status)->toBe(WorkReportStatus::Submitted)->and($sent->count())->toBe(0);
 })->with([
-    'エージェントの道へ、エンジニア' => [fn () => User::factory()->engineerRoleOnly()->createOne()],
-    '担当者の道へ、別の会社の担当者' => [fn () => noticeActor(noticeReport(), UserRole::ClientContact)],
+    'エージェントの道へ、エンジニア' => [fn () => User::factory()->engineerRoleOnly()->createOne(), 403],
+    '担当者の道へ、別の会社の担当者' => [fn () => noticeActor(noticeReport(), UserRole::ClientContact), 404],
 ]);
 
 test('鍵が無いときは登録を読まずに、登録が0件のときは送らずに、差戻しは今と同じに済む', function (bool $hasKeys, UserRole $role) {
