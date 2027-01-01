@@ -115,7 +115,8 @@ final readonly class DashboardTasks
             ->orderBy('created_at')->orderBy('id')
             ->limit(self::LEADS_SHOWN)
             ->get(['id', 'name', 'created_at', 'assigned_agent_id']);
-        $count = EngineerLead::query()->awaitingFirstContact()->count();
+        // 並べる人を読んだ後に記録されても、出ている行の数を下回らないようにする
+        $count = max($leads->count(), EngineerLead::query()->awaitingFirstContact()->count());
 
         return $leads->isEmpty() ? null : ["{$count}人", ['leads' => $leads, 'count' => $count]];
     }

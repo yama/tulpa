@@ -8,6 +8,7 @@ use App\Models\Invitation;
 use App\Models\User;
 use App\View\DashboardTasks;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\DashboardStates;
@@ -27,6 +28,8 @@ beforeEach(function () {
     RegistrationForm::config();
     travelTo(CarbonImmutable::parse(DashboardStates::NOW, 'Asia/Tokyo'));
     actingAs(User::factory()->agent()->createOne(['name' => '佐藤']));
+    // 何も無い環境では「はじめに」も出る（FirstStepsTest）。対応の無い見込みを1人置く
+    DashboardStates::contacted();
 });
 
 /** まとめ（名前の付いた、リンクの並び） */
@@ -176,11 +179,11 @@ test('[039 U1-8] 件数のある種類を1件から24件に増やしても、問
 ]);
 
 test('[039 U1-8] 対応が何も無いときの問い合わせは、種類ごとに決まった数で済み、対応の無い記録が増えても変わらない', function () {
-    // 受付・ファイル・通知・確認待ちが1つずつ、今日の面談と初回連絡が、人と全員の数の2つずつ
-    expect(dashboardTexts('//main/*'))->toBe(DASHBOARD_NOTHING)->and(dashboardQueryCount())->toBe(8);
+    // 受付・ファイル・通知・確認待ちが1つずつ、今日の面談と初回連絡が、人と全員の数の2つずつ。「はじめに」を出すかで、クライアント・エンジニア・見込みの有無が最大3つ（U2）
+    expect(dashboardTexts('//main/*'))->toBe(DASHBOARD_NOTHING)->and(dashboardQueryCount())->toBe(8 + 3);
 
     EngineerLead::factory()->count(24)->create(DashboardStates::CONTACTED);
-    expect(dashboardTexts('//main/*'))->toBe(DASHBOARD_NOTHING)->and(dashboardQueryCount())->toBe(8);
+    expect(dashboardTexts('//main/*'))->toBe(DASHBOARD_NOTHING)->and(dashboardQueryCount())->toBe(8 + 3);
 });
 
 test('[039 U1-9] 今日が次のアクション期日の人・期限の切れた招待・リンクから届いた補足があっても、どれも出ず、「今日は対応不要です」になる', function () {
@@ -196,7 +199,7 @@ test('[039 U1-9] 今日が次のアクション期日の人・期限の切れた
 test('[039 U1-10] 初回連絡を記録していない人は、招待中は出ず、招待が期限切れになると、中身とまとめの人数に入る', function () {
     DashboardStates::reports(1);
     DashboardStates::leads(1);
-    $lead = EngineerLead::query()->sole();
+    $lead = EngineerLead::query()->where('name', '鈴木 次郎')->sole();
     Invitation::factory()->createOne(['engineer_lead_id' => $lead->id, 'expires_at' => '2027-02-12 10:00:01']);
     expect(dashboardTexts('//main//h2'))->toBe(['確認待ちの稼働報告']);
 
@@ -214,3 +217,23 @@ test('[039 U1-12] エンジニアとクライアント担当者は 403、未ロ�
     auth()->logout();
     get('/agent')->assertRedirect('/login');
 });
+
+test('[039 U1 の推奨] 並べる人を読んだ後に、その人たちが対象から外れても、全員の数は、出ている行の数を下回らない', function (Closure $make, array $moved, string $heading) {
+    /** @var array<string, string> $moved */
+    $make(3);
+    $isMoved = false;
+    DB::listen(function (QueryExecuted $query) use (&$isMoved, $moved): void {
+        if (! $isMoved && str_contains($query->sql, 'from `engineer_leads`') && str_ends_with($query->sql, 'limit 20')
+            && str_contains($query->sql, array_key_first($moved) === 'interview_scheduled_at' ? '`interview_scheduled_at` >=' : '`first_contacted_at` is null')) {
+            $isMoved = true;
+            DB::table('engineer_leads')->update($moved);
+        }
+    });
+
+    $texts = dashboardTexts("//section[h2=\"{$heading}\"]/p | //section[h2=\"{$heading}\"]//tbody/tr/td[1]");
+    expect($isMoved)->toBeTrue()->and($texts)->toHaveCount(4)->and($texts[0])->toStartWith('全部で3人です。')
+        ->and(str_contains($texts[0], '人を出しています'))->toBeFalse();
+})->with([
+    '今日の面談' => [DashboardStates::interviews(...), ['interview_scheduled_at' => '2027-02-20 15:00:00'], '今日の面談'],
+    '初回連絡が未実施の登録者' => [DashboardStates::leads(...), DashboardStates::CONTACTED, '初回連絡が未実施の登録者'],
+]);

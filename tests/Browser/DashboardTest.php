@@ -86,3 +86,20 @@ test('[039 U1-11] 幅 375px のエンジニアの一覧で、60文字のメー�
     PageSmoke::assertClean($page);
     Readability::assertClean($page);
 });
+
+test('[039 U2-1] 狭い画面と広い画面で、「はじめに」のリンクがどれも、送らずに押せる', function (int $width) {
+    actingAs(User::factory()->owner()->createOne(['name' => '高橋']));
+
+    $page = visit('/agent');
+    $page->resize($width, 800)->assertSee('はじめに')
+        ->assertScript(<<<'JS'
+            [...document.querySelectorAll('main section li a')].map((link) => {
+                const rect = link.getBoundingClientRect();
+                return link.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+            })
+            JS, [true, true, true])
+        ->assertScript('document.documentElement.scrollWidth <= innerWidth');
+    PageSmoke::assertClean($page);
+    Readability::assertClean($page);
+    $page->click('main a:text-is("エージェントを招待する")')->assertPathIs('/owner/agents/invitations/create');
+})->with(['狭い画面' => [375], '広い画面' => [1280]]);

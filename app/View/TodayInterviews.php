@@ -23,17 +23,17 @@ final readonly class TodayInterviews
 
     public static function on(CarbonInterface $day): self
     {
-        return new self(
-            EngineerLead::query()->interviewOn($day)
-                ->with([
-                    'assignedAgent' => fn ($query) => $query->select(AgentDisplay::NAME_COLUMNS),
-                    'interviewReminders' => fn ($query) => $query->select(['id', 'engineer_lead_id', 'result', 'reason', 'recorded_at', 'interview_scheduled_at']),
-                ])
-                ->orderBy('interview_scheduled_at')->orderBy('id')
-                ->limit(self::SHOWN)
-                ->get(['id', 'name', 'interview_scheduled_at', 'assigned_agent_id']),
-            EngineerLead::query()->interviewOn($day)->count(),
-        );
+        $leads = EngineerLead::query()->interviewOn($day)
+            ->with([
+                'assignedAgent' => fn ($query) => $query->select(AgentDisplay::NAME_COLUMNS),
+                'interviewReminders' => fn ($query) => $query->select(['id', 'engineer_lead_id', 'result', 'reason', 'recorded_at', 'interview_scheduled_at']),
+            ])
+            ->orderBy('interview_scheduled_at')->orderBy('id')
+            ->limit(self::SHOWN)
+            ->get(['id', 'name', 'interview_scheduled_at', 'assigned_agent_id']);
+
+        // 並べる人を読んだ後に面談が動いても、出ている行の数を下回らないようにする
+        return new self($leads, max($leads->count(), EngineerLead::query()->interviewOn($day)->count()));
     }
 
     public function isEmpty(): bool
