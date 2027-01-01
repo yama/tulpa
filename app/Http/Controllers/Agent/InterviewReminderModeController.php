@@ -41,7 +41,7 @@ final class InterviewReminderModeController extends Controller
                 // 設定が足りなければ、見本に空の所ができるので、直し方だけを出す
                 return ['recipient' => $recipient, 'sample' => $recipient->refusal === null ? $mails->sample($engineerLead, $recipient) : null];
             }, InterviewReminderMode::cases()),
-            'openedKey' => SaveInterviewReminderModeRequest::openedKeyToSend($request, $engineerLead->reminder_mode->value),
+            'openedKey' => SaveInterviewReminderModeRequest::openedKeyToSend($request, SaveInterviewReminderMode::openedKey($engineerLead)),
         ]);
     }
 

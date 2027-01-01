@@ -513,15 +513,15 @@ test('[038 U1-10] 宛先・文・種類・日時・別の見込みの id を足�
         ->toBe([EngineerLeadMailType::InterviewReminderAgent, $suzuki->id, 'sent', '2027-01-14 08:30:00', '2027-01-14 10:00:00']);
 });
 
-test('[038 U1-10] 別の見込みの画面の値を送っても、送らない', function () {
+test('[038 U1-10] 別の見込みの画面の値を送っても、送らない。日時・担当者・状態・送り方がどれも同じ見込みでも同じ', function (string $scheduledAt) {
     $sato = InterviewReminders::sato();
     $lead = InterviewReminders::lead($sato);
-    $other = InterviewReminders::lead($sato, ['interview_scheduled_at' => '2027-01-14 11:00:00']);
+    $other = InterviewReminders::lead($sato, ['interview_scheduled_at' => $scheduledAt]);
     remindSuzuki();
 
-    post(InterviewReminders::url($lead), InterviewReminders::opened($other) ?? [])->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR => SendInterviewReminder::CHANGED]);
+    post(InterviewReminders::url($lead), InterviewReminders::opened($other) ?? throw new LogicException('ボタンが無い'))->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR => SendInterviewReminder::CHANGED]);
     Mail::assertNothingSent();
-});
+})->with(['日時が違う' => ['2027-01-14 11:00:00'], 'どれも同じ' => ['2027-01-14 10:00:00']]);
 
 test('[038 U1-10] 要求の Host が違っても、メールのリンクは APP_URL で始まる', function (string $mailer, string $environment) {
     MailConfig::use($mailer, environment: $environment, url: 'https://tulpa.example.com');

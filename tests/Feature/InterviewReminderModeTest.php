@@ -73,6 +73,12 @@ function remindModeUrl(EngineerLead $lead): string
     return route('agent.engineers.leads.interview-reminder.mode.edit', $lead);
 }
 
+/** 送り方が $mode のときに画面を開いた人が送る、開いた時点の値 */
+function remindModeOpened(EngineerLead $lead, string $mode): string
+{
+    return "{$lead->id}:{$mode}";
+}
+
 /** 送り方を変える画面に出る文字（タグと、続く空白を除く） */
 function remindModeText(EngineerLead $lead): string
 {
@@ -380,13 +386,24 @@ test('[038 U3-9] 画面を開いた後に、別の人が送り方を変えてい
     $lead = remindModeLead();
     actingAs(User::factory()->agent()->createOne());
 
-    put(remindModeUrl($lead), ['reminder_mode' => 'agent', ...($opened === null ? [] : ['opened_reminder_mode' => $opened])])->assertRedirect(route('agent.engineers.leads.show', $lead));
+    put(remindModeUrl($lead), ['reminder_mode' => 'agent', ...($opened === null ? [] : ['opened_reminder_mode' => remindModeOpened($lead, $opened)])])->assertRedirect(route('agent.engineers.leads.show', $lead));
     get(route('agent.engineers.leads.show', $lead))->assertOk()->assertSee($message);
     expect($lead->refresh()->reminder_mode)->toBe(InterviewReminderMode::Lead);
 })->with([
     '変わっていた' => ['agent', '画面を開いた後に、リマインダーの送り方が変わっています。今の送り方は「本人へ送る」です。今回の操作は反映していません。'],
     '開いたときの値が無い' => [null, '画面を開いた時点の送り方が送られなかったので、変わっていないかを確かめられません。今の送り方は「本人へ送る」です。今回の操作は反映していません。'],
 ]);
+
+test('[038 U3-9] 送り方が同じでも、別の見込みの画面の値を送ると、変えない', function () {
+    [$lead, $other] = [InterviewReminders::lead(), InterviewReminders::lead()];
+    actingAs(User::factory()->agent()->createOne());
+    preg_match('/name="opened_reminder_mode" value="([^"]+)"/', (string) get(remindModeUrl($other))->assertOk()->getContent(), $opened);
+
+    put(remindModeUrl($lead), ['reminder_mode' => 'lead', 'opened_reminder_mode' => $opened[1] ?? ''])
+        ->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR => '画面を開いた後に、リマインダーの送り方が変わっています。今の送り方は「担当者へ知らせる」です。今回の操作は反映していません。']);
+    expect(EngineerLead::query()->where('reminder_mode', 'lead')->count())->toBe(0);
+    remindModeSave($lead, 'lead')->assertSessionHasNoErrors();
+});
 
 test('[038 U3-9] 操作は、渡された見込みでなく、最初にロックして読み直した今の行と比べる', function () {
     $stale = InterviewReminders::lead();
@@ -396,7 +413,7 @@ test('[038 U3-9] 操作は、渡された見込みでなく、最初にロック
         $queries[] = $query->sql;
     });
 
-    expect(fn () => (new SaveInterviewReminderMode)->handle($stale, 'agent', InterviewReminderMode::Agent))->toThrow(InterviewReminderModeNotSavedException::class)
+    expect(fn () => (new SaveInterviewReminderMode)->handle($stale, remindModeOpened($stale, 'agent'), InterviewReminderMode::Agent))->toThrow(InterviewReminderModeNotSavedException::class)
         ->and($queries[0])->toContain('`engineer_leads`')->toEndWith('for update');
 });
 
@@ -407,7 +424,7 @@ test('[038 U3-9] 正式登録済みの人の送り方は変えられず、画面
     // 画面を開いた後に正式登録された
     Engineer::factory()->for($lead)->createOne();
 
-    put(remindModeUrl($lead), ['opened_reminder_mode' => 'agent', 'reminder_mode' => 'lead'])->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR => '正式登録済みなので、リマインダーの送り方は変えられません。今回の操作は反映していません。']);
+    put(remindModeUrl($lead), ['opened_reminder_mode' => remindModeOpened($lead, 'agent'), 'reminder_mode' => 'lead'])->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR => '正式登録済みなので、リマインダーの送り方は変えられません。今回の操作は反映していません。']);
     expect($lead->refresh()->reminder_mode)->toBe(InterviewReminderMode::Agent);
     get(remindModeUrl($lead))->assertRedirect(route('agent.engineers.leads.show', $lead));
     expect(InterviewReminders::section($lead))->not->toContain(remindModeUrl($lead))->toContain(InterviewReminderRefusal::Registered->message());
@@ -417,7 +434,7 @@ test('[038 U3-9] 知らない値・空・配列・欄なしは、誤りの文が
     $lead = remindModeLead();
     actingAs(User::factory()->agent()->createOne());
 
-    put(remindModeUrl($lead), ['opened_reminder_mode' => 'lead', ...($value === false ? [] : ['reminder_mode' => $value])])->assertRedirect(remindModeUrl($lead));
+    put(remindModeUrl($lead), ['opened_reminder_mode' => remindModeOpened($lead, 'lead'), ...($value === false ? [] : ['reminder_mode' => $value])])->assertRedirect(remindModeUrl($lead));
     expect(remindModeText($lead))->toContain('リマインダーの送り方は、選択肢から選んでください。')
         ->and($lead->refresh()->reminder_mode)->toBe(InterviewReminderMode::Lead);
 })->with(['知らない値' => ['both'], '大文字' => ['AGENT'], '空' => [''], '配列' => [['agent']], '欄なし' => [false]]);
@@ -425,14 +442,14 @@ test('[038 U3-9] 知らない値・空・配列・欄なしは、誤りの文が
 test('[038 U3-9] 入力の誤りで開き直した画面から送っても、最初に開いた後の変更を上書きしない。消した見込みは 404', function () {
     $lead = InterviewReminders::lead();
     actingAs(User::factory()->agent()->createOne());
-    put(remindModeUrl($lead), ['opened_reminder_mode' => 'agent', 'reminder_mode' => 'x'])->assertRedirect(remindModeUrl($lead));
+    put(remindModeUrl($lead), ['opened_reminder_mode' => remindModeOpened($lead, 'agent'), 'reminder_mode' => 'x'])->assertRedirect(remindModeUrl($lead));
     remindModeSet($lead, InterviewReminderMode::Lead);
     remindModeSave($lead, 'agent')->assertSessionHasErrors([EngineerLeadInterviewReminderController::ERROR]);
     expect($lead->refresh()->reminder_mode)->toBe(InterviewReminderMode::Lead);
 
     $lead->delete();
     get(remindModeUrl($lead))->assertNotFound();
-    put(remindModeUrl($lead), ['opened_reminder_mode' => 'lead', 'reminder_mode' => 'agent'])->assertNotFound();
+    put(remindModeUrl($lead), ['opened_reminder_mode' => remindModeOpened($lead, 'lead'), 'reminder_mode' => 'agent'])->assertNotFound();
 });
 
 test('[038 U3-9] 変わるのは送り方だけで、見送りの人と確定日時の無い人の送り方も変えられる', function (array $values) {
@@ -441,7 +458,7 @@ test('[038 U3-9] 変わるのは送り方だけで、見送りの人と確定日
     $before = $lead->getAttributes();
     actingAs(User::factory()->agent()->createOne());
 
-    put(remindModeUrl($lead), ['opened_reminder_mode' => 'agent', 'reminder_mode' => 'lead', 'email' => 'evil@example.com', 'name' => '別人', 'assigned_agent_id' => ''])->assertSessionHasNoErrors();
+    put(remindModeUrl($lead), ['opened_reminder_mode' => remindModeOpened($lead, 'agent'), 'reminder_mode' => 'lead', 'email' => 'evil@example.com', 'name' => '別人', 'assigned_agent_id' => ''])->assertSessionHasNoErrors();
     expect($lead->refresh()->getAttributes())->toBe([...$before, 'reminder_mode' => 'lead']);
 })->with(['例の人' => [[]], '見送り' => [['status' => EngineerLeadStatus::NotPursued]], '確定日時なし' => [['interview_scheduled_at' => null]]]);
 
@@ -449,14 +466,14 @@ test('[038 U3-10] 送り方を変えられるのは、エージェントとオ�
     $lead = InterviewReminders::lead();
     $registered = InterviewReminders::lead();
     $self = Engineer::factory()->for($registered)->for(User::factory()->engineerRoleOnly())->createOne()->user ?? throw new LogicException('本人が居ない');
-    $input = ['opened_reminder_mode' => 'agent', 'reminder_mode' => 'lead'];
+    $input = fn (EngineerLead $target): array => ['opened_reminder_mode' => remindModeOpened($target, 'agent'), 'reminder_mode' => 'lead'];
 
     get(remindModeUrl($lead))->assertRedirect(route('login'));
-    put(remindModeUrl($lead), $input)->assertRedirect(route('login'));
+    put(remindModeUrl($lead), $input($lead))->assertRedirect(route('login'));
     foreach ([[$self, $registered], [User::factory()->engineer()->createOne(), $lead], [User::factory()->clientContact()->createOne(), $lead]] as [$user, $target]) {
         actingAs($user);
         get(remindModeUrl($target))->assertForbidden();
-        put(remindModeUrl($target), $input)->assertForbidden();
+        put(remindModeUrl($target), $input($target))->assertForbidden();
     }
     expect(EngineerLead::query()->where('reminder_mode', 'lead')->count())->toBe(0);
 
@@ -474,6 +491,6 @@ test('[038 U3-10] ルートのロールの制限だけに頼らず、見込み�
     Gate::before(fn (User $user, string $ability): ?bool => $ability === 'update' ? false : null);
 
     get(remindModeUrl($lead))->assertForbidden();
-    put(remindModeUrl($lead), ['opened_reminder_mode' => 'agent', 'reminder_mode' => 'lead'])->assertForbidden();
+    put(remindModeUrl($lead), ['opened_reminder_mode' => remindModeOpened($lead, 'agent'), 'reminder_mode' => 'lead'])->assertForbidden();
     expect($lead->refresh()->reminder_mode)->toBe(InterviewReminderMode::Agent);
 });

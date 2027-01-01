@@ -48,16 +48,25 @@ final class ParallelProcesses
     }
 
     /**
-     * 全部が終わるのを待ち、それぞれの結果を返す
+     * 全部が終わるのを待ち、それぞれの結果を返す。途中で落ちたものがあれば例外にする（結果の文字だけでは気づけないことがある）
      *
      * @return list<string>
+     *
+     * @throws RuntimeException 終了コードが 0 でない
      */
     public function finish(): array
     {
         $results = [];
+        $failed = [];
         foreach ($this->processes as [$process, $pipes]) {
             $results[] = trim((string) stream_get_contents($pipes[1]));
-            proc_close($process);
+            $code = proc_close($process);
+            if ($code !== 0) {
+                $failed[] = "終了コード {$code}: ".end($results);
+            }
+        }
+        if ($failed !== []) {
+            throw new RuntimeException('別のプロセスが失敗した: '.implode(' / ', $failed));
         }
 
         return $results;
