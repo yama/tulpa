@@ -2,12 +2,16 @@
 
 namespace App\Http\Controllers\Agent;
 
+use App\Actions\OpenedRow;
+use App\Actions\UpdateOpenedRow;
+use App\Exceptions\ChangedSinceOpenedException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ProjectRequest;
 use App\Models\Client;
 use App\Models\Project;
 use App\View\Notice;
 use App\View\OldInputScreen;
+use App\View\OpenedRowField;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -61,12 +65,19 @@ final class ProjectController extends Controller
 
         $project->load(['client' => fn ($query) => $query->select(['id', 'name'])]);
 
-        return view('agent.projects.edit', ['project' => $project]);
+        return view('agent.projects.edit', [
+            'project' => $project,
+            'openedKey' => OpenedRowField::toSend($request, OpenedRow::key($project)),
+        ]);
     }
 
-    public function update(ProjectRequest $request, Project $project): RedirectResponse
+    public function update(ProjectRequest $request, Project $project, UpdateOpenedRow $update): RedirectResponse
     {
-        $project->update($request->validated());
+        try {
+            $update->handle($project, OpenedRowField::sent($request), $request->validated());
+        } catch (ChangedSinceOpenedException $exception) {
+            return OpenedRowField::sendBack($request, route('agent.clients.projects.edit', $project), $exception);
+        }
 
         return redirect()->route('agent.clients.projects.show', $project)->with(Notice::SESSION_KEY, '変更を保存しました。');
     }

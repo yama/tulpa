@@ -32,6 +32,7 @@ use Illuminate\Support\MessageBag;
 use Illuminate\Support\ViewErrorBag;
 use Tests\Support\InviteForm;
 use Tests\Support\OldInputScreens;
+use Tests\Support\OpenedRows;
 use Tests\Support\RegistrationForm;
 use Tests\Support\WorkReportUploads;
 
@@ -90,7 +91,7 @@ function oldInputEarlyEnd(string $endDate, string $message): array
     [$contract, $other] = Contract::factory()->count(2)->create();
     $url = "/agent/contracts/{$contract->id}/early-end";
 
-    return [$url, 'PUT', $url, ['end_date' => $endDate], $message, [
+    return [$url, 'PUT', $url, ['end_date' => $endDate, ...OpenedRows::field($contract)], $message, [
         "/agent/contracts/{$other->id}/early-end", "/agent/contracts/{$other->id}/terms", "/agent/contracts/{$contract->id}/terms",
     ]];
 }

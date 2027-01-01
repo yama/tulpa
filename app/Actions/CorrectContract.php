@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\Enums\ContractPartyType;
+use App\Exceptions\ChangedSinceOpenedException;
 use App\Exceptions\ContractRuleViolationException;
 use App\Models\Contract;
 use App\Models\Engineer;
@@ -28,6 +29,7 @@ use Illuminate\Support\Facades\DB;
  * - 稼働記録・その修正履歴・稼働報告のどれかが指す契約は直せない（ロックの中で確かめる）。ロックを待つ間に日付が変わり、開始日になって記録が付いた後に直すと、
  *   記録と修正履歴が直した先のエンジニアへ移り、前のエンジニアの氏名・修正理由などが見えてしまう（ExecPlan 015）。
  *   記録がすべて別の契約へ移っても、修正履歴と差戻しの報告は残るので、それぞれ確かめる（ExecPlan 017 U4）
+ * - 直せる契約でも、画面を開いた時点の内容と、読み直した契約が違えば、上書きせずに断る（OpenedRow）
  * - 規則に反したら、何も変えずに ContractRuleViolationException を投げる。渡された $contract は古いことがあり、書き換えない。
  *   ロックと読み取りの約束は ContractRules
  */
@@ -54,12 +56,15 @@ final class CorrectContract
     public const HAS_WORK_REPORTS = 'この契約には稼働報告があるため、登録内容を直せません。条件の変更か途中終了を使ってください。';
 
     /**
+     * @param  string  $openedKey  画面を開いた時点の OpenedRow::key()。送られなければ空文字
      * @return Contract 直した契約（渡されたのと同じ行を、読み直したもの）
      *
      * @throws ContractRuleViolationException 規則に反した
+     * @throws ChangedSinceOpenedException 画面を開いた後に、契約の内容が変わっている
      */
     public function handle(
         Contract $contract,
+        string $openedKey,
         Project $project,
         Engineer $engineer,
         ContractPartyType $partyType,
@@ -76,7 +81,7 @@ final class CorrectContract
         $corrected = new Contract;
         ContractRules::applyTerms($corrected, $terms);
 
-        return DB::transaction(function () use ($contract, $project, $engineer, $partyType, $start, $end, $corrected, $today): Contract {
+        return DB::transaction(function () use ($contract, $openedKey, $project, $engineer, $partyType, $start, $end, $corrected, $today): Contract {
             $current = ContractRules::lockAndReload($contract, $engineer->id);
 
             if (! $current->canBeCorrectedOn($today)) {
@@ -95,6 +100,7 @@ final class CorrectContract
                 throw new ContractRuleViolationException(self::HAS_WORK_REPORTS);
             }
 
+            OpenedRow::assertUnchanged($current, $openedKey);
             ContractRules::assertNoConflict($project->id, $engineer->id, $partyType, $start, $end, $current->id);
 
             $current->project_id = $project->id;

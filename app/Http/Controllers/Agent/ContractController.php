@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Agent;
 
 use App\Actions\CorrectContract;
+use App\Actions\OpenedRow;
 use App\Actions\RegisterContract;
+use App\Exceptions\ChangedSinceOpenedException;
 use App\Exceptions\ContractRuleViolationException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ContractCorrectionRequest;
@@ -13,6 +15,7 @@ use App\Models\Project;
 use App\View\ContractDisplay;
 use App\View\Notice;
 use App\View\OldInputScreen;
+use App\View\OpenedRowField;
 use App\View\WorkReportDisplay;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -105,6 +108,7 @@ final class ContractController extends Controller
         return view('agent.contracts.edit', [
             'contract' => ContractDisplay::loadForScreen($contract),
             'correctable' => $correctable,
+            'openedKey' => OpenedRowField::toSend($request, OpenedRow::key($contract)),
             // 直せないときはフォームを出さないので、選択肢を読まない
             'projects' => $correctable ? ContractDisplay::loadProjectsForOptions() : collect(),
             'engineers' => $correctable ? ContractDisplay::loadEngineersForOptions() : collect(),
@@ -116,6 +120,7 @@ final class ContractController extends Controller
         try {
             $corrected = $correct->handle(
                 $contract,
+                OpenedRowField::sent($request),
                 $request->project(),
                 $request->engineer(),
                 $request->partyType(),
@@ -127,6 +132,8 @@ final class ContractController extends Controller
             return redirect()->route('agent.clients.contracts.edit', $contract)
                 ->withInput()
                 ->withErrors([ContractRequest::RULE_ERROR => $exception->getMessage()]);
+        } catch (ChangedSinceOpenedException $exception) {
+            return OpenedRowField::sendBack($request, route('agent.clients.contracts.edit', $contract), $exception);
         }
 
         return redirect()->route('agent.clients.contracts.show', $corrected)->with(Notice::SESSION_KEY, '登録内容を修正しました。');

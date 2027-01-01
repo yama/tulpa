@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\NarrowSelect;
+use Tests\Support\OpenedRows;
 use Tests\Support\WorkReportUploads;
 
 use function Pest\Laravel\actingAs;
@@ -497,7 +498,7 @@ test('[U1-13] 途中終了で期間に合わなくなったファイルの報告
     clientFileSubmit($a, '2月報告.pdf', 9630, month: '2027-02');
     clientFileSubmit($c, null, null, month: '2027-02');
     foreach ([$a, $c] as $contract) {
-        app(EndContractEarly::class)->handle($contract->refresh(), CarbonImmutable::parse('2027-01-31'));
+        app(EndContractEarly::class)->handle($contract->refresh(), OpenedRows::key($contract), CarbonImmutable::parse('2027-01-31'));
     }
     $report = clientFileReport($a, '2027-02');
     actingAs(clientFileP($a));

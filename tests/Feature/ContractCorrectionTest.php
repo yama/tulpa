@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\OpenedRows;
 use Tests\Support\PageHeading;
 
 use function Pest\Laravel\actingAs;
@@ -125,6 +126,7 @@ function correctContract(
 ): Contract {
     return app(CorrectContract::class)->handle(
         $contract,
+        OpenedRows::key($contract),
         $project,
         $engineer,
         $partyType,
@@ -338,8 +340,8 @@ test('[U6-2] 契約を読み込んだ後に DB の engineer_id を別のエン�
     DB::table('contracts')->where('id', $contract->id)->update(['engineer_id' => $moved->id]);
 
     $call = match ($operation) {
-        '途中終了' => fn () => app(EndContractEarly::class)->handle($stale, CarbonImmutable::parse('2027-09-15')),
-        '条件の変更' => fn () => app(ChangeContractTerms::class)->handle($stale, CarbonImmutable::parse('2027-10-01'), CarbonImmutable::parse('2028-03-31'), new ContractTerms(650000, 140, 180, 30)),
+        '途中終了' => fn () => app(EndContractEarly::class)->handle($stale, OpenedRows::key($stale), CarbonImmutable::parse('2027-09-15')),
+        '条件の変更' => fn () => app(ChangeContractTerms::class)->handle($stale, OpenedRows::key($stale), CarbonImmutable::parse('2027-10-01'), CarbonImmutable::parse('2028-03-31'), new ContractTerms(650000, 140, 180, 30)),
         '修正（エンジニアはそのまま）' => fn () => correctContractKeeping($stale, '2027-04-01', '2028-03-31', new ContractTerms(550000, 140, 180, 30)),
         '修正（今の行のエンジニアへ）' => fn () => correctContract($stale, $stale->project()->sole(), $moved, ContractPartyType::AgentEngineer, '2027-04-01', '2028-03-31'),
         default => throw new LogicException("知らない操作: {$operation}"),
@@ -381,8 +383,8 @@ test('[U6-2] 途中終了・条件の変更・エンジニアを替えない修�
     });
 
     match ($operation) {
-        '途中終了' => app(EndContractEarly::class)->handle($contract, CarbonImmutable::parse('2027-09-15')),
-        '条件の変更' => app(ChangeContractTerms::class)->handle($contract, CarbonImmutable::parse('2027-10-01'), CarbonImmutable::parse('2028-03-31'), new ContractTerms(650000, 140, 180, 30)),
+        '途中終了' => app(EndContractEarly::class)->handle($contract, OpenedRows::key($contract), CarbonImmutable::parse('2027-09-15')),
+        '条件の変更' => app(ChangeContractTerms::class)->handle($contract, OpenedRows::key($contract), CarbonImmutable::parse('2027-10-01'), CarbonImmutable::parse('2028-03-31'), new ContractTerms(650000, 140, 180, 30)),
         default => correctContractKeeping($contract, '2027-04-01', '2028-03-31'),
     };
 
@@ -529,7 +531,7 @@ test('修正の画面は、オーナーとエージェントだけが開け、�
     $before = contractCorrectionRows();
     actingAs(contractCorrectionEditor($role));
 
-    $response = contractCorrectionRequest($method, route($name, $contract), $input);
+    $response = contractCorrectionRequest($method, route($name, $contract), [...$input, ...OpenedRows::field($contract)]);
 
     if (! in_array($role, CONTRACT_CORRECTION_ROLES, true)) {
         $response->assertForbidden();
@@ -568,7 +570,7 @@ test('修正は、その契約の update で判定する', function (string $met
     expect(contractCorrectionRows())->toBe($before);
     get(route('agent.clients.contracts.show', $contract))->assertOk();
 
-    $response = contractCorrectionRequest($method, route($name, $other), contractCorrectionInput($other->project()->sole(), $other->engineer()->sole()));
+    $response = contractCorrectionRequest($method, route($name, $other), [...contractCorrectionInput($other->project()->sole(), $other->engineer()->sole()), ...OpenedRows::field($other)]);
     $method === 'get' ? $response->assertOk() : $response->assertRedirect(route('agent.clients.contracts.show', $other));
 })->with('contract correction routes');
 
@@ -646,7 +648,7 @@ test('[U6-3] 今日が開始日の当日か後の契約を送って直そうと�
     actingAs(contractCorrectionEditor());
 
     $response = from(route('agent.clients.contracts.edit', $contract))->followingRedirects()
-        ->put(route('agent.clients.contracts.update', $contract), $input);
+        ->put(route('agent.clients.contracts.update', $contract), [...$input, ...OpenedRows::field($contract)]);
 
     $response->assertOk()->assertSee(contractCorrectionRuleError(CorrectContract::STARTED), false);
     // 理由の文は誤りの表示の1回だけ（直せない形の段落で、同じ文をもう1回出さない。PR2 の全体レビューの推奨）
@@ -700,7 +702,7 @@ test('修正の画面は、今の値を入れた全項目の欄を出し、CSRF 
 
     // 案件・エンジニアは選択欄で送る。隠し入力で id を送らない
     expect(contractCorrectionForm($html, route('agent.clients.contracts.update', $contract)))
-        ->toBe([1, ['_token' => session()->token(), '_method' => 'PUT']])
+        ->toBe([1, ['_token' => session()->token(), '_method' => 'PUT', ...OpenedRows::field($contract)]])
         ->and(contractCorrectionFieldValues($html))->toBe([
             'project_id' => (string) $project->id,
             'engineer_id' => (string) $engineer->id,
@@ -725,7 +727,7 @@ test('[U6-1] 修正の画面から全項目を直すと、詳細へ移って通�
     actingAs(contractCorrectionEditor($role));
 
     // 本文の id は使わない
-    put(route('agent.clients.contracts.update', $contract), [...contractCorrectionInput($project, $engineer), 'id' => $other->id])
+    put(route('agent.clients.contracts.update', $contract), [...OpenedRows::field($contract), ...contractCorrectionInput($project, $engineer), 'id' => $other->id])
         ->assertSessionHasNoErrors()
         ->assertRedirect(route('agent.clients.contracts.show', $contract));
 
@@ -769,7 +771,7 @@ test('[U6-4] 修正の画面で規則に反する値を送ると、操作の例�
     $sent = [...contractCorrectionInput($project, $engineer), 'contract_party_type' => 'agent_engineer', ...$input];
 
     $response = from(route('agent.clients.contracts.edit', $contract))->followingRedirects()
-        ->put(route('agent.clients.contracts.update', $contract), $sent);
+        ->put(route('agent.clients.contracts.update', $contract), [...$sent, ...OpenedRows::field($contract)]);
 
     $response->assertOk()->assertSee(contractCorrectionRuleError($message), false);
     expect(contractCorrectionFieldValues((string) $response->getContent()))->toBe($sent)
@@ -788,7 +790,7 @@ test('誤りの入力で直すと、日本語の誤りの文が欄に付き、�
     forbidCorrectContract();
 
     $response = from(route('agent.clients.contracts.edit', $contract))->followingRedirects()
-        ->put(route('agent.clients.contracts.update', $contract), [...contractCorrectionInput($contract->project()->sole(), $contract->engineer()->sole()), $field => $value]);
+        ->put(route('agent.clients.contracts.update', $contract), [...OpenedRows::field($contract), ...contractCorrectionInput($contract->project()->sole(), $contract->engineer()->sole()), $field => $value]);
 
     $response->assertOk()->assertSee($message);
     expect((string) $response->getContent())->toContain('aria-invalid="true" aria-describedby="error-'.$field.'"')
@@ -815,7 +817,7 @@ test('修正は、操作のトランザクションだけを始め、外側の�
         $begun++;
     });
 
-    $response = put(route('agent.clients.contracts.update', $contract), [...contractCorrectionInput($contract->project()->sole(), $contract->engineer()->sole()), ...$input])
+    $response = put(route('agent.clients.contracts.update', $contract), [...OpenedRows::field($contract), ...contractCorrectionInput($contract->project()->sole(), $contract->engineer()->sole()), ...$input])
         ->assertRedirect();
     $rejected ? $response->assertSessionHasErrors(ContractRequest::RULE_ERROR) : $response->assertSessionHasNoErrors();
 

@@ -28,6 +28,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\NarrowSelect;
+use Tests\Support\OpenedRows;
 use Tests\Support\WorkReportUploads;
 
 use function Pest\Laravel\actingAs;
@@ -251,7 +252,7 @@ function refileHome(Contract $contract): array
 
 function refileEnd(Contract $contract, string $date): void
 {
-    app(EndContractEarly::class)->handle($contract->refresh(), CarbonImmutable::parse($date));
+    app(EndContractEarly::class)->handle($contract->refresh(), OpenedRows::key($contract), CarbonImmutable::parse($date));
 }
 
 test('[U4-1] 差し戻された月の画面には前の合計とファイルの名前が入っていて、合計だけを直すと、前のファイルのまま出し直せる', function () {

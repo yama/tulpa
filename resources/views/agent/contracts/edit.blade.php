@@ -8,11 +8,18 @@
 <x-layouts::app :title="$heading">
     <x-page :heading="$heading">
         <x-form-error :name="\App\Http\Requests\ContractRequest::RULE_ERROR" />
+        @if ($errors->has(\App\View\OpenedRowField::CHANGED))
+            <x-form-error :name="\App\View\OpenedRowField::CHANGED" />
+            <x-section heading="今の内容">
+                @include('agent.contracts.summary', ['contract' => $contract, 'withParties' => true])
+            </x-section>
+        @endif
         @if ($correctable)
             <p>開始日より前の契約は、登録した内容をすべて直せます。直した値は、登録と同じ規則で確かめます。</p>
-            <form method="POST" action="{{ route('agent.clients.contracts.update', $contract) }}" novalidate>
+            <form method="POST" action="{{ route('agent.clients.contracts.update', $contract) }}" autocomplete="off" novalidate>
                 @csrf
                 @method('PUT')
+                <input type="hidden" name="{{ \App\View\OpenedRowField::NAME }}" value="{{ $openedKey }}">
                 <x-stack>
                     <x-select
                         name="project_id"
