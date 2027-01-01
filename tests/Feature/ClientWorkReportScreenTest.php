@@ -382,7 +382,7 @@ test('[U1-4] 他社の担当者と、ClientContact の無いクライアント�
 
     $list = clientReportHtml('/client');
     expect(clientReportTexts($list, '//tbody//td'))->toBe([])
-        ->and($list)->toContain('確認待ちの稼働報告はありません。')->toContain('差戻し・確認済みの稼働報告はありません。');
+        ->and(clientReportTexts($list, ''))->toBe(['稼働報告 稼働報告はまだありません。エンジニアが月の稼働報告を提出すると、ここに並びます。']);
     foreach ([$report, $report->id + 1000] as $target) {
         get(clientReportUrl($target))->assertNotFound();
         post(clientReportUrl($target, 'confirm'), ['opened_report' => $openedKey])->assertNotFound();

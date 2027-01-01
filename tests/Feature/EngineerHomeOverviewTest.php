@@ -118,6 +118,14 @@ test('[039 U3-1] 「今日の稼働記録」に案件名と今日の記録と作
     }
 });
 
+test('[039 U3-1] 契約の期間が昨日で終わっていても、今日の作業中の区間がある間は、案件名のリンクが出て、契約の詳細が開く', function () {
+    $ended = homeOverviewContract(homeOverviewLogin(), end: '2027-02-11');
+    WorkRecord::factory()->for($ended)->inProgress()->createOne(['work_date' => '2027-02-12', 'start_time' => '19:00:00']);
+
+    expect(homeOverviewTexts(homeOverviewHtml(), '//dl//a/@href'))->toBe([route('engineer.contracts.show', $ended)])
+        ->and(homeOverviewShow($ended))->toContain('2027年2月11日');
+});
+
 test('[039 U3-2] 契約が2件なら、「稼働状況」に契約ごとの案件名と累計と見込みが並び、求め方は1回だけ、作業開始へのリンクは記録の上に1つだけ出る', function () {
     $engineer = homeOverviewLogin();
     homeOverviewRecordSixDays(homeOverviewContract($engineer));
