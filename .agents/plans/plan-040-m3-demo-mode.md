@@ -123,6 +123,7 @@ AI が決めてよいこと: クラス・表の列・URI の名前、画面の�
 | `tests/Feature/ScreenTest.php`・`tests/Feature/ExampleTest.php`・`tests/Feature/FrontendBuildTest.php`・`tests/Browser/LoginPageTest.php`・`tests/Browser/ReadabilityTest.php`（DB を用意せずに、ログイン画面か共通の枠を開く） | 表を用意する行を足す。期待は変えない | U1 |
 | `DashboardTasksTest`「[039 U1-8] 対応が何も無いときの問い合わせは…」 | 問い合わせの数（8 + 3）が、帯の1件だけ増える | U1 |
 | `OldInputScreenTest`「欄のあるどの画面も…」 | 開くとほかの画面へ移るルートの一覧に、デモの画面が入る | U1 |
+| `ClientContactInvitationTest`・`ClientContactReissueCancelTest`・`InvitationReissueCancelTest`・`EngineerRegistrationTest` の問い合わせの数と並び（実装で分かった） | 帯が印を読む1件が最後に増える。ロックの順・書き込みの数・完全一致で見ることは変えない | U1 |
 | `RegistrationNoticeTest`「登録と応答の後の処理は、メールアドレスで…」 | 読む問い合わせの完全一致の一覧に、デモ中かを見る分が増える。メールアドレスで調べないことは変えない | U2 |
 | `PushSubscriptionTest`「登録は、自分のトランザクションの中で…」 | 数える前に、デモ中かを見る問い合わせを除く。ロックの順とトランザクションは変えない | U2 |
 | `WebPushSettingsTest`・`WebPushKeysCommandTest`（`RefreshDatabase` を使っていない） | 表を用意する行を足す。期待は変えない | U2 |
@@ -146,7 +147,7 @@ AI が決めてよいこと: クラス・表の列・URI の名前、画面の�
 
 ## Progress
 
-- [ ] U1: オーナーが、空の環境でデモを始め、リセットで元に戻せる（会社・人・案件・契約まで）
+- [x] U1: （2027-01-01 17:26 JST）オーナーが、空の環境でデモを始め、リセットで元に戻せる（会社・人・案件・契約まで）。`59b4d81`（手元の全19スイート通過。Demo の Feature と関係するテスト194件は MariaDB 10.6 でも通過。ブラウザ254件。独立レビュー〔Fable〕合格、修正必須0。レビュー役が Demo の4ファイルを MySQL 8.0 と MariaDB 10.6 で流し〔各125件〕、守りを13通りに壊して全部落ちることを確かめた。もう1つの目のレビュー〔feature-dev〕も、確信の高い指摘0）。U2 へ渡す直し: リセットのログをファイルを消す前に書く・確定の所で失敗したときの文・「始めるを2つ同時に送ると」の重なりを固定する
 - [ ] U2: デモの間は、メールもプッシュ通知も外へ出ず、登録フォームが閉じ、ほかの3つの立場でログインできる
 - [ ] U3: 1年分の稼働記録と稼働報告が入り、稼働・確認・差戻しの画面を試せる
 - [ ] U4: 見込みエンジニア・面談・招待が入り、受付から正式登録までの画面を試せる
@@ -217,6 +218,15 @@ AI が決めてよいこと: クラス・表の列・URI の名前、画面の�
 - Decision: 送信は `OutboundMailManager` の `mailer()` と `createSymfonyTransport()` の両方で、送るたびに見る。登録フォームは `isOpen()` でなく、`ensureOpen()` と `register()` で閉じる。デモの画面に、メールとプッシュ通知を送っていないことを常に出す。
   Rationale: 前者だけでは `Mail::build` が、後者だけでは作り置きのメーラーが抜ける。413 の画面が `isOpen()` を呼び、DB を読まない決まりがある。変わった知らせと差戻しの通知は、送らない理由を出す場所が無い。
   Date/Author: 2027-01-01 AI（着手のとき）
+- Decision: 印の表 `demo_runs` は「空かを見て消す・人で選んで消す・残す」のどれにも入れず、「印だけの扱い」として `DemoTables` の同じ1か所に名前を書く。`migrations` は「残す」に入れる。
+  Rationale: 全部の表がちょうど1か所に入ることを検査で見るため。印は、空かの判定でもリセットの件数でも、業務の表と扱いが違う。
+  Date/Author: 2027-01-01 / AI（PoCの自走）
+- Decision: リセットでは、ファイルを「行を消した後・確定の前」に消す。
+  Rationale: 6.21 の「消せなければ DB も戻す」と `DeleteEngineerLead` に合わせる。弱さ: 途中で失敗すると、先に消えたファイルは戻らない（デモのファイルで、リセットはやり直せる）。
+  Date/Author: 2027-01-01 / AI（PoCの自走）
+- Decision: 始める処理の数え直しの後に来た保存は、確定まで待たされて「デモの間に入れたもの」になる。この弱さを受け入れる（2.27 への追記は、`Scope` の外なので別の PR）。
+  Rationale: そのとき保存できるのは、オーナー本人の別のタブだけ（登録フォームは U2 で閉じる）。帯とリセットの画面の件数で見える。DB の分離レベルを既定から READ COMMITTED に変えた環境では、数え直しの後に待たずに混ざりうるが、向きは同じ。
+  Date/Author: 2027-01-01 / AI（PoCの自走）
 
 ## Outcomes & Retrospective
 
