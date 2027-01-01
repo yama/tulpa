@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\DemoTables;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use RuntimeException;
 
 /**
  * デモモード（ExecPlan 040）のテストの道具。今は 2027-03-10 10:00 で、オーナーは「高橋 一郎」
@@ -81,6 +82,17 @@ final class DemoData
         }
 
         return $contents;
+    }
+
+    /**
+     * 導入の手順書（docs/setup/installation.md）に書いた SQL のうち、$verb で始まる、ただ1つの文
+     */
+    public static function guideSql(string $verb): string
+    {
+        preg_match_all('/```sql\n(.+?)```/s', (string) file_get_contents(base_path('docs/setup/installation.md')), $matches);
+        $found = array_values(array_filter(array_map(trim(...), $matches[1]), fn (string $sql): bool => str_starts_with($sql, $verb.' ')));
+
+        return count($found) === 1 ? $found[0] : throw new RuntimeException("手順書に、{$verb} の SQL が1つだけでない");
     }
 
     /**

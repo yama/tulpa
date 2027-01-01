@@ -858,8 +858,9 @@ test('[U5-2] 印だけが残った本物の環境で、手順書に書いた SQL
     actingAs($owner);
     get('/agent/clients')->assertOk()->assertSee('デモ中')->assertSee($client->name);
 
-    expect(preg_match_all('/```sql\n(.+?)```/s', (string) file_get_contents(base_path('docs/setup/installation.md')), $matches))->toBe(1);
-    DB::connection()->getPdo()->exec(trim($matches[1][0]));
+    $people = DB::connection()->getPdo()->query(DemoData::guideSql('SELECT'));
+    expect($people === false ? [] : $people->fetchAll())->toHaveCount(2);
+    DB::connection()->getPdo()->exec(DemoData::guideSql('DELETE'));
 
     get('/agent/clients')->assertOk()->assertDontSee('デモ中')->assertSee($client->name);
     expect(DemoData::snapshot())->toBe($before);

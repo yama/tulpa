@@ -16,6 +16,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Database\Events\TransactionCommitting;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Artisan;
@@ -266,4 +267,24 @@ test('[U1-13] 開発用の依存（Faker）を読み込めない本番でも、�
 
     expect(demoProcesses($owner, [['action' => 'start-without-faker']])->finish())->toBe(['started'])
         ->and(Client::query()->count())->toBe(18);
+});
+
+// 表を消すので、確定させるこのファイルに置く（ExecPlan 040 U5）
+test('[U5-2] デモモードの無い版のバックアップを、表を残して戻した環境では、手順書のとおりに印の表を消してから作り直すと、帯が消え、本物のデータは変わらない', function () {
+    $owner = DemoData::owner();
+    $client = Client::factory()->createOne(['name' => '本物の株式会社']);
+    (new DemoRun)->forceFill(['id' => DemoRun::ONLY_ID, 'owner_user_id' => $owner->id, 'run_key' => 'x', 'initial_counts' => [], 'started_at' => now()])->save();
+    $contents = fn (): array => array_diff_key(DemoData::snapshot(), ['demo_runs' => true, 'migrations' => true]);
+    $before = $contents();
+    expect(DB::table('migrations')->where('migration', 'like', '%_create_demo_runs_table')->delete())->toBe(1);
+
+    // 手順書に書いた文で止まる
+    expect(fn () => Artisan::call('migrate', ['--force' => true]))->toThrow(QueryException::class, "Table 'demo_runs' already exists");
+    DB::connection()->getPdo()->exec(DemoData::guideSql('DROP'));
+    expect(Artisan::call('migrate', ['--force' => true]))->toBe(0)
+        ->and(DB::table('migrations')->where('migration', 'like', '%_create_demo_runs_table')->count())->toBe(1)
+        ->and($contents())->toBe($before);
+
+    actingAs($owner);
+    get('/agent/clients')->assertOk()->assertDontSee('デモ中')->assertSee($client->name);
 });
