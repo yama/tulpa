@@ -13,10 +13,13 @@ use Throwable;
  */
 final readonly class FailureDetails
 {
+    /** 書く元の例外の数。長くつながった例外で、メールが長くならないようにする */
+    private const MAX_CAUSES = 5;
+
     private const OUTSIDE = 'Tulpa の外のファイル';
 
     /**
-     * @param  non-empty-list<string>  $types  例外のクラス名。2つ目からは、元の例外
+     * @param  non-empty-list<string>  $types  例外のクラス名。2つ目からは、元の例外（多ければ切り、最後を「ほか」にする）
      * @param  string  $place  Tulpa の置き場所からの相対パスと行
      * @param  string  $key  同じ障害かを見分ける値。サーバーの中だけで使う
      * @param  string|null  $route  ルートの定義の形（{token} などのまま）。決まっていなければ null
@@ -33,6 +36,11 @@ final readonly class FailureDetails
     {
         $types = [self::typeOf($exception)];
         for ($cause = $exception->getPrevious(); $cause !== null; $cause = $cause->getPrevious()) {
+            if (count($types) > self::MAX_CAUSES) {
+                $types[] = 'ほか';
+
+                break;
+            }
             $types[] = self::typeOf($cause);
         }
         $place = self::placeOf($exception);

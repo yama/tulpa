@@ -39,6 +39,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\Support\DemoData;
+use Tests\Support\EnvValues;
 use Tests\Support\FakeSmtpServer;
 use Tests\Support\MailConfig;
 use Tests\Support\ReceivedMails;
@@ -305,6 +306,21 @@ test('[041 U2] 画面の部品の中の例外では、元の例外のクラス�
     'vendor/ の中で起きた DB のエラー' => ['Illuminate\Support\Facades\DB::select("select * from no_such_table where a = ?", ["'.FAILURE_SECRET.'"])', 'Illuminate\Database\QueryException、PDOException'],
 ]);
 
+test('[041 U2] 元の例外がいくつつながっていても、書くのは初めの5個まで。切ったときは「ほか」と書く', function (int $count, string $causes) {
+    $exception = new DomainException('いちばん元');
+    foreach (range(1, $count) as $number) {
+        $exception = new RuntimeException("{$number}", previous: $exception);
+    }
+    failureRoute(fn () => throw $exception);
+
+    failureOpen();
+
+    expect(failureText())->toContain("元のエラー: {$causes}\n");
+})->with([
+    'ちょうど5個' => [5, 'RuntimeException、RuntimeException、RuntimeException、RuntimeException、DomainException'],
+    '300個' => [300, 'RuntimeException、RuntimeException、RuntimeException、RuntimeException、RuntimeException、ほか'],
+]);
+
 test('[041 U2] コマンドのエラーでも届き、出るのはコマンドの名前だけ。終了コードと端末の表示は変わらない', function () {
     Artisan::command('extra:broken {address}', fn () => throw new RuntimeException('コマンドのエラー'));
     config(['failure_notice.address' => 'off']);
@@ -484,16 +500,11 @@ test('[041 U2] 宛先の形が違えば、オーナーに届き、形が違う�
 ]);
 
 test('[041 U2] .env の FAILURE_NOTICE_ADDRESS を設定が読み、.env.example では空', function () {
-    $saved = $_ENV['FAILURE_NOTICE_ADDRESS'] ?? null;
-    $_ENV['FAILURE_NOTICE_ADDRESS'] = 'ops@example.net';
-    try {
-        expect(require config_path('failure_notice.php'))->toBe(['address' => 'ops@example.net']);
-    } finally {
-        unset($_ENV['FAILURE_NOTICE_ADDRESS']);
-        if ($saved !== null) {
-            $_ENV['FAILURE_NOTICE_ADDRESS'] = $saved;
-        }
-    }
+    $read = fn (?string $value): mixed => EnvValues::during(['FAILURE_NOTICE_ADDRESS' => $value], fn (): mixed => require config_path('failure_notice.php'));
+
+    expect($read('ops@example.net'))->toBe(['address' => 'ops@example.net'])
+        ->and($read(''))->toBe(['address' => ''])
+        ->and($read(null))->toBe(['address' => null]);
     expect(RepositoryFiles::contents('.env.example'))->toContain("\nFAILURE_NOTICE_ADDRESS=\n");
 });
 

@@ -3,6 +3,7 @@
 use Dotenv\Dotenv;
 use Illuminate\Log\LogManager;
 use Illuminate\Support\Facades\File;
+use Tests\Support\EnvValues;
 use Tests\Support\RepositoryFiles;
 
 // ログを日ごとのファイルに分け、14個だけ残す（ExecPlan 041 U1。hosting-and-operations-constraints.md「4.2」）。
@@ -31,31 +32,12 @@ afterEach(function () {
  */
 function writeDailyLog(array $values, int $lines = 1): string
 {
-    $keys = array_unique([...array_filter(array_keys(getenv() + $_ENV + $_SERVER), fn (int|string $key): bool => str_starts_with((string) $key, 'LOG_')), ...array_keys($values)]);
-    $saved = [];
-    foreach ($keys as $key) {
-        $saved[$key] = [getenv($key), $_ENV[$key] ?? null, $_SERVER[$key] ?? null];
-        putenv($key);
-        unset($_ENV[$key], $_SERVER[$key]);
-        if (isset($values[$key])) {
-            $_ENV[$key] = $values[$key];
+    foreach (array_keys(getenv() + $_ENV + $_SERVER) as $key) {
+        if (is_string($key) && str_starts_with($key, 'LOG_')) {
+            $values[$key] ??= null;
         }
     }
-
-    try {
-        config(['logging' => require config_path('logging.php')]);
-    } finally {
-        foreach ($saved as $key => [$process, $env, $server]) {
-            putenv($process === false ? $key : "{$key}={$process}");
-            unset($_ENV[$key]);
-            if ($env !== null) {
-                $_ENV[$key] = $env;
-            }
-            if ($server !== null) {
-                $_SERVER[$key] = $server;
-            }
-        }
-    }
+    config(['logging' => EnvValues::during($values, fn (): mixed => require config_path('logging.php'))]);
 
     $log = new LogManager(app());
     $before = date('Y-m-d');
