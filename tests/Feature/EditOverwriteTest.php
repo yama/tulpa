@@ -189,6 +189,23 @@ test('入力の誤りで開き直した画面は、最初に開いた時点の�
     expectEditRefused($screen, $action, [...$second, OpenedRowField::NAME => $sent], editOverwriteChanged($name));
 })->with('edit overwrite screens');
 
+test('開いた時点の値を送らずに入力の誤りで開き直した画面は、今の値で埋めず、次の送信も断る。断った後の画面からは保存できる', function (string $case, string $name) {
+    [$screen, $action, $row, , $second] = editOverwriteCase($case);
+    $required = array_key_exists('end_date', $second) ? 'end_date' : array_key_first(array_intersect_key($second, ['name' => '', 'title' => '']));
+    put($action, [...$second, $required => ''])->assertRedirect(url($screen));
+    $sent = OldInputScreens::shown($screen)[0][OpenedRowField::NAME];
+    expect($sent)->toBe('');
+
+    $response = expectEditRefused($screen, $action, [...$second, OpenedRowField::NAME => $sent], ChangedSinceOpenedException::of($name, wasOpenedKeySent: false)->getMessage());
+    expect(OldInputScreens::read((string) $response->getContent())[0][OpenedRowField::NAME])->toBe(OpenedRows::key($row));
+})->with('edit overwrite screens');
+
+test('編集の画面の欄は、どれもブラウザの入力の補助を自分で指定しない（読み込み直しで前の値が戻ると、照合をすり抜ける）', function (string $case) {
+    [$screen] = editOverwriteCase($case);
+    preg_match_all('/autocomplete="([^"]*)"/', (string) get($screen)->assertOk()->getContent(), $found);
+    expect(array_values(array_unique($found[1])))->toBe(['off']);
+})->with('edit overwrite screens');
+
 test('画面で変えられる列の全部を照らす。どの1つが変わっても、値が変わる', function (string $model, array $notEdited) {
     /** @var class-string<Client|Contract|Project> $model */
     /** @var list<string> $notEdited */

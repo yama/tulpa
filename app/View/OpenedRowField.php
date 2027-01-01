@@ -5,6 +5,7 @@ namespace App\View;
 use App\Exceptions\ChangedSinceOpenedException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\ViewErrorBag;
 
 /**
  * 編集の画面を開いた時点の内容（App\Actions\OpenedRow::key()）を、隠し欄で受け渡す。
@@ -30,13 +31,20 @@ final class OpenedRowField
 
     /**
      * 画面が隠し欄に入れる値。入力の誤りで開き直したときは、最初に開いた時点の値のまま送る（入力欄も、そのとき入れた値のまま）。
+     * そのとき値が送られていなければ（この欄が無い頃に開いた画面など）、今の値で埋めず空文字にし、次の送信も断る。
      * 先に OldInputScreen::keepOnlyFor() で、別の画面の入力を捨てておく
      */
     public static function toSend(Request $request, string $currentKey): string
     {
+        $session = $request->session();
+        $errors = $session->get('errors');
+        $isRefused = $errors instanceof ViewErrorBag && $errors->has(self::CHANGED);
+        if ($isRefused || ! $session->hasOldInput()) {
+            return $currentKey;
+        }
         $opened = $request->old(self::NAME);
 
-        return is_string($opened) ? $opened : $currentKey;
+        return is_string($opened) ? $opened : '';
     }
 
     /**
