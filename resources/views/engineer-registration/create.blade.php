@@ -9,6 +9,8 @@
     - 選んだファイルが大きすぎれば、送る前に伝えて、送らない（同 U4。入力が残る）。大きさを見るだけで、通信はしない。「戻る」で復元された画面でも
       見直す。JavaScript が動かなくても送れて、サーバーが同じ文で断る（EngineerRegistrationRequest）。境目はサーバーと同じ
     - 送信中はボタンを押せなくし、「戻る」で前の画面が復元されたら戻す
+    - フォームの autocomplete="off" は、送った後に「戻る」で開いたときに、ブラウザが書いた値を欄に戻さないようにする（同じ端末を使う別の人に見せない）。
+      氏名とメールアドレスの欄の autocomplete は、入力の補助（WCAG 1.3.5）なので残す
 --}}
 @use('App\Http\Requests\EngineerRegistrationRequest')
 @use('App\View\FieldValue')
@@ -28,7 +30,7 @@
     @elseif ($errors->any())
         <x-form-error name="summary" text="まだ登録していません。入力の誤りを直して、もう一度送ってください。" />
     @endif
-    <form method="POST" action="{{ $settings->url('engineer-registration.store') }}" enctype="multipart/form-data" novalidate x-data="{ sending: false, tooLarge: '', measure() { this.tooLarge = (this.$refs.file?.files[0]?.size ?? 0) > {{ ($fileLimit?->kilobytes ?? 0) * 1024 }} ? {{ Js::from(EngineerRegistrationRequest::fileTooLarge()) }} : '' } }" x-on:submit="measure(); if (tooLarge !== '') { $event.preventDefault(); $refs.file.focus() } else { sending = true }" x-on:pageshow.window="sending = false; measure()">
+    <form method="POST" action="{{ $settings->url('engineer-registration.store') }}" enctype="multipart/form-data" autocomplete="off" novalidate x-data="{ sending: false, tooLarge: '', measure() { this.tooLarge = (this.$refs.file?.files[0]?.size ?? 0) > {{ ($fileLimit?->kilobytes ?? 0) * 1024 }} ? {{ Js::from(EngineerRegistrationRequest::fileTooLarge()) }} : '' } }" x-on:submit="measure(); if (tooLarge !== '') { $event.preventDefault(); $refs.file.focus() } else { sending = true }" x-on:pageshow.window="sending = false; measure()">
         @csrf
         <input type="hidden" name="{{ EngineerRegistrationRequest::PURPOSE_KEY }}" value="{{ $purposeKey }}" autocomplete="off">
         <x-hidden-field :name="EngineerRegistrationRequest::HIDDEN_FIELD" />

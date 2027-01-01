@@ -19,6 +19,7 @@ use Tests\Support\InviteForm;
 use Tests\Support\NarrowSelect;
 use Tests\Support\PageHeading;
 use Tests\Support\SessionClient;
+use Tests\Support\StoredText;
 use Tests\Support\TraceLog;
 
 use function Pest\Laravel\actingAs;
@@ -217,9 +218,9 @@ test('パスワードか氏名が条件に合わなければ、理由を日本�
 
     // 足したメールアドレスも、戻った画面に出さない
     $client->post(REGISTRATION_PATH, [...REGISTRATION_INPUT, 'email' => 'other@example.com', ...$input])->assertRedirect(REGISTRATION_PATH);
-    // セッションの保存先は Base64 などに変えない（serialize）ので、値をそのまま探せる
+    // セッションは JSON で保存され、NUL などが \uXXXX の形になるので、元の文字に戻して探す
     foreach (array_filter([$input['password'] ?? REGISTRATION_PASSWORD, $input['password_confirmation'] ?? '']) as $password) {
-        expect($client->storedSession())->not->toContain($password);
+        expect(StoredText::plain($client->storedSession()))->not->toContain($password);
     }
     $html = (string) $client->get(REGISTRATION_PATH)->assertOk()->assertDontSee('other@example.com')->getContent();
 

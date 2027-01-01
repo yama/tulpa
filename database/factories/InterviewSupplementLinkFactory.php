@@ -6,7 +6,6 @@ use App\Actions\InterviewSupplementLinkRules;
 use App\Models\EngineerLead;
 use App\Models\InterviewSupplementLink;
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Illuminate\Support\Str;
 
 /**
  * @extends Factory<InterviewSupplementLink>
@@ -22,7 +21,7 @@ class InterviewSupplementLinkFactory extends Factory
     {
         return [
             'engineer_lead_id' => EngineerLead::factory(),
-            'token_hash' => InterviewSupplementLinkRules::hash(Str::random(40)),
+            'token_hash' => InterviewSupplementLinkRules::hash(InterviewSupplementLinkRules::newToken()),
             'expires_at' => now()->addDays(InterviewSupplementLinkRules::VALID_DAYS),
             'received_count' => 0,
         ];

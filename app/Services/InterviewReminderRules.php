@@ -50,7 +50,7 @@ final class InterviewReminderRules
             recipient: $recipient,
             isDueAutomatically: $leadRefusal === null && self::isAutomaticTurn($lead->interview_scheduled_at, $records),
             openedKey: hash('sha256', json_encode([
-                $lead->interview_scheduled_at?->format('Y-m-d H:i:s'), $lead->status?->value, $isRegistered, $lead->reminder_mode->value,
+                $lead->id, $lead->interview_scheduled_at?->format('Y-m-d H:i:s'), $lead->status?->value, $isRegistered, $lead->reminder_mode->value,
                 $lead->assigned_agent_id, $recipient->fallback?->name, $recipient->address, $records->last()?->id,
             ], JSON_THROW_ON_ERROR)),
         );

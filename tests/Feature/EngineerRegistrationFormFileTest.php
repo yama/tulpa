@@ -385,7 +385,8 @@ test('[U3-9] ほかの項目の誤りで戻ると、選んだ人にだけ、選�
     $client->post(FORM_FILE_URL, formFileInput($file, $values))->assertRedirect(url(FORM_FILE_URL));
     expect($client->storedSession())->toContain('hanako@example.com')
         ->and($client->storedSession())->not->toContain('mejirushi')
-        ->and($client->storedSession())->not->toContain($file->getPathname());
+        // セッションの JSON では / が \/ になるので、場所の全体でなく、最後の名前で探す
+        ->and($client->storedSession())->not->toContain(basename($file->getPathname()));
     expect(formFileHint((string) $client->get(FORM_FILE_URL)->getContent())[0] ?? '')->toStartWith(FORM_FILE_RESELECT)
         ->and(formFileCounts())->toBe([0, 0, 0]);
 
