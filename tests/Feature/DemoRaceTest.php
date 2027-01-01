@@ -107,7 +107,7 @@ test('[U1-6] リセットを2つ同時に送ると、1回だけ消え、もう1�
     DB::beginTransaction();
     DemoRun::query()->lockForUpdate()->sole();
     $processes = demoProcesses($owner, [['action' => 'reset', 'seen' => $seen], ['action' => 'reset', 'seen' => $seen]]);
-    usleep(1_500_000);
+    demoWaitFor(fn (): int => demoWaiting('from `demo_runs` limit 1 for update'), 2);
     expect(RegistrationUploads::otherConnection()->table('clients')->count())->toBe(18);
     DB::commit();
 
@@ -135,7 +135,7 @@ test('件数を数え直した後に来た登録は、始める処理の確定�
     $duringStart = null;
     demoInterrupt(fn (string $query): bool => str_starts_with($query, 'select count(*) as `aggregate` from `users`') && str_ends_with($query, 'for update'), function () use (&$process, &$duringStart, $owner): void {
         $process = demoProcesses($owner, [['action' => 'client']]);
-        usleep(1_500_000);
+        demoWaitFor(fn (): int => demoWaiting('insert into `clients`'), 1);
         $duringStart = RegistrationUploads::otherConnection()->table('clients')->count();
     });
     app(StartDemo::class)->handle($owner);
@@ -151,7 +151,7 @@ test('登録フォームの送信と同じロックを、確定の後まで持�
     $other = RegistrationUploads::otherConnection();
     $other->scalar('select get_lock(?, 0)', [RegisterEngineerLead::mutexName()]);
     $process = demoProcesses($owner, [['action' => 'start']]);
-    usleep(1_500_000);
+    demoWaitFor(fn (): int => demoWaiting('get_lock('), 1);
     EngineerLead::factory()->createOne();
     $other->scalar('select release_lock(?)', [RegisterEngineerLead::mutexName()]);
 
@@ -215,7 +215,7 @@ test('リセットが件数を数えた後に来た登録は、確定まで待�
     $process = null;
     demoInterrupt(fn (string $query): bool => str_starts_with($query, 'select count(*) as `aggregate` from `users`') && str_ends_with($query, 'for update'), function () use (&$process, $owner): void {
         $process = demoProcesses($owner, [['action' => 'client']]);
-        usleep(1_500_000);
+        demoWaitFor(fn (): int => demoWaiting('insert into `clients`'), 1);
     });
     app(ResetDemo::class)->handle($owner, $seen);
 

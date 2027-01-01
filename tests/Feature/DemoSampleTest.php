@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\Support\DemoData;
 
 use function Pest\Laravel\travelTo;
@@ -154,11 +155,15 @@ test('案内する3人が、オーナーのすぐ後に並ぶ。エンジニア�
         ->and($client->projects()->count())->toBe(5);
 });
 
-test('同じ日に始めれば、パスワードのほかは同じ中身になる', function () {
+test('同じ日に始めれば、早朝でも深夜でも、パスワードのほかは同じ中身になり、作った日時は今より後にならない', function (string $time) {
     $contents = function (): array {
+        // 番号は DB が決めるので比べない。オーナーは、サンプルではない
+        $ignored = ['id', 'password', 'user_id', 'client_id', 'project_id', 'engineer_id'];
         $rows = [];
-        foreach (['users' => ['name', 'email', 'role', 'is_active', 'created_at'], 'clients' => ['name', 'address', 'notes'], 'projects' => ['title', 'rate_max', 'status', 'created_at'], 'contracts' => ['start_date', 'end_date', 'rate', 'contract_party_type']] as $table => $columns) {
-            $rows[$table] = DB::table($table)->orderBy('id')->get($columns)->toJson();
+        foreach (['users', 'clients', 'client_contacts', 'projects', 'engineers', 'skill_sheets', 'contracts'] as $table) {
+            $rows[$table] = DB::table($table)->when($table === 'users', fn ($users) => $users->where('role', '!=', 'owner'))->orderBy('id')
+                ->get(array_values(array_diff(Schema::getColumnListing($table), $ignored)))->toJson();
+            expect(DB::table($table)->when($table === 'users', fn ($users) => $users->where('role', '!=', 'owner'))->where('created_at', '>', now()->toDateTimeString())->count())->toBe(0, $table);
         }
 
         return [$rows, User::query()->where('email', DemoSample::email('agent', 1))->value('password')];
@@ -166,11 +171,12 @@ test('同じ日に始めれば、パスワードのほかは同じ中身にな�
     $owner = DemoData::start();
     [$first, $firstPassword] = $contents();
     app(ResetDemo::class)->handle($owner, DemoData::seen($owner));
+    travelTo(CarbonImmutable::parse("2027-03-10 {$time}", 'Asia/Tokyo'));
     DemoData::start($owner);
     [$second, $secondPassword] = $contents();
 
     expect($second)->toBe($first)->and($secondPassword)->not->toBe($firstPassword);
-});
+})->with(['早朝' => ['00:00:00'], '深夜' => ['23:59:59']]);
 
 /**
  * 実行した INSERT の、1つごとの大きさ（文と値の長さ）と、埋め込んだ値の数

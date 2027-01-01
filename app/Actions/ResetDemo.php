@@ -39,12 +39,18 @@ final class ResetDemo
 
     public const CHANGED = '画面を開いた後に、件数が変わったか、デモが始め直されています。何も消していません。今の件数を確かめて、もう一度リセットしてください。';
 
-    public const FILE_NOT_DELETED = 'ファイルを消せなかったので、リセットをやめました。データは元のままです。もう一度押しても同じときは、Tulpa を設置した人に、ファイルの置き場所の権限を確かめてもらってください。';
+    /** ファイルを消し始めた後に失敗した。DB は戻るが、先に消えたファイルは戻らない */
+    private const FILES_MAY_BE_LOST = '登録した内容は元に戻しましたが、添付のファイルは、一部が消えていることがあります。もう一度リセットできます。';
+
+    public const FILE_NOT_DELETED = 'ファイルを消せなかったので、リセットをやめました。'.self::FILES_MAY_BE_LOST.'もう一度押しても同じときは、Tulpa を設置した人に、ファイルの置き場所の権限を確かめてもらってください。';
 
     /** 確定（COMMIT）の所で失敗した。DB の側では確定していることがある */
     public const UNCERTAIN = 'リセットできたかを確かめられませんでした。画面を開き直して確かめてください。上に「デモ中」と出ていなければ、リセットは済んでいます。まだ出ていれば、もう一度リセットしてください。';
 
     public const FAILED = 'リセットできませんでした。データは元のままです。もう一度押しても同じときは、Tulpa を設置した人に、ログを確かめてもらってください。';
+
+    /** ファイルを消し始めた後の、思わぬ失敗 */
+    public const FAILED_AFTER_FILES = 'リセットできませんでした。'.self::FILES_MAY_BE_LOST.'もう一度押しても同じときは、Tulpa を設置した人に、ログを確かめてもらってください。';
 
     /** デモの人が居ると言うために、1人ずつは要るロール */
     private const DEMO_ROLES = [UserRole::Agent, UserRole::Engineer, UserRole::ClientContact];
@@ -58,10 +64,10 @@ final class ResetDemo
      */
     public function handle(User $owner, string $seen): void
     {
-        $isWritten = false;
+        $isWritten = $isDeletingFiles = false;
         try {
-            DB::transaction(function () use ($owner, $seen, &$isWritten): void {
-                self::reset($owner, $seen);
+            DB::transaction(function () use ($owner, $seen, &$isWritten, &$isDeletingFiles): void {
+                self::reset($owner, $seen, $isDeletingFiles);
                 $isWritten = true;
             });
         } catch (DemoNotResetException $exception) {
@@ -69,11 +75,14 @@ final class ResetDemo
         } catch (Throwable $exception) {
             DemoFailure::log($isWritten ? 'デモのリセットの確定に失敗した。確定しているかは、画面を開いて確かめる' : 'デモをリセットできなかった', $exception);
 
-            throw $isWritten ? new DemoNotResetException(self::UNCERTAIN, isUncertain: true) : new DemoNotResetException(self::FAILED);
+            throw $isWritten ? new DemoNotResetException(self::UNCERTAIN, isUncertain: true) : new DemoNotResetException($isDeletingFiles ? self::FAILED_AFTER_FILES : self::FAILED);
         }
     }
 
-    private static function reset(User $owner, string $seen): void
+    /**
+     * @param  bool  $isDeletingFiles  戻す値。ファイルを1つでも消し始めたか。true の後の失敗では、DB を戻しても、全部が元のままとは言えない
+     */
+    private static function reset(User $owner, string $seen, bool &$isDeletingFiles): void
     {
         $run = DemoRun::query()->lockForUpdate()->first() ?? throw new DemoNotResetException(self::OVER, isOver: true);
         self::assertDemo($run, $owner);
@@ -96,6 +105,7 @@ final class ResetDemo
         Log::warning('デモのリセットで、DB の行を消した。続けてファイルを消し、確定する', ['user_id' => $owner->id, 'counts' => array_filter($counts), 'files' => count($files)]);
 
         foreach ($files as [$disk, $path]) {
+            $isDeletingFiles = true;
             if (! StoredFile::delete($disk, $path)) {
                 Log::error('リセットで、ファイルを消せなかった', ['path' => $path]);
 

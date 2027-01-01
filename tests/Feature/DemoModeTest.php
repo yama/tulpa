@@ -774,3 +774,30 @@ test('ファイルを消せなければ、DB は元のままで理由が出る�
     demoReset()->assertRedirect('/agent');
     expect(User::query()->count())->toBe(1);
 });
+
+test('ファイルを消し始めた後に失敗したら、元のままとは言わず、もう一度リセットできると出る', function (bool $isLogBroken) {
+    actingAs(DemoData::start());
+    $disk = Storage::disk(WorkReportFile::DISK);
+    $disk->put('work-report-files/a.pdf', '中身');
+    WorkReportFile::factory()->createOne(['path' => 'work-report-files/a.pdf']);
+    $disk->put('engineer-lead-files/b.pdf/inner', '中身');
+    EngineerLeadFile::factory()->createOne(['path' => 'engineer-lead-files/b.pdf']);
+    $seen = demoSeen((string) get('/owner/demo')->getContent());
+    $before = DemoData::snapshot();
+    Log::listen(function (MessageLogged $log) use ($isLogBroken): void {
+        if ($isLogBroken && $log->message === 'リセットで、ファイルを消せなかった') {
+            throw new RuntimeException('ログを書けない');
+        }
+    });
+
+    from('/owner/demo')->followingRedirects()->delete('/owner/demo', ['confirmed' => '1', 'seen' => $seen])->assertOk()
+        ->assertSee($isLogBroken ? ResetDemo::FAILED_AFTER_FILES : ResetDemo::FILE_NOT_DELETED)
+        ->assertSee('登録した内容は元に戻しましたが、添付のファイルは、一部が消えていることがあります。もう一度リセットできます。')
+        ->assertDontSee('データは元のままです');
+    expect(DemoData::snapshot())->toBe($before);
+    $disk->assertMissing('work-report-files/a.pdf');
+
+    $disk->deleteDirectory('engineer-lead-files/b.pdf');
+    demoReset()->assertRedirect('/agent');
+    expect(User::query()->count())->toBe(1);
+})->with(['消せない' => [false], '思わぬ失敗' => [true]]);
