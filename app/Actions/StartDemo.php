@@ -64,12 +64,13 @@ final class StartDemo
 
             throw $exception;
         } catch (Throwable $exception) {
+            if (! $isWritten) {
+                $files->discard();
+            }
             DemoFailure::log($isWritten ? 'デモを始める処理の確定に失敗した。確定しているかは、画面を開いて確かめる' : 'デモを始められなかった', $exception);
             if ($isWritten) {
                 // DB の側では確定していることがあるので消さず、場所だけを残す（RegisterEngineerLead と同じ）
                 rescue(fn () => Log::error('デモを始める処理の確定に失敗した。このファイルを指す行が無ければ、ファイルは消してよい', ['paths' => $files->paths()]), report: false);
-            } else {
-                $files->discard();
             }
 
             throw new DemoNotStartedException($isWritten ? self::UNCERTAIN : self::FAILED);
