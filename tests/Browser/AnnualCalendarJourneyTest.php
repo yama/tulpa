@@ -10,6 +10,7 @@ use Database\Seeders\DevelopmentEngineerSeeder;
 use Database\Seeders\DevelopmentUserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Pest\Browser\Api\PendingAwaitablePage;
+use Tests\Support\BottomTabs;
 use Tests\Support\BrowserActions;
 use Tests\Support\BrowserMemory;
 use Tests\Support\PageSmoke;
@@ -79,23 +80,22 @@ function assertCalendarFitsOnJourney(PendingAwaitablePage $page): void
                 .every((span) => inside(span.getBoundingClientRect(), td.getBoundingClientRect())));
         })()
         JS)
-        ->assertScript(<<<'JS'
-        (() => {
+        ->assertScript('((isAtBottom) => '.<<<'JS'
+        {
             scrollTo(0, document.documentElement.scrollHeight);
             const tabs = document.querySelector('.dock').getBoundingClientRect();
             const december = [...document.querySelectorAll('main h3')].at(-1).closest('.card');
             const targets = [december.querySelector('h3 a'), ...december.querySelectorAll('dd'), ...[...document.querySelectorAll('main p a')].slice(-2)];
 
-            // 下まで送ったときのタブの下端は、ページの高さの端数だけ画面の下端とずれる
             return december.querySelector('h3').textContent.trim() === '12月' && targets.length === 5
-                && tabs.height > 0 && Math.abs(tabs.bottom - innerHeight) < 1 && targets.every((target) => {
+                && isAtBottom(tabs) && targets.every((target) => {
                     const box = target.getClientRects()[0];
 
                     return box.height > 0 && box.top >= 0 && box.bottom <= tabs.top
                         && target.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
                 });
-        })()
-        JS);
+        }
+        JS.')('.BottomTabs::IS_AT_BOTTOM.')');
 }
 
 test('[U3] 開発用のエンジニアが狭い画面で、「稼働」から年間カレンダーを開き、次の年と前の年を見て、月の見出しから「稼働」のその月へ進む', function (bool $dark) {

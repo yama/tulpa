@@ -7,6 +7,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
 use Pest\Browser\Api\PendingAwaitablePage;
+use Tests\Support\BottomTabs;
 use Tests\Support\BrowserMemory;
 use Tests\Support\PageSmoke;
 use Tests\Support\Readability;
@@ -25,19 +26,19 @@ uses(RefreshDatabase::class);
 const JOURNEY_SIZES = ['狭い画面' => [390, 844], '広い画面' => [1280, 800]];
 
 /** 見えているナビゲーションの位置。下端に全幅で付いていれば「下」、左端にあって本文より左で終われば「左」 */
-const VISIBLE_NAVIGATIONS = <<<'JS'
-    (() => [...document.querySelectorAll('nav, [role=navigation]')]
+const VISIBLE_NAVIGATIONS = '((isAtBottom) => '.<<<'JS'
+    [...document.querySelectorAll('nav, [role=navigation]')]
         .map((nav) => nav.getBoundingClientRect())
         .filter((rect) => rect.width > 0 && rect.height > 0)
         .map((rect) => {
-            if (rect.left === 0 && rect.right === innerWidth && rect.bottom === innerHeight && rect.top > innerHeight / 2) {
+            if (rect.left === 0 && rect.right === innerWidth && isAtBottom(rect) && rect.top > innerHeight / 2) {
                 return '下';
             }
 
             return rect.left === 0 && rect.right <= document.querySelector('main').getBoundingClientRect().left ? '左' : 'ほかの位置';
         })
-        .join())()
-    JS;
+        .join()
+    JS.')('.BottomTabs::IS_AT_BOTTOM.')';
 
 const NO_HORIZONTAL_OVERFLOW = 'document.documentElement.scrollWidth <= innerWidth';
 

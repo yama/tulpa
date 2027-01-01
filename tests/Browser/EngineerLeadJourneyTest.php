@@ -9,6 +9,7 @@ use Database\Seeders\DevelopmentUserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Pest\Browser\Api\PendingAwaitablePage;
 use Tests\Support\BrowserActions;
+use Tests\Support\BrowserClock;
 use Tests\Support\BrowserMemory;
 use Tests\Support\BrowserUploads;
 use Tests\Support\PageSmoke;
@@ -24,6 +25,9 @@ use function Pest\Laravel\seed;
 // EngineerLeadStatusTest・InterviewNoteTest
 
 uses(RefreshDatabase::class);
+
+// 「今」は 2027-01-05 10:00 に固定する（面談の候補・期日・確定日時の例が、どれもこれから先の日になる）
+beforeEach(fn () => BrowserClock::freeze('2027-01-05 10:00'));
 
 /**
  * 着いた画面を、見出しとパスで確かめ（どちらも満たすまで待つ）、横にはみ出さず、JavaScript のエラーが無く、読みやすいことを見る。

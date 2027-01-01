@@ -52,6 +52,7 @@ final class NarrowJourney
     public static function assertAction(PendingAwaitablePage $page, string $target, string $label, bool $tabs): void
     {
         [$target, $label] = array_map(fn (string $value): string => json_encode($value, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), [$target, $label]);
+        $isAtBottom = BottomTabs::IS_AT_BOTTOM;
         $page->assertScript(<<<JS
             (() => {
                 const actions = [...document.querySelectorAll({$target})].filter((element) => element.textContent.trim() === {$label});
@@ -62,7 +63,7 @@ final class NarrowJourney
                 return actions.length === 1 && lines.length > 0 && lines.every((line) => line.height > 0 && line.top >= 0 && line.left >= 0 && line.right <= innerWidth
                     && line.bottom <= (tabs?.top ?? innerHeight)
                     && actions[0].contains(document.elementFromPoint(line.left + line.width / 2, line.top + line.height / 2)))
-                    && (tabs ? tabs.height > 0 && tabs.bottom === innerHeight : 'none');
+                    && (tabs ? {$isAtBottom}(tabs) : 'none');
             })()
             JS, $tabs ? true : 'none');
     }

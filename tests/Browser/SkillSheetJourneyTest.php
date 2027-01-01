@@ -7,6 +7,7 @@ use Database\Seeders\DevelopmentEngineerSeeder;
 use Database\Seeders\DevelopmentUserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Pest\Browser\Api\PendingAwaitablePage;
+use Tests\Support\BottomTabs;
 use Tests\Support\BrowserActions;
 use Tests\Support\BrowserMemory;
 use Tests\Support\PageSmoke;
@@ -53,6 +54,7 @@ function assertMainActionOnSkillSheetJourney(PendingAwaitablePage $page, string 
 {
     $quoted = json_encode($label, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     $scrollTo = $scrolls ? 'document.documentElement.scrollHeight' : '0';
+    $isAtBottom = BottomTabs::IS_AT_BOTTOM;
     $page->assertScript(<<<JS
         (() => {
             scrollTo(0, {$scrollTo});
@@ -61,7 +63,7 @@ function assertMainActionOnSkillSheetJourney(PendingAwaitablePage $page, string 
             const tabs = document.querySelector('.dock').getBoundingClientRect();
 
             return actions.length === 1 && action.height > 0 && action.top >= 0
-                && tabs.height > 0 && tabs.bottom === innerHeight && action.bottom <= tabs.top
+                && {$isAtBottom}(tabs) && action.bottom <= tabs.top
                 && actions[0].contains(document.elementFromPoint(action.left + action.width / 2, action.top + action.height / 2));
         })()
         JS);
