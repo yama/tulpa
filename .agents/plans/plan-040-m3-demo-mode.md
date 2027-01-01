@@ -1,6 +1,6 @@
 # 導入した人が、サンプルデータで Tulpa を試し、分かったらリセットできるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Exceptions/`・`app/Http/Controllers/Agent/DashboardController.php`・`app/Http/Controllers/Owner/`・`app/Http/Requests/`・`app/Models/`・`app/Policies/`・`app/Services/`・`app/View/`・`database/factories/`・`database/migrations/`・`database/seeders/DevelopmentEngineerSeeder.php`・`docs/setup/`・`lang/`・`public/build/`・`resources/css/`・`resources/views/`・`routes/web.php`・`tests/`
 Excluded: `app/Actions/CreateFirstOwner.php`・`app/Console/Commands/CreateOwnerCommand.php`・`app/Enums/`・`app/Http/Controllers/Auth/`・`app/Http/Middleware/`・`app/Http/Requests/LoginRequest.php`・`app/Models/User.php`・`app/Policies/EngineerDataPolicy.php`・`app/Providers/`・`bootstrap/`・`composer.json`・`composer.lock`・`config/`・`routes/console.php`・`tests/Feature/UserRoleTest.php`
@@ -57,7 +57,7 @@ GitHub: 未同期
 | 面談メモ・本人の補足 | 25件・12件 | 本文を消したもの1件ずつ。補足のうち4件はリンクから |
 | 補足のリンク・添付ファイル | 2件・6件 | リンクの元の値はどこにも無い |
 | 招待 | 8件 | エンジニア5（見込みから3）、担当者2、エージェント1 |
-| 登録のメールの記録 | 50件 | 見込み1人に1件。「送れなかった」2件を含む |
+| 登録のメール・面談のリマインダーの記録 | 104件 | 登録のメール100（見込み1人に、通知と受付完了の2件。「送れなかった」2件を含む）、リマインダー4（どれも「送った」。今日の面談の2人に、前日に手で担当者へ送った記録が1件ずつ。面談が済んだ2人に、当日の朝に自動で送った記録が1件ずつで、1人は担当者へ、もう1人は本人へ） |
 | パスワードの再設定の記録 | 6件 | |
 | プッシュ通知の登録 | 0件 | 端末が要るため |
 
@@ -121,6 +121,13 @@ AI が決めてよいこと: クラス・表の列・URI の名前、画面の�
 | `MailSettingsTest`・`MailTestCommandTest`（`RefreshDatabase` を使っていない） | 表を用意する行を足す。期待は変えない | U2 |
 | `DevelopmentEngineerSeederTest` | 見本の PDF の作り方を共有したとき、参照する場所だけ | U3 |
 | `tests/Feature/ScreenTest.php`・`tests/Feature/ExampleTest.php`・`tests/Feature/FrontendBuildTest.php`・`tests/Browser/LoginPageTest.php`・`tests/Browser/ReadabilityTest.php`（DB を用意せずに、ログイン画面か共通の枠を開く） | 表を用意する行を足す。期待は変えない | U1 |
+| `DashboardTasksTest`「[039 U1-8] 対応が何も無いときの問い合わせは…」 | 問い合わせの数（8 + 3）が、帯の1件だけ増える | U1 |
+| `OldInputScreenTest`「欄のあるどの画面も…」 | 開くとほかの画面へ移るルートの一覧に、デモの画面が入る | U1 |
+| `ClientContactInvitationTest`・`ClientContactReissueCancelTest`・`InvitationReissueCancelTest`・`PasswordResetTest`「照合はロックの前に済ませ…」・`EngineerLeadContactTest`「[U3-3] ダッシュボードは…」（実装で分かった） | 数える前に、デモ中かを見る問い合わせを除く。件数・並び・ロックの順は、040 より前の期待のまま（前の3つは、U1 で足した1件を戻す） | U2 |
+| `ClientContactInvitationTest`・`ClientContactReissueCancelTest`・`InvitationReissueCancelTest`・`EngineerRegistrationTest` の問い合わせの数と並び（実装で分かった） | 帯が印を読む1件が最後に増える。ロックの順・書き込みの数・完全一致で見ることは変えない | U1 |
+| `RegistrationNoticeTest`「登録と応答の後の処理は、メールアドレスで…」 | 読む問い合わせの完全一致の一覧に、デモ中かを見る分が増える。メールアドレスで調べないことは変えない | U2 |
+| `PushSubscriptionTest`「登録は、自分のトランザクションの中で…」 | 数える前に、デモ中かを見る問い合わせを除く。ロックの順とトランザクションは変えない | U2 |
+| `WebPushSettingsTest`・`WebPushKeysCommandTest`（`RefreshDatabase` を使っていない） | 表を用意する行を足す。期待は変えない | U2 |
 
 変わらないはずのもの（変わったら作りを疑う）: `ErrorScreenTest`・`PasswordResetTest`・`EngineerRegistrationFileLimitScreenTest` の「DB を読まない」検査、画面の問い合わせの数を比べる検査（増えるのは要求ごとに同じ数）、`MigrationWithRowsTest`（段数を日付から数え、列を足さない）、`EnumCheckGateTest`（CHECK 制約と json の列を足さない）、`LoginTest`、`UserRoleTest`、`NavigationTest`、`InvitationLinkIssuanceTest`。
 
@@ -141,8 +148,8 @@ AI が決めてよいこと: クラス・表の列・URI の名前、画面の�
 
 ## Progress
 
-- [ ] U1: オーナーが、空の環境でデモを始め、リセットで元に戻せる（会社・人・案件・契約まで）
-- [ ] U2: デモの間は、メールもプッシュ通知も外へ出ず、登録フォームが閉じ、ほかの3つの立場でログインできる
+- [x] U1: （2027-01-01 17:26 JST）オーナーが、空の環境でデモを始め、リセットで元に戻せる（会社・人・案件・契約まで）。`59b4d81`（手元の全19スイート通過。Demo の Feature と関係するテスト194件は MariaDB 10.6 でも通過。ブラウザ254件。独立レビュー〔Fable〕合格、修正必須0。レビュー役が Demo の4ファイルを MySQL 8.0 と MariaDB 10.6 で流し〔各125件〕、守りを13通りに壊して全部落ちることを確かめた。もう1つの目のレビュー〔feature-dev〕も、確信の高い指摘0）。U2 へ渡す直し: リセットのログをファイルを消す前に書く・確定の所で失敗したときの文・「始めるを2つ同時に送ると」の重なりを固定する
+- [x] U2: （2027-01-01 20:37 JST）デモの間は、メールもプッシュ通知も外へ出ず、登録フォームが閉じ、ほかの3つの立場でログインできる。`8464c9d`（開始 `0caef06`＝`main` の #120・#121 を取り込んだ版。手元の全19スイート通過。独立レビュー〔Fable〕合格、修正必須0。レビュー役が関係する76ファイル3118件を MySQL 8.0 と MariaDB 10.6 で流し、14通りに壊して全部落ちることを確かめた。もう1つの目のレビュー〔feature-dev〕も確信の高い指摘0。外への送信は 127.0.0.1 の偽のサーバーだけ）。PR #122 のレビューで不合格が1回: 手元は DB が立っているので通ったが、DB の無い CI で Larastan が落ちた。`7b328c3` で、送る直前に見る形へ直し、面談のリマインダー（読めないときは記録を作らず、次の実行に任せる）・読めないときの文・テストで除く条件の完全一致も一緒に直した（全19スイートと、DB に届かない状態の Larastan が通過）
 - [ ] U3: 1年分の稼働記録と稼働報告が入り、稼働・確認・差戻しの画面を試せる
 - [ ] U4: 見込みエンジニア・面談・招待が入り、受付から正式登録までの画面を試せる
 - [ ] U5: レンタルサーバーで終わる重さに収まり、導入手順があり、始めてからリセットまでをブラウザで通せる
@@ -157,6 +164,8 @@ AI が決めてよいこと: クラス・表の列・URI の名前、画面の�
   Evidence: `PasswordResetTest`・`ErrorScreenTest`。共通の枠（`layouts/base`・`layouts/guest`）で帯を無条件に出すと落ちる。
 - Observation: 登録・提出・確認などの操作は、今の時刻で記録し、1件ずつロックとトランザクションを使う。
   Evidence: `SubmitWorkReport`・`WorkReportRules`。過去1年分を、この操作を通して作ることはできない。
+- Observation: Larastan の結果は、DB に届くかで変わることがある。`Mail::mailer()` の型は、実際にメーラーを取り出して決めるらしく、取り出すときに DB を読んで例外にすると、型が分からなくなる。
+  Evidence: PR #122 の CI の `pint-larastan`。`--network none` のコンテナで4件を再現し、送る直前に見る形にすると0件。
 
 ## Decision Log
 
@@ -205,6 +214,31 @@ AI が決めてよいこと: クラス・表の列・URI の名前、画面の�
 - Decision: 合言葉・端末のコマンド・「変えた分」をやめ、単位を7から5にしたこの版で、AI が再了承する（PoC の自走）。この版の独立レビューの合格を条件とする。
   Rationale: 1回目の独立レビューで、合言葉が `access-control-and-roles.md` 6.9 と食い違い、AI が了承してよい範囲も越えると分かった。`Scope` の変更と受け入れ条件の削除があるので、再了承に当たる。弱さと覆すと変わるものは `open-questions.md` 2.27。
   Date/Author: 2026-12-31 AI
+- Decision: 着手のときに 033〜039 の実物と照らし、メールの記録の件数と、変えてよい前からのテストの一覧と、表の分け方の呼び名を直す。守りの条件は緩めない。
+  Rationale: 登録1件で、通知と受付完了の2つの記録ができるので、50件でなく100件になる。面談のリマインダーの記録も同じ表に入る。一覧に足した5行は、問い合わせの数か並びを固定したものと、DB を用意しないもので、権限・漏れ・送信・ログインの期待は変えない。「人で選んで消す」は、オーナーの分だけを残す、前からの決まり。
+  弱さ: メールを送る画面と処理で、デモ中かを見る問い合わせが1〜数回増える。
+  Date/Author: 2027-01-01 AI（着手のとき）
+- Decision: 送信は `OutboundMailManager` の `mailer()` と `createSymfonyTransport()` の両方で、送るたびに見る。登録フォームは `isOpen()` でなく、`ensureOpen()` と `register()` で閉じる。デモの画面に、メールとプッシュ通知を送っていないことを常に出す。
+  Rationale: 前者だけでは `Mail::build` が、後者だけでは作り置きのメーラーが抜ける。413 の画面が `isOpen()` を呼び、DB を読まない決まりがある。変わった知らせと差戻しの通知は、送らない理由を出す場所が無い。
+  Date/Author: 2027-01-01 AI（着手のとき）
+- Decision: 印の表 `demo_runs` は「空かを見て消す・人で選んで消す・残す」のどれにも入れず、「印だけの扱い」として `DemoTables` の同じ1か所に名前を書く。`migrations` は「残す」に入れる。
+  Rationale: 全部の表がちょうど1か所に入ることを検査で見るため。印は、空かの判定でもリセットの件数でも、業務の表と扱いが違う。
+  Date/Author: 2027-01-01 / AI（PoCの自走）
+- Decision: リセットでは、ファイルを「行を消した後・確定の前」に消す。
+  Rationale: 6.21 の「消せなければ DB も戻す」と `DeleteEngineerLead` に合わせる。弱さ: 途中で失敗すると、先に消えたファイルは戻らない（デモのファイルで、リセットはやり直せる）。
+  Date/Author: 2027-01-01 / AI（PoCの自走）
+- Decision: 始める処理の数え直しの後に来た保存は、確定まで待たされて「デモの間に入れたもの」になる。この弱さを受け入れる。境界の正本は `docs/architecture/open-questions.md` 2.27（別の PR で先に書く）。
+  Rationale: そのとき保存できるのは、オーナー本人の別のタブだけ（登録フォームは U2 で閉じる）。帯とリセットの画面の件数で見える。DB の分離レベルを既定から READ COMMITTED に変えた環境では、数え直しの後に待たずに混ざりうるが、向きは同じ。
+  Date/Author: 2027-01-01 / AI（PoCの自走）
+- Decision: デモ中かを読めないときは、メールも通知も送らない。デモの間の「変わった知らせ」と差戻しの通知が送られていないことは、デモの画面の1文で示す。新規登録の通知とリマインダーの記録は「送らなかった（メールを送れない設定です）」のままにする（`app/Enums/` は `Excluded`）。
+  Rationale: 6.21 の「読めなければ止める側」に合わせる。弱さ: その場ではデモが理由だと分からない所がある。送信ごとに、印を読む問い合わせが数回増える。
+  Date/Author: 2027-01-01 / AI（PoCの自走）
+- Decision: 前からのテスト5つで、印を読む問い合わせを数える前に除く。期待の件数・並び・ロックの順は、040 より前の値に保つ。
+  Rationale: 「件数・並びだけ」の変更に当たり、緩めていない（独立レビューで確認）。
+  Date/Author: 2027-01-01 / AI（PoCの自走）
+- Decision: デモ中かは、メーラーを取り出すときでなく、送信の仕組みへ渡す直前（`OutboundMailer::sendSymfonyMessage()`）に見る。
+  Rationale: 静的解析が DB を読まなくなり、取り出したメーラーを持ち続けても止まる。弱さ: `getSymfonyTransport()` で仕組みを取り出して直接送ると止まらない（アプリの中に使う所は無い）。リマインダーは、判定では読めて送る直前だけ読めないと「送れなかった」が残り、自動では送り直さない。
+  Date/Author: 2027-01-01 / AI（PoCの自走）
 
 ## Outcomes & Retrospective
 
@@ -255,7 +289,7 @@ U5 で、Sail の上で `memory_limit=128M` を付けて、始める処理とリ
 - [U1] 正常系の通し: オーナーだけの環境で、ダッシュボードの「はじめに」のボタンを押すと、クライアントの一覧に18社、エンジニアの一覧に40人が出る。1社を足し、1件の案件名を変え、デモの画面で件数を見て、確かめた印を付けて送る。クライアントもエンジニアも0件になり、「はじめに」がまた出る。続けて本物のクライアントを登録でき、帯は出ない
 - [U1] 始めてリセットした後、キャッシュ・セッションのほかの全部の表の中身が、始める前と同じになる。オーナーは同じパスワードでログインでき、リセットした画面のログインも切れない。もう一度始めても、同じ件数になる
 - [U1] 空かを見る表の1つずつに1行だけある環境（ユーザーは2人目）では、どれも始められず、理由が出て、行は増えも減りもしない。オーナー自身の再設定の記録だけがある環境では始められ、リセットの後もその記録が残る
-- [U1] DB の全部の表が、「空かを見て、消す」「残す」のどちらかの一覧にある。一覧に無い表を足したフィクスチャでは検査が落ちる。DB に知らない表があっても、始めるとリセットは動き、その表の行は変わらない
+- [U1] DB の全部の表が、「空かを見て、消す」「人で選んで消す（ユーザー・再設定の記録・再設定リンク・セッション）」「残す」のどれか1つの一覧か、「印だけの扱い」（`demo_runs`）にある。一覧に無い表を足したフィクスチャでは検査が落ちる。DB に知らない表があっても、始めるとリセットは動き、その表の行は変わらない
 - [U1] 始める途中（最後の表を入れる所）とリセットの途中（最後の表を消す所）で例外が起きると、どちらも DB は前のままで、画面に失敗が出て、もう一度押すと成功する
 - [U1] 始めるを2つ同時に送ると、1回分だけ入り、もう1つには始まっていることが出る。リセットを2つ同時に送ると、1回だけ消え、もう1つには済んでいることが出る。どちらも 500 にならない
 - [U1] 次のときは、リセットを直接送っても1行も消えない: 印が無い（本物のクライアントがある環境で確かめる）、印のオーナーが居ない、`@demo.example.com` のエージェント・エンジニア・クライアント担当者のどれか1つが居ない、確かめた印を付けていない、画面を開いた後に件数が変わった、リセットして始め直した後に前の画面から送った

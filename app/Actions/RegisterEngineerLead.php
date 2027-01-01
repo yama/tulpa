@@ -10,6 +10,7 @@ use App\Exceptions\RegistrationRefusedException;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadFile;
 use App\Models\EngineerLeadMail;
+use App\Services\DemoMode;
 use App\Services\EngineerRegistrationSettings;
 use App\Services\RegistrationAcknowledgementLimit;
 use Illuminate\Database\QueryException;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use SensitiveParameter;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
 /**
@@ -37,6 +39,8 @@ use Throwable;
  *   （SendRegistrationNotice・SendRegistrationAcknowledgement）
  * - 受付完了メールの回数は、確定した後、ロックを外す前に数える（RegistrationAcknowledgementLimit）。確定の前に数えると、保存できなかった登録も
  *   数える。ロックの外で数えると、同時の登録で数え落とす
+ * - ロックの中で、デモ中かを見直す（ExecPlan 040 U2。同「6.21」）。デモを始める処理（StartDemo）も同じロックを持つので、順番を待つ間にデモが始まった
+ *   送信は保存しない。画面を開く前の確認（EngineerRegistrationGuard）と同じ 404 にする
  */
 final class RegisterEngineerLead
 {
@@ -49,7 +53,7 @@ final class RegisterEngineerLead
     /** 順番を待つ上限。待つあいだワーカーと DB の接続を占めるので短くする */
     private const MUTEX_WAIT_SECONDS = 3;
 
-    public function __construct(private readonly EngineerRegistrationSettings $settings, private readonly RegistrationAcknowledgementLimit $acknowledgementLimit) {}
+    public function __construct(private readonly EngineerRegistrationSettings $settings, private readonly RegistrationAcknowledgementLimit $acknowledgementLimit, private readonly DemoMode $demo) {}
 
     /**
      * トランザクションの外から呼ぶ。中から呼ぶと、保存が確定する前にロックが外れ、上限を超えうる
@@ -60,6 +64,7 @@ final class RegisterEngineerLead
      * @throws RegistrationRefusedException 件数の上限・混雑・ファイルの合計の上限で受け付けない
      * @throws EngineerLeadFileNotStoredException ファイルを保存できなかった
      * @throws EngineerLeadNotSavedException
+     * @throws NotFoundHttpException デモの間
      */
     public function handle(array $content, #[SensitiveParameter] string $ip, ?EngineerLeadUpload $upload = null): RegisteredLeadMails
     {
@@ -174,6 +179,10 @@ final class RegisterEngineerLead
      */
     private function register(array $content, #[SensitiveParameter] string $addressKey, ?EngineerLeadFile $stored): array
     {
+        if ($this->demo->isActive()) {
+            throw new NotFoundHttpException;
+        }
+
         if (RateLimiter::tooManyAttempts($addressKey, self::ADDRESS_LIMIT)) {
             throw new RegistrationRefusedException(RegistrationRefusal::AddressLimit);
         }

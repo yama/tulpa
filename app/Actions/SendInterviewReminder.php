@@ -5,9 +5,11 @@ namespace App\Actions;
 use App\Enums\EngineerLeadMailResult;
 use App\Enums\InterviewReminderOutcome;
 use App\Exceptions\InterviewReminderNotSentException;
+use App\Exceptions\OutboundMailBlockedException;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadMail;
 use App\Models\User;
+use App\Services\DemoMode;
 use App\Services\InterviewReminderMails;
 use App\Services\InterviewReminderPlan;
 use App\Services\InterviewReminderRules;
@@ -63,7 +65,10 @@ final class SendInterviewReminder
 
     /**
      * 自動で送る（ExecPlan 038 U2）。送る番かは、見込みの行をロックしてから読み直した値で決める。設定か知らせる相手が足りなければ、同じロックの中で
-     * 「送らなかった」を残し、同じ面談では繰り返さない
+     * 「送らなかった」を残し、同じ面談では繰り返さない。デモ中かを読めないだけのとき（更新の途中で migrate の前など）は、設定の不足と分け、記録を残さずに失敗にして、
+     * 次の実行に任せる（ExecPlan 040）
+     *
+     * @throws OutboundMailBlockedException デモ中かを読めない
      */
     public function automatically(int $leadId): InterviewReminderOutcome
     {
@@ -71,6 +76,9 @@ final class SendInterviewReminder
             [$record, $plan] = $this->claim($leadId, function (EngineerLead $current, InterviewReminderPlan $plan): ?EngineerLeadMail {
                 if (! $plan->isDueAutomatically) {
                     return null;
+                }
+                if (in_array(DemoMode::UNREADABLE_REFUSAL, $plan->problems, true)) {
+                    throw new OutboundMailBlockedException(DemoMode::UNREADABLE_REFUSAL);
                 }
                 $record = EngineerLeadMail::recordPendingReminder($current, $plan->recipient->mode->mailType(), null);
                 if ($plan->refusal !== null) {

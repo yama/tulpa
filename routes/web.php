@@ -69,6 +69,7 @@ use App\Http\Controllers\Owner\AgentController;
 use App\Http\Controllers\Owner\AgentDeactivationController;
 use App\Http\Controllers\Owner\AgentInvitationController;
 use App\Http\Controllers\Owner\AgentInvitationReissueController;
+use App\Http\Controllers\Owner\DemoController;
 use App\Http\Controllers\Owner\PasswordResetLinkController;
 use App\Http\Controllers\WebAppManifestController;
 use App\Http\Middleware\EnsureContactIsActive;
@@ -272,6 +273,10 @@ Route::middleware([
         Route::get('/owner/password-resets', [PasswordResetLinkController::class, 'index'])->name('owner.password-resets.index');
         Route::get('/owner/password-resets/{user}', [PasswordResetLinkController::class, 'show'])->whereNumber('user')->name('owner.password-resets.show');
         Route::post('/owner/password-resets/{user}', [PasswordResetLinkController::class, 'store'])->whereNumber('user')->name('owner.password-resets.store');
+        // デモモード（ExecPlan 040 U1。access-control-and-roles.md「6.21」）。デモ中でないときに画面を開くと、ダッシュボードへ送る
+        Route::get('/owner/demo', [DemoController::class, 'show'])->name('owner.demo.show');
+        Route::post('/owner/demo', [DemoController::class, 'store'])->name('owner.demo.store');
+        Route::delete('/owner/demo', [DemoController::class, 'destroy'])->name('owner.demo.destroy');
     });
 
     Route::middleware(EnsureUserHasRole::any(UserRole::Engineer))->group(function () {

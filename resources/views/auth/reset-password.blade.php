@@ -1,8 +1,8 @@
 {{--
     再設定リンクの画面（ExecPlan 026 U1。access-control-and-roles.md「6.9」）。使えるリンクかによらず同じ画面を出す。
-    氏名とメールアドレスは出さず、メールアドレスは本人に入れてもらう
+    氏名とメールアドレスは出さず、メールアドレスは本人に入れてもらう。DB を読まないので、デモ中の帯も出さない（ExecPlan 040）
 --}}
-<x-layouts::guest :title="'パスワードの再設定 - '.config('app.name')" heading="パスワードの再設定">
+<x-layouts::guest :title="'パスワードの再設定 - '.config('app.name')" heading="パスワードの再設定" :demo-banner="false">
     <p>ログインに使うメールアドレスと、新しいパスワードを入力してください。決め直すと、ほかの端末のログインはすべて切れます。</p>
     <x-form-error :name="\App\Http\Controllers\Auth\PasswordResetController::LINK_ERROR" />
     <form method="POST" action="{{ route('password.update', $token) }}" novalidate>

@@ -38,12 +38,14 @@ final class InterviewReminderRules
         $records = $lead->interviewReminders()->get(['id', 'type', 'result', 'recorded_at', 'interview_scheduled_at', 'sent_by_user_id']);
 
         $leadRefusal = self::leadRefusal($lead, $isRegistered, $records);
-        $refusal = $leadRefusal ?? ($this->mail->isSendable() ? $recipient->refusal : InterviewReminderRefusal::MailUnsendable);
+        // 判定と理由が食い違わないよう、1回だけ読む（デモ中かは、そのつど DB から読む）
+        $mailProblems = $leadRefusal === null ? $this->mail->refusals() : [];
+        $refusal = $leadRefusal ?? ($mailProblems === [] ? $recipient->refusal : InterviewReminderRefusal::MailUnsendable);
 
         return new InterviewReminderPlan(
             refusal: $refusal,
             problems: match (true) {
-                $refusal === InterviewReminderRefusal::MailUnsendable => $this->mail->refusals(),
+                $refusal === InterviewReminderRefusal::MailUnsendable => $mailProblems,
                 $refusal === $recipient->refusal => $recipient->problems,
                 default => [],
             },

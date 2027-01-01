@@ -52,13 +52,16 @@ function firstStepsTexts(string $path): array
 /** 「はじめに」のリンク */
 const FIRST_STEPS_LINKS = '//main//section[h2="はじめに"]//ul/li/a';
 
+/** リンクの後の、デモを始める所（オーナーだけ。ExecPlan 040 U1） */
+const FIRST_STEPS_DEMO = '架空のサンプルのデータで、先に試すこともできます。リセットすると、今の状態に戻ります。何か1つでも登録した後は、始められません。 デモを始める';
+
 test('[039 U2-1][039 U2-4] オーナーだけの環境でログインすると、「今日は対応不要です」の下に3つのリンクだけが出て、どれも開ける。クライアントを登録すると消える', function () {
     firstStepsOwner();
     post('/login', ['email' => 'takahashi@example.com', 'password' => 'password'])->assertRedirect('/');
     get('/')->assertRedirect('/agent');
 
     // 画面の中の全部を見るので、進み具合・残りの数・急がせる文が足されても落ちる
-    expect(firstStepsTexts('//main/*'))->toBe(['ダッシュボード', '今日は対応不要です', 'はじめに クライアントを登録する エンジニアを招待する エージェントを招待する'])
+    expect(firstStepsTexts('//main/*'))->toBe(['ダッシュボード', '今日は対応不要です', 'はじめに クライアントを登録する エンジニアを招待する エージェントを招待する '.FIRST_STEPS_DEMO])
         ->and(firstStepsTexts(FIRST_STEPS_LINKS))->toBe(['クライアントを登録する', 'エンジニアを招待する', 'エージェントを招待する'])
         ->and(firstStepsTexts('//main//nav'))->toBe([]);
     $links = firstStepsTexts(FIRST_STEPS_LINKS.'/@href');

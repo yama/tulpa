@@ -15,16 +15,20 @@ final class EngineerRegistrationGuard
     /** 同じ理由の警告を残す間隔（秒） */
     private const WARNING_INTERVAL_SECONDS = 3600;
 
-    public function __construct(private readonly EngineerRegistrationSettings $settings) {}
+    public function __construct(private readonly EngineerRegistrationSettings $settings, private readonly DemoMode $demo) {}
 
     /**
-     * 開いていなければ 404 にする。導入者が開けるつもりの設定（切り替えが閉じていない）なら、足りない所を警告に残す
+     * 開いていなければ 404 にする。デモの間は、開ける設定でも閉じる（ExecPlan 040 U2。警告には残さない）。導入者が開けるつもりの設定（切り替えが閉じていない）なら、足りない所を警告に残す
      *
      * @throws NotFoundHttpException
      */
     public function ensureOpen(): void
     {
         if ($this->settings->isOpen()) {
+            if ($this->demo->isActive()) {
+                throw new NotFoundHttpException;
+            }
+
             return;
         }
 

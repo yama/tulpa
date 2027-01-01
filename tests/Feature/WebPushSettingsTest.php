@@ -4,6 +4,7 @@ use App\Services\Base64Url;
 use App\Services\WebPushPrivateKey;
 use App\Services\WebPushSettings;
 use Dotenv\Dotenv;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
@@ -14,6 +15,9 @@ use Tests\Support\TraceLog;
 
 // 差戻しのプッシュ通知を使える設定かの判定と、秘密の鍵が出ないこと（ExecPlan 037 U1。access-control-and-roles.md「6.19」）。
 // 鍵の実物は書き込まず、テストのたびに作る。鍵を作るコマンドは WebPushKeysCommandTest
+
+// デモ中かを DB から読む（ExecPlan 040 U2）
+uses(RefreshDatabase::class);
 
 /**
  * @return array{string, string} その場で作った公開と秘密の鍵

@@ -8,7 +8,7 @@
     - ブラウザに残させない指定が付かないので、氏名などの利用者の情報を出さない。例外の文（$exception）も出さない
 --}}
 @props(['heading', 'home' => true])
-<x-layouts::guest :title="$heading" :heading="$heading">
+<x-layouts::guest :title="$heading" :heading="$heading" :demo-banner="false">
     {{ $slot }}
     @if ($home)
         <p><x-link :href="url('/')">最初の画面へ戻る</x-link></p>

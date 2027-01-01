@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\TailwindSources;
 use Tests\Support\ViewStyle;
 
@@ -11,6 +12,9 @@ use function Pest\Laravel\get;
 //   意味の色クラスがあり、走査の範囲の外のクラスと、固定の色が無い
 // - Tailwind の走査の範囲は resources/css/app.css の source(none) と許可した @source だけ。テーマの変更は暗い表示の主ボタンの色だけ
 // - Node のメジャー版の正本 .nvmrc と、Sail のビルド引数が一致する
+
+// 上の帯がデモ中かを DB から読む（ExecPlan 040 U1）
+uses(RefreshDatabase::class);
 
 /** レイアウトで使い、生成物にあるはずの daisyUI の意味の色クラス */
 const LAYOUT_COLOR_CLASSES = ['bg-base-100', 'text-base-content'];

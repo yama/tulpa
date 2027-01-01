@@ -31,6 +31,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\DemoQuery;
 use Tests\Support\InviteForm;
 use Tests\Support\NarrowSelect;
 use Tests\Support\PageHeading;
@@ -486,7 +487,10 @@ test('招待は、会社の行をロックしてから、同じ会社の担当�
         $sql = [];
     });
     DB::listen(function (QueryExecuted $query) use (&$sql): void {
-        $sql[] = $query->sql;
+        // デモ中かを見る問い合わせ（ExecPlan 040）は除く。ロックと書き込みの順には関わらない
+        if (! DemoQuery::matches($query->sql)) {
+            $sql[] = $query->sql;
+        }
     });
 
     post(contactInvitePath($client), [...CONTACT_INPUT, ...$key])->assertOk();

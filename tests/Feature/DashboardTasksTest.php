@@ -179,11 +179,11 @@ test('[039 U1-8] 件数のある種類を1件から24件に増やしても、問
 ]);
 
 test('[039 U1-8] 対応が何も無いときの問い合わせは、種類ごとに決まった数で済み、対応の無い記録が増えても変わらない', function () {
-    // 受付・ファイル・通知・確認待ちが1つずつ、今日の面談と初回連絡が、人と全員の数の2つずつ。「はじめに」を出すかで、クライアント・エンジニア・見込みの有無が最大3つ（U2）
-    expect(dashboardTexts('//main/*'))->toBe(DASHBOARD_NOTHING)->and(dashboardQueryCount())->toBe(8 + 3);
+    // 受付・ファイル・通知・確認待ちが1つずつ、今日の面談と初回連絡が、人と全員の数の2つずつ。「はじめに」を出すかで、クライアント・エンジニア・見込みの有無が最大3つ（U2）。上の帯で、デモ中かを1つ（ExecPlan 040 U1）
+    expect(dashboardTexts('//main/*'))->toBe(DASHBOARD_NOTHING)->and(dashboardQueryCount())->toBe(8 + 3 + 1);
 
     EngineerLead::factory()->count(24)->create(DashboardStates::CONTACTED);
-    expect(dashboardTexts('//main/*'))->toBe(DASHBOARD_NOTHING)->and(dashboardQueryCount())->toBe(8 + 3);
+    expect(dashboardTexts('//main/*'))->toBe(DASHBOARD_NOTHING)->and(dashboardQueryCount())->toBe(8 + 3 + 1);
 });
 
 test('[039 U1-9] 今日が次のアクション期日の人・期限の切れた招待・リンクから届いた補足があっても、どれも出ず、「今日は対応不要です」になる', function () {

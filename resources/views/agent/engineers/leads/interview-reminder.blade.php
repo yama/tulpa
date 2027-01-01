@@ -5,6 +5,7 @@
 @use('App\Enums\InterviewReminderMode')
 @use('App\Enums\InterviewReminderRefusal')
 @use('App\Http\Controllers\Agent\EngineerLeadInterviewReminderController')
+@use('App\Services\DemoMode')
 @use('App\View\AgentDisplay')
 @use('App\View\EngineerLeadDisplay')
 <x-section :heading="EngineerLeadDisplay::INTERVIEW_REMINDER">
@@ -12,7 +13,9 @@
     @if ($reminder->refusal !== null)
         <p>{{ $reminder->refusal->message() }}</p>
         @if ($reminder->problems !== [])
-            <p>設定（.env）に、次の足りない所か違う所があります。</p>
+            @unless (DemoMode::isReasonOf($reminder->problems))
+                <p>設定（.env）に、次の足りない所か違う所があります。</p>
+            @endunless
             <x-message-list :items="$reminder->problems" />
         @endif
     @else
