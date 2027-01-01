@@ -20,6 +20,7 @@ use LogicException;
  * - 差戻しの後に再提出した月は、その間に記録を1件直している。最初の提出の合計は、直す前の記録の和
  *
  * @phpstan-type Segment array{date: string, start: int, end: int|null}
+ * @phpstan-type Correction array{month: Month, segment: Segment, end: int, reason: string, at: CarbonImmutable}
  * @phpstan-type Month array{contract: SampleContract, contractId: int, key: string, first: CarbonImmutable, offset: int, segments: list<Segment>}
  */
 final readonly class SampleWork
@@ -79,8 +80,10 @@ final readonly class SampleWork
         $months = $this->months($plan, $contractIds);
         [$resubmitted, $corrected] = self::correctedMonths($months);
 
-        $this->insertRecords($months);
-        $this->insertRevisions($months, $resubmitted, $corrected, $userIds);
+        $corrections = $this->corrections($months, $resubmitted, $corrected);
+
+        $this->insertRecords($months, $corrections);
+        $this->insertRevisions($corrections, $userIds);
         $this->insertReports($months, $resubmitted, $userIds);
     }
 
@@ -184,12 +187,16 @@ final readonly class SampleWork
     }
 
     /**
+     * 直した記録は、直したときに更新したことにする
+     *
      * @param  list<Month>  $months
+     * @param  array<int, Correction>  $corrections  $months の番号 => 直した内容
      */
-    private function insertRecords(array $months): void
+    private function insertRecords(array $months, array $corrections): void
     {
         $rows = [];
-        foreach ($months as $month) {
+        foreach ($months as $index => $month) {
+            $correction = $corrections[$index] ?? null;
             foreach ($month['segments'] as $segment) {
                 $rows[] = [
                     'contract_id' => $month['contractId'],
@@ -197,7 +204,9 @@ final readonly class SampleWork
                     'start_time' => self::time($segment['start']),
                     'end_time' => $segment['end'] === null ? null : self::time($segment['end']),
                     'created_at' => $segment['date'].' '.self::time($segment['start']),
-                    'updated_at' => $segment['date'].' '.self::time($segment['end'] ?? $segment['start']),
+                    'updated_at' => $correction !== null && $segment === $correction['segment']
+                        ? $correction['at']->toDateTimeString()
+                        : $segment['date'].' '.self::time($segment['end'] ?? $segment['start']),
                 ];
             }
         }
@@ -210,15 +219,15 @@ final readonly class SampleWork
      * @param  list<Month>  $months
      * @param  array<int, int>  $resubmitted
      * @param  array<int, int>  $corrected
-     * @param  array<int|string, int>  $userIds
+     * @return array<int, Correction> $months の番号 => 直した内容
      */
-    private function insertRevisions(array $months, array $resubmitted, array $corrected, array $userIds): void
+    private function corrections(array $months, array $resubmitted, array $corrected): array
     {
-        $changes = [];
+        $corrections = [];
         foreach ($resubmitted + $corrected as $index => $number) {
             $month = $months[$index];
             $segment = self::correctedSegment($month);
-            $changes[] = [
+            $corrections[$index] = [
                 'month' => $month,
                 'segment' => $segment,
                 'end' => $segment['end'] ?? throw new LogicException('作業終了の無い区間は直せない'),
@@ -228,6 +237,16 @@ final readonly class SampleWork
                     : CarbonImmutable::parse($segment['date'])->addDay()->setTime(8, 40),
             ];
         }
+
+        return $corrections;
+    }
+
+    /**
+     * @param  array<int, Correction>  $changes
+     * @param  array<int|string, int>  $userIds
+     */
+    private function insertRevisions(array $changes, array $userIds): void
+    {
         usort($changes, fn (array $a, array $b): int => $a['at'] <=> $b['at']);
 
         $ids = [];

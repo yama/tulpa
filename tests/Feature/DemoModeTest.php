@@ -652,6 +652,50 @@ test('リセットの記録は、ファイルを消す前に残す。残せな�
     $disk->assertMissing('work-report-files/a.pdf');
 });
 
+/** $isWritable に合う文のほかは、ログに書けない形にする */
+function demoBreakLog(Closure $isWritable): void
+{
+    Log::listen(function (MessageLogged $log) use ($isWritable): void {
+        if (! $isWritable($log->message)) {
+            throw new RuntimeException('ログを書けない');
+        }
+    });
+}
+
+test('ログを1行も書けなければ、始めない。置いたファイルも残らず、理由の文が画面に出る', function () {
+    actingAs(DemoData::owner());
+    $before = DemoData::snapshot();
+    $disk = Storage::disk(WorkReportFile::DISK);
+    $disk->put('work-report-files/orphan.pdf', '前からあるファイル');
+    demoBreakLog(fn (): bool => false);
+
+    from('/agent')->followingRedirects()->post('/owner/demo')->assertOk()->assertSee(StartDemo::FAILED)->assertDontSee(DEMO_BANNER);
+    expect(DemoData::snapshot())->toBe($before)->and($disk->allFiles())->toBe(['work-report-files/orphan.pdf']);
+});
+
+test('ログを1行も書けなければ、リセットしない。DB もファイルも元のままで、理由の文が画面に出る', function () {
+    actingAs(DemoData::start());
+    $before = DemoData::snapshot();
+    $files = Storage::disk(WorkReportFile::DISK)->allFiles();
+    $seen = demoSeen((string) get('/owner/demo')->getContent());
+    demoBreakLog(fn (): bool => false);
+
+    from('/owner/demo')->followingRedirects()->delete('/owner/demo', ['confirmed' => '1', 'seen' => $seen])->assertOk()->assertSee(ResetDemo::FAILED)->assertSee(DEMO_BANNER);
+    expect(DemoData::snapshot())->toBe($before)->and($files)->toHaveCount(16)->and(Storage::disk(WorkReportFile::DISK)->allFiles())->toBe($files);
+});
+
+test('確定の所で失敗し、その失敗をログに書けなくても、開き直して確かめるよう出る。始めるときに置いたファイルは消さない', function () {
+    actingAs(DemoData::owner());
+    demoBreakLog(fn (string $message): bool => in_array($message, ['デモを始める', 'デモのリセットで、DB の行を消した。続けてファイルを消し、確定する'], true));
+    demoLoseCommitted();
+    from('/agent')->followingRedirects()->post('/owner/demo')->assertOk()->assertSee(StartDemo::UNCERTAIN)->assertSee(DEMO_BANNER);
+    expect(Storage::disk(WorkReportFile::DISK)->allFiles())->toHaveCount(16);
+
+    $seen = demoSeen((string) get('/owner/demo')->getContent());
+    demoLoseCommitted();
+    from('/owner/demo')->followingRedirects()->delete('/owner/demo', ['confirmed' => '1', 'seen' => $seen])->assertOk()->assertSee(ResetDemo::UNCERTAIN)->assertDontSee(DEMO_BANNER);
+});
+
 /** デモの画面の「ほかの立場で見る」の中（タグを除き、続く空白を1つにしたもの） */
 function demoGuideText(): string
 {
@@ -858,9 +902,9 @@ test('[U5-2] 印だけが残った本物の環境で、手順書に書いた SQL
     actingAs($owner);
     get('/agent/clients')->assertOk()->assertSee('デモ中')->assertSee($client->name);
 
-    $people = DB::connection()->getPdo()->query(DemoData::guideSql('SELECT'));
+    $people = DB::connection()->getPdo()->query(DemoData::guideSql('SELECT name, email FROM users'));
     expect($people === false ? [] : $people->fetchAll())->toHaveCount(2);
-    DB::connection()->getPdo()->exec(DemoData::guideSql('DELETE'));
+    DB::connection()->getPdo()->exec(DemoData::guideSql('DELETE FROM demo_runs'));
 
     get('/agent/clients')->assertOk()->assertDontSee('デモ中')->assertSee($client->name);
     expect(DemoData::snapshot())->toBe($before);
