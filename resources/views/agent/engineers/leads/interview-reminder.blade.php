@@ -13,7 +13,7 @@
     @if ($reminder->refusal !== null)
         <p>{{ $reminder->refusal->message() }}</p>
         @if ($reminder->problems !== [])
-            @unless (in_array(DemoMode::SENDING_REFUSAL, $reminder->problems, true))
+            @unless (DemoMode::isReasonOf($reminder->problems))
                 <p>設定（.env）に、次の足りない所か違う所があります。</p>
             @endunless
             <x-message-list :items="$reminder->problems" />

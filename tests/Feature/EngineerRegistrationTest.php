@@ -477,7 +477,7 @@ test('[U2] 同じメールアドレスの見込みか User があっても無く
     $reads = array_values(array_filter($queries, fn (string $sql): bool => str_starts_with($sql, 'select')));
     expect($second)->toBe($first)
         ->and($reads)->toBe([
-            // デモ中か（ExecPlan 040）は、フォームを受け付ける前・ロックの中・メールを送れる設定かを見るとき・メーラーを取り出して送るときに読む
+            // デモ中か（ExecPlan 040）は、フォームを受け付ける前・ロックの中・メールを送れる設定かを見るとき・送る直前に読む
             'select exists(select * from `demo_runs`) as `exists`',
             'select get_lock(?, ?)',
             'select exists(select * from `demo_runs`) as `exists`',
@@ -487,8 +487,8 @@ test('[U2] 同じメールアドレスの見込みか User があっても無く
             'select exists(select * from `demo_runs`) as `exists`',
             // 応答の後に受付完了メールを送る処理（ExecPlan 033 U2）。どちらも、いま登録した行を id で読む
             'select exists(select * from `engineer_lead_mails` where `engineer_lead_mails`.`id` = ? and `result` = ?) as `exists`',
-            'select exists(select * from `demo_runs`) as `exists`',
             'select `email` from `engineer_leads` where `engineer_leads`.`id` = ? limit 1',
+            'select exists(select * from `demo_runs`) as `exists`',
             'select exists(select * from `demo_runs`) as `exists`',
             'select exists(select * from `demo_runs`) as `exists`',
             // 次に開いた画面の帯が、デモ中かを読む（ExecPlan 040 U1）

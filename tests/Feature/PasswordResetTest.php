@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 use Livewire\Mechanisms\HandleRequests\EndpointResolver;
+use Tests\Support\DemoQuery;
 use Tests\Support\HashCheckSpy;
 use Tests\Support\LivewireProbe;
 use Tests\Support\NarrowSelect;
@@ -424,7 +425,7 @@ test('照合はロックの前に済ませ、本人の行を主キーでロッ�
     };
     DB::listen(function (QueryExecuted $query) use (&$steps, $user): void {
         // 応答の後に、知らせのメールを送る所が、デモ中かを見る（ExecPlan 040 U2）。書き込みの順には関わらないので除く
-        if (str_contains($query->sql, '`demo_runs`')) {
+        if (DemoQuery::matches($query->sql)) {
             return;
         }
         if (str_contains($query->sql, 'for update')) {

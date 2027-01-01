@@ -5,6 +5,7 @@ use App\Actions\ResetDemo;
 use App\Actions\SendRegistrationNotice;
 use App\Actions\WorkReportRules;
 use App\Enums\EngineerLeadMailReason;
+use App\Enums\EngineerLeadMailResult;
 use App\Enums\WorkReportStatus;
 use App\Exceptions\OutboundMailBlockedException;
 use App\Http\Controllers\Agent\EngineerLeadAcknowledgementController;
@@ -19,12 +20,15 @@ use App\Models\PushSubscription;
 use App\Models\User;
 use App\Models\WorkReport;
 use App\Services\DemoMode;
+use App\Services\InterviewReminderRules;
 use App\Services\MailSettings;
+use App\Services\OutboundMailer;
 use App\Services\WebPushSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -249,6 +253,27 @@ test('[U2-2] メーラーの定義を渡して作る送り方も、外へ送ら�
     expect(RegistrationMails::messages())->toHaveCount(1);
 })->with(['production', 'local', 'testing']);
 
+test('[U2-2] 始める前に取り出して持ち続けたメーラーでも、送信の仕組みを直に取り出しても、デモの間は送れない', function () {
+    $server = demoMailServer();
+    $held = Mail::mailer('smtp');
+    $pending = Mail::to('hanako@example.com');
+    demoMark();
+
+    expect(fn () => $held->raw('試し', fn (Message $message) => $message->to('hanako@example.com')->subject('試し')))->toThrow(OutboundMailBlockedException::class, DemoMode::SENDING_REFUSAL)
+        ->and(fn () => $pending->sendNow((new Mailable)->subject('試し')->html('試し')))->toThrow(OutboundMailBlockedException::class, DemoMode::SENDING_REFUSAL)
+        ->and(fn () => Mail::createSymfonyTransport(config()->array('mail.mailers.smtp')))->toThrow(OutboundMailBlockedException::class, DemoMode::SENDING_REFUSAL)
+        ->and($server->received())->toBe('');
+});
+
+test('メーラーを取り出すだけなら、DB を読まない（DB の無い所で、静的解析が型を読めるように）', function () {
+    $queries = 0;
+    DB::listen(function () use (&$queries): void {
+        $queries++;
+    });
+
+    expect(Mail::mailer('array'))->toBeInstanceOf(OutboundMailer::class)->and($queries)->toBe(0);
+});
+
 test('[U2-2] デモ中かを読めないときは、メールも通知も送らず、理由を出す。登録フォームは、受け付けない', function () {
     $server = demoMailServer();
     /** @var bool $isBroken */
@@ -270,6 +295,66 @@ test('[U2-2] デモ中かを読めないときは、メールも通知も送ら�
         ->and(substr_count($server->received(), 'RCPT TO:'))->toBe(1);
     post('/engineer-registration', RegistrationForm::input())->assertStatus(500);
     expect(EngineerLead::query()->count())->toBe(0);
+});
+
+/** デモ中かを読めない形（更新の途中で、migrate の前など）にする。返すものを呼ぶと、読めるようになる */
+function demoUnreadable(): Closure
+{
+    $state = new ArrayObject(['broken' => true]);
+    DB::connection()->beforeExecuting(function (string $query, array $bindings) use ($state): void {
+        if ($state['broken'] === true && str_contains($query, 'demo_runs')) {
+            throw new QueryException('mysql', $query, $bindings, new RuntimeException('読めない'));
+        }
+    });
+
+    return function () use ($state): void {
+        $state['broken'] = false;
+    };
+}
+
+test('デモ中かを読めない間は、面談のリマインダーの自動の送信は、記録を残さずに失敗で終わり、読めるようになった後の実行で1通だけ送る', function () {
+    $server = demoMailServer();
+    demoInterviewLead();
+    $repair = demoUnreadable();
+
+    expect(Artisan::call('tulpa:send-interview-reminders'))->toBe(1)
+        ->and(Artisan::output())->toContain('送らなかった 0件')->toContain('処理の途中で失敗した 1件')
+        ->and(EngineerLeadMail::query()->count())->toBe(0)
+        ->and($server->received())->toBe('');
+
+    $repair();
+    foreach ([1, 2] as $times) {
+        expect(Artisan::call('tulpa:send-interview-reminders'))->toBe(0);
+    }
+    expect(substr_count($server->received(), 'RCPT TO:<sato@example.com>'))->toBe(1)
+        ->and(EngineerLeadMail::query()->pluck('result')->all())->toBe([EngineerLeadMailResult::Sent]);
+});
+
+test('デモ中かを読めない間は、手で押しても記録を残さずに断り、.env を直すようには案内しない。読めるようになれば、同じ画面から送れる', function () {
+    $server = demoMailServer();
+    $lead = demoInterviewLead();
+    actingAs(User::factory()->agent()->createOne());
+    $input = InterviewReminders::fresh($lead);
+    $repair = demoUnreadable();
+
+    post(InterviewReminders::url($lead), $input)->assertRedirect();
+    expect(EngineerLeadMail::query()->count())->toBe(0)->and($server->received())->toBe('');
+    // 帯も印を読むので、画面そのものは 500 になる。欄だけを描いて確かめる
+    get(route('agent.engineers.leads.show', $lead))->assertStatus(500);
+    $plan = app(InterviewReminderRules::class)->judge($lead->refresh());
+    $mail = EngineerLeadMail::factory()->for($lead)->acknowledgement()->failed(EngineerLeadMailReason::Refused)->createOne();
+    expect($plan->problems)->toBe([DemoMode::UNREADABLE_REFUSAL]);
+    foreach ([
+        view('agent.engineers.leads.interview-reminder', ['lead' => $lead, 'reminder' => $plan, 'reminderMails' => collect()])->render(),
+        view('agent.engineers.leads.resend-acknowledgement', ['lead' => $lead, 'engineer' => null, 'mails' => collect([$mail]), 'resendProblems' => app(MailSettings::class)->refusals()])->render(),
+    ] as $html) {
+        expect($html)->toContain('デモ中かを確かめられない')
+            ->and($html)->not->toContain('次の足りない所か違う所があります');
+    }
+
+    $repair();
+    post(InterviewReminders::url($lead), $input)->assertRedirect();
+    expect(substr_count($server->received(), 'RCPT TO:<sato@example.com>'))->toBe(1);
 });
 
 test('[U2-3] 登録フォームを開ける設定でも、デモの間は、開くのも送るのも 404 で、登録は増えない。リセットの後は、また開く', function () {

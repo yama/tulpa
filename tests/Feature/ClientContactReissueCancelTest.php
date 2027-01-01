@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\DemoQuery;
 use Tests\Support\InviteForm;
 use Tests\Support\NarrowSelect;
 use Tests\Support\SessionClient;
@@ -325,7 +326,7 @@ test('未招待の P の招待は、会社・担当者の順に主キーでロ�
     });
     DB::listen(function (QueryExecuted $query) use (&$queries): void {
         // デモ中かを見る問い合わせ（ExecPlan 040）は除く。ロックと書き込みの順には関わらない
-        if (! str_contains($query->sql, '`demo_runs`')) {
+        if (! DemoQuery::matches($query->sql)) {
             $queries[] = [$query->sql, $query->bindings];
         }
     });

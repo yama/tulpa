@@ -9,7 +9,7 @@
 @php($latestAcknowledgement = $mails->firstWhere('type', EngineerLeadMailType::RegistrationAcknowledgement))
 @if ($engineer === null && $latestAcknowledgement !== null)
     @if ($resendProblems !== [])
-        <p>{{ ResendRegistrationAcknowledgement::UNSENDABLE }}{{ in_array(DemoMode::SENDING_REFUSAL, $resendProblems, true) ? '' : '設定（.env）に、次の足りない所か違う所があります。' }}</p>
+        <p>{{ ResendRegistrationAcknowledgement::UNSENDABLE }}{{ DemoMode::isReasonOf($resendProblems) ? '' : '設定（.env）に、次の足りない所か違う所があります。' }}</p>
         <x-message-list :items="$resendProblems" />
     @elseif ($latestAcknowledgement->isSending())
         <p>{{ ResendRegistrationAcknowledgement::SENDING }}</p>

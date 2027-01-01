@@ -7,15 +7,16 @@ use Illuminate\Mail\MailManager;
 use InvalidArgumentException;
 use Override;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Mailer\Transport\TransportInterface;
 use Throwable;
 
 /**
  * 本番以外では、メールを外へ送らない MailManager（ExecPlan 026 U2。open-questions.md「2.12」）。本番では、暗号化できない送信サーバーへ送らない（同「7.31」）。
  * デモの間は、どの環境でも、どのメーラーでも送らない（ExecPlan 040 U2。access-control-and-roles.md「6.21」）。
  *
- * 既定のメーラーも、名前で選んだメーラーも、failover・roundrobin の中のメーラーも、送信の仕組み（transport）は createSymfonyTransport で
+ * 既定のメーラーも、名前で選んだメーラーも、failover・roundrobin の中のメーラーも、送信の仕組み（transport）は allowedTransport() で
  * 作られる。ここで、許した transport のほかをすべて断る（知らないものも断る）。見るのは MAIL_URL を解いた後の値。
- * 一度作ったメーラーは使い回され、送信の仕組みを作り直さないので、デモ中かは、メーラーを取り出すたびに mailer() でも見る
+ * 一度作ったメーラーは使い回され、送信の仕組みを作り直さないので、デモ中かは、OutboundMailer が送る直前に、そのつど見る
  */
 final class OutboundMailManager extends MailManager
 {
@@ -26,19 +27,31 @@ final class OutboundMailManager extends MailManager
     public const GROUPS = ['failover', 'roundrobin'];
 
     /**
-     * @param  \UnitEnum|string|null  $name
+     * 送る直前にデモ中かを見るメーラーを作る。名前で選ぶメーラーも、ここで作られる（resolve() が、名前を付けて呼ぶ）。標準との違いは、メーラーのクラスだけ
      *
-     * @throws OutboundMailBlockedException デモの間か、デモ中かを読めない
+     * @param  array<array-key, mixed>  $config
+     *
+     * @throws OutboundMailBlockedException 本番以外で、許した transport でない。名前を付けずに作るとき（Mail::build()）は、デモの間か、デモ中かを読めないときも
      */
     #[Override]
-    public function mailer($name = null)
+    public function build($config)
     {
-        $this->assertNotDemo();
+        $name = $config['name'] ?? null;
+        if ($name === null) {
+            // その場で作ってすぐ使うものなので、作るところで断る。名前で選ぶメーラーは、作るだけでは DB を読まない
+            $this->assertNotDemo();
+        }
+        $mailer = new OutboundMailer(is_string($name) ? $name : 'ondemand', $this->app->make('view'), $this->allowedTransport($config), $this->app->make('events'), $this->assertNotDemo(...));
+        if ($this->app->bound('queue')) {
+            $mailer->setQueue($this->app->make('queue'));
+        }
 
-        return parent::mailer($name);
+        return $mailer;
     }
 
     /**
+     * 送信の仕組みだけを直に取り出す道。メーラーの検査を通らずに送れるので、ここでデモ中かを見る。アプリの中では使っていない
+     *
      * @param  array<array-key, mixed>  $config
      *
      * @throws OutboundMailBlockedException 本番以外で、許した transport でない。デモの間か、デモ中かを読めない
@@ -46,8 +59,18 @@ final class OutboundMailManager extends MailManager
     #[Override]
     public function createSymfonyTransport(array $config)
     {
-        // mailer() を通らずに作るもの（Mail::build() など）も止める
         $this->assertNotDemo();
+
+        return $this->allowedTransport($config);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $config
+     *
+     * @throws OutboundMailBlockedException 本番以外で、許した transport でない
+     */
+    private function allowedTransport(array $config): TransportInterface
+    {
         if (! $this->app->environment('production')) {
             $transport = $config['transport'] ?? config('mail.driver');
             // extend で足した処理は、名前が log でも中身が分からない
@@ -69,7 +92,7 @@ final class OutboundMailManager extends MailManager
 
     /**
      * 送信サーバーとの暗号化を、いつも必須にする（open-questions.md「7.31」）。failover・roundrobin の中も、名前で選んだメーラーも、ここを通る。
-     * 本番以外では、上の createSymfonyTransport が smtp を断るので、ここには来ない
+     * 本番以外では、上の allowedTransport() が smtp を断るので、ここには来ない
      *
      * @param  array<array-key, mixed>  $config
      */
@@ -120,7 +143,7 @@ final class OutboundMailManager extends MailManager
             if ($mailer === null) {
                 throw new InvalidArgumentException('failover か roundrobin の中に、定義の無いメーラーがある');
             }
-            $transports[] = $this->createSymfonyTransport($mailer);
+            $transports[] = $this->allowedTransport($mailer);
         }
         $retryAfter = $config['retry_after'] ?? null;
 

@@ -34,6 +34,16 @@ final class DemoMode
     }
 
     /**
+     * 送れない理由の並びが、デモに関わるものか（デモの間か、デモ中かを読めない）。.env を直しても送れるようにはならない
+     *
+     * @param  list<string>  $refusals  MailSettings::refusals() など
+     */
+    public static function isReasonOf(array $refusals): bool
+    {
+        return array_intersect([self::SENDING_REFUSAL, self::UNREADABLE_REFUSAL], $refusals) !== [];
+    }
+
+    /**
      * 外へ送らない理由（送ってよければ null）。メールもプッシュ通知も、送る前に、そのつどこれを見る
      */
     public function sendingRefusal(): ?string
