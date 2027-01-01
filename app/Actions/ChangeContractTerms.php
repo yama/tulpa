@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Exceptions\ChangedSinceOpenedException;
 use App\Exceptions\ContractRuleViolationException;
 use App\Models\Contract;
 use Carbon\CarbonImmutable;
@@ -20,18 +21,22 @@ use Illuminate\Support\Facades\DB;
  * - 条件（単価・精算幅の下限と上限・支払いサイト）と終了日が、すべて今の契約と同じなら拒否する（終了日だけ違うのは通す）
  * - 新しい条件の開始日からの月に、旧契約の確認済みの稼働報告があれば拒否する（ExecPlan 017 U4）
  * - 新契約は、旧契約を除く同じ組み合わせのほかの契約と、期間が重ならず、同じ暦月に掛からない
+ * - 画面を開いた時点の内容と、読み直した契約が違えば断る（OpenedRow。先に途中終了した契約の続きを、前の終了日のまま作らない）
  * - 規則に反したら、何も変えずに ContractRuleViolationException を投げる。旧契約は、エンジニアの行のロックの中で
  *   読み直してから確かめる（渡された $contract は古いことがあり、書き換えない）。ロックと読み取りの約束は ContractRules
  */
 final class ChangeContractTerms
 {
     /**
+     * @param  string  $openedKey  画面を開いた時点の OpenedRow::key()。送られなければ空文字
      * @return Contract 新しい条件の契約
      *
      * @throws ContractRuleViolationException 規則に反した
+     * @throws ChangedSinceOpenedException 画面を開いた後に、契約の内容が変わっている
      */
     public function handle(
         Contract $contract,
+        string $openedKey,
         CarbonInterface $newStartDate,
         CarbonInterface $newEndDate,
         ContractTerms $terms,
@@ -47,8 +52,9 @@ final class ChangeContractTerms
         $next = new Contract;
         ContractRules::applyTerms($next, $terms);
 
-        return DB::transaction(function () use ($contract, $next, $start, $end): Contract {
+        return DB::transaction(function () use ($contract, $openedKey, $next, $start, $end): Contract {
             $current = ContractRules::lockAndReload($contract);
+            OpenedRow::assertUnchanged($current, $openedKey);
 
             if ($start->lte(ContractRules::date($current->start_date)) || $start->gt(ContractRules::date($current->end_date))) {
                 throw new ContractRuleViolationException('新しい条件の開始日は、今の契約の開始日の翌日から終了日までの日にしてください。');

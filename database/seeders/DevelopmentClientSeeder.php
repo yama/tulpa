@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Actions\ChangeContractTerms;
 use App\Actions\ContractTerms;
+use App\Actions\OpenedRow;
 use App\Actions\RegisterContract;
 use App\Enums\ContractPartyType;
 use App\Enums\ProjectStatus;
@@ -144,6 +145,7 @@ class DevelopmentClientSeeder extends DevelopmentSeeder
         // 条件を変える日は、起点から決める（今日からは決めない）
         app(ChangeContractTerms::class)->handle(
             $first,
+            OpenedRow::key($first),
             $start->addMonths(3),
             $end,
             new ContractTerms(rate: 650000, settlementMin: 140, settlementMax: 180, paymentTermsDays: 30),

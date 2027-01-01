@@ -20,6 +20,7 @@ use Database\Seeders\DevelopmentEngineerSeeder;
 use Database\Seeders\DevelopmentUserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Tests\Support\OpenedRows;
 
 use function Pest\Laravel\travelTo;
 
@@ -177,7 +178,7 @@ test('[U6-5] 開発用のエンジニアの agent_engineer の最初の契約を
 
     // 最初の agent_engineer の契約（2026年2月1日〜4月30日）を、3月15日で途中終了する
     $first = Contract::query()->where('contract_party_type', ContractPartyType::AgentEngineer)->orderBy('start_date')->firstOrFail();
-    app(EndContractEarly::class)->handle($first, CarbonImmutable::parse('2026-03-15'));
+    app(EndContractEarly::class)->handle($first, OpenedRows::key($first), CarbonImmutable::parse('2026-03-15'));
     $counts = developmentClientDataCounts();
     $contracts = Contract::query()->orderBy('id')->get()->toArray();
 
@@ -197,6 +198,7 @@ test('[U6-5] agent_client の契約を開始前に直した後に実行すると
     [$start, $end, $partyType] = $correction;
     app(CorrectContract::class)->handle(
         $agentClient,
+        OpenedRows::key($agentClient),
         $agentClient->project()->sole(),
         $agentClient->engineer()->sole(),
         $partyType,
@@ -230,7 +232,7 @@ test('Seeder の作る並びの途中か作り終えた形と、組み合わせ�
     // agent_client だけで止まった形に見えるが、その終了日を前倒ししてある
     'agent_client だけで、その期間が違う' => [function (): void {
         Contract::query()->where('contract_party_type', ContractPartyType::AgentEngineer)->get()->each->delete();
-        app(EndContractEarly::class)->handle(Contract::query()->where('contract_party_type', ContractPartyType::AgentClient)->sole(), CarbonImmutable::parse('2026-12-31'));
+        app(EndContractEarly::class)->handle(Contract::query()->where('contract_party_type', ContractPartyType::AgentClient)->sole(), OpenedRows::key(Contract::query()->where('contract_party_type', ContractPartyType::AgentClient)->sole()), CarbonImmutable::parse('2026-12-31'));
     }],
     // agent_client だけで止まった形に見え、期間も1年だが、起点が月の途中（Seeder の起点は月の1日）
     'agent_client だけで、起点が月の途中' => [function (): void {
@@ -239,6 +241,7 @@ test('Seeder の作る並びの途中か作り終えた形と、組み合わせ�
         $agentClient = Contract::query()->where('contract_party_type', ContractPartyType::AgentClient)->sole();
         app(CorrectContract::class)->handle(
             $agentClient,
+            OpenedRows::key($agentClient),
             $agentClient->project()->sole(),
             $agentClient->engineer()->sole(),
             ContractPartyType::AgentClient,
@@ -268,6 +271,7 @@ test('Seeder の作る形のうち条件の値だけを直した契約は、そ�
     $agentClient = Contract::query()->where('contract_party_type', ContractPartyType::AgentClient)->sole();
     app(CorrectContract::class)->handle(
         $agentClient,
+        OpenedRows::key($agentClient),
         $agentClient->project()->sole(),
         $agentClient->engineer()->sole(),
         ContractPartyType::AgentClient,

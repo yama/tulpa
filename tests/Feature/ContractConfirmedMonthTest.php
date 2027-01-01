@@ -23,6 +23,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Tests\Support\OpenedRows;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\followingRedirects;
@@ -71,18 +72,19 @@ function confirmedMonthRows(): array
 
 function confirmedMonthEnd(Contract $contract, string $end): Contract
 {
-    return app(EndContractEarly::class)->handle($contract, CarbonImmutable::parse($end));
+    return app(EndContractEarly::class)->handle($contract, OpenedRows::key($contract), CarbonImmutable::parse($end));
 }
 
 function confirmedMonthChange(Contract $contract, string $start, string $end = '2027-06-30'): Contract
 {
-    return app(ChangeContractTerms::class)->handle($contract, CarbonImmutable::parse($start), CarbonImmutable::parse($end), new ContractTerms(600000, 140, 180, 30));
+    return app(ChangeContractTerms::class)->handle($contract, OpenedRows::key($contract), CarbonImmutable::parse($start), CarbonImmutable::parse($end), new ContractTerms(600000, 140, 180, 30));
 }
 
 function confirmedMonthCorrect(Contract $contract, Engineer $engineer): Contract
 {
     return app(CorrectContract::class)->handle(
         $contract,
+        OpenedRows::key($contract),
         Project::query()->findOrFail($contract->project_id),
         $engineer,
         ContractPartyType::AgentEngineer,
@@ -274,7 +276,7 @@ test('[U4-1] 画面から確認済みの月に掛かる変更を送ると、元�
     $before = confirmedMonthRows();
 
     followingRedirects()
-        ->put(route("agent.clients.contracts.{$screen}.update", $contract), $input)
+        ->put(route("agent.clients.contracts.{$screen}.update", $contract), [...$input, ...OpenedRows::field($contract)])
         ->assertOk()
         ->assertSee(confirmedMonthReason('2027年2月', '2027年2月28日'));
     expect(confirmedMonthRows())->toBe($before);
@@ -350,6 +352,7 @@ test('[U4-2] 訂正の画面から送ると、訂正できない理由が出て�
 
     followingRedirects()
         ->put(route('agent.clients.contracts.update', $contract), [
+            ...OpenedRows::field($contract),
             'project_id' => $contract->project_id, 'engineer_id' => $contract->engineer_id, 'contract_party_type' => ContractPartyType::AgentEngineer->value,
             'start_date' => '2027-03-01', 'end_date' => '2027-05-31', 'rate' => '500000', 'settlement_min' => '140', 'settlement_max' => '180', 'payment_terms_days' => '30',
         ])

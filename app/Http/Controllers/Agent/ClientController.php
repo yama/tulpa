@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Agent;
 
+use App\Actions\OpenedRow;
+use App\Actions\UpdateOpenedRow;
+use App\Exceptions\ChangedSinceOpenedException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ClientRequest;
 use App\Models\Client;
@@ -10,6 +13,7 @@ use App\Services\LinkIssuance;
 use App\Services\MailSettings;
 use App\View\Notice;
 use App\View\OldInputScreen;
+use App\View\OpenedRowField;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -81,12 +85,19 @@ final class ClientController extends Controller
         Gate::authorize('update', $client);
         OldInputScreen::keepOnlyFor($request, route('agent.clients.edit', $client));
 
-        return view('agent.clients.edit', ['client' => $client]);
+        return view('agent.clients.edit', [
+            'client' => $client,
+            'openedKey' => OpenedRowField::toSend($request, OpenedRow::key($client)),
+        ]);
     }
 
-    public function update(ClientRequest $request, Client $client): RedirectResponse
+    public function update(ClientRequest $request, Client $client, UpdateOpenedRow $update): RedirectResponse
     {
-        $client->update($request->validated());
+        try {
+            $update->handle($client, OpenedRowField::sent($request), $request->validated());
+        } catch (ChangedSinceOpenedException $exception) {
+            return OpenedRowField::sendBack($request, route('agent.clients.edit', $client), $exception);
+        }
 
         return redirect()->route('agent.clients.show', $client)->with(Notice::SESSION_KEY, '変更を保存しました。');
     }

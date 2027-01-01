@@ -13,6 +13,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\OpenedRows;
 
 // 契約の登録・条件の変更・途中終了の操作（ExecPlan 010 U3。project-contract-lifecycle.md「4.3」「4.4」）。
 // テストの名前の先頭の [U3-n] は、ExecPlan の受け入れ条件の [U3] の n 行目。
@@ -67,12 +68,12 @@ function registerContract(
 
 function changeContractTerms(Contract $contract, string $start, string $end, ?ContractTerms $terms = null): Contract
 {
-    return app(ChangeContractTerms::class)->handle($contract, contractDay($start), contractDay($end), $terms ?? contractTerms(650000));
+    return app(ChangeContractTerms::class)->handle($contract, OpenedRows::key($contract), contractDay($start), contractDay($end), $terms ?? contractTerms(650000));
 }
 
 function endContractEarly(Contract $contract, string $end): Contract
 {
-    return app(EndContractEarly::class)->handle($contract, contractDay($end));
+    return app(EndContractEarly::class)->handle($contract, OpenedRows::key($contract), contractDay($end));
 }
 
 /**
