@@ -415,8 +415,9 @@ test('再発行と取り消しは、招待の行を主キーでロックして�
     expect($sql[0] ?? '')->toContain('from `invitations`')->toContain('where `invitations`.`id` = ?')->toContain('for update')
         ->and($queries[0][1] ?? null)->toBe([$invitation->id])
         ->and($sql[$reissues ? 2 : 1] ?? '')->toStartWith($reissues ? 'update `invitations`' : 'delete from `invitations`')
-        // 再発行の最後の1つは、確定の後に、送った結果を付ける更新（ExecPlan 035 U3）
-        ->and($sql)->toHaveCount($reissues ? 4 : 2);
+        // 再発行の最後の2つは、確定の後に、送った結果を付ける更新（ExecPlan 035 U3）と、画面の帯がデモ中かを読むもの（ExecPlan 040 U1）
+        ->and($sql)->toHaveCount($reissues ? 5 : 2)
+        ->and($sql[4] ?? null)->toBe($reissues ? 'select exists(select * from `demo_runs`) as `exists`' : null);
     $reissues && expect($sql[3] ?? '')->toStartWith('update `invitations` set `mail_result` = ?')->toContain('where `invitations`.`id` = ? and `token_hash` = ?');
 })->with(['再発行' => true, '取り消し' => false]);
 

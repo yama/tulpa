@@ -796,7 +796,7 @@ test('/owner で始まるルートは、どれも表でオーナーだけの行�
     $routes = array_filter(Route::getRoutes()->getRoutes(), fn (Illuminate\Routing\Route $route): bool => str_starts_with($route->uri(), 'owner'));
     $table = RouteAccess::table();
 
-    expect($routes)->toHaveCount(11);
+    expect($routes)->toHaveCount(14);
     foreach ($routes as $route) {
         expect($table[RouteAccess::key($route)]->roles)->toBe([UserRole::Owner])
             ->and(app('router')->gatherRouteMiddleware($route))->toContain(EnsureContactIsActive::class)

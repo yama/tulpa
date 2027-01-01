@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\ExpectationFailedException;
@@ -11,6 +12,9 @@ use function Pest\Laravel\actingAs;
 
 // ログイン画面が、明るい表示と暗い表示のどちらでも読めることを確かめる（ExecPlan 008 U4）。
 // 403・入口・行き先の画面は、RoleJourneyTest が通しの中で確かめる
+
+// 上の帯がデモ中かを DB から読む（ExecPlan 040 U1）
+uses(RefreshDatabase::class);
 
 test('ログイン画面は、誤りの文が出ていても、端末の設定の配色で読める', function (string $scheme) {
     $page = $scheme === 'dark' ? visit('/login')->inDarkMode() : visit('/login')->inLightMode();

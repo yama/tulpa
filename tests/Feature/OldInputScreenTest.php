@@ -512,8 +512,8 @@ test('欄のあるどの画面も、別の画面の直前の入力と誤りの�
 
     // 欄の無かった画面。欄のある画面がここに入ったら、欄が出る値を上の $special に足す
     expect($withoutFields)->toEqualCanonicalizing(array_keys(OLD_INPUT_SCREENS_WITHOUT_FIELDS));
-    // 開くとほかの画面へ送るもの。欄のある画面がここに入ったら、開ける値を上の $special に足す
-    expect($redirected)->toEqualCanonicalizing(['agent.engineers.invitations.reissue.show', 'agent.engineers.leads.supplement-link.reissue.show', 'agent.clients.contacts.invitations.reissue.show', 'owner.agents.invitations.reissue.show', 'owner.password-resets.show']);
+    // 開くとほかの画面へ送るもの（デモの画面は、デモ中だけ開ける。DemoModeTest が見る）。欄のある画面がここに入ったら、開ける値を上の $special に足す
+    expect($redirected)->toEqualCanonicalizing(['agent.engineers.invitations.reissue.show', 'agent.engineers.leads.supplement-link.reissue.show', 'agent.clients.contacts.invitations.reissue.show', 'owner.agents.invitations.reissue.show', 'owner.password-resets.show', 'owner.demo.show']);
     expect($checked)->toContain('agent.clients.contracts.terms.edit')->toContain('client.work-reports.show')->toContain('engineer.work-records.close.edit')->toContain('invitations.show')->toContain('password.reset')->toContain('owner.agents.index')->toContain('owner.agents.invitations.create')->toContain('owner.password-resets.index')->toContain('engineer.profile.interview-supplements.create')->toContain('interview-supplement-links.show');
 });
 

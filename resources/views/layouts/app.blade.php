@@ -5,6 +5,7 @@
     - オーナーだけの画面への入口は、ナビゲーションの項目にせず、ヘッダーに出す（項目はオーナーとエージェントで同じ。ExecPlan 030）
     - タブは fixed でなく sticky にする。画面の下に付いたまま、本文の後ろに自分の高さ（端末の安全領域の分を含む）の
       場所を取るので、本文の最後が隠れない
+    - いちばん上に、デモ中の帯を出す（ExecPlan 040）
 --}}
 @php
     $user = auth()->user();
@@ -13,6 +14,7 @@
 @endphp
 <x-layouts::base :title="$title ?? null">
     <div class="flex min-h-screen flex-col">
+        <x-demo-banner />
         <header class="flex items-center gap-4 border-b border-base-300 px-6 py-3">
             <p class="font-semibold">{{ config('app.name') }}</p>
             <p class="min-w-0 flex-1 truncate text-right text-sm">{{ $user->name }}</p>

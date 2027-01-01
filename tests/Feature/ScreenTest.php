@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\PageHeading;
 
 use function Pest\Laravel\actingAs;
@@ -8,6 +9,9 @@ use function Pest\Laravel\followingRedirects;
 use function Pest\Laravel\get;
 
 // 画面を部品とレイアウトで組み立てた結果を確かめる（ExecPlan 008 U2）。部品そのものは ComponentTest、ログインの動きは LoginTest
+
+// 上の帯がデモ中かを DB から読む（ExecPlan 040 U1）
+uses(RefreshDatabase::class);
 
 test('ログイン画面は、見出しとタイトルをエスケープして出し、入力の補助の属性を持つ', function () {
     config(['app.name' => '<b>"名前" & 記号</b>']);

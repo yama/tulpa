@@ -483,6 +483,8 @@ test('[U2] 同じメールアドレスの見込みか User があっても無く
             // 応答の後に受付完了メールを送る処理（ExecPlan 033 U2）。どちらも、いま登録した行を id で読む
             'select exists(select * from `engineer_lead_mails` where `engineer_lead_mails`.`id` = ? and `result` = ?) as `exists`',
             'select `email` from `engineer_leads` where `engineer_leads`.`id` = ? limit 1',
+            // 次に開いた画面の帯が、デモ中かを読む（ExecPlan 040 U1）
+            'select exists(select * from `demo_runs`) as `exists`',
         ])
         ->and(EngineerLead::query()->count())->toBe($lead ? 2 : 1)
         ->and($existing?->fresh()?->getAttributes())->toBe($existing?->getAttributes());

@@ -491,8 +491,9 @@ test('招待は、会社の行をロックしてから、同じ会社の担当�
 
     post(contactInvitePath($client), [...CONTACT_INPUT, ...$key])->assertOk();
 
-    // 最後の1つは、確定の後に、送った結果を付ける更新（ExecPlan 035 U3）
-    expect($sql)->toHaveCount(6)
+    // 最後の2つは、確定の後に、送った結果を付ける更新（ExecPlan 035 U3）と、画面の帯がデモ中かを読むもの（ExecPlan 040 U1）
+    expect($sql)->toHaveCount(7)
+        ->and($sql[6] ?? '')->toBe('select exists(select * from `demo_runs`) as `exists`')
         ->and($sql[5] ?? '')->toStartWith('update `invitations` set `mail_result` = ?')->toContain('where `invitations`.`id` = ? and `token_hash` = ?')
         ->and($sql[0] ?? '')->toContain('from `clients`')->toContain('for update')
         ->and($sql[1] ?? '')->toContain('from `client_contacts`')
