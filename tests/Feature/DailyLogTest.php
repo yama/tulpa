@@ -129,5 +129,6 @@ test('[041 U1] 導入ガイドに、今動いている環境の移り方と、�
     expect($update)->toContain('`.env` の `LOG_STACK=single` を `LOG_STACK=daily` に書き換える')
         ->and($update)->toContain('前の `storage/logs/laravel.log` は、自動では消えない。要らなくなったら、手で消す')
         ->and($update)->toContain('`LOG_DAILY_DAYS=30`')
+        ->and($update)->toContain('別のユーザーで動かしていると、毎日、その日に先に書いた側の持ち主でファイルができる')
         ->and($public)->toMatch('#/storage/logs/laravel-\d{4}-\d{2}-\d{2}\.log#');
 });
