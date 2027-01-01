@@ -8,7 +8,7 @@ use Carbon\CarbonImmutable;
 /**
  * デモのサンプルのデータを、全部入れる（ExecPlan 040。open-questions.md「2.27」）。架空のエージェント会社の1年分。
  *
- * - パスワードとファイルの名前のほかは乱数を使わず、同じ日に始めれば同じ中身になる。日付はどれも、始めた日から決める
+ * - パスワード・ファイルの名前・リンクの値と番号（uuid）のほかは乱数を使わず、同じ日に始めれば同じ中身になる。日付はどれも、始めた日から決める
  * - 操作（app/Actions）を通さず、行を直に入れる。業務の規則に合うことは、テスト（DemoSampleTest）が確かめる
  * - 本番で動くので、開発用の依存（Faker と Factory）を使わない
  * - StartDemo のトランザクションの中だけで呼ぶ。表が空であることが前提
@@ -32,10 +32,14 @@ final readonly class DemoSample
         $calendar = new SampleCalendar($now);
         $plan = SampleContracts::plan($calendar);
 
-        $userIds = SamplePeople::insert($writer, $calendar, $plan);
+        $userIds = SamplePeople::insertUsers($writer, $calendar, $plan);
+        $leads = new SampleLeads($writer, $calendar, $files, $plan, $userIds);
+        SamplePeople::insertEngineers($writer, $calendar, $plan, $userIds, $leads->insert());
         $projectIds = SampleClients::insert($writer, $calendar, $plan, $userIds);
         $contractIds = SampleContracts::insert($writer, $plan, SamplePeople::engineerIds($writer, $userIds), $projectIds);
         (new SampleWork($writer, $calendar, $this->holidays, $files))->insert($plan, $contractIds, $userIds);
+        $leads->insertInvitations();
+        $leads->insertPasswordResets();
 
         return $writer->counts();
     }

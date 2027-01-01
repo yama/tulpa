@@ -137,7 +137,7 @@ test('始めている間に、別のタブで本物のクライアントが登�
         ->and([DemoRun::query()->count(), User::query()->count(), Contract::query()->count()])->toBe([0, 1, 0])
         ->and(Storage::disk(WorkReportFile::DISK)->allFiles())->toBe(['work-report-files/orphan.pdf'])
         ->and(RegistrationUploads::isLockFree())->toBeTrue();
-})->with(['サンプルを入れる前' => ['insert into `users`'], '最後の業務の表を入れた後' => ['insert into `work_report_events`'], '印を入れた後' => ['insert into `demo_runs`']]);
+})->with(['サンプルを入れる前' => ['insert into `users`'], '最後の業務の表を入れた後' => ['insert into `password_reset_events`'], '印を入れた後' => ['insert into `demo_runs`']]);
 
 test('件数を数え直した後に来た登録は、始める処理の確定まで待たされ、デモの間に入れたものとして数えられる', function () {
     $owner = DemoData::owner();
@@ -203,7 +203,7 @@ test('確定の直前で失敗して確定していなかったら、元のま�
     // 確定しているかが分からないので、ファイルは消さない。始めるときは、場所をログに残す。リセットは、確定の前に消している
     expect($isFailed)->toBeTrue()->and(DemoData::snapshot())->toBe($before)
         ->and(Storage::disk(WorkReportFile::DISK)->allFiles())->toEqualCanonicalizing($isReset ? [] : $paths)
-        ->and($paths)->toHaveCount($isReset ? 0 : 10);
+        ->and($paths)->toHaveCount($isReset ? 0 : 16);
 })->with(['始める' => [false], 'リセット' => [true]]);
 
 test('[U2-3] 登録フォームの送信がロックを待つ間にデモが始まると、その登録は 404 で、保存されない。リセットの後は受け付ける', function () {
@@ -219,7 +219,8 @@ test('[U2-3] 登録フォームの送信がロックを待つ間にデモが始�
     app(StartDemo::class)->handle($owner);
 
     expect($process?->finish())->toBe(['404'])
-        ->and([DemoRun::query()->count(), EngineerLead::query()->count()])->toBe([1, 0]);
+        ->and([DemoRun::query()->count(), EngineerLead::query()->count()])->toBe([1, 50])
+        ->and(EngineerLead::query()->where('email', RegistrationForm::input()['email'])->exists())->toBeFalse();
 
     app(ResetDemo::class)->handle($owner, DemoData::seen($owner));
     expect(demoProcesses($owner, [$register()])->finish())->toBe(['302 /engineer-registration/received'])

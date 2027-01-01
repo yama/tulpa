@@ -6,6 +6,7 @@ use App\Actions\SendRegistrationNotice;
 use App\Actions\WorkReportRules;
 use App\Enums\EngineerLeadMailReason;
 use App\Enums\EngineerLeadMailResult;
+use App\Enums\InterviewReminderMode;
 use App\Enums\WorkReportStatus;
 use App\Exceptions\OutboundMailBlockedException;
 use App\Http\Controllers\Agent\EngineerLeadAcknowledgementController;
@@ -365,7 +366,7 @@ test('[U2-3] 登録フォームを開ける設定でも、デモの間は、開�
     get('/engineer-registration')->assertNotFound();
     get('/engineer-registration/received')->assertNotFound();
     post('/engineer-registration', RegistrationForm::input())->assertNotFound();
-    expect(EngineerLead::query()->count())->toBe(0);
+    expect(EngineerLead::query()->count())->toBe(50)->and(EngineerLead::query()->where('email', RegistrationForm::input()['email'])->exists())->toBeFalse();
 
     app(ResetDemo::class)->handle($owner, DemoData::seen($owner));
     get('/engineer-registration')->assertOk();
@@ -436,4 +437,35 @@ test('[U2-4] 通知の鍵があっても、デモの間は「プロフィール�
     DemoRun::query()->delete();
     PushDevices::register(PushDevices::input())->assertCreated();
     expect(PushSubscription::query()->count())->toBe(1);
+});
+
+test('[U2-1] 会社名と問い合わせ先の設定が無くても、デモの間は、送り直しにもリマインダーにも、デモの理由だけが出る。リセットの後は、足りない設定が出る', function () {
+    demoMailServer();
+    RegistrationForm::config(['company_name' => null, 'contact' => null]);
+    $owner = DemoData::owner();
+    // 見込みの詳細の、見出しから次の見出しまで
+    $section = function (EngineerLead $lead, string $heading): string {
+        $html = (string) get(route('agent.engineers.leads.show', $lead))->assertOk()->getContent();
+
+        return preg_match('#<h2[^>]*>\s*'.$heading.'\s*</h2>(.*?)(?=<h2|\z)#us', $html, $matches) === 1 ? $matches[1] : throw new LogicException("見出しが無い: {$heading}");
+    };
+
+    DemoData::start($owner);
+    actingAs($owner);
+    $lead = EngineerLead::query()->interviewOn(now())->whereDoesntHave('invitation')->orderBy('id')->firstOrFail();
+    $lead->forceFill(['reminder_mode' => InterviewReminderMode::Lead])->save();
+    foreach (['登録のメール', '面談のリマインダー'] as $heading) {
+        expect($section($lead, $heading))->toContain(DemoMode::SENDING_REFUSAL)
+            ->and($section($lead, $heading))->not->toContain('ENGINEER_REGISTRATION_')
+            ->and($section($lead, $heading))->not->toContain('次の足りない所か違う所があります');
+    }
+
+    app(ResetDemo::class)->handle($owner, DemoData::seen($owner));
+    $lead = demoInterviewLead();
+    $lead->forceFill(['reminder_mode' => InterviewReminderMode::Lead])->save();
+    EngineerLeadMail::factory()->for($lead)->acknowledgement()->failed(EngineerLeadMailReason::Refused)->createOne();
+    foreach (['登録のメール', '面談のリマインダー'] as $heading) {
+        expect($section($lead, $heading))->toContain('ENGINEER_REGISTRATION_COMPANY_NAME')->toContain('次の足りない所か違う所があります')
+            ->and($section($lead, $heading))->not->toContain(DemoMode::SENDING_REFUSAL);
+    }
 });

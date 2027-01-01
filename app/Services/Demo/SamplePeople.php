@@ -58,7 +58,7 @@ final class SamplePeople
      * @param  list<SampleContract>  $plan
      * @return array<int|string, int> メールアドレス => users の id
      */
-    public static function insert(SampleWriter $writer, SampleCalendar $calendar, array $plan): array
+    public static function insertUsers(SampleWriter $writer, SampleCalendar $calendar, array $plan): array
     {
         $agents = $engineers = $contacts = [];
         foreach (self::AGENTS as $index => $name) {
@@ -84,15 +84,35 @@ final class SamplePeople
             'updated_at' => $person[4],
         ], [...array_filter($guides), ...$agents, ...$engineers, ...$contacts]));
 
-        $ids = $writer->ids('users', 'email');
-        $writer->insert('engineers', array_map(function (int $number) use ($ids, $calendar, $plan): array {
+        return $writer->ids('users', 'email');
+    }
+
+    /**
+     * エンジニアの記録とスキルシートを入れる
+     *
+     * @param  list<SampleContract>  $plan
+     * @param  array<int|string, int>  $userIds  メールアドレス => users の id
+     * @param  array<int, int>  $leadIds  エンジニアの番号 => 元の見込みの id（登録フォームから入った人だけ）
+     */
+    public static function insertEngineers(SampleWriter $writer, SampleCalendar $calendar, array $plan, array $userIds, array $leadIds): void
+    {
+        $writer->insert('engineers', array_map(function (int $number) use ($userIds, $leadIds, $calendar, $plan): array {
             $createdAt = self::engineerCreatedAt($calendar, $plan, $number);
 
-            return ['user_id' => $ids[DemoSample::email('engineer', $number)], 'created_at' => $createdAt, 'updated_at' => $createdAt];
+            return ['user_id' => $userIds[DemoSample::email('engineer', $number)], 'engineer_lead_id' => $leadIds[$number] ?? null, 'created_at' => $createdAt, 'updated_at' => $createdAt];
         }, range(1, count(self::ENGINEERS))));
-        self::insertSkillSheets($writer, $calendar, $plan, self::engineerIds($writer, $ids));
+        self::insertSkillSheets($writer, $calendar, $plan, self::engineerIds($writer, $userIds));
+    }
 
-        return $ids;
+    /** 得意な技術 */
+    public static function stack(int $number): string
+    {
+        return self::STACKS[($number - 1) % count(self::STACKS)];
+    }
+
+    public static function engineerName(int $number): string
+    {
+        return self::ENGINEERS[$number - 1];
     }
 
     /**
@@ -121,7 +141,7 @@ final class SamplePeople
             $createdAt = CarbonImmutable::parse(self::engineerCreatedAt($calendar, $plan, $number))->addDays(2)->toDateTimeString();
             $rows[] = [
                 'engineer_id' => $engineerIds[$number],
-                'skills' => self::STACKS[($number - 1) % count(self::STACKS)],
+                'skills' => self::stack($number),
                 'ai_skills' => self::AI_SKILLS[($number - 1) % count(self::AI_SKILLS)],
                 'experience' => sprintf(self::EXPERIENCES[($number - 1) % count(self::EXPERIENCES)], self::INDUSTRIES[($number - 1) % count(self::INDUSTRIES)]),
                 'created_at' => $createdAt,
@@ -136,7 +156,7 @@ final class SamplePeople
      *
      * @param  list<SampleContract>  $plan
      */
-    private static function engineerCreatedAt(SampleCalendar $calendar, array $plan, int $number): string
+    public static function engineerCreatedAt(SampleCalendar $calendar, array $plan, int $number): string
     {
         $start = SampleContracts::firstStart($plan, engineer: $number);
 

@@ -15,6 +15,7 @@ use App\Models\Client;
 use App\Models\ClientContact;
 use App\Models\Contract;
 use App\Models\Engineer;
+use App\Models\EngineerLeadFile;
 use App\Models\Project;
 use App\Models\SkillSheet;
 use App\Models\User;
@@ -62,6 +63,8 @@ const DEMO_START_DAYS = [
 const DEMO_SAMPLE_TABLES = [
     'users' => 'created_at', 'clients' => 'created_at', 'client_contacts' => 'created_at', 'projects' => 'created_at', 'engineers' => 'created_at', 'skill_sheets' => 'created_at', 'contracts' => 'created_at',
     'work_records' => 'created_at', 'work_record_revisions' => 'created_at', 'work_reports' => 'created_at', 'work_report_files' => 'created_at', 'work_report_events' => 'occurred_at',
+    'engineer_leads' => 'created_at', 'engineer_lead_mails' => 'recorded_at', 'interview_notes' => 'logged_at', 'interview_supplements' => 'logged_at', 'interview_supplement_links' => 'created_at',
+    'invitations' => 'created_at', 'password_reset_events' => 'occurred_at',
 ];
 
 /** 今日を含むエンジニア側の契約 */
@@ -94,15 +97,22 @@ test('[U1-14] いつ始めても、契約はどれも、期間・重なり・同
     // 同じ組み合わせの2件目は、条件の変更。前の契約の翌日の、月の1日から始まり、条件が違う
     $histories = $contracts->groupBy(fn (Contract $contract): string => "{$contract->project_id}-{$contract->engineer_id}-{$contract->contract_party_type->value}")->filter(fn ($group): bool => $group->count() > 1);
     expect($histories)->toHaveCount(6);
+    $confirmations = 0;
     foreach ($histories as $history) {
         [$old, $new] = $history->values()->all();
         expect($history)->toHaveCount(2)
             ->and($new->start_date->day)->toBe(1)
             ->and($new->start_date->toDateString())->toBe($old->nextRenewalDate()->toDateString())
             ->and($new->rate)->not->toBe($old->rate);
-        // 変えた日より後の月が確認済みなら、画面からは変えられなかったはず。反すれば例外になる
-        ContractRules::assertNoConfirmedMonthAfter($old, ContractRules::date($old->end_date));
+        // 変える日から後の月が確認済みなら、条件は変えられない（ContractRules::assertNoConfirmedMonthAfter）。新しい契約を作ったのは、その月のどの確認よりも前
+        $confirmedAt = WorkReportEvent::query()->where('type', WorkReportEventType::Confirmed)
+            ->whereHas('workReport', fn ($reports) => $reports->where('contract_id', $new->id)->where('target_month', '>=', $new->start_date->toDateString()))
+            ->orderBy('occurred_at')->get()->map(fn (WorkReportEvent $event): string => $event->occurred_at->toDateTimeString());
+        $confirmations += $confirmedAt->count();
+        expect($confirmedAt->every(fn (string $at): bool => $at > (string) $new->created_at?->toDateTimeString()))->toBeTrue();
     }
+    // エンジニア側の履歴には、確認済みの月がある（比べるものが無いまま通らない）
+    expect($confirmations)->toBeGreaterThan(0);
 })->with(DEMO_START_DAYS);
 
 test('[U1-14] いつ始めても、件数と内訳は同じで、作った日時は今より後にならない', function (string $now) {
@@ -185,8 +195,8 @@ test('案内する3人が、オーナーのすぐ後に並ぶ。エンジニア�
 
 test('同じ日に始めれば、早朝でも深夜でも、パスワードのほかは同じ中身になり、作った日時は今より後にならない', function (string $time) {
     $contents = function (): array {
-        // 番号は DB が決め、ファイルの名前は乱数なので比べない。オーナーは、サンプルではない
-        $isIgnored = fn (string $column): bool => $column === 'id' || str_ends_with($column, '_id') || in_array($column, ['password', 'path'], true);
+        // 番号は DB が決め、ファイルの名前と、リンクの値・番号は乱数なので比べない。オーナーは、サンプルではない
+        $isIgnored = fn (string $column): bool => $column === 'id' || str_ends_with($column, '_id') || in_array($column, ['password', 'path', 'token_hash', 'uuid'], true);
         $rows = [];
         foreach (DEMO_SAMPLE_TABLES as $table => $at) {
             $rows[$table] = DB::table($table)->when($table === 'users', fn ($users) => $users->where('role', '!=', 'owner'))->orderBy('id')
@@ -402,8 +412,10 @@ test('[U3-4] 現場指定のファイルを、担当者が自社の分だけ PDF
     DemoData::start();
     $disk = Storage::disk(WorkReportFile::DISK);
     $files = WorkReportFile::query()->get();
-    expect($disk->allFiles())->toEqualCanonicalizing($files->pluck('path')->all())
-        ->and($files->sum('size'))->toBeLessThan(1024 * 1024);
+    expect($disk->allFiles(WorkReportFile::DIRECTORY))->toEqualCanonicalizing($files->pluck('path')->all())
+        // ディスクにあるのは、行が指すものだけ。見込みの添付ファイルも合わせて数える
+        ->and($disk->allFiles())->toEqualCanonicalizing([...$files->pluck('path')->all(), ...EngineerLeadFile::query()->pluck('path')->all()])
+        ->and(array_sum(array_map($disk->size(...), $disk->allFiles())))->toBeLessThan(1024 * 1024);
     foreach ($files as $file) {
         expect($disk->size($file->path))->toBe($file->size)
             ->and((new finfo(FILEINFO_MIME_TYPE))->buffer((string) $disk->get($file->path)))->toBe('application/pdf');

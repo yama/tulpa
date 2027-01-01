@@ -42,7 +42,7 @@ final class SampleClients
         ['北村 幸男', 11], ['福島 弥生', 12],
     ];
 
-    /** まだユーザーの無い担当者の番号。25・26 は、招待中にする（見込みから招待までを入れる単位で、招待を足す） */
+    /** まだユーザーの無い担当者の番号。25・26 は、招待中（SampleLeads） */
     private const CONTACTS_WITHOUT_USER = [18, 25, 26, 27, 28, 29, 30];
 
     /** 無効にした担当者の番号 */
@@ -156,6 +156,12 @@ final class SampleClients
         }
 
         return $registered;
+    }
+
+    /** 担当者の氏名 */
+    public static function contactName(int $number): string
+    {
+        return self::CONTACTS[$number - 1][0];
     }
 
     /** 案件の会社の番号。案件のある会社では、同じ番号の担当者が登録済み */
