@@ -7,11 +7,13 @@
     <x-page :heading="$heading">
         @include('agent.contracts.summary', ['contract' => $contract])
         <p>新しい条件は毎月1日から始まります。今の契約は、新しい条件の開始日の前日で終わり、条件はそのまま残ります。新しい終了日は、今の終了日より後にも前にもできます。</p>
-        <form method="POST" action="{{ route('agent.clients.contracts.terms.update', $contract) }}" novalidate>
+        <form method="POST" action="{{ route('agent.clients.contracts.terms.update', $contract) }}" autocomplete="off" novalidate>
             @csrf
             @method('PUT')
+            <input type="hidden" name="{{ \App\View\OpenedRowField::NAME }}" value="{{ $openedKey }}">
             <x-stack>
                 <x-form-error :name="\App\Http\Requests\ContractRequest::RULE_ERROR" />
+                <x-form-error :name="\App\View\OpenedRowField::CHANGED" />
                 <x-input name="start_date" label="新しい条件の開始日（毎月1日）" type="date" required />
                 <x-input name="end_date" label="新しい終了日" type="date" :value="$contract->end_date->toDateString()" required />
                 @include('agent.contracts.term-fields', ['contract' => $contract])

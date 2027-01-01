@@ -19,6 +19,7 @@ use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Tests\Support\OpenedRows;
 
 use function Pest\Laravel\travelTo;
 
@@ -351,7 +352,7 @@ test('[U2-7] 作業中のまま途中終了で A の終了日を1月14日にし�
     workActionTravel('2027-01-15 09:00:00');
     workActionStart($engineer, $a);
 
-    app(EndContractEarly::class)->handle($a, CarbonImmutable::parse('2027-01-14'));
+    app(EndContractEarly::class)->handle($a, OpenedRows::key($a), CarbonImmutable::parse('2027-01-14'));
     expect(Contract::query()->findOrFail($a->id)->coversDay(CarbonImmutable::today()))->toBeFalse();
     workActionTravel('2027-01-15 10:00:00');
     // A の作業開始は、A が作業中でも期間外の文になる（判定の順は 期間外 → 作業中）
@@ -382,7 +383,7 @@ test('[U2-7] 2月10日に作業中のまま2月1日からの新条件 A\' を足
     workActionTravel('2027-02-10 09:00:00');
     workActionStart($engineer, $a);
 
-    $next = app(ChangeContractTerms::class)->handle($a, CarbonImmutable::parse('2027-02-01'), CarbonImmutable::parse('2027-03-31'), new ContractTerms(650000, 140, 180, 30));
+    $next = app(ChangeContractTerms::class)->handle($a, OpenedRows::key($a), CarbonImmutable::parse('2027-02-01'), CarbonImmutable::parse('2027-03-31'), new ContractTerms(650000, 140, 180, 30));
     expect(Contract::query()->findOrFail($a->id)->end_date->toDateString())->toBe('2027-01-31');
 
     workActionTravel('2027-02-10 10:00:00');
@@ -458,8 +459,8 @@ test('[U2-8] 渡された契約が古くても、ロックの中で読み直し�
     $staleShortened = Contract::query()->findOrFail($shortened->id);
     // 開いた後に、別の操作が契約のエンジニアを替え、もう1件の契約の終了日を前倒しした
     workActionTravel('2027-03-31 12:00:00');
-    app(CorrectContract::class)->handle($contract, $contract->project()->sole(), $moved, ContractPartyType::AgentEngineer, CarbonImmutable::parse('2027-04-01'), CarbonImmutable::parse('2028-03-31'), new ContractTerms(500000, 140, 180, 30));
-    app(EndContractEarly::class)->handle($shortened, CarbonImmutable::parse('2027-03-30'));
+    app(CorrectContract::class)->handle($contract, OpenedRows::key($contract), $contract->project()->sole(), $moved, ContractPartyType::AgentEngineer, CarbonImmutable::parse('2027-04-01'), CarbonImmutable::parse('2028-03-31'), new ContractTerms(500000, 140, 180, 30));
+    app(EndContractEarly::class)->handle($shortened, OpenedRows::key($shortened), CarbonImmutable::parse('2027-03-30'));
 
     expectWorkActionRejected(fn () => workActionStart($engineer, $staleShortened), StartWork::OUT_OF_PERIOD);
     workActionTravel('2027-04-01 09:00:00');

@@ -4,13 +4,7 @@
 --}}
 <x-layouts::app :title="$client->name">
     <x-page :heading="$client->name">
-        <x-card>
-            <x-description-list>
-                <x-description-list.item term="クライアント名">{{ $client->name }}</x-description-list.item>
-                <x-description-list.item term="住所">{{ $client->address ?? '未登録' }}</x-description-list.item>
-                <x-description-list.item term="社内用メモ" multiline>{{ $client->notes ?? '未登録' }}</x-description-list.item>
-            </x-description-list>
-        </x-card>
+        @include('agent.clients.summary')
         <p><x-link :href="route('agent.clients.edit', $client)">クライアントを編集する</x-link></p>
 
         <x-section heading="案件">

@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Tests\Support\NarrowSelect;
+use Tests\Support\OpenedRows;
 use Tests\Support\PageHeading;
 
 use function Pest\Laravel\actingAs;
@@ -402,7 +403,7 @@ test('[U3-3] A で作業中のまま途中終了で A の終了日を前日に�
     $contract = engineerHomeContract(engineerHomeLogin());
     engineerHomeTravel('2027-01-15 09:00:00');
     engineerHomeSend('engineer.work-records.start.store', $contract);
-    app(EndContractEarly::class)->handle($contract, CarbonImmutable::parse('2027-01-14'));
+    app(EndContractEarly::class)->handle($contract, OpenedRows::key($contract), CarbonImmutable::parse('2027-01-14'));
 
     $html = engineerHomeHtml();
     expect(engineerHomeItems($html)[0])->toBe(['案件', '案件A'])
@@ -423,7 +424,7 @@ test('[U3-3] 期間外になった契約だけのエンジニアが作業終了�
     $contract = engineerHomeContract(engineerHomeLogin());
     engineerHomeTravel('2027-01-15 09:00:00');
     engineerHomeSend('engineer.work-records.start.store', $contract);
-    app(EndContractEarly::class)->handle($contract, CarbonImmutable::parse('2027-01-14'));
+    app(EndContractEarly::class)->handle($contract, OpenedRows::key($contract), CarbonImmutable::parse('2027-01-14'));
     engineerHomeTravel('2027-01-15 11:30:00');
     // 1つ目の移り先を開かないまま2つ目を送る
     post(route('engineer.work-records.end.store', $contract))->assertRedirect(route('engineer.dashboard'));
@@ -639,10 +640,10 @@ test('[U4-3] A で作業中のまま A が期間外になっても、作業終�
     if ($change === '途中終了') {
         $next = engineerHomeContract($engineer, '案件B');
         engineerHomeSend('engineer.work-records.start.store', $a);
-        app(EndContractEarly::class)->handle($a, CarbonImmutable::parse('2027-02-09'));
+        app(EndContractEarly::class)->handle($a, OpenedRows::key($a), CarbonImmutable::parse('2027-02-09'));
     } else {
         engineerHomeSend('engineer.work-records.start.store', $a);
-        $next = app(ChangeContractTerms::class)->handle($a, CarbonImmutable::parse('2027-02-01'), CarbonImmutable::parse('2027-03-31'), new ContractTerms(650000, 140, 180, 30));
+        $next = app(ChangeContractTerms::class)->handle($a, OpenedRows::key($a), CarbonImmutable::parse('2027-02-01'), CarbonImmutable::parse('2027-03-31'), new ContractTerms(650000, 140, 180, 30));
     }
     $nextTitle = $change === '途中終了' ? '案件B' : '案件A';
 

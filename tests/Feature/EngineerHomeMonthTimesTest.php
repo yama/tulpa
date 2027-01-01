@@ -17,6 +17,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\NarrowSelect;
+use Tests\Support\OpenedRows;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\get;
@@ -216,7 +217,7 @@ test('[U3-2] 途中終了で今日が期間外になった契約も、作業中�
     homeMonthRecord($a, '2027-02-08', '09:00:00', '13:00:00');
     homeMonthRecord($a, '2027-02-12', '09:00:00', '12:00:00');
     homeMonthRecord($a, '2027-02-12', '19:00:00', null);
-    app(EndContractEarly::class)->handle($a, CarbonImmutable::parse('2027-02-09'));
+    app(EndContractEarly::class)->handle($a, OpenedRows::key($a), CarbonImmutable::parse('2027-02-09'));
 
     expect(homeMonthTimes(homeMonthHtml()))->toBe(['2027年2月の累計 7時間0分', '月末見込み 7時間0分']);
 });

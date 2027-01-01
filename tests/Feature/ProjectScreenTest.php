@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\OpenedRows;
 use Tests\Support\PageHeading;
 
 use function Pest\Laravel\actingAs;
@@ -130,7 +131,7 @@ test('案件の画面は、オーナーとエージェントだけが開け、�
     $url = route($name, projectRouteTarget($target, $project));
 
     actingAs(projectEditor($role));
-    $response = projectRequest($method, $url, PROJECT_INPUT);
+    $response = projectRequest($method, $url, [...PROJECT_INPUT, ...OpenedRows::field($project)]);
 
     if (! in_array($role, PROJECT_SCREEN_ROLES, true)) {
         $response->assertForbidden();
@@ -167,9 +168,9 @@ test('登録はクライアントの有無によらず create、編集はその�
     Gate::before(fn (User $user, string $ability, array $arguments): ?bool => $ability === 'update' && ($arguments[0] ?? null) instanceof Project && $arguments[0]->is($project) ? false : null);
     get(route('agent.clients.projects.create', $project->client_id))->assertOk();
     get(route('agent.clients.projects.edit', $project))->assertForbidden();
-    put(route('agent.clients.projects.update', $project), PROJECT_INPUT)->assertForbidden();
+    put(route('agent.clients.projects.update', $project), [...PROJECT_INPUT, ...OpenedRows::field($project)])->assertForbidden();
     expect(projectRows())->toBe($before);
-    put(route('agent.clients.projects.update', $other), PROJECT_INPUT)->assertRedirect(route('agent.clients.projects.show', $other));
+    put(route('agent.clients.projects.update', $other), [...PROJECT_INPUT, ...OpenedRows::field($other)])->assertRedirect(route('agent.clients.projects.show', $other));
     post(route('agent.clients.projects.store', $project->client_id), PROJECT_INPUT)->assertRedirect();
     expect(Project::query()->count())->toBe(3);
 });
@@ -183,7 +184,7 @@ test('登録は create を拒否すると 403 で、編集は通る', function (
     post(route('agent.clients.projects.store', $project->client_id), PROJECT_INPUT)->assertForbidden();
     expect(Project::query()->count())->toBe(1);
     get(route('agent.clients.projects.edit', $project))->assertOk();
-    put(route('agent.clients.projects.update', $project), PROJECT_INPUT)->assertRedirect(route('agent.clients.projects.show', $project));
+    put(route('agent.clients.projects.update', $project), [...PROJECT_INPUT, ...OpenedRows::field($project)])->assertRedirect(route('agent.clients.projects.show', $project));
 });
 
 test('案件の画面を未ログインで開くと、ログイン画面へ送られ、行は増えず変わらない', function (string $method, string $name, string $target) {
@@ -333,7 +334,7 @@ test('編集の画面は今の値を出し、保存すると値が変わって�
         ->assertDontSee('<option value="" selected', false);
 
     // 本文の client_id（別のクライアント）は使わない
-    put(route('agent.clients.projects.update', $project), [...PROJECT_INPUT, 'client_id' => $anotherClient->id])
+    put(route('agent.clients.projects.update', $project), [...OpenedRows::field($project), ...PROJECT_INPUT, 'client_id' => $anotherClient->id])
         ->assertRedirect(route('agent.clients.projects.show', $project));
 
     $project->refresh();
@@ -390,7 +391,7 @@ test('誤りの入力で編集すると、誤りの文が出て、値は変わ�
     actingAs(projectEditor());
 
     $response = from(route('agent.clients.projects.edit', $project))->followingRedirects()
-        ->put(route('agent.clients.projects.update', $project), [...PROJECT_INPUT, $field => $value]);
+        ->put(route('agent.clients.projects.update', $project), [...OpenedRows::field($project), ...PROJECT_INPUT, $field => $value]);
 
     $response->assertOk()->assertSee($message);
     expect((string) $response->getContent())->toContain('aria-invalid="true" aria-describedby="error-'.$field.'"')
@@ -434,7 +435,7 @@ test('任意の欄のキーを本文から省くと、登録でも編集でも�
         ->post(route('agent.clients.projects.store', $client), $input)
         ->assertOk()->assertSee($message);
     from(route('agent.clients.projects.edit', $project))->followingRedirects()
-        ->put(route('agent.clients.projects.update', $project), $input)
+        ->put(route('agent.clients.projects.update', $project), [...$input, ...OpenedRows::field($project)])
         ->assertOk()->assertSee($message);
 
     expect(projectRows())->toBe($before);
@@ -447,6 +448,7 @@ test('単価レンジの片方を省いた編集で、保存済みの片方と�
     actingAs(projectEditor());
 
     put(route('agent.clients.projects.update', $project), [
+        ...OpenedRows::field($project),
         'title' => '変えた案件名', 'description' => null, 'skills' => null, 'location' => null, 'utilization_rate' => null,
         'status' => 'active', ...$sent,
     ])->assertSessionHasErrors($omitted);
@@ -508,7 +510,7 @@ test('境界の値は、登録でも編集でも保存できる', function (arra
     expect($created->only(array_keys($saved)))->toBe($saved);
 
     $project = Project::factory()->createOne();
-    put(route('agent.clients.projects.update', $project), [...PROJECT_INPUT, ...$input])->assertSessionHasNoErrors()->assertRedirect();
+    put(route('agent.clients.projects.update', $project), [...OpenedRows::field($project), ...PROJECT_INPUT, ...$input])->assertSessionHasNoErrors()->assertRedirect();
     expect($project->refresh()->only(array_keys($saved)))->toBe($saved);
 })->with('valid project boundary');
 
@@ -520,7 +522,7 @@ test('すべての状態を、登録でも編集でも選べる', function (Proj
     expect(Project::query()->sole()->status)->toBe($state);
 
     $project = Project::factory()->createOne(['status' => ProjectStatus::BeforeStart]);
-    put(route('agent.clients.projects.update', $project), [...PROJECT_INPUT, 'status' => $state->value])->assertSessionHasNoErrors();
+    put(route('agent.clients.projects.update', $project), [...OpenedRows::field($project), ...PROJECT_INPUT, 'status' => $state->value])->assertSessionHasNoErrors();
     expect($project->refresh()->status)->toBe($state);
 })->with(ProjectStatus::cases());
 
@@ -564,7 +566,7 @@ test('編集の画面は、CSRF のトークンと PUT の指定を付けて、�
 
     $inputs = projectFormHiddenInputs(get(route('agent.clients.projects.edit', $project))->assertOk(), route('agent.clients.projects.update', $project));
 
-    expect($inputs)->toBe(['_token' => session()->token(), '_method' => 'PUT']);
+    expect($inputs)->toBe(['_token' => session()->token(), '_method' => 'PUT', ...OpenedRows::field($project)]);
 });
 
 test('登録と編集で、本文の id・日時は使わない', function () {
@@ -578,7 +580,7 @@ test('登録と編集で、本文の id・日時は使わない', function () {
     expect($created->created_at?->year)->not->toBe(2000)
         ->and($other->refresh()->title)->toBe('別の案件');
 
-    put(route('agent.clients.projects.update', $created), [...PROJECT_INPUT, 'id' => $other->id])->assertRedirect(route('agent.clients.projects.show', $created));
+    put(route('agent.clients.projects.update', $created), [...OpenedRows::field($created), ...PROJECT_INPUT, 'id' => $other->id])->assertRedirect(route('agent.clients.projects.show', $created));
     expect($other->refresh()->title)->toBe('別の案件');
 });
 

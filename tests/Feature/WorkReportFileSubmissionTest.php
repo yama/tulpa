@@ -42,6 +42,7 @@ use League\Flysystem\UnableToCreateDirectory;
 use League\Flysystem\UnableToRetrieveMetadata;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\NarrowSelect;
+use Tests\Support\OpenedRows;
 use Tests\Support\PageHeading;
 use Tests\Support\WorkReportUploads;
 
@@ -573,7 +574,7 @@ test('[U1-13] 記録も修正履歴も無く、ファイルの報告だけがあ
 
     fileReportTravel('2027-02-19 10:00:00');
     expect(fn () => app(CorrectContract::class)->handle(
-        $contract->refresh(), $contract->project()->sole(), Engineer::factory()->createOne(), ContractPartyType::AgentEngineer,
+        $contract->refresh(), OpenedRows::key($contract), $contract->project()->sole(), Engineer::factory()->createOne(), ContractPartyType::AgentEngineer,
         CarbonImmutable::parse('2027-02-20'), CarbonImmutable::parse('2027-04-30'), new ContractTerms(500000, null, null, 30),
     ))->toThrow(ContractRuleViolationException::class, CorrectContract::HAS_WORK_REPORTS)
         ->and($rows())->toBe($before)
@@ -585,8 +586,8 @@ test('[U1-14] 記録の無いファイルの報告でも、確認済みの月に
     fileReportSend($c);
     fileReportSend($c, '2027-02');
     $confirm = fn (string $month) => WorkReport::query()->whereBelongsTo($c)->where('target_month', $month)->sole()->forceFill(['status' => WorkReportStatus::Confirmed])->save();
-    $end = fn (string $date) => app(EndContractEarly::class)->handle($c->refresh(), CarbonImmutable::parse($date));
-    $change = fn (string $date) => app(ChangeContractTerms::class)->handle($c->refresh(), CarbonImmutable::parse($date), CarbonImmutable::parse('2027-04-30'), new ContractTerms(987654, null, null, 30));
+    $end = fn (string $date) => app(EndContractEarly::class)->handle($c->refresh(), OpenedRows::key($c), CarbonImmutable::parse($date));
+    $change = fn (string $date) => app(ChangeContractTerms::class)->handle($c->refresh(), OpenedRows::key($c), CarbonImmutable::parse($date), CarbonImmutable::parse('2027-04-30'), new ContractTerms(987654, null, null, 30));
 
     $confirm('2027-02-01');
     expect(fn () => $change('2027-02-01'))->toThrow(ContractRuleViolationException::class, '2027年2月の稼働報告は確認済み')

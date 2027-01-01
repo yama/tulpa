@@ -6,11 +6,13 @@
     <x-page :heading="$heading">
         @include('agent.contracts.summary', ['contract' => $contract])
         <p>終了日を前倒しします。開始日以降で、今の終了日より前の日にします。月の途中で終えると、同じ組み合わせの続きの契約は翌月1日から登録できます。</p>
-        <form method="POST" action="{{ route('agent.clients.contracts.early-end.update', $contract) }}" novalidate>
+        <form method="POST" action="{{ route('agent.clients.contracts.early-end.update', $contract) }}" autocomplete="off" novalidate>
             @csrf
             @method('PUT')
+            <input type="hidden" name="{{ \App\View\OpenedRowField::NAME }}" value="{{ $openedKey }}">
             <x-stack>
                 <x-form-error :name="\App\Http\Requests\ContractRequest::RULE_ERROR" />
+                <x-form-error :name="\App\View\OpenedRowField::CHANGED" />
                 <x-input name="end_date" label="途中終了の日（新しい終了日）" type="date" required />
                 <x-button>途中終了する</x-button>
             </x-stack>

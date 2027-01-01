@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\OpenedRows;
 use Tests\Support\PageHeading;
 
 use function Pest\Laravel\actingAs;
@@ -199,7 +200,7 @@ test('条件の変更と途中終了の画面は、オーナーとエージェ�
     $before = contractChangeRows();
     actingAs(contractChangeEditor($role));
 
-    $response = contractChangeRequest($method, route($name, $contract), contractChangeInput($name));
+    $response = contractChangeRequest($method, route($name, $contract), [...contractChangeInput($name), ...OpenedRows::field($contract)]);
 
     if (! in_array($role, CONTRACT_CHANGE_ROLES, true)) {
         $response->assertForbidden();
@@ -239,7 +240,7 @@ test('条件の変更と途中終了は、その契約の update で判定する
     expect(contractChangeRows())->toBe($before);
     get(route('agent.clients.contracts.show', $contract))->assertOk();
 
-    $response = contractChangeRequest($method, route($name, $other), contractChangeInput($name));
+    $response = contractChangeRequest($method, route($name, $other), [...contractChangeInput($name), ...OpenedRows::field($other)]);
     $method === 'get' ? $response->assertOk() : $response->assertRedirect();
 })->with('contract change routes');
 
@@ -313,7 +314,7 @@ test('条件の変更の画面は、CSRF のトークンと PUT の指定を付�
 
     // 案件・エンジニア・当事者の組み合わせを隠し入力で送らない（今の契約と同じ）
     expect(contractChangeForm($html, route('agent.clients.contracts.terms.update', $contract)))
-        ->toBe([1, ['_token' => session()->token(), '_method' => 'PUT']])
+        ->toBe([1, ['_token' => session()->token(), '_method' => 'PUT', ...OpenedRows::field($contract)]])
         ->and(contractChangeFieldAttributes($html, 'value'))->toBe([
             'start_date' => '',
             'end_date' => '2027-12-31',
@@ -346,7 +347,7 @@ test('途中終了の画面は、CSRF のトークンと PUT の指定を付け�
     $html = (string) get(route('agent.clients.contracts.early-end.edit', $contract))->assertOk()->getContent();
 
     expect(contractChangeForm($html, route('agent.clients.contracts.early-end.update', $contract)))
-        ->toBe([1, ['_token' => session()->token(), '_method' => 'PUT']])
+        ->toBe([1, ['_token' => session()->token(), '_method' => 'PUT', ...OpenedRows::field($contract)]])
         ->and(contractChangeFieldAttributes($html, 'value'))->toBe(['end_date' => ''])
         ->and(contractChangeFieldAttributes($html, 'type'))->toBe(['end_date' => 'date']);
 });
@@ -361,6 +362,7 @@ test('1月1日〜12月31日の契約を4月1日から新しい条件に変える
 
     // 本文の案件・エンジニア・組み合わせ・id は使わない
     $response = put(route('agent.clients.contracts.terms.update', $contract), [
+        ...OpenedRows::field($contract),
         ...CONTRACT_TERMS_INPUT,
         'end_date' => $end,
         'project_id' => $otherProject->id,
@@ -433,7 +435,7 @@ test('規則に反した条件の変更は、操作の例外の文が出て、�
     actingAs(contractChangeEditor());
 
     $response = from(route('agent.clients.contracts.terms.edit', $contract))->followingRedirects()
-        ->put(route('agent.clients.contracts.terms.update', $contract), [...CONTRACT_TERMS_INPUT, ...$input]);
+        ->put(route('agent.clients.contracts.terms.update', $contract), [...OpenedRows::field($contract), ...CONTRACT_TERMS_INPUT, ...$input]);
 
     $response->assertOk()->assertSee(contractChangeRuleError($message), false);
     expect(contractChangeFieldAttributes((string) $response->getContent(), 'value'))->toBe([...CONTRACT_TERMS_INPUT, ...$input])
@@ -458,7 +460,7 @@ test('途中終了を9月15日にすると、終了日だけが変わり、次�
     actingAs(contractChangeEditor($role));
 
     // 本文の id・開始日は使わない
-    put(route('agent.clients.contracts.early-end.update', $contract), [...CONTRACT_EARLY_END_INPUT, 'id' => $other->id, 'start_date' => '2027-02-01'])
+    put(route('agent.clients.contracts.early-end.update', $contract), [...OpenedRows::field($contract), ...CONTRACT_EARLY_END_INPUT, 'id' => $other->id, 'start_date' => '2027-02-01'])
         ->assertRedirect(route('agent.clients.contracts.show', $contract));
 
     $expected = $before;
@@ -479,7 +481,7 @@ test('途中終了の日は、開始日と同じ日にもできる', function ()
     $contract = contractChangeYearContract();
     actingAs(contractChangeEditor());
 
-    put(route('agent.clients.contracts.early-end.update', $contract), ['end_date' => '2027-01-01'])
+    put(route('agent.clients.contracts.early-end.update', $contract), [...OpenedRows::field($contract), 'end_date' => '2027-01-01'])
         ->assertSessionHasNoErrors()
         ->assertRedirect(route('agent.clients.contracts.show', $contract));
 
@@ -492,7 +494,7 @@ test('今の終了日以降か開始日より前の途中終了は、操作の�
     actingAs(contractChangeEditor());
 
     $response = from(route('agent.clients.contracts.early-end.edit', $contract))->followingRedirects()
-        ->put(route('agent.clients.contracts.early-end.update', $contract), ['end_date' => $end]);
+        ->put(route('agent.clients.contracts.early-end.update', $contract), [...OpenedRows::field($contract), 'end_date' => $end]);
 
     $response->assertOk()->assertSee(contractChangeRuleError($message), false);
     expect(contractChangeFieldAttributes((string) $response->getContent(), 'value'))->toBe(['end_date' => $end])
@@ -510,7 +512,7 @@ test('誤りの入力で条件を変えると、日本語の誤りの文が欄�
     forbidContractChangeActions();
 
     $response = from(route('agent.clients.contracts.terms.edit', $contract))->followingRedirects()
-        ->put(route('agent.clients.contracts.terms.update', $contract), [...CONTRACT_TERMS_INPUT, $field => $value]);
+        ->put(route('agent.clients.contracts.terms.update', $contract), [...OpenedRows::field($contract), ...CONTRACT_TERMS_INPUT, $field => $value]);
 
     $response->assertOk()->assertSee($message);
     expect((string) $response->getContent())->toContain('aria-invalid="true" aria-describedby="error-'.$field.'"')
@@ -537,7 +539,7 @@ test('精算幅の欄のキーを本文から省いて条件を変えると、�
     forbidContractChangeActions();
 
     from(route('agent.clients.contracts.terms.edit', $contract))->followingRedirects()
-        ->put(route('agent.clients.contracts.terms.update', $contract), $input)
+        ->put(route('agent.clients.contracts.terms.update', $contract), [...$input, ...OpenedRows::field($contract)])
         ->assertOk()->assertSee($message);
 
     expect(contractChangeRows())->toBe($before);
@@ -553,7 +555,7 @@ test('条件も終了日も今の契約と同じ値で条件を変えると、�
     actingAs(contractChangeEditor());
 
     $response = from(route('agent.clients.contracts.terms.edit', $contract))->followingRedirects()
-        ->put(route('agent.clients.contracts.terms.update', $contract), $input);
+        ->put(route('agent.clients.contracts.terms.update', $contract), [...$input, ...OpenedRows::field($contract)]);
 
     $response->assertOk()->assertSee(contractChangeRuleError('条件も終了日も今の契約と同じです。変える値を入れてください。'), false);
     expect(contractChangeFieldAttributes((string) $response->getContent(), 'value'))->toBe($input)
@@ -565,6 +567,7 @@ test('条件の変更で、単価 4294967295・支払いサイト 65535・精算
     actingAs(contractChangeEditor());
 
     put(route('agent.clients.contracts.terms.update', $contract), [
+        ...OpenedRows::field($contract),
         ...CONTRACT_TERMS_INPUT, 'rate' => '4294967295', 'payment_terms_days' => '65535', 'settlement_min' => '', 'settlement_max' => '',
     ])->assertSessionHasNoErrors()->assertRedirect();
 
@@ -579,7 +582,7 @@ test('誤りの入力で途中終了すると、日本語の誤りの文が欄�
     forbidContractChangeActions();
 
     $response = from(route('agent.clients.contracts.early-end.edit', $contract))->followingRedirects()
-        ->put(route('agent.clients.contracts.early-end.update', $contract), ['end_date' => $value]);
+        ->put(route('agent.clients.contracts.early-end.update', $contract), [...OpenedRows::field($contract), 'end_date' => $value]);
 
     $response->assertOk()->assertSee($message);
     expect((string) $response->getContent())->toContain('aria-invalid="true" aria-describedby="error-end_date"')
@@ -600,7 +603,7 @@ test('条件の変更と途中終了は、操作のトランザクションだ�
         $begun++;
     });
 
-    $response = put(route($name, $contract), $input)->assertRedirect();
+    $response = put(route($name, $contract), [...$input, ...OpenedRows::field($contract)])->assertRedirect();
     $rejected ? $response->assertSessionHasErrors(ContractRequest::RULE_ERROR) : $response->assertSessionHasNoErrors();
 
     expect($begun)->toBe($expected);

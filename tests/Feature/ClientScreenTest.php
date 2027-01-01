@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\OpenedRows;
 use Tests\Support\PageHeading;
 
 use function Pest\Laravel\actingAs;
@@ -81,7 +82,7 @@ test('クライアントの画面は、オーナーとエージェントだけ�
     $url = route($name, $withClient ? $client : []);
 
     actingAs(clientEditor($role));
-    $response = clientRequest($method, $url, CLIENT_INPUT);
+    $response = clientRequest($method, $url, [...CLIENT_INPUT, ...OpenedRows::field($client)]);
 
     if (! in_array($role, CLIENT_SCREEN_ROLES, true)) {
         $response->assertForbidden();
@@ -122,7 +123,7 @@ test('ほかのロールが登録・編集を送っても、行は増えず変�
 
     actingAs(clientEditor($role));
     post(route('agent.clients.store'), CLIENT_INPUT)->assertForbidden();
-    put(route('agent.clients.update', $client), CLIENT_INPUT)->assertForbidden();
+    put(route('agent.clients.update', $client), [...CLIENT_INPUT, ...OpenedRows::field($client)])->assertForbidden();
 
     expect(clientRows())->toBe($before);
 })->with([UserRole::Engineer, UserRole::ClientContact]);
@@ -172,7 +173,7 @@ test('編集の画面は今の値を出し、保存すると値が変わって�
         ->assertSee('value="元の住所"', false)
         ->assertSee('>元のメモ</textarea>', false);
 
-    put(route('agent.clients.update', $client), CLIENT_INPUT)->assertRedirect(route('agent.clients.show', $client));
+    put(route('agent.clients.update', $client), [...CLIENT_INPUT, ...OpenedRows::field($client)])->assertRedirect(route('agent.clients.show', $client));
 
     expect($client->refresh()->only(['name', 'address', 'notes']))->toBe(CLIENT_INPUT)
         ->and($other->refresh()->only(['name', 'address', 'notes']))->toBe($otherBefore);
@@ -206,7 +207,7 @@ test('誤りの入力で編集すると、誤りの文が出て、値は変わ�
     actingAs(clientEditor());
 
     $response = from(route('agent.clients.edit', $client))->followingRedirects()
-        ->put(route('agent.clients.update', $client), [...CLIENT_INPUT, $field => $value]);
+        ->put(route('agent.clients.update', $client), [...OpenedRows::field($client), ...CLIENT_INPUT, $field => $value]);
 
     $response->assertOk()->assertSee($message);
     expect((string) $response->getContent())->toContain('aria-invalid="true" aria-describedby="error-'.$field.'"')
@@ -224,7 +225,7 @@ test('住所・社内用メモのキーを本文から省くと、登録でも�
         ->post(route('agent.clients.store'), $input)
         ->assertOk()->assertSee($message);
     from(route('agent.clients.edit', $client))->followingRedirects()
-        ->put(route('agent.clients.update', $client), $input)
+        ->put(route('agent.clients.update', $client), [...$input, ...OpenedRows::field($client)])
         ->assertOk()->assertSee($message);
 
     expect(clientRows())->toBe($before);
@@ -238,7 +239,7 @@ test('誤りの後の編集の画面は、今の値でなく直前の入力を�
     actingAs(clientEditor());
 
     from(route('agent.clients.edit', $client))->followingRedirects()
-        ->put(route('agent.clients.update', $client), ['name' => '', 'address' => '新しい住所', 'notes' => ''])
+        ->put(route('agent.clients.update', $client), [...OpenedRows::field($client), 'name' => '', 'address' => '新しい住所', 'notes' => ''])
         ->assertOk()
         ->assertSee('value=""', false)
         ->assertDontSee('value="元の名前"', false)
@@ -323,7 +324,7 @@ test('編集の画面は、CSRF のトークンと PUT の指定を付けて、�
 
     $inputs = clientFormHiddenInputs(get(route('agent.clients.edit', $client))->assertOk(), route('agent.clients.update', $client));
 
-    expect($inputs)->toBe(['_token' => session()->token(), '_method' => 'PUT']);
+    expect($inputs)->toBe(['_token' => session()->token(), '_method' => 'PUT', ...OpenedRows::field($client)]);
 });
 
 // クライアントを結び付けるルート（メソッド・ルート名）
