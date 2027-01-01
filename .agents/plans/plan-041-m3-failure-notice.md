@@ -1,6 +1,6 @@
 # 動かしている Tulpa でエラーが起きたとき、オーナーがメールで気づけるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `.env.example`・`app/Mail/`・`app/Services/`・`bootstrap/app.php`・`config/failure_notice.php`・`config/logging.php`・`docs/setup/`・`resources/views/mail/`・`tests/`
 Excluded: `app/Providers/`・`app/Services/DemoMode.php`・`app/Services/MailSettings.php`・`app/Services/OutboundMailManager.php`・`app/Services/OutboundMailer.php`・`app/Services/SmtpEncryption.php`・`tests/Feature/UserRoleTest.php`
@@ -80,7 +80,7 @@ AI が決めてよい: クラスの名前と分け方、メールの文の細部
 
 ## Progress
 
-- [ ] U1: ログを日ごとに分け、14日分を残す。手順書に、今動いている環境の移り方を書く
+- [x] U1: （2027-01-02 07:25 JST）ログを日ごとに分け、14日分を残す。手順書に、今動いている環境の移り方を書く。`9a7ae46`（開始 `a17bf24`。手元の全19スイートと、DB に届かない状態の Larastan が通過。独立レビュー〔Fable〕合格、修正必須0。レビュー役が、外の環境変数とタイムゾーンを変えて流し、5通りに壊して全部検出）。推奨（Cron と Web のユーザーが違うと、毎日どちらかがログを書けなくなりうる、の案内）は U2 の手順書で足す
 - [ ] U2: 予期しないエラーを、オーナーへメールで知らせる。手順書に、届く条件・宛先の変え方・止め方を書く
 
 ## Surprises & Discoveries
@@ -156,7 +156,7 @@ AI が決めてよい: クラスの名前と分け方、メールの文の細部
   Rationale: 形が違う設定で黙ってオーナーへ送ると、導入者が気づけない（#125 の Codex の指摘）。決まった文で、設定の値も個人情報も含まない。弱さ: 1通も送られない間は、形が違うことに気づけない。覆すと変わるもの: この文と警告の1行
   Date/Author: 2027-01-02 AI
 - Decision: 送れる設定かを、回数より先に見る。リマインダーのコマンドを Cron へ直接登録しているときの失敗は、知らせない（#125 の CodeRabbit の指摘）
-  Rationale: 先に数えると、デモの間や設定の不備の間のエラーが枠を使い、直した直後の1時間は届かない。直接登録の失敗まで知らせるには、コマンドの側でも報告し、`schedule:run` と2通にならない仕組みが要る。勧めている登録は `schedule:run` で、失敗はコマンドの出力とログに残る
+  Rationale: 先に数えると、デモの間や設定の不備の間のエラーが枠を使い、直した直後の1時間は届かない。直接登録の失敗まで知らせるには、コマンドの側でも報告し、`schedule:run` と2通にならない仕組みが要る。勧めている登録は `schedule:run` で、失敗はコマンドの出力に残る（例外のときはログにも）。知らせないのは件数に出る失敗だけで、コマンドそのものが例外で落ちたときは、直接登録でも届く。2.29 の弱さも足したので、この版で AI が再了承する（PoC の自走。独立レビュー合格）
   弱さ: DB が落ちている間は、エラーのたびに、デモ中かを読めないというログの行が足される。直接登録の環境では、リマインダーの失敗にメールで気づけない。覆すと変わるもの: 見る順と、コマンドの報告
   Date/Author: 2027-01-02 AI
 
