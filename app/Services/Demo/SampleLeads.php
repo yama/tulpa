@@ -248,7 +248,7 @@ final readonly class SampleLeads
                     self::NOT_PURSUED => EngineerLeadStatus::NotPursued,
                     default => null,
                 },
-                // 継続フォローの最初の1人は、期日を過ぎている
+                // 継続フォローのうち1人（$index が5の倍数の人）は、期日を過ぎている。ほかの人は、これからの日
                 'next' => match ($group) {
                     self::FOLLOW_UP => $this->calendar->today->addDays([-2, 2, 5, 9, 14][$index % 5]),
                     self::READY => $this->calendar->today->addDays(1 + $index % 4),

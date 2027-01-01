@@ -848,3 +848,19 @@ test('[U3-4] サンプルのファイルを置けなければ始まらず、DB �
     post('/owner/demo')->assertRedirect('/owner/demo');
     expect($disk->allFiles())->toHaveCount(16);
 });
+
+test('[U5-2] 印だけが残った本物の環境で、手順書に書いた SQL を実行すると、印の行だけが消えて帯が消え、本物のデータは変わらない', function () {
+    $owner = DemoData::owner();
+    $client = Client::factory()->createOne(['name' => '本物の株式会社']);
+    User::factory()->agent()->createOne();
+    $before = DemoData::snapshot();
+    (new DemoRun)->forceFill(['id' => DemoRun::ONLY_ID, 'owner_user_id' => $owner->id, 'run_key' => 'x', 'initial_counts' => [], 'started_at' => now()])->save();
+    actingAs($owner);
+    get('/agent/clients')->assertOk()->assertSee('デモ中')->assertSee($client->name);
+
+    expect(preg_match_all('/```sql\n(.+?)```/s', (string) file_get_contents(base_path('docs/setup/installation.md')), $matches))->toBe(1);
+    DB::connection()->getPdo()->exec(trim($matches[1][0]));
+
+    get('/agent/clients')->assertOk()->assertDontSee('デモ中')->assertSee($client->name);
+    expect(DemoData::snapshot())->toBe($before);
+});
