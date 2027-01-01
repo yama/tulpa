@@ -1,6 +1,6 @@
 # ログインした直後の画面から、どのロールも今日することへ迷わず進めるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Http/Controllers/Agent/DashboardController.php`・`app/Http/Controllers/Engineer/HomeController.php`・`app/View/`・`lang/`・`public/build/`・`resources/css/`・`resources/views/agent/`・`resources/views/client/dashboard.blade.php`・`resources/views/components/`・`resources/views/engineer/dashboard.blade.php`・`resources/views/engineer/profile/`・`tests/`
 Excluded: `app/Enums/UserRole.php`・`app/Models/`・`app/Policies/`・`app/View/Navigation.php`・`database/`・`resources/views/layouts/`・`routes/`・`tests/Feature/UserRoleTest.php`・`tests/Support/RouteAccess.php`
@@ -8,7 +8,7 @@ Excluded: `app/Enums/UserRole.php`・`app/Models/`・`app/Policies/`・`app/View
 Milestone: M3
 Depends On: 033, 034, 035, 036, 037, 038
 Approved: 2026-12-31 AI（PoCの自走）
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -132,7 +132,7 @@ AI が決めてよいこと: 部品の分け方と名前、対応の種類の一
 - [x] U3: （2027-01-01 11:45 JST）エンジニアが、今日の記録と今月の稼働状況を分けて見て、契約の詳細へ進める。検証: eec344b で全19スイートが通過。レビュー: 1回で合格（修正必須0）。推奨1件（期間が終わっていて、今日の作業中の区間がある契約のリンクが開けることのテスト）は、U4 の始めで足す
 - [x] U4: （2027-01-01 12:55 JST）報告がまだ無いクライアント担当者に、ここに何が並ぶかが分かる。検証: f93f819 で全19スイートが通過。レビュー: 1回で合格（修正必須0・推奨0）。問い合わせ・コントローラー・Policy は変えず、ビューだけ。U3 の推奨のテストも足した
 - [x] U5: （2027-01-01 13:38 JST）登録フォームに長く書いた人も、スキルシートの登録の画面で、すぐ「スキル」の欄に着く。検証: 8b03611 で全19スイートが通過。レビュー: 1回で合格（修正必須0・推奨0）。「プロフィール」と、登録フォームから入っていない人の画面は前と同じ。読み上げソフトと Chromium のほかのブラウザでは見ていない
-- [ ] U6: 4つのロールの、ログインから主な画面までを、狭い画面のブラウザで通す
+- [x] U6: （2027-01-01 14:30 JST）4つのロールの、ログインから主な画面までを、狭い画面のブラウザで通す。検証: 593bd43 で全19スイートが通過。レビュー: 1回で合格（修正必須0。レビュー役の環境にブラウザが無く、ブラウザのテストは実装役と全スイートの結果で見た）。推奨1件（タブに隠れたときだけを見分けるテスト）を足した。最後の版は、手元の全スイートと PR の CI で見て、結果は PR に書く
 
 ## Surprises & Discoveries
 
@@ -188,10 +188,16 @@ AI が決めてよいこと: 部品の分け方と名前、対応の種類の一
 - Decision: 作業中に契約の条件を変えると、同じ案件名の契約が2つ、ホームに並ぶ。見分ける値（契約の期間）は出さない。
   Rationale: 前からある弱さで、U3 が入れたものではない。期間をホームに出さないことは「2.26」の仮決めと `[U3]` の条件にある。案件名を押すと、どちらの契約かが分かり、古いほうは作業終了の後に消える。弱さ: U3 で今月の累計が別の見出しへ移ったので、「稼働状況」では並びの順だけが手がかりになる。
   Date/Author: 2027-01-01 AI（U3 のレビュー）
+- Decision: `EngineerLeadJourneyTest`・`EngineerLeadListTest`（ブラウザ）の時計を固定する。期待は変えない。
+  Rationale: 例の日付を、本当の日付が過ぎた。過ぎた日に固定するとブラウザがクッキーを捨てるので、ログインの期限も延ばす（`tests/Support/BrowserClock.php`）。
+  Date/Author: 2027-01-01 AI（U6）
 
 ## Outcomes & Retrospective
 
-（完了時に書く）
+- できたこと: エージェントとオーナーは、対応の種類ごとの件数をいちばん上で見て、中身へ移れる。入れたばかりのときは「はじめに」から最初の登録へ進める。エンジニアのホームは、今日の記録と今月の稼働状況に分かれ、契約の詳細へ進める。スキルシートの登録の画面は、送った内容の長さによらず「スキル」の欄がすぐ見える。報告の無いクライアント担当者には、何が並ぶ画面かが出る
+- 目的との比較: 4つのロールの、ログインから主な画面までを、幅 375px のブラウザで、明るい表示と暗い表示の両方で通した。権限・見せる値・ルート・DB は変えていない
+- 残したこと: 実際の読み上げソフト・スマホの実機・Safari・Firefox で見ること（リリースの前に人が見る）。同じ人が2つの対応に出る、招待だけでは「はじめに」が消えない、同じ案件名の契約が2つ並ぶ、の3つの弱さ。`docs/architecture/open-questions.md` 2.26 へは別の PR で書く
+- 学んだこと: 日付を直に書いたテストは、年が替わると落ちる。ブラウザのテストの時計を過ぎた日に固定すると、クッキーが捨てられてログインが続かない
 
 ## Context and Orientation
 
