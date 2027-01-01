@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\WorkReport;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\MassAssignmentException;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -229,8 +230,9 @@ test('[U3-3] ダッシュボードは、登録者が増えても問い合わせ�
     $agent = leadContactUser(UserRole::Agent);
     $counts = [];
     $count = 0;
-    DB::listen(function () use (&$count): void {
-        $count++;
+    DB::listen(function (QueryExecuted $query) use (&$count): void {
+        // 受付の上限に達すると、それを出す前にデモ中かを1回見る（ExecPlan 040 U2）。登録者の数だけ増えるものではないので除く
+        $count += str_contains($query->sql, '`demo_runs`') ? 0 : 1;
     });
     foreach ([1, 24] as $added) {
         EngineerLead::factory()->count($added)->create(['assigned_agent_id' => fn () => leadContactUser(UserRole::Agent)->id]);

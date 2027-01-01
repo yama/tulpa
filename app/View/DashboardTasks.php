@@ -6,6 +6,7 @@ use App\Actions\RegisterEngineerLead;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadMail;
 use App\Models\WorkReport;
+use App\Services\DemoMode;
 use App\Services\EngineerRegistrationSettings;
 use Carbon\CarbonInterface;
 
@@ -14,7 +15,7 @@ use Carbon\CarbonInterface;
  * まとめ・中身・「今日は対応不要です」は、どれもここが返すものだけで決まる。種類を足すときは、HEADINGS・content() と、同じ名前の中身のビュー
  * （agent/dashboard/ の下）を足す
  *
- * - 停止と失敗の知らせは、登録フォームを開けている間だけ出す（ExecPlan 028 U3、031 U4、033 U3）
+ * - 停止と失敗の知らせは、登録フォームを開けている間だけ出す（ExecPlan 028 U3、031 U4、033 U3）。デモの間は、設定によらず閉じているので出さない（ExecPlan 040 U2）
  * - 今日の面談は TodayInterviews（ExecPlan 038 U4。Cron の無い環境で面談に気づく手段なので、外さない）
  * - 確認待ちの稼働報告は件数で切らない。全件を見る一覧が、ほかに無いため（ExecPlan 017 U3）
  * - 初回連絡が未実施の人は LEADS_SHOWN 人までで、件数は全員の数（ExecPlan 028 U3）
@@ -34,7 +35,10 @@ final readonly class DashboardTasks
     /** 初回連絡が未実施の人を並べる上限（残りの人数は、全員の数で分かる） */
     public const LEADS_SHOWN = 20;
 
-    public function __construct(private EngineerRegistrationSettings $registration) {}
+    /** 登録フォームについての種類 */
+    private const REGISTRATION = ['registration-full', 'registration-file-full', 'undelivered-notice'];
+
+    public function __construct(private EngineerRegistrationSettings $registration, private DemoMode $demo) {}
 
     /**
      * 今、対応のある種類だけ（出す順）
@@ -44,10 +48,15 @@ final readonly class DashboardTasks
     public function on(CarbonInterface $now): array
     {
         $isOpen = $this->registration->isOpen();
+        $isDemo = null;
         $tasks = [];
         foreach (self::HEADINGS as $key => $heading) {
             $content = self::content($key, $isOpen, $now);
-            if ($content !== null) {
+            if ($content === null) {
+                continue;
+            }
+            // デモ中かは、登録フォームについて出すものがあるときだけ、1回読む
+            if (! in_array($key, self::REGISTRATION, true) || ! ($isDemo ??= $this->demo->isActive())) {
                 $tasks[] = new DashboardTask($key, $heading, $content[0], $content[1]);
             }
         }

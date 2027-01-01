@@ -3,12 +3,16 @@
 use App\Console\Commands\MailTestCommand;
 use App\Exceptions\OutboundMailBlockedException;
 use App\Services\MailSettings;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Tests\Support\FakeSmtpServer;
 use Tests\Support\MailConfig;
 use Tests\Support\TraceLog;
 
 // 試しのメールを送る端末のコマンド（ExecPlan 026 U2）。送信先は 127.0.0.1 の偽の SMTP サーバーだけ
+
+// デモ中かを DB から読む（ExecPlan 040 U2）
+uses(RefreshDatabase::class);
 
 /**
  * @return array{int, string}

@@ -256,7 +256,10 @@ test('登録は、自分のトランザクションの中で、本人の行を�
     $input = PushDevices::input();
     $queries = [];
     DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        $queries[] = [$query->sql, $query->bindings, DB::transactionLevel()];
+        // デモ中かを見る問い合わせ（ExecPlan 040 U2）は、トランザクションの前に出るので除く
+        if (! str_contains($query->sql, '`demo_runs`')) {
+            $queries[] = [$query->sql, $query->bindings, DB::transactionLevel()];
+        }
     });
     $outer = DB::transactionLevel();
 

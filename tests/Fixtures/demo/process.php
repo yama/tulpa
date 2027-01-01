@@ -1,6 +1,6 @@
 <?php
 
-// 別の人の要求の代わりに、別のプロセスで、デモを始める・リセットする・クライアントを登録する（DemoRaceTest・DemoStartTest が、ParallelProcesses で動かす）。
+// 別の人の要求の代わりに、別のプロセスで、デモを始める・リセットする・クライアントを登録する・登録フォームから送る（DemoRaceTest・DemoStartTest が、ParallelProcesses で動かす）。
 // 標準入力の1行目に設定（JSON）を受け取り、用意ができたら「ready」と出す。2行目を受け取ったら要求を送り、「状態コード 移る先 知らせか誤りの文」を出す。
 // action が start-without-faker なら、開発用の依存（Faker）を読み込めない状態で、操作を直に呼ぶ
 
@@ -17,7 +17,7 @@ use Illuminate\Support\Carbon;
 
 require __DIR__.'/../../../vendor/autoload.php';
 
-/** @var array{config: array<string, mixed>, action: string, owner: int, seen?: string, now: string} $input */
+/** @var array{config: array<string, mixed>, action: string, owner: int, seen?: string, now: string, input?: array<string, mixed>, registration?: array<string, mixed>} $input */
 $input = json_decode((string) fgets(STDIN), true, flags: JSON_THROW_ON_ERROR);
 if ($input['action'] === 'start-without-faker') {
     // 本番（composer install --no-dev）と同じく、Faker を見つからなくする
@@ -52,13 +52,18 @@ if ($input['action'] === 'start-without-faker') {
     exit(0);
 }
 
-auth()->setUser($owner);
+if ($input['action'] === 'register') {
+    config(['engineer_registration' => $input['registration'] ?? []]);
+} else {
+    auth()->setUser($owner);
+}
 $response = $kernel->handle(match ($input['action']) {
     'start' => Request::create('/owner/demo', 'POST'),
     'reset' => Request::create('/owner/demo', 'DELETE', ['confirmed' => '1', 'seen' => $input['seen'] ?? '']),
     'client' => Request::create('/agent/clients', 'POST', ['name' => '本物の株式会社', 'address' => '', 'notes' => '']),
+    'register' => Request::create('/engineer-registration', 'POST', $input['input'] ?? []),
     default => throw new LogicException('知らない操作'),
 });
 // 応答の後の誤りは、保存した形（配列）になっている
 $message = session(Notice::SESSION_KEY) ?? data_get(session('errors'), 'default.messages.'.DemoController::ERROR.'.0');
-echo $response->getStatusCode().' '.parse_url((string) $response->headers->get('Location'), PHP_URL_PATH).' '.(is_string($message) ? $message : '')."\n";
+echo trim($response->getStatusCode().' '.parse_url((string) $response->headers->get('Location'), PHP_URL_PATH).' '.(is_string($message) ? $message : ''))."\n";

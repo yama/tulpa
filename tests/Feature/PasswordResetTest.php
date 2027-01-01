@@ -423,6 +423,10 @@ test('照合はロックの前に済ませ、本人の行を主キーでロッ�
         $steps[] = '照合';
     };
     DB::listen(function (QueryExecuted $query) use (&$steps, $user): void {
+        // 応答の後に、知らせのメールを送る所が、デモ中かを見る（ExecPlan 040 U2）。書き込みの順には関わらないので除く
+        if (str_contains($query->sql, '`demo_runs`')) {
+            return;
+        }
         if (str_contains($query->sql, 'for update')) {
             expect($query->bindings)->toBe([$user->id]);
         }

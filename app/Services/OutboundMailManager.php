@@ -11,9 +11,11 @@ use Throwable;
 
 /**
  * 本番以外では、メールを外へ送らない MailManager（ExecPlan 026 U2。open-questions.md「2.12」）。本番では、暗号化できない送信サーバーへ送らない（同「7.31」）。
+ * デモの間は、どの環境でも、どのメーラーでも送らない（ExecPlan 040 U2。access-control-and-roles.md「6.21」）。
  *
  * 既定のメーラーも、名前で選んだメーラーも、failover・roundrobin の中のメーラーも、送信の仕組み（transport）は createSymfonyTransport で
- * 作られる。ここで、許した transport のほかをすべて断る（知らないものも断る）。見るのは MAIL_URL を解いた後の値
+ * 作られる。ここで、許した transport のほかをすべて断る（知らないものも断る）。見るのは MAIL_URL を解いた後の値。
+ * 一度作ったメーラーは使い回され、送信の仕組みを作り直さないので、デモ中かは、メーラーを取り出すたびに mailer() でも見る
  */
 final class OutboundMailManager extends MailManager
 {
@@ -24,13 +26,28 @@ final class OutboundMailManager extends MailManager
     public const GROUPS = ['failover', 'roundrobin'];
 
     /**
+     * @param  \UnitEnum|string|null  $name
+     *
+     * @throws OutboundMailBlockedException デモの間か、デモ中かを読めない
+     */
+    #[Override]
+    public function mailer($name = null)
+    {
+        $this->assertNotDemo();
+
+        return parent::mailer($name);
+    }
+
+    /**
      * @param  array<array-key, mixed>  $config
      *
-     * @throws OutboundMailBlockedException 本番以外で、許した transport でない
+     * @throws OutboundMailBlockedException 本番以外で、許した transport でない。デモの間か、デモ中かを読めない
      */
     #[Override]
     public function createSymfonyTransport(array $config)
     {
+        // mailer() を通らずに作るもの（Mail::build() など）も止める
+        $this->assertNotDemo();
         if (! $this->app->environment('production')) {
             $transport = $config['transport'] ?? config('mail.driver');
             // extend で足した処理は、名前が log でも中身が分からない
@@ -40,6 +57,14 @@ final class OutboundMailManager extends MailManager
         }
 
         return parent::createSymfonyTransport($config);
+    }
+
+    private function assertNotDemo(): void
+    {
+        $refusal = $this->app->make(DemoMode::class)->sendingRefusal();
+        if ($refusal !== null) {
+            throw new OutboundMailBlockedException($refusal);
+        }
     }
 
     /**

@@ -4,6 +4,7 @@ use App\Exceptions\MailSendFailedException;
 use App\Exceptions\OutboundMailBlockedException;
 use App\Services\MailSecrets;
 use App\Services\MailSettings;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\Mail;
 use Symfony\Component\Mailer\Transport\NullTransport;
@@ -14,6 +15,9 @@ use Tests\Support\TraceLog;
 
 // メールを「送れる設定」かの判定と、本番以外では外へ送らない守り（ExecPlan 026 U2。open-questions.md「2.12」「7.26」）。
 // 送信先は、別のプロセスの偽の SMTP サーバー（127.0.0.1）と、印のファイルを作るだけの偽の sendmail だけ
+
+// デモ中かを DB から読む（ExecPlan 040 U2）
+uses(RefreshDatabase::class);
 
 /**
  * @return list<string>

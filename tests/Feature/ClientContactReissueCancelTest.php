@@ -324,7 +324,10 @@ test('未招待の P の招待は、会社・担当者の順に主キーでロ�
         $queries = [];
     });
     DB::listen(function (QueryExecuted $query) use (&$queries): void {
-        $queries[] = [$query->sql, $query->bindings];
+        // デモ中かを見る問い合わせ（ExecPlan 040）は除く。ロックと書き込みの順には関わらない
+        if (! str_contains($query->sql, '`demo_runs`')) {
+            $queries[] = [$query->sql, $query->bindings];
+        }
     });
 
     post(heldInvitePath($contact), [...HELD_JIRO, ...$key])->assertOk();
@@ -335,13 +338,12 @@ test('未招待の P の招待は、会社・担当者の順に主キーでロ�
         ->and($queries[0][1] ?? null)->toBe([$contact->client_id])
         ->and($sql[1] ?? '')->toContain('from `client_contacts`')->toContain('where `client_contacts`.`id` = ?')->toContain('for update')
         ->and($queries[1][1] ?? null)->toBe([$contact->id])
-        // 最後の2つは、確定の後に、送った結果を付ける更新（ExecPlan 035 U3）と、画面の帯がデモ中かを読むもの（ExecPlan 040 U1）
+        // 最後の1つは、確定の後に、送った結果を付ける更新（ExecPlan 035 U3）
         ->and($writes)->toHaveCount(3)
         ->and($writes[0] ?? '')->toStartWith('update `client_contacts`')
         ->and($writes[1] ?? '')->toStartWith('insert into `invitations`')
-        ->and($sql[count($sql) - 1] ?? '')->toBe('select exists(select * from `demo_runs`) as `exists`')
-        ->and($sql[count($sql) - 2] ?? '')->toStartWith('update `invitations` set `mail_result` = ?')->toContain('where `invitations`.`id` = ? and `token_hash` = ?')
-        ->and($sql[count($sql) - 3] ?? '')->toContain('from `users`')->toContain('lock in share mode');
+        ->and($sql[count($sql) - 1] ?? '')->toStartWith('update `invitations` set `mail_result` = ?')->toContain('where `invitations`.`id` = ? and `token_hash` = ?')
+        ->and($sql[count($sql) - 2] ?? '')->toContain('from `users`')->toContain('lock in share mode');
 });
 
 test('登録済み・招待中・同じ会社のほかの担当者のメールアドレスでは、理由を出して招待の画面へ戻し、担当者の行も招待も変わらない', function (string $existing, string $message) {

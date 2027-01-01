@@ -630,10 +630,16 @@ test('登録と応答の後の処理は、メールアドレスで engineer_lead
 
     Mail::assertSentCount(2);
     expect(array_values(array_filter($queries, fn (string $sql): bool => str_starts_with($sql, 'select'))))->toBe([
+        // デモ中か（ExecPlan 040 U2）は、フォームを受け付ける前・ロックの中・メールを送れる設定かを見るときに読む
+        'select exists(select * from `demo_runs`) as `exists`',
         'select get_lock(?, ?)',
+        'select exists(select * from `demo_runs`) as `exists`',
         'select count(*) as `aggregate` from `engineer_leads` where `created_at` > ?',
+        'select exists(select * from `demo_runs`) as `exists`',
         'select release_lock(?)',
+        'select exists(select * from `demo_runs`) as `exists`',
         'select exists(select * from `engineer_lead_mails` where `engineer_lead_mails`.`id` = ? and `result` = ?) as `exists`',
+        'select exists(select * from `demo_runs`) as `exists`',
         'select exists(select * from `engineer_lead_mails` where `engineer_lead_mails`.`id` = ? and `result` = ?) as `exists`',
         'select `email` from `engineer_leads` where `engineer_leads`.`id` = ? limit 1',
     ]);

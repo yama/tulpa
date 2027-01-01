@@ -14,14 +14,20 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionCommitted;
+use Illuminate\Database\Events\TransactionCommitting;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Tests\Support\DemoData;
 use Tests\Support\ParallelProcesses;
+use Tests\Support\RegistrationForm;
 use Tests\Support\RegistrationUploads;
 
+use function Pest\Laravel\actingAs;
+use function Pest\Laravel\delete;
+use function Pest\Laravel\from;
+use function Pest\Laravel\get;
 use function Pest\Laravel\travelTo;
 
 // デモを始める・リセットする処理が、ほかの操作と本当に重なったとき（ExecPlan 040 U1）。別のプロセスから要求を送る。
@@ -48,6 +54,25 @@ function demoProcesses(User $owner, array $inputs): ParallelProcesses
     return ParallelProcesses::start('../demo/process.php', array_map(fn (array $input): array => ['owner' => $owner->id, 'now' => DemoData::NOW, ...$input], $inputs));
 }
 
+/** $needle を含む文を、今実行している（待っている）接続の数 */
+function demoWaiting(string $needle): int
+{
+    return count(array_filter(DB::select('show full processlist'), fn (mixed $row): bool => str_contains(strtolower(json_encode($row, JSON_THROW_ON_ERROR)), $needle)));
+}
+
+/**
+ * 値が $expected になるまで待つ（なるまでの時間に左右されないように）
+ *
+ * @param  Closure(): int  $value
+ */
+function demoWaitFor(Closure $value, int $expected): void
+{
+    for ($tries = 0; $value() !== $expected; $tries++) {
+        $tries > 150 && throw new RuntimeException('別のプロセスが、待つ所まで進まない');
+        usleep(100_000);
+    }
+}
+
 /** $isTarget に合う文を実行した直後に、1回だけ $run を呼ぶ */
 function demoInterrupt(Closure $isTarget, Closure $run): void
 {
@@ -62,9 +87,15 @@ function demoInterrupt(Closure $isTarget, Closure $run): void
 
 test('[U1-6] 始めるを2つ同時に送ると、1回分だけ入り、もう1つには始まっていることが出る', function () {
     $owner = DemoData::owner();
-    $results = demoProcesses($owner, [['action' => 'start'], ['action' => 'start']])->finish();
+    // 2つとも、名前付きロックを待つ所まで進めてから放す
+    $other = RegistrationUploads::otherConnection();
+    $other->scalar('select get_lock(?, 0)', [RegisterEngineerLead::mutexName()]);
+    $processes = demoProcesses($owner, [['action' => 'start'], ['action' => 'start']]);
+    demoWaitFor(fn (): int => demoWaiting('get_lock('), 2);
+    expect(DemoRun::query()->count())->toBe(0);
+    $other->scalar('select release_lock(?)', [RegisterEngineerLead::mutexName()]);
 
-    expect($results)->toEqualCanonicalizing(['302 /owner/demo '.DemoController::STARTED, '302 /owner/demo '.StartDemo::RUNNING])
+    expect($processes->finish())->toEqualCanonicalizing(['302 /owner/demo '.DemoController::STARTED, '302 /owner/demo '.StartDemo::RUNNING])
         ->and([DemoRun::query()->count(), Client::query()->count(), User::query()->count(), Contract::query()->count()])->toBe([1, 18, 68, 64])
         ->and(RegistrationUploads::isLockFree())->toBeTrue();
 });
@@ -134,6 +165,48 @@ test('登録フォームの送信と同じロックを、確定の後まで持�
     });
     app(StartDemo::class)->handle($owner);
     expect($isHeld)->toBeTrue()->and(RegistrationUploads::isLockFree())->toBeTrue()->and(DemoRun::query()->count())->toBe(1);
+});
+
+test('確定の直前で失敗して確定していなかったら、元のままとは言い切らず、開き直した画面で、前のままだと分かる', function (bool $isReset) {
+    $owner = $isReset ? DemoData::start() : DemoData::owner();
+    $before = DemoData::snapshot();
+    actingAs($owner);
+    Event::listen(TransactionCommitting::class, function () use (&$isFailed): void {
+        if (! $isFailed) {
+            $isFailed = true;
+            throw new RuntimeException('確定できない');
+        }
+    });
+
+    $isReset
+        ? delete('/owner/demo', ['confirmed' => '1', 'seen' => DemoData::seen($owner)])->assertRedirect('/agent')
+        : from('/agent')->post('/owner/demo')->assertRedirect('/agent');
+    // 接続が切れ、確定していない変更が DB で戻った形
+    DB::disconnect();
+
+    $page = get('/agent')->assertOk()->assertSee($isReset ? ResetDemo::UNCERTAIN : StartDemo::UNCERTAIN);
+    $isReset ? $page->assertSee('ここに入れたものは、リセットですべて消えます。') : $page->assertDontSee('ここに入れたものは、リセットですべて消えます。');
+    expect($isFailed)->toBeTrue()->and(DemoData::snapshot())->toBe($before);
+})->with(['始める' => [false], 'リセット' => [true]]);
+
+test('[U2-3] 登録フォームの送信がロックを待つ間にデモが始まると、その登録は 404 で、保存されない。リセットの後は受け付ける', function () {
+    $owner = DemoData::owner();
+    RegistrationForm::config();
+    $register = fn (): array => ['action' => 'register', 'input' => RegistrationForm::input(), 'registration' => config('engineer_registration')];
+    $process = null;
+    demoInterrupt(fn (string $query): bool => str_starts_with($query, 'insert into `demo_runs`'), function () use (&$process, $owner, $register): void {
+        $process = demoProcesses($owner, [$register()]);
+        // 画面を開く前の確認は通り（まだ確定していない）、ロックを待っている
+        demoWaitFor(fn (): int => demoWaiting('get_lock('), 1);
+    });
+    app(StartDemo::class)->handle($owner);
+
+    expect($process?->finish())->toBe(['404'])
+        ->and([DemoRun::query()->count(), EngineerLead::query()->count()])->toBe([1, 0]);
+
+    app(ResetDemo::class)->handle($owner, DemoData::seen($owner));
+    expect(demoProcesses($owner, [$register()])->finish())->toBe(['302 /engineer-registration/received'])
+        ->and(EngineerLead::query()->count())->toBe(1);
 });
 
 test('リセットが件数を数えた後に来た登録は、確定まで待たされ、消えずに残る', function () {

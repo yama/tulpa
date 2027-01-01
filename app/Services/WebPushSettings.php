@@ -11,6 +11,7 @@ use SensitiveParameter;
  *
  * - 鍵の形、公開と秘密の鍵が組になっているか、本番の APP_URL を見る。組かは、署名して確かめる（通信はしない。1回に数ミリ秒）
  * - 本番以外でも、鍵の形が正しければ「使える」。本番以外で外へ送らない守りは、送信の側が持つ
+ * - デモの間は、鍵があっても使えない（ExecPlan 040 U2。同「6.21」）。送信も、受け取りの登録も、ここで止まる
  */
 final class WebPushSettings
 {
@@ -24,7 +25,7 @@ final class WebPushSettings
 
     private const PRIVATE_KEY_BYTES = 32;
 
-    public function __construct(private readonly LinkIssuance $links) {}
+    public function __construct(private readonly LinkIssuance $links, private readonly DemoMode $demo) {}
 
     public function isUsable(): bool
     {
@@ -63,6 +64,11 @@ final class WebPushSettings
      */
     public function refusals(): array
     {
+        $demoRefusal = $this->demo->sendingRefusal();
+        if ($demoRefusal !== null) {
+            return [$demoRefusal];
+        }
+
         return array_values(array_filter([
             ...$this->keyRefusals(),
             $this->links->refusal() === null ? null : self::HTTPS_REFUSAL,

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Owner;
 
+use App\Actions\IssuePasswordResetLink;
 use App\Actions\ResetDemo;
 use App\Actions\StartDemo;
 use App\Exceptions\DemoNotResetException;
@@ -13,6 +14,7 @@ use App\Models\User;
 use App\Services\DemoMode;
 use App\Services\DemoTables;
 use App\View\DemoDisplay;
+use App\View\DemoGuide;
 use App\View\Notice;
 use App\View\OldInputScreen;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -34,7 +36,7 @@ final class DemoController extends Controller
 
     public const RESET = 'デモをリセットしました。始める前の状態に戻っています。';
 
-    public function show(Request $request, #[CurrentUser] User $owner, DemoMode $mode): View|RedirectResponse
+    public function show(Request $request, #[CurrentUser] User $owner, DemoMode $mode, IssuePasswordResetLink $links): View|RedirectResponse
     {
         Gate::authorize('viewAny', DemoRun::class);
         $run = $mode->current();
@@ -44,7 +46,15 @@ final class DemoController extends Controller
         OldInputScreen::keepOnlyFor($request, route('owner.demo.show'));
         $counts = DemoTables::counts($owner->id);
 
-        return view('owner.demo.show', ['run' => $run, 'rows' => DemoDisplay::rows($run, $counts), 'addedUsers' => DemoDisplay::addedUsers($run, $counts), 'seen' => $run->seenKey($counts)]);
+        return view('owner.demo.show', [
+            'run' => $run,
+            'rows' => DemoDisplay::rows($run, $counts),
+            'addedUsers' => DemoDisplay::addedUsers($run, $counts),
+            'seen' => $run->seenKey($counts),
+            'guides' => DemoGuide::all(),
+            // 再設定リンクを画面から出せない理由（ExecPlan 026 U4）
+            'linkRefusal' => $links->screenRefusal(),
+        ]);
     }
 
     public function store(#[CurrentUser] User $owner, StartDemo $start): RedirectResponse
@@ -67,9 +77,12 @@ final class DemoController extends Controller
         try {
             $reset->handle($owner, $request->seen());
         } catch (DemoNotResetException $exception) {
-            return $exception->isOver
-                ? redirect()->route('agent.dashboard')->with(Notice::SESSION_KEY, $exception->getMessage())
-                : redirect()->route('owner.demo.show')->withErrors([self::ERROR => $exception->getMessage()]);
+            if ($exception->isOver) {
+                return redirect()->route('agent.dashboard')->with(Notice::SESSION_KEY, $exception->getMessage());
+            }
+
+            // 済んだか分からないときは、デモ中でなくても開ける画面へ送る（デモの画面は、もう一度移る間に文が消える）
+            return redirect()->route($exception->isUncertain ? 'agent.dashboard' : 'owner.demo.show')->withErrors([self::ERROR => $exception->getMessage()]);
         }
 
         return redirect()->route('agent.dashboard')->with(Notice::SESSION_KEY, self::RESET);

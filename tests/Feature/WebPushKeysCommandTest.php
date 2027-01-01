@@ -6,6 +6,7 @@ use App\Services\WebPushSettings;
 use Dotenv\Dotenv;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Process;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -13,6 +14,9 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Tests\Support\TraceLog;
 
 // 差戻しのプッシュ通知の鍵を作るコマンド（ExecPlan 037 U1。access-control-and-roles.md「6.19」）
+
+// デモ中かを DB から読む（ExecPlan 040 U2）
+uses(RefreshDatabase::class);
 
 /**
  * 端末と同じくカーネルを通して実行し、質問には $typed を打つ

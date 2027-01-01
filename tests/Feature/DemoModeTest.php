@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\IssuePasswordResetLink;
 use App\Actions\ResetDemo;
 use App\Actions\StartDemo;
 use App\Enums\UserRole;
@@ -23,10 +24,12 @@ use App\Services\DemoMode;
 use App\Services\DemoTables;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -34,6 +37,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\DemoData;
+use Tests\Support\OpenedRows;
 use Tests\Support\ProductionBoot;
 use Tests\Support\RegistrationForm;
 use Tests\Support\SessionClient;
@@ -123,7 +127,7 @@ test('[U1-1][U1-8] ダッシュボードのボタンで始め、会社を足し�
 
     $owner->post('/agent/clients', ['name' => '足した会社', 'address' => '', 'notes' => ''])->assertSessionHasNoErrors();
     $project = Project::query()->firstOrFail();
-    $owner->post("/agent/projects/{$project->id}", [...$project->only(['description', 'skills', 'rate_min', 'rate_max', 'location', 'utilization_rate']), '_method' => 'PUT', 'title' => '変えた案件名', 'status' => 'active'])->assertSessionHasNoErrors();
+    $owner->post("/agent/projects/{$project->id}", [...OpenedRows::field($project), ...$project->only(['description', 'skills', 'rate_min', 'rate_max', 'location', 'utilization_rate']), '_method' => 'PUT', 'title' => '変えた案件名', 'status' => 'active'])->assertSessionHasNoErrors();
     expect($project->refresh()->title)->toBe('変えた案件名');
 
     $html = (string) $owner->get('/owner/demo')->assertOk()->getContent();
@@ -585,6 +589,156 @@ test('[U1-14] 始めた直後は、サンプルの誰も、ありがちなパス
         (new SessionClient("10.0.1.{$index}"))->post('/login', ['email' => DemoSample::email($kind, 1), 'password' => 'password'])->assertRedirect('/login')->assertSessionHasErrors('email');
     }
 });
+
+/** DB では確定したのに、その応答を受け取れなかった形にする。確定していなかった形は DemoRaceTest */
+function demoLoseCommitted(): void
+{
+    Event::listen(TransactionCommitted::class, function () use (&$isLost): void {
+        if (! $isLost) {
+            $isLost = true;
+            throw new RuntimeException('確定の応答が無い');
+        }
+    });
+}
+
+test('始める処理が確定の所で失敗したら、元のままとは言い切らず、画面を開き直して確かめるよう出る', function () {
+    actingAs(DemoData::owner());
+    demoLoseCommitted();
+
+    from('/agent')->followingRedirects()->post('/owner/demo')->assertOk()->assertSee(StartDemo::UNCERTAIN)->assertDontSee(StartDemo::FAILED)->assertSee(DEMO_BANNER);
+    expect(Client::query()->count())->toBe(18);
+});
+
+test('リセットが確定の所で失敗したら、元のままとは言い切らず、開き直して確かめるよう、デモ中でなくても開ける画面に出る', function () {
+    actingAs(DemoData::start());
+    $seen = demoSeen((string) get('/owner/demo')->getContent());
+    demoLoseCommitted();
+
+    from('/owner/demo')->followingRedirects()->delete('/owner/demo', ['confirmed' => '1', 'seen' => $seen])->assertOk()
+        ->assertSee(ResetDemo::UNCERTAIN)->assertDontSee(ResetDemo::FAILED)->assertDontSee(DEMO_BANNER);
+    expect(Client::query()->count())->toBe(0);
+});
+
+test('リセットの記録は、ファイルを消す前に残す。残せなければ、DB もファイルも元のまま', function () {
+    actingAs(DemoData::start());
+    $disk = Storage::disk(WorkReportFile::DISK);
+    $disk->put('work-report-files/a.pdf', '中身');
+    WorkReportFile::factory()->createOne(['path' => 'work-report-files/a.pdf']);
+    $before = DemoData::snapshot();
+    $logs = [];
+    Log::listen(function (MessageLogged $log) use (&$logs, $disk): void {
+        $logs[] = [$log->message, $disk->exists('work-report-files/a.pdf')];
+        if (count($logs) === 1) {
+            throw new RuntimeException('ログを書けない');
+        }
+    });
+
+    demoReset()->assertRedirect('/owner/demo');
+    expect(DemoData::snapshot())->toBe($before);
+    $disk->assertExists('work-report-files/a.pdf');
+
+    demoReset()->assertRedirect('/agent');
+    $message = 'デモのリセットで、DB の行を消した。続けてファイルを消し、確定する';
+    expect($logs)->toBe([[$message, true], ['デモをリセットできなかった', true], [$message, true]]);
+    $disk->assertMissing('work-report-files/a.pdf');
+});
+
+/** デモの画面の「ほかの立場で見る」の中（タグを除き、続く空白を1つにしたもの） */
+function demoGuideText(): string
+{
+    $html = (string) get('/owner/demo')->assertOk()->getContent();
+
+    return preg_match('#<section[^>]*>\s*<h2[^>]*>\s*ほかの立場で見る\s*</h2>.*?</section>#s', $html, $found) === 1 ? trim((string) preg_replace('/\s+/u', ' ', strip_tags($found[0]))) : '';
+}
+
+test('[U2-5][U2-6] デモの画面に、3人の氏名・メールアドレス・見どころと、再設定リンクの一覧へのリンクと、送っていないことが出る。開いても、何も変わらない', function () {
+    actingAs(DemoData::start());
+    $before = DemoData::snapshot();
+
+    get('/owner/demo')->assertOk()->assertSee('デモの間は、メールも通知も送っていません。')
+        ->assertSee('href="'.route('owner.password-resets.index').'"', false)->assertDontSee('role="alert"', false);
+    $text = demoGuideText();
+    foreach ([['agent', 'オーナーだけの操作はできません。'], ['engineer', '今の契約が2件あります。'], ['client', '自社に届いた稼働報告だけを見ます。']] as [$kind, $highlight]) {
+        $person = demoPerson($kind);
+        expect($text)->toContain("ロール {$person->role->label()} 氏名 {$person->name} メールアドレス {$person->email} 見どころ ")->toContain($highlight);
+    }
+    expect($text)->toContain('別のブラウザかプライベートウィンドウで開き')
+        ->and($text)->not->toContain('見つかりません')
+        ->and(DemoData::snapshot())->toBe($before);
+});
+
+test('[U2-5] 一覧から3人分の再設定リンクを出し、パスワードを決めてログインすると、それぞれの入口に着く。オーナーのログインは切れない', function () {
+    DemoData::owner();
+    $owner = new SessionClient;
+    $owner->post('/login', ['email' => 'owner@tulpa.test', 'password' => 'password'])->assertRedirect('/');
+    $owner->post('/owner/demo')->assertRedirect('/owner/demo');
+
+    foreach (['agent' => '/agent', 'engineer' => '/engineer', 'client' => '/client'] as $kind => $home) {
+        $person = demoPerson($kind);
+        $owner->get('/owner/password-resets')->assertOk()->assertSee($person->email)->assertSee('action="'.route('owner.password-resets.store', $person).'"', false);
+        $issued = (string) $owner->post("/owner/password-resets/{$person->id}", ['version' => ''])->assertOk()->getContent();
+        expect(preg_match('#https?://[^/\s"<]+(/reset-password/[0-9a-f]{64})#', $issued, $link))->toBe(1);
+
+        $guest = new SessionClient('10.0.2.'.($person->id % 200));
+        $guest->get($link[1] ?? '')->assertOk();
+        $guest->post($link[1] ?? '', ['email' => $person->email, 'password' => 'himitsu-no-aikotoba', 'password_confirmation' => 'himitsu-no-aikotoba'])->assertRedirect('/login');
+        $guest->post('/login', ['email' => $person->email, 'password' => 'himitsu-no-aikotoba'])->assertRedirect('/');
+        $guest->get('/')->assertRedirect($home);
+        $guest->get($home)->assertOk()->assertSee($person->name)->assertSee(DEMO_BANNER);
+    }
+    $owner->get('/owner/demo')->assertOk();
+});
+
+test('[U2-5] APP_URL が http:// の本番では、デモの画面に、再設定リンクを出せない理由が出る', function () {
+    actingAs(DemoData::start());
+    config(['app.url' => 'http://tulpa.example.com']);
+
+    ProductionBoot::run(function (): void {
+        $refusal = (string) app(IssuePasswordResetLink::class)->screenRefusal();
+        expect($refusal)->toContain('https://')
+            ->and(demoGuideText())->toContain($refusal)
+            ->and(demoGuideText())->not->toContain('別のブラウザか')
+            ->and(demoGuideText())->toContain(demoPerson('agent')->email);
+    });
+});
+
+test('[U2-6] 印だけがあり、デモの人が居ない本物の環境では、3人とも見つからないと出て、本物の人は出ない', function (bool $hasOtherRole) {
+    $owner = demoRealData();
+    if ($hasOtherRole) {
+        // メールアドレスだけが合い、ロールの違う人も出さない
+        User::factory()->agent()->createOne(['name' => '本物の人', 'email' => DemoSample::email('engineer', 1)]);
+    }
+    (new DemoRun)->forceFill(['id' => 1, 'owner_user_id' => $owner->id, 'run_key' => 'k', 'initial_counts' => [], 'started_at' => now()])->save();
+    actingAs($owner);
+
+    $text = demoGuideText();
+    expect(substr_count($text, 'サンプルの人が見つかりません。'))->toBe(3)->and($text)->not->toContain('見どころ');
+    foreach (User::query()->get(['name', 'email']) as $user) {
+        expect($text)->not->toContain($user->name)->and($text)->not->toContain($user->email);
+    }
+})->with(['サンプルの人が居ない' => [false], 'ロールが違う' => [true]]);
+
+test('[U2-7] 決めたパスワードでログイン中のデモの人は、リセットの後の次の操作でログイン画面へ戻り、同じパスワードで入れない', function (string $driver) {
+    config(['session.driver' => $driver]);
+    $owner = DemoData::start();
+    $people = [];
+    foreach (['agent' => '/agent', 'engineer' => '/engineer', 'client' => '/client'] as $kind => $home) {
+        $person = demoPerson($kind);
+        $person->forceFill(['password' => 'himitsu-no-aikotoba'])->save();
+        $client = new SessionClient('10.0.3.'.($person->id % 200));
+        $client->post('/login', ['email' => $person->email, 'password' => 'himitsu-no-aikotoba'])->assertRedirect('/');
+        $client->get($home)->assertOk();
+        $people[] = [$client, $home, $person->email];
+    }
+
+    app(ResetDemo::class)->handle($owner, DemoData::seen($owner));
+
+    foreach ($people as [$client, $home, $email]) {
+        $client->get($home)->assertRedirect('/login');
+        $client->post('/login', ['email' => $email, 'password' => 'himitsu-no-aikotoba'])->assertRedirect('/login')->assertSessionHasErrors('email');
+        expect($client->isAuthenticated())->toBeFalse();
+    }
+})->with(['array', 'database']);
 
 test('行が指すファイルは、リセットで消える。行が指さないファイルは残り、断ったリセットでは1つも消えない', function () {
     actingAs($owner = DemoData::start());

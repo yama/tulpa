@@ -41,6 +41,9 @@ final class ResetDemo
 
     public const FILE_NOT_DELETED = 'ファイルを消せなかったので、リセットをやめました。データは元のままです。もう一度押しても同じときは、Tulpa を設置した人に、ファイルの置き場所の権限を確かめてもらってください。';
 
+    /** 確定（COMMIT）の所で失敗した。DB の側では確定していることがある */
+    public const UNCERTAIN = 'リセットできたかを確かめられませんでした。画面を開き直して確かめてください。上に「デモ中」と出ていなければ、リセットは済んでいます。まだ出ていれば、もう一度リセットしてください。';
+
     public const FAILED = 'リセットできませんでした。データは元のままです。もう一度押しても同じときは、Tulpa を設置した人に、ログを確かめてもらってください。';
 
     /** デモの人が居ると言うために、1人ずつは要るロール */
@@ -55,14 +58,18 @@ final class ResetDemo
      */
     public function handle(User $owner, string $seen): void
     {
+        $isWritten = false;
         try {
-            DB::transaction(fn () => self::reset($owner, $seen));
+            DB::transaction(function () use ($owner, $seen, &$isWritten): void {
+                self::reset($owner, $seen);
+                $isWritten = true;
+            });
         } catch (DemoNotResetException $exception) {
             throw $exception;
         } catch (Throwable $exception) {
-            DemoFailure::log('デモをリセットできなかった', $exception);
+            DemoFailure::log($isWritten ? 'デモのリセットの確定に失敗した。確定しているかは、画面を開いて確かめる' : 'デモをリセットできなかった', $exception);
 
-            throw new DemoNotResetException(self::FAILED);
+            throw $isWritten ? new DemoNotResetException(self::UNCERTAIN, isUncertain: true) : new DemoNotResetException(self::FAILED);
         }
     }
 
@@ -85,6 +92,9 @@ final class ResetDemo
         }
         $run->delete();
 
+        // ファイルは戻せないので、消す前に残す（残せなければ、DB も戻る）。まだ確定していないので、済んだとは書かない。LOG_LEVEL を上げた環境でも残るよう warning にする
+        Log::warning('デモのリセットで、DB の行を消した。続けてファイルを消し、確定する', ['user_id' => $owner->id, 'counts' => array_filter($counts), 'files' => count($files)]);
+
         foreach ($files as [$disk, $path]) {
             if (! StoredFile::delete($disk, $path)) {
                 Log::error('リセットで、ファイルを消せなかった', ['path' => $path]);
@@ -92,9 +102,6 @@ final class ResetDemo
                 throw new DemoNotResetException(self::FILE_NOT_DELETED);
             }
         }
-
-        // LOG_LEVEL を上げた環境でも残るよう warning にする。残せなければ消さない
-        Log::warning('デモをリセットした', ['user_id' => $owner->id, 'counts' => array_filter($counts)]);
     }
 
     /**

@@ -31,6 +31,9 @@ final class StartDemo
 
     public const INTERRUPTED = '始めている間に、ほかの画面から登録されたものがあるので、デモを始めるのをやめました。登録されたものは、そのまま残っています。';
 
+    /** 確定（COMMIT）の所で失敗した。DB の側では確定していることがある */
+    public const UNCERTAIN = 'デモを始められたかを確かめられませんでした。画面を開き直して確かめてください。上に「デモ中」と出ていれば、始まっています。出ていなければ、もう一度始めてください。';
+
     public const FAILED = 'デモを始められませんでした。データは、始める前のままです。もう一度押しても同じときは、Tulpa を設置した人に、ログを確かめてもらってください。';
 
     /** 順番を待つ上限。2回押されたときに、先の1回が終わるのを待って、始まっていることを伝えられる長さ */
@@ -43,22 +46,23 @@ final class StartDemo
      */
     public function handle(User $owner): void
     {
-        $isLocked = false;
+        $isLocked = $isWritten = false;
         try {
-            DB::transaction(function () use ($owner, &$isLocked): void {
+            DB::transaction(function () use ($owner, &$isLocked, &$isWritten): void {
                 // 数を文字列で返す DB の構成もある
                 $isLocked = in_array(DB::scalar('select get_lock(?, ?)', [RegisterEngineerLead::mutexName(), self::MUTEX_WAIT_SECONDS]), [1, '1'], true);
                 if (! $isLocked) {
                     throw new DemoNotStartedException(self::BUSY);
                 }
                 $this->start($owner);
+                $isWritten = true;
             });
         } catch (DemoNotStartedException $exception) {
             throw $exception;
         } catch (Throwable $exception) {
-            DemoFailure::log('デモを始められなかった', $exception);
+            DemoFailure::log($isWritten ? 'デモを始める処理の確定に失敗した。確定しているかは、画面を開いて確かめる' : 'デモを始められなかった', $exception);
 
-            throw new DemoNotStartedException(self::FAILED);
+            throw new DemoNotStartedException($isWritten ? self::UNCERTAIN : self::FAILED);
         } finally {
             if ($isLocked) {
                 // 外せないのは接続が切れたときで、ロックも残らない（RegisterEngineerLead と同じ）
@@ -94,8 +98,8 @@ final class StartDemo
             throw new DemoNotStartedException(self::INTERRUPTED);
         }
 
-        // LOG_LEVEL を上げた環境でも残るよう warning にする。残せなければ始めない
-        Log::warning('デモを始めた', ['user_id' => $owner->id]);
+        // まだ確定していないので、始めたとは書かない。LOG_LEVEL を上げた環境でも残るよう warning にする。残せなければ始めない
+        Log::warning('デモを始める', ['user_id' => $owner->id]);
     }
 
     /**

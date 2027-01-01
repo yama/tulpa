@@ -14,6 +14,7 @@ use Throwable;
  * - 本番では、外へ届かない設定と、送信サーバーとの暗号化を切る設定、受け取った人が安全に開けないリンクになる設定を断る
  * - 本番以外では、外へ送らない transport だけが「送れる設定」。守りそのものは OutboundMailManager が行う
  * - 送信サーバーに届くかは確かめない（tulpa:mail-test で確かめる）
+ * - デモの間は、設定によらず送れない（ExecPlan 040 U2）。設定を直しても送れないので、ほかの理由は並べない
  */
 final class MailSettings
 {
@@ -25,7 +26,7 @@ final class MailSettings
 
     private readonly OutboundMailManager $manager;
 
-    public function __construct(private readonly Application $app, private readonly LinkIssuance $links)
+    public function __construct(private readonly Application $app, private readonly LinkIssuance $links, private readonly DemoMode $demo)
     {
         // 設定を読むためだけに使う。コンテナの mail.manager は、Mail::fake() の間は別の物になる
         $this->manager = new OutboundMailManager($app);
@@ -43,6 +44,11 @@ final class MailSettings
      */
     public function refusals(): array
     {
+        $demoRefusal = $this->demo->sendingRefusal();
+        if ($demoRefusal !== null) {
+            return [$demoRefusal];
+        }
+
         // MAIL_MAILER=null と書くと null になる
         $default = config('mail.default');
         $name = is_string($default) ? $default : '';
