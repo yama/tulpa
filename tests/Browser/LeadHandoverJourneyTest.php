@@ -173,7 +173,10 @@ test('[034 U5] 空白の無い長い自由記述メモと補足でも、プロ�
     $page->assertScript(...$values($memo, $content));
     NarrowJourney::press($page, 'スキルシートを登録する', tabs: true, element: 'a');
     NarrowJourney::assertScreen($page, '/engineer/profile/skill-sheet/create', 'スキルシートの登録');
+    // 送った内容は閉じている（ExecPlan 039 U5）。開いてから見る
+    NarrowJourney::press($page, '送った内容を読む', tabs: true, element: 'summary');
     $page->assertScript(...$values($memo));
+    NarrowJourney::assertScreen($page, '/engineer/profile/skill-sheet/create', 'スキルシートの登録');
     NarrowJourney::assertAction($page, 'main button', '登録する', tabs: true);
     NarrowJourney::press($page, 'プロフィールへ戻る', tabs: true, element: 'a');
     NarrowJourney::assertScreen($page, '/engineer/profile', 'プロフィール');
