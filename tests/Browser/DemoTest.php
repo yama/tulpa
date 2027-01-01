@@ -3,24 +3,26 @@
 use App\Http\Controllers\Owner\DemoController;
 use App\Models\Client;
 use App\Models\User;
+use App\Models\WorkReportFile;
 use App\Services\Demo\DemoSample;
-use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\BottomTabs;
 use Tests\Support\BrowserActions;
+use Tests\Support\BrowserClock;
 use Tests\Support\DemoData;
 use Tests\Support\PageSmoke;
 use Tests\Support\Readability;
 
 use function Pest\Laravel\actingAs;
-use function Pest\Laravel\travelTo;
 
 // デモを始めて、件数を見て、リセットするまでを、本物のブラウザで通す（ExecPlan 040 U1）。中身の文と、消さない守りは tests/Feature/DemoModeTest.php
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    travelTo(CarbonImmutable::parse(DemoData::NOW, 'Asia/Tokyo'));
+    BrowserClock::freeze(DemoData::NOW);
+    Storage::fake(WorkReportFile::DISK);
 });
 
 /** 帯が、画面のいちばん上に、幅いっぱいに見えているか */

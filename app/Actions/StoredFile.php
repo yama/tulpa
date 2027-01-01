@@ -15,13 +15,17 @@ final class StoredFile
 {
     /**
      * 書いて、置かれた大きさを返す（書けなければ null）。容量が足りないときなどは、途中まで書いて成功を返すことがあるので、置かれたものを測る
+     *
+     * @param  UploadedFile|string  $file  送られたファイルか、中身（デモのサンプル）
      */
-    public static function put(string $disk, string $path, UploadedFile $file): ?int
+    public static function put(string $disk, string $path, UploadedFile|string $file): ?int
     {
         try {
             $storage = Storage::disk($disk);
 
-            return $storage->putFileAs(dirname($path), $file, basename($path)) === false ? null : $storage->size($path);
+            $isPut = is_string($file) ? $storage->put($path, $file) : $storage->putFileAs(dirname($path), $file, basename($path)) !== false;
+
+            return $isPut ? $storage->size($path) : null;
         } catch (FilesystemException) {
             // ルート（ディスクを用意するとき）やその下のディレクトリを作れないときと、置いたものを測れないときは、戻り値でなく例外になる
             return null;

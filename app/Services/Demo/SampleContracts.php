@@ -3,6 +3,7 @@
 namespace App\Services\Demo;
 
 use App\Enums\ContractPartyType;
+use App\Models\Contract;
 use Carbon\CarbonImmutable;
 
 /**
@@ -14,6 +15,9 @@ use Carbon\CarbonImmutable;
  */
 final class SampleContracts
 {
+    /** いちばん早い契約が始まる月 */
+    public const EARLIEST_MONTH = -12;
+
     /** エンジニア側と、エージェント - クライアント間の両方の契約を持つ */
     private const BOTH = 'both';
 
@@ -110,8 +114,9 @@ final class SampleContracts
      * @param  list<SampleContract>  $plan
      * @param  array<int, int>  $engineerIds  エンジニアの番号 => engineers の id
      * @param  array<int, int>  $projectIds  案件の番号 => projects の id
+     * @return array<string, int> SampleContract::key() => contracts の id
      */
-    public static function insert(SampleWriter $writer, array $plan, array $engineerIds, array $projectIds): void
+    public static function insert(SampleWriter $writer, array $plan, array $engineerIds, array $projectIds): array
     {
         $writer->insert('contracts', array_map(fn (SampleContract $contract): array => [
             'project_id' => $projectIds[$contract->project],
@@ -126,6 +131,17 @@ final class SampleContracts
             'created_at' => $contract->createdAt,
             'updated_at' => $contract->createdAt,
         ], $plan));
+
+        $stored = [];
+        foreach (Contract::query()->get(['id', 'engineer_id', 'project_id', 'contract_party_type', 'start_date']) as $contract) {
+            $stored["{$contract->engineer_id}-{$contract->project_id}-{$contract->contract_party_type->value}-{$contract->start_date->toDateString()}"] = $contract->id;
+        }
+        $ids = [];
+        foreach ($plan as $contract) {
+            $ids[$contract->key()] = $stored["{$engineerIds[$contract->engineer]}-{$projectIds[$contract->project]}-{$contract->party->value}-{$contract->start->toDateString()}"];
+        }
+
+        return $ids;
     }
 
     /**

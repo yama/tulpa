@@ -4,6 +4,7 @@ use App\Actions\IssuePasswordResetLink;
 use App\Actions\ResetDemo;
 use App\Actions\StartDemo;
 use App\Enums\UserRole;
+use App\Enums\WorkReportStatus;
 use App\Exceptions\DemoNotResetException;
 use App\Http\Controllers\Owner\DemoController;
 use App\Models\Client;
@@ -18,8 +19,10 @@ use App\Models\Invitation;
 use App\Models\PasswordResetEvent;
 use App\Models\Project;
 use App\Models\User;
+use App\Models\WorkReport;
 use App\Models\WorkReportFile;
 use App\Services\Demo\DemoSample;
+use App\Services\Demo\SamplePdf;
 use App\Services\DemoMode;
 use App\Services\DemoTables;
 use Carbon\CarbonImmutable;
@@ -27,6 +30,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -132,8 +136,10 @@ test('[U1-1][U1-8] ダッシュボードのボタンで始め、会社を足し�
 
     $html = (string) $owner->get('/owner/demo')->assertOk()->getContent();
     expect(demoRows($html))->toBe([
-        'ユーザー（オーナーのほか）' => ['67', '67'], 'クライアント' => ['18', '19'], 'クライアント担当者' => ['30', '30'], '案件' => ['40', '40'],
+        'ユーザー（オーナーのほか）' => ['67', '67'], 'パスワードの再設定の記録' => ['6', '6'], 'クライアント' => ['18', '19'], 'クライアント担当者' => ['30', '30'], '案件' => ['40', '40'],
+        '見込みエンジニア' => ['50', '50'], '登録のメールと面談のリマインダーの記録' => ['104', '104'], '見込みエンジニアの添付ファイル' => ['6', '6'], '面談の補足を書くリンク' => ['2', '2'], '面談の補足' => ['12', '12'], '面談メモ' => ['25', '25'], '招待' => ['8', '8'],
         'エンジニア' => ['40', '40'], 'スキルシート' => ['36', '36'], '契約' => ['64', '64'],
+        '稼働記録' => ['7,238', '7,238'], '現場指定のファイル' => ['10', '10'], '稼働報告' => ['262', '262'], '稼働記録の修正履歴' => ['30', '30'], '稼働報告の履歴' => ['552', '552'],
     ]);
     $owner->post('/owner/demo', ['_method' => 'DELETE', 'confirmed' => '1', 'seen' => demoSeen($html)])->assertRedirect('/agent');
 
@@ -219,17 +225,20 @@ test('[U1-5] 始める途中で失敗すると、DB は前のままで、画面�
     Log::listen(function (MessageLogged $log) use (&$logs): void {
         $logs[] = $log->level.' '.json_encode([$log->message, $log->context], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
     });
+    Storage::disk(WorkReportFile::DISK)->put('work-report-files/orphan.pdf', '前からあるファイル');
     demoFailOnce(fn (string $query): bool => str_starts_with($query, $sql));
 
     from('/agent')->followingRedirects()->post('/owner/demo')->assertOk()->assertSee(StartDemo::FAILED);
     expect(DemoData::snapshot())->toBe($before)
+        // 置いたサンプルのファイルは残らず、前からあるファイルは残る
+        ->and(Storage::disk(WorkReportFile::DISK)->allFiles())->toBe(['work-report-files/orphan.pdf'])
         ->and($logs)->toHaveCount(1)
         ->and($logs[0] ?? '')->toStartWith('error ')->toContain('わざと起こした失敗')
         ->and($logs[0] ?? '')->not->toContain('$2y$');
 
     post('/owner/demo')->assertRedirect('/owner/demo');
     expect(Client::query()->count())->toBe(18);
-})->with(['パスワードのある表' => ['insert into `users`'], '最後の業務の表' => ['insert into `contracts`'], '印' => ['insert into `demo_runs`'], '数え直し' => ['select count(*) as `aggregate` from `users` where `id` != ? for update']]);
+})->with(['パスワードのある表' => ['insert into `users`'], '最後の業務の表' => ['insert into `password_reset_events`'], '印' => ['insert into `demo_runs`'], '数え直し' => ['select count(*) as `aggregate` from `users` where `id` != ? for update']]);
 
 test('[U1-5] リセットの途中で失敗すると、DB は前のままで、画面に失敗が出て、もう一度押すと消える', function (string $sql) {
     actingAs(DemoData::start());
@@ -750,7 +759,8 @@ test('行が指すファイルは、リセットで消える。行が指さな�
     EngineerLeadFile::factory()->createOne(['path' => 'engineer-lead-files/b.pdf']);
 
     demoReset(['seen' => 'x'])->assertSessionHasErrors([DemoController::ERROR => ResetDemo::CHANGED]);
-    expect($disk->allFiles())->toHaveCount(3);
+    // 足した3つと、サンプルの16
+    expect($disk->allFiles())->toHaveCount(19);
 
     demoReset()->assertRedirect('/agent');
     expect($disk->allFiles())->toBe(['work-report-files/orphan.pdf']);
@@ -801,3 +811,57 @@ test('ファイルを消し始めた後に失敗したら、元のままとは�
     demoReset()->assertRedirect('/agent');
     expect(User::query()->count())->toBe(1);
 })->with(['消せない' => [false], '思わぬ失敗' => [true]]);
+
+test('[U3-4] デモの間に画面から提出したファイルも、サンプルのファイルも、リセットで無くなる。断ったリセットでは、1つも無くならない', function () {
+    $owner = DemoData::start();
+    $disk = Storage::disk(WorkReportFile::DISK);
+    $disk->put('work-report-files/orphan.pdf', '前からあるファイル');
+    $report = WorkReport::query()->where('status', WorkReportStatus::Returned)->whereRelation('contract.engineer.user', 'email', DemoSample::email('engineer', 1))->sole();
+    $month = ['contract' => $report->contract_id, 'month' => $report->target_month->format('Y-m')];
+    actingAs(User::query()->where('email', DemoSample::email('engineer', 1))->sole());
+    preg_match('/name="opened_records" value="([^"]+)"/', (string) get(route('engineer.contracts.work-report-files.create', $month))->assertOk()->getContent(), $matches);
+    post(route('engineer.contracts.work-report-files.store', $month), [
+        'opened_records' => $matches[1] ?? '', 'file' => UploadedFile::fake()->createWithContent('現場の書式.pdf', SamplePdf::make('submitted')), 'hours' => '120', 'minutes' => '0',
+    ])->assertSessionHasNoErrors()->assertRedirect();
+    expect($report->refresh()->status)->toBe(WorkReportStatus::Submitted)
+        ->and($files = $disk->allFiles())->toHaveCount(18)->toContain((string) $report->file?->path);
+
+    demoActAs($owner);
+    demoReset(['seen' => 'x'])->assertSessionHasErrors([DemoController::ERROR => ResetDemo::CHANGED]);
+    expect($disk->allFiles())->toBe($files);
+
+    demoReset()->assertRedirect('/agent');
+    expect($disk->allFiles())->toBe(['work-report-files/orphan.pdf']);
+});
+
+test('[U3-4] サンプルのファイルを置けなければ始まらず、DB は前のままで、直した後にもう一度始められる', function () {
+    actingAs(DemoData::owner());
+    $before = DemoData::snapshot();
+    $disk = Storage::disk(WorkReportFile::DISK);
+    // ディレクトリの場所にファイルがあると、置けない
+    $disk->put(WorkReportFile::DIRECTORY, '中身');
+
+    from('/agent')->followingRedirects()->post('/owner/demo')->assertOk()->assertSee(StartDemo::FAILED);
+    expect(DemoData::snapshot())->toBe($before)->and($disk->allFiles())->toBe([WorkReportFile::DIRECTORY]);
+
+    $disk->delete(WorkReportFile::DIRECTORY);
+    post('/owner/demo')->assertRedirect('/owner/demo');
+    expect($disk->allFiles())->toHaveCount(16);
+});
+
+test('[U5-2] 印だけが残った本物の環境で、手順書に書いた SQL を実行すると、印の行だけが消えて帯が消え、本物のデータは変わらない', function () {
+    $owner = DemoData::owner();
+    $client = Client::factory()->createOne(['name' => '本物の株式会社']);
+    User::factory()->agent()->createOne();
+    $before = DemoData::snapshot();
+    (new DemoRun)->forceFill(['id' => DemoRun::ONLY_ID, 'owner_user_id' => $owner->id, 'run_key' => 'x', 'initial_counts' => [], 'started_at' => now()])->save();
+    actingAs($owner);
+    get('/agent/clients')->assertOk()->assertSee('デモ中')->assertSee($client->name);
+
+    $people = DB::connection()->getPdo()->query(DemoData::guideSql('SELECT'));
+    expect($people === false ? [] : $people->fetchAll())->toHaveCount(2);
+    DB::connection()->getPdo()->exec(DemoData::guideSql('DELETE'));
+
+    get('/agent/clients')->assertOk()->assertDontSee('デモ中')->assertSee($client->name);
+    expect(DemoData::snapshot())->toBe($before);
+});

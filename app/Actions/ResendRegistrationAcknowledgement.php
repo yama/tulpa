@@ -8,6 +8,7 @@ use App\Models\Engineer;
 use App\Models\EngineerLead;
 use App\Models\EngineerLeadMail;
 use App\Models\User;
+use App\Services\DemoMode;
 use App\Services\EngineerRegistrationSettings;
 use App\Services\MailSettings;
 use Illuminate\Support\Facades\DB;
@@ -76,13 +77,19 @@ final class ResendRegistrationAcknowledgement
 
     /**
      * 送れない設定の理由と直し方のすべて（送れるなら空）。会社名と問い合わせ先は、登録フォームを閉じた後に消されていることがある
+     * デモに関わる理由があれば、それだけを返す。ほかの設定を直しても、送れるようにはならない（ExecPlan 040）
      *
      * @return list<string>
      */
     public function settingsProblems(): array
     {
+        $refusals = $this->mail->refusals();
+        if (DemoMode::isReasonOf($refusals)) {
+            return $refusals;
+        }
+
         return array_values(array_filter([
-            ...$this->mail->refusals(),
+            ...$refusals,
             $this->settings->companyName() === '' ? '会社名（ENGINEER_REGISTRATION_COMPANY_NAME）がありません。' : '',
             $this->settings->contact() === '' ? '問い合わせ先（ENGINEER_REGISTRATION_CONTACT）がありません。' : '',
         ], fn (string $problem): bool => $problem !== ''));

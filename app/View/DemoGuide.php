@@ -14,7 +14,7 @@ final readonly class DemoGuide
 {
     /** 見どころ（App\Services\Demo のサンプルの中身に合わせる） */
     private const HIGHLIGHTS = [
-        [UserRole::Agent, 'agent', 'クライアント・案件・契約・エンジニアを、オーナーと同じように見て、登録できます。エージェントの招待など、オーナーだけの操作はできません。'],
+        [UserRole::Agent, 'agent', 'クライアント・案件・契約・エンジニアを、オーナーと同じように見て、登録できます。担当の見込みエンジニアが5人います。エージェントの招待など、オーナーだけの操作はできません。'],
         [UserRole::Engineer, 'engineer', '今の契約が2件あります。自分の契約だけを見て、稼働を記録します。クライアントとの契約の単価は見えません。'],
         [UserRole::ClientContact, 'client', '今の契約が5件ある会社の担当者です。自社に届いた稼働報告だけを見ます。契約の単価や、社内のメモは見えません。'],
     ];

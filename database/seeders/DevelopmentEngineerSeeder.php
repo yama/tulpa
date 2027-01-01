@@ -8,6 +8,7 @@ use App\Models\EngineerLead;
 use App\Models\EngineerLeadFile;
 use App\Models\InterviewSupplement;
 use App\Models\User;
+use App\Services\Demo\SamplePdf;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
@@ -110,7 +111,7 @@ class DevelopmentEngineerSeeder extends DevelopmentSeeder
      */
     private function attachFile(EngineerLead $lead): void
     {
-        $content = self::pdf();
+        $content = SamplePdf::make('Resume - sample data for development');
         $file = $lead->file()->firstOrNew();
         $file->engineerLead()->associate($lead);
         $file->name = '職務経歴書.pdf';
@@ -122,29 +123,5 @@ class DevelopmentEngineerSeeder extends DevelopmentSeeder
             throw new RuntimeException('開発用の見込みエンジニアのファイルを置けない');
         }
         $file->save();
-    }
-
-    /**
-     * 1ページの PDF。開くと、開発用の見本であることが英語で出る（日本語はフォントの埋め込みが要る）
-     */
-    private static function pdf(): string
-    {
-        $text = 'BT /F1 18 Tf 60 760 Td (Resume - sample data for development) Tj ET';
-        $objects = [
-            '<< /Type /Catalog /Pages 2 0 R >>',
-            '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-            '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
-            '<< /Length '.strlen($text)." >>\nstream\n{$text}\nendstream",
-            '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-        ];
-        $body = "%PDF-1.4\n";
-        $table = "0000000000 65535 f \n";
-        foreach ($objects as $index => $object) {
-            $table .= sprintf("%010d 00000 n \n", strlen($body));
-            $body .= ($index + 1)." 0 obj\n{$object}\nendobj\n";
-        }
-        $count = count($objects) + 1;
-
-        return "{$body}xref\n0 {$count}\n{$table}trailer\n<< /Size {$count} /Root 1 0 R >>\nstartxref\n".strlen($body)."\n%%EOF\n";
     }
 }

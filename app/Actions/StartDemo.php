@@ -6,6 +6,7 @@ use App\Exceptions\DemoNotStartedException;
 use App\Models\DemoRun;
 use App\Models\User;
 use App\Services\Demo\DemoSample;
+use App\Services\Demo\SampleFiles;
 use App\Services\DemoMode;
 use App\Services\DemoTables;
 use Illuminate\Support\Facades\DB;
@@ -47,20 +48,29 @@ final class StartDemo
     public function handle(User $owner): void
     {
         $isLocked = $isWritten = false;
+        $files = new SampleFiles;
         try {
-            DB::transaction(function () use ($owner, &$isLocked, &$isWritten): void {
+            DB::transaction(function () use ($owner, $files, &$isLocked, &$isWritten): void {
                 // 数を文字列で返す DB の構成もある
                 $isLocked = in_array(DB::scalar('select get_lock(?, ?)', [RegisterEngineerLead::mutexName(), self::MUTEX_WAIT_SECONDS]), [1, '1'], true);
                 if (! $isLocked) {
                     throw new DemoNotStartedException(self::BUSY);
                 }
-                $this->start($owner);
+                $this->start($owner, $files);
                 $isWritten = true;
             });
         } catch (DemoNotStartedException $exception) {
+            $files->discard();
+
             throw $exception;
         } catch (Throwable $exception) {
             DemoFailure::log($isWritten ? 'デモを始める処理の確定に失敗した。確定しているかは、画面を開いて確かめる' : 'デモを始められなかった', $exception);
+            if ($isWritten) {
+                // DB の側では確定していることがあるので消さず、場所だけを残す（RegisterEngineerLead と同じ）
+                rescue(fn () => Log::error('デモを始める処理の確定に失敗した。このファイルを指す行が無ければ、ファイルは消してよい', ['paths' => $files->paths()]), report: false);
+            } else {
+                $files->discard();
+            }
 
             throw new DemoNotStartedException($isWritten ? self::UNCERTAIN : self::FAILED);
         } finally {
@@ -74,7 +84,7 @@ final class StartDemo
     /**
      * ロックとトランザクションの中で呼ぶ
      */
-    private function start(User $owner): void
+    private function start(User $owner, SampleFiles $files): void
     {
         if ($this->mode->isActive()) {
             throw new DemoNotStartedException(self::RUNNING, isRunning: true);
@@ -83,7 +93,7 @@ final class StartDemo
             throw new DemoNotStartedException($reason);
         }
 
-        $inserted = $this->sample->insert(now()->toImmutable());
+        $inserted = $this->sample->insert(now()->toImmutable(), $files);
         $counts = [];
         foreach (array_keys(DemoTables::counts($owner->id)) as $table) {
             $counts[$table] = $inserted[$table] ?? 0;
