@@ -118,6 +118,16 @@ function engineerHomeWorkRecordsLink(): array
 }
 
 /**
+ * 今日の稼働記録の案件名に付く、契約の詳細へのリンク（ExecPlan 039 U3）
+ *
+ * @return array{string, string}
+ */
+function engineerHomeContractLink(Contract $contract, string $title = '案件A'): array
+{
+    return [$title, route('engineer.contracts.show', $contract)];
+}
+
+/**
  * 作業開始か作業終了を送り、移り先（ホーム）の HTML を返す
  */
 function engineerHomeSend(string $route, Contract $contract): string
@@ -270,7 +280,7 @@ test('[U3-2] カードに、時刻は精算の明細で作業する時間帯の�
             ->toContain('時刻は精算の明細です。作業する時間帯を指定するものではありません。')
             ->toContain('記録は後からまとめて入れてもかまいません。')
             ->and($html)->not->toContain('まだ入れられません')
-            ->and(engineerHomeLinks($html))->toBe([engineerHomeWorkRecordsLink()]);
+            ->and(engineerHomeLinks($html))->toBe([engineerHomeContractLink($contract), engineerHomeWorkRecordsLink()]);
         foreach (ENGINEER_HOME_FORBIDDEN_WORDS as $word) {
             expect($html)->not->toContain($word);
         }
@@ -309,7 +319,7 @@ test('[U3-3] 間を置かない2回押しの2つ目の画面には、1つ目の�
     expect(engineerHomeErrors($html))->toBe([StartWork::IN_PROGRESS])
         ->and(StartWork::IN_PROGRESS)->toContain('今日の稼働記録')
         ->and(engineerHomeNotices($html))->toBe([])
-        ->and(engineerHomeTexts($html, '//h2'))->toBe(['今日の稼働記録'])
+        ->and(engineerHomeTexts($html, '//h2'))->toBe(['今日の稼働記録', '2027年1月の稼働状況'])
         ->and(engineerHomeItems($html)[2])->toBe(['作業開始〜作業終了', '9:00〜作業中']);
 });
 
@@ -534,7 +544,7 @@ test('[U3-6][U4-2] 稼働中の契約が2件で片方が作業中なら、契約
         ['合計', '1時間30分（作業中の区間は含みません）'],
     ])
         ->and(engineerHomeTexts($html, '//button'))->toBe([])
-        ->and(engineerHomeLinks($html))->toBe([['作業終了', route('engineer.work-records.end.create')], engineerHomeWorkRecordsLink()]);
+        ->and(engineerHomeLinks($html))->toBe([['作業終了', route('engineer.work-records.end.create')], engineerHomeContractLink($a), engineerHomeContractLink($b, '案件B'), engineerHomeWorkRecordsLink()]);
 });
 
 test('[U4-1] 稼働中の契約が2件なら、ホームに作業開始のリンクが出てボタンは無い。選ぶ画面で片方を押すとホームへ戻り、その契約の区間だけができる', function () {
@@ -556,7 +566,7 @@ test('[U4-1] 稼働中の契約が2件なら、ホームに作業開始のリン
     $home = engineerHomeHtml();
     expect(engineerHomeItems($home))->toBe($items)
         ->and(engineerHomeTexts($home, '//button'))->toBe([])
-        ->and(engineerHomeLinks($home))->toBe([['作業開始', route('engineer.work-records.start.create')], engineerHomeWorkRecordsLink()]);
+        ->and(engineerHomeLinks($home))->toBe([['作業開始', route('engineer.work-records.start.create')], engineerHomeContractLink($a), engineerHomeContractLink($b, '案件B'), engineerHomeWorkRecordsLink()]);
 
     $choose = engineerHomeChooseHtml('engineer.work-records.start.create');
     PageHeading::assertOne($choose, '作業開始');
@@ -606,7 +616,7 @@ test('[U4-2] 作業終了の選ぶ画面には作業中の契約だけが出て�
     $html = engineerHomeSend('engineer.work-records.end.store', $a);
     expect(engineerHomeNotices($html))->toBe(['作業終了を記録しました（12:00）'])
         ->and(engineerHomeSegments())->toBe([[$a->id, '2027-01-15', '09:00:00', '12:00:00']])
-        ->and(engineerHomeLinks($html))->toBe([['作業開始', route('engineer.work-records.start.create')], engineerHomeWorkRecordsLink()]);
+        ->and(engineerHomeLinks($html))->toBe([['作業開始', route('engineer.work-records.start.create')], engineerHomeContractLink($a), engineerHomeContractLink($b, '案件B'), engineerHomeWorkRecordsLink()]);
 });
 
 test('[U4-2] 作業中の契約が無いときに作業終了の選ぶ画面を開くと、空状態の文が出てボタンが無い', function () {
@@ -646,7 +656,7 @@ test('[U4-3] A で作業中のまま A が期間外になっても、作業終�
         ['クライアント', $nextTitle.'の会社'],
         ['作業開始〜作業終了', 'まだ記録がありません'],
     ])
-        ->and(engineerHomeLinks($home))->toBe([['作業終了', route('engineer.work-records.end.create')], engineerHomeWorkRecordsLink()])
+        ->and(engineerHomeLinks($home))->toBe([['作業終了', route('engineer.work-records.end.create')], engineerHomeContractLink($a), engineerHomeContractLink($next, $nextTitle), engineerHomeWorkRecordsLink()])
         ->and(engineerHomeButtons(engineerHomeChooseHtml('engineer.work-records.end.create')))->toBe([['作業終了', route('engineer.work-records.end.store', $a)]])
         ->and(engineerHomeButtons(engineerHomeChooseHtml('engineer.work-records.start.create')))->toBe([['作業開始', route('engineer.work-records.start.store', $next)]]);
 

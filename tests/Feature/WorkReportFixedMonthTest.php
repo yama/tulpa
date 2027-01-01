@@ -430,7 +430,7 @@ test('[U2-4] ホームは、契約が1件で今月が固まっていれば、作
     $html = fixedMonthHtml(route('engineer.dashboard'));
     expect(fixedMonthReasons($html))->toBe([str_replace('提出済み', $label, FIXED_MONTH_REASON)])
         ->and(fixedMonthButtons($html))->toBe([])
-        ->and(fixedMonthTexts($html, '//a'))->toBe(['「稼働」で過去の日の記録を入れる']);
+        ->and(fixedMonthTexts($html, '//a'))->toBe(['案件A', '「稼働」で過去の日の記録を入れる']);
 })->with([
     '提出済み' => [WorkReportStatus::Submitted, '提出済み'],
     '確認済み' => [WorkReportStatus::Confirmed, '確認済み'],
@@ -441,11 +441,13 @@ test('[U2-4] 契約が2件で片方だけ固まっていれば、ホームは選
     $a = fixedMonthContract($engineer);
     $b = fixedMonthContract($engineer, '案件B');
     fixedMonthReport($a);
+    // 案件名から契約の詳細へ進める（ExecPlan 039 U3）
+    $contractLinks = [route('engineer.contracts.show', $a), route('engineer.contracts.show', $b)];
 
     $home = fixedMonthHtml(route('engineer.dashboard'));
     expect(fixedMonthReasons($home))->toBe([FIXED_MONTH_REASON])
         ->and(fixedMonthButtons($home))->toBe([])
-        ->and(fixedMonthTexts($home, '//a/@href'))->toBe([route('engineer.work-records.start.create'), route('engineer.work-records.index')]);
+        ->and(fixedMonthTexts($home, '//a/@href'))->toBe([route('engineer.work-records.start.create'), ...$contractLinks, route('engineer.work-records.index')]);
 
     $choose = fixedMonthHtml(route('engineer.work-records.start.create'));
     expect(fixedMonthReasons($choose))->toBe([FIXED_MONTH_REASON])
@@ -455,20 +457,22 @@ test('[U2-4] 契約が2件で片方だけ固まっていれば、ホームは選
 
     // B が作業中なら、作業終了のリンクになる
     post(route('engineer.work-records.start.store', $b))->assertSessionHas(Notice::SESSION_KEY);
-    expect(fixedMonthTexts(fixedMonthHtml(route('engineer.dashboard')), '//a/@href'))->toBe([route('engineer.work-records.end.create'), route('engineer.work-records.index')])
+    expect(fixedMonthTexts(fixedMonthHtml(route('engineer.dashboard')), '//a/@href'))->toBe([route('engineer.work-records.end.create'), ...$contractLinks, route('engineer.work-records.index')])
         ->and(fixedMonthButtons(fixedMonthHtml(route('engineer.work-records.end.create'))))->toBe([['作業終了', route('engineer.work-records.end.store', $b)]]);
 });
 
 test('[U2-4] 契約が2件でどちらも固まっていても、ホームと選ぶ画面は開け、作業開始のリンクもボタンも出さず、契約ごとに理由を出す', function () {
     $engineer = fixedMonthLogin();
-    fixedMonthReport(fixedMonthContract($engineer));
-    fixedMonthReport(fixedMonthContract($engineer, '案件B'), WorkReportStatus::Confirmed);
+    $a = fixedMonthContract($engineer);
+    $b = fixedMonthContract($engineer, '案件B');
+    fixedMonthReport($a);
+    fixedMonthReport($b, WorkReportStatus::Confirmed);
     $reasons = [FIXED_MONTH_REASON, str_replace('提出済み', '確認済み', FIXED_MONTH_REASON)];
 
     $home = fixedMonthHtml(route('engineer.dashboard'));
     expect(fixedMonthReasons($home))->toBe($reasons)
         ->and(fixedMonthButtons($home))->toBe([])
-        ->and(fixedMonthTexts($home, '//a/@href'))->toBe([route('engineer.work-records.index')]);
+        ->and(fixedMonthTexts($home, '//a/@href'))->toBe([route('engineer.contracts.show', $a), route('engineer.contracts.show', $b), route('engineer.work-records.index')]);
 
     $choose = fixedMonthHtml(route('engineer.work-records.start.create'));
     expect(fixedMonthReasons($choose))->toBe($reasons)
