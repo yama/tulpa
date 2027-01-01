@@ -18,6 +18,7 @@ use Database\Seeders\DevelopmentEngineerSeeder;
 use Database\Seeders\DevelopmentUserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Pest\Browser\Api\PendingAwaitablePage;
+use Tests\Support\BottomTabs;
 use Tests\Support\BrowserActions;
 use Tests\Support\BrowserMemory;
 use Tests\Support\PageSmoke;
@@ -95,6 +96,7 @@ function assertWorkRecordJourneyScreen(PendingAwaitablePage $page, string $path,
  */
 function assertMainActionOnWorkRecordJourney(PendingAwaitablePage $page, string $label): void
 {
+    $isAtBottom = BottomTabs::IS_AT_BOTTOM;
     $quoted = json_encode($label, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     $page->assertScript(<<<JS
         (() => {
@@ -103,7 +105,7 @@ function assertMainActionOnWorkRecordJourney(PendingAwaitablePage $page, string 
             const tabs = document.querySelector('.dock').getBoundingClientRect();
 
             return actions.length === 1 && scrollY === 0 && action.height > 0 && action.top >= 0
-                && tabs.height > 0 && tabs.bottom === innerHeight && action.bottom <= tabs.top;
+                && {$isAtBottom}(tabs) && action.bottom <= tabs.top;
         })()
         JS);
 }

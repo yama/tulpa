@@ -6,6 +6,7 @@ use Database\Seeders\DevelopmentUserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Pest\Browser\Api\PendingAwaitablePage;
 use Pest\Browser\Playwright\Page;
+use Tests\Support\BottomTabs;
 use Tests\Support\BrowserActions;
 use Tests\Support\BrowserMemory;
 use Tests\Support\PageSmoke;
@@ -67,6 +68,7 @@ function assertMainActionOnInvitationJourney(PendingAwaitablePage $page, string 
 {
     $quoted = json_encode($label, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     $scrollTo = $scrolls ? 'document.documentElement.scrollHeight' : '0';
+    $isAtBottom = BottomTabs::IS_AT_BOTTOM;
     $page->assertScript(<<<JS
         (() => {
             scrollTo(0, {$scrollTo});
@@ -77,7 +79,7 @@ function assertMainActionOnInvitationJourney(PendingAwaitablePage $page, string 
             return actions.length === 1 && action.height > 0 && action.top >= 0
                 && action.bottom <= (tabs?.top ?? innerHeight)
                 && actions[0].contains(document.elementFromPoint(action.left + action.width / 2, action.top + action.height / 2))
-                && (tabs ? tabs.height > 0 && tabs.bottom === innerHeight : 'none');
+                && (tabs ? {$isAtBottom}(tabs) : 'none');
         })()
         JS, $tabs ? true : 'none');
 }

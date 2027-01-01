@@ -6,6 +6,7 @@ use App\Models\InterviewNote;
 use App\Models\InterviewSupplement;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\BrowserClock;
 use Tests\Support\PageSmoke;
 use Tests\Support\Readability;
 use Tests\Support\RegistrationForm;
@@ -15,6 +16,9 @@ use function Pest\Laravel\actingAs;
 // 見込みエンジニアの一覧・詳細・初回連絡の画面とダッシュボードが、狭い画面で横にはみ出さないこと（ExecPlan 028 U1・U3）。登録から初回連絡までの通しは EngineerLeadJourneyTest
 
 uses(RefreshDatabase::class);
+
+// 「今」は 2027-02-03 10:00 に固定する（期日・補足の日付の例を、いつ実行しても同じに見せる）
+beforeEach(fn () => BrowserClock::freeze('2027-02-03 10:00'));
 
 test('登録フォームの設定の足りない所と、空白の無い長い値が出ていても、一覧と詳細は狭い画面で横にはみ出さない', function () {
     config(['engineer_registration' => ['enabled' => true, 'company_name' => null, 'privacy_policy_url' => 'example.com', 'contact' => null]]);
