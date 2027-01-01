@@ -66,6 +66,17 @@ test('[039 U6-6] タブの下端の検査は、タブが画面の下端から 2p
     expect(fn () => NarrowJourney::assertAction($page, 'main button', '保存する', tabs: true))->toThrow(ExpectationFailedException::class);
 });
 
+test('[039 U6-5] 主なボタンの検査は、タブが画面の下端に付いていても、ボタンがタブの下へ重なれば落ちる', function () {
+    $page = bottomTabsPage('1200px');
+    NarrowJourney::assertAction($page, 'main button', '保存する', tabs: true);
+    // 送っても動かないボタンにして、タブの下に隠す
+    $page->script('Object.assign([...document.querySelectorAll("main button")].at(-1).style, { position: "fixed", bottom: "10px", left: "10px", zIndex: 0 })');
+
+    // タブの位置では落ちない状態なので、落ちる理由は隠れたことだけ
+    $page->assertScript(BOTTOM_TABS_CHECK);
+    expect(fn () => NarrowJourney::assertAction($page, 'main button', '保存する', tabs: true))->toThrow(ExpectationFailedException::class);
+});
+
 test('[039 U6-6] 画面の下端との完全一致で見る検査が、tests/Browser と tests/Support に残っていない', function () {
     $found = [];
     foreach (Finder::create()->files()->in([base_path('tests/Browser'), base_path('tests/Support')])->name('*.php') as $file) {
