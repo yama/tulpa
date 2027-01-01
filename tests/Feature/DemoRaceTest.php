@@ -11,14 +11,18 @@ use App\Models\Contract;
 use App\Models\DemoRun;
 use App\Models\EngineerLead;
 use App\Models\User;
+use App\Models\WorkReportFile;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Database\Events\TransactionCommitting;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\DemoData;
 use Tests\Support\ParallelProcesses;
 use Tests\Support\RegistrationForm;
@@ -36,6 +40,7 @@ use function Pest\Laravel\travelTo;
 beforeEach(function () {
     expect(Artisan::call('migrate:fresh'))->toBe(0);
     travelTo(CarbonImmutable::parse(DemoData::NOW, 'Asia/Tokyo'));
+    Storage::fake(WorkReportFile::DISK);
 });
 
 afterEach(function () {
@@ -51,7 +56,10 @@ afterEach(function () {
  */
 function demoProcesses(User $owner, array $inputs): ParallelProcesses
 {
-    return ParallelProcesses::start('../demo/process.php', array_map(fn (array $input): array => ['owner' => $owner->id, 'now' => DemoData::NOW, ...$input], $inputs));
+    return ParallelProcesses::start('../demo/process.php', array_map(fn (array $input): array => ['owner' => $owner->id, 'now' => DemoData::NOW, ...$input], $inputs), [
+        // ファイルは、テストの偽のディスクと同じ所に置く
+        'filesystems.disks.'.WorkReportFile::DISK.'.root' => Storage::disk(WorkReportFile::DISK)->path(''),
+    ]);
 }
 
 /** $needle を含む文を、今実行している（待っている）接続の数 */
@@ -118,6 +126,7 @@ test('[U1-6] リセットを2つ同時に送ると、1回だけ消え、もう1�
 test('始めている間に、別のタブで本物のクライアントが登録されると、始めるのをやめ、登録されたものだけが残る', function (string $sql) {
     $owner = DemoData::owner();
     $results = [];
+    Storage::disk(WorkReportFile::DISK)->put('work-report-files/orphan.pdf', '前からあるファイル');
     demoInterrupt(fn (string $query): bool => str_starts_with($query, $sql), function () use (&$results, $owner): void {
         $results = demoProcesses($owner, [['action' => 'client']])->finish();
     });
@@ -126,8 +135,9 @@ test('始めている間に、別のタブで本物のクライアントが登�
     expect($results)->toHaveCount(1)->and($results[0])->toStartWith('302 /agent/clients/')
         ->and(Client::query()->pluck('name')->all())->toBe(['本物の株式会社'])
         ->and([DemoRun::query()->count(), User::query()->count(), Contract::query()->count()])->toBe([0, 1, 0])
+        ->and(Storage::disk(WorkReportFile::DISK)->allFiles())->toBe(['work-report-files/orphan.pdf'])
         ->and(RegistrationUploads::isLockFree())->toBeTrue();
-})->with(['サンプルを入れる前' => ['insert into `users`'], '最後の業務の表を入れた後' => ['insert into `contracts`'], '印を入れた後' => ['insert into `demo_runs`']]);
+})->with(['サンプルを入れる前' => ['insert into `users`'], '最後の業務の表を入れた後' => ['insert into `work_report_events`'], '印を入れた後' => ['insert into `demo_runs`']]);
 
 test('件数を数え直した後に来た登録は、始める処理の確定まで待たされ、デモの間に入れたものとして数えられる', function () {
     $owner = DemoData::owner();
@@ -171,6 +181,10 @@ test('確定の直前で失敗して確定していなかったら、元のま�
     $owner = $isReset ? DemoData::start() : DemoData::owner();
     $before = DemoData::snapshot();
     actingAs($owner);
+    $paths = [];
+    Log::listen(function (MessageLogged $log) use (&$paths): void {
+        $paths = is_array($log->context['paths'] ?? null) ? $log->context['paths'] : $paths;
+    });
     Event::listen(TransactionCommitting::class, function () use (&$isFailed): void {
         if (! $isFailed) {
             $isFailed = true;
@@ -186,7 +200,10 @@ test('確定の直前で失敗して確定していなかったら、元のま�
 
     $page = get('/agent')->assertOk()->assertSee($isReset ? ResetDemo::UNCERTAIN : StartDemo::UNCERTAIN);
     $isReset ? $page->assertSee('ここに入れたものは、リセットですべて消えます。') : $page->assertDontSee('ここに入れたものは、リセットですべて消えます。');
-    expect($isFailed)->toBeTrue()->and(DemoData::snapshot())->toBe($before);
+    // 確定しているかが分からないので、ファイルは消さない。始めるときは、場所をログに残す。リセットは、確定の前に消している
+    expect($isFailed)->toBeTrue()->and(DemoData::snapshot())->toBe($before)
+        ->and(Storage::disk(WorkReportFile::DISK)->allFiles())->toEqualCanonicalizing($isReset ? [] : $paths)
+        ->and($paths)->toHaveCount($isReset ? 0 : 10);
 })->with(['始める' => [false], 'リセット' => [true]]);
 
 test('[U2-3] 登録フォームの送信がロックを待つ間にデモが始まると、その登録は 404 で、保存されない。リセットの後は受け付ける', function () {

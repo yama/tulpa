@@ -22,4 +22,10 @@ final readonly class SampleContract
         public int $paymentTermsDays,
         public string $createdAt,
     ) {}
+
+    /** ほかの契約と重ならない名前（同じ組み合わせの契約は、始まる日が違う） */
+    public function key(): string
+    {
+        return "{$this->engineer}-{$this->project}-{$this->party->value}-{$this->start->toDateString()}";
+    }
 }

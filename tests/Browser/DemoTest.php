@@ -3,9 +3,11 @@
 use App\Http\Controllers\Owner\DemoController;
 use App\Models\Client;
 use App\Models\User;
+use App\Models\WorkReportFile;
 use App\Services\Demo\DemoSample;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\BottomTabs;
 use Tests\Support\BrowserActions;
 use Tests\Support\DemoData;
@@ -21,6 +23,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     travelTo(CarbonImmutable::parse(DemoData::NOW, 'Asia/Tokyo'));
+    Storage::fake(WorkReportFile::DISK);
 });
 
 /** 帯が、画面のいちばん上に、幅いっぱいに見えているか */

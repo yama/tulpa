@@ -158,6 +158,12 @@ final class SampleClients
         return $registered;
     }
 
+    /** 案件の会社の番号。案件のある会社では、同じ番号の担当者が登録済み */
+    public static function clientOf(int $project): int
+    {
+        return self::PROJECTS[$project - 1][0];
+    }
+
     /** 案件の稼働率（%） */
     public static function utilization(int $project): int
     {
