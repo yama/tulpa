@@ -47,7 +47,7 @@ final class ExportFiles
         $client = Client::factory()->createOne(['name' => '株式会社見本', 'address' => '東京都見本区1-2-3', 'notes' => '請求書は月初に送る']);
         $contact = ClientContact::factory()->for($client)->createOne(['name' => '見本 太郎', 'email' => 'taro@example.com']);
         $project = Project::factory()->for($client)->createOne([
-            'title' => '案件A', 'description' => '概要の文', 'skills' => 'PHP', 'rate_min' => 600000, 'rate_max' => 800000, 'location' => '見本駅', 'utilization_rate' => 100, 'status' => 'active',
+            'title' => '案件A', 'description' => '概要の文', 'skills' => 'PHP', 'rate_min' => 600000, 'rate_max' => 800000, 'location' => '見本駅', 'utilization_rate' => 100, 'commercial_flow' => '元請けの見本 → 自社', 'status' => 'active',
         ]);
         $engineer = Engineer::factory()->for(User::factory()->engineerRoleOnly()->state(['name' => '山田 花子', 'email' => 'hanako@example.com']))->createOne();
         SkillSheet::factory()->for($engineer)->create(['skills' => 'Laravel', 'ai_skills' => 'Claude', 'experience' => '10年']);

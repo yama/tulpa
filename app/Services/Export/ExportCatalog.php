@@ -185,6 +185,7 @@ final class ExportCatalog
             ExportColumn::number('単価レンジの上限（月額・税抜・円）', 'projects.rate_max'),
             ExportColumn::text('勤務地', 'projects.location'),
             ExportColumn::number('稼働率（%）', 'projects.utilization_rate'),
+            ExportColumn::text('商流', 'projects.commercial_flow'),
         ], fn (Builder $query): Builder => $query->leftJoin('clients', 'clients.id', '=', 'projects.client_id'));
     }
 

@@ -5,6 +5,7 @@ use App\Enums\WorkReportStatus;
 use App\Models\Client;
 use App\Models\ClientContact;
 use App\Models\Engineer;
+use App\Models\Project;
 use App\Models\User;
 use App\Models\WorkRecord;
 use App\Models\WorkReport;
@@ -87,8 +88,8 @@ test('[U1] 9つの種類が、決まった見出しと値で取り出せる', fu
     ])->and(ExportFiles::rows($owner, 'client-contacts'))->toBe([
         ['クライアント担当者の番号' => (string) $contact->id, 'クライアントの番号' => (string) $client->id, 'クライアント名' => '株式会社見本', '氏名' => '見本 太郎', 'メールアドレス' => 'taro@example.com', '有効か' => 'はい', '登録済みか' => 'いいえ'],
     ])->and(ExportFiles::table(ExportFiles::bytes($owner, 'projects')))->toBe([
-        ['案件の番号', 'クライアントの番号', 'クライアント名', '案件名', '状態', '概要', '必要スキル', '単価レンジの下限（月額・税抜・円）', '単価レンジの上限（月額・税抜・円）', '勤務地', '稼働率（%）'],
-        [[...$ids($project->id, $client->id), '株式会社見本', '案件A', '稼働中', '概要の文', 'PHP', '600000', '800000', '見本駅', '100']],
+        ['案件の番号', 'クライアントの番号', 'クライアント名', '案件名', '状態', '概要', '必要スキル', '単価レンジの下限（月額・税抜・円）', '単価レンジの上限（月額・税抜・円）', '勤務地', '稼働率（%）', '商流'],
+        [[...$ids($project->id, $client->id), '株式会社見本', '案件A', '稼働中', '概要の文', 'PHP', '600000', '800000', '見本駅', '100', '元請けの見本 → 自社']],
     ])->and(ExportFiles::rows($owner, 'engineers'))->toBe([
         ['エンジニアの番号' => (string) $engineer->id, '氏名' => '山田 花子', 'メールアドレス' => 'hanako@example.com', 'スキル' => 'Laravel', 'AIスキル' => 'Claude', '経験' => '10年'],
     ])->and(ExportFiles::table(ExportFiles::bytes($owner, 'contracts')))->toBe([
@@ -121,6 +122,11 @@ test('[U1] デモの間も9個を取り出せ、件数が画面と合い、番�
             }
         }
     }
+
+    // 商流は、書いてある案件だけに出て、ほかは空の欄
+    $flows = ExportFiles::column($owner, 'projects', '商流');
+    expect($flows)->toContain('（見本）株式会社あさぎり情報 → （見本）みちしお開発株式会社 → 自社')->toContain('')
+        ->and(array_filter($flows))->toHaveCount(7);
 
     // 指す側の番号が、どれも指される側の CSV にある
     foreach ([
@@ -161,12 +167,14 @@ test('[U1] BOM と CRLF で書き、読みにくい文字も、読み直すと�
 test('[U1] 式になりうる値の頭に \' が付く', function (string $value) {
     ['owner' => $owner, 'engineer' => $engineer, 'report' => $report] = ExportFiles::example();
     Client::query()->update(['name' => $value]);
+    Project::query()->update(['commercial_flow' => $value]);
     $engineer->skillSheet()->update(['skills' => $value]);
     WorkReportFile::query()->update(['name' => $value]);
     WorkReportEvent::factory()->for($report)->create(['type' => WorkReportEventType::Returned, 'acted_by_user_id' => $owner->id, 'comment' => $value]);
 
     expect(ExportFiles::column($owner, 'clients', 'クライアント名'))->toBe(["'{$value}"])
         ->and(ExportFiles::column($owner, 'contracts', 'クライアント名'))->toBe(["'{$value}"])
+        ->and(ExportFiles::column($owner, 'projects', '商流'))->toBe(["'{$value}"])
         ->and(ExportFiles::column($owner, 'engineers', 'スキル'))->toBe(["'{$value}"])
         ->and(ExportFiles::column($owner, 'work-report-events', 'コメント'))->toBe(['', "'{$value}"])
         ->and(ExportFiles::column($owner, 'work-report-events', '現場指定のファイル'))->toBe(["'{$value}", ''])
@@ -323,8 +331,10 @@ test('[U1] 0件の種類も見出しだけで取れ、無い値は空の欄で�
     $engineer = User::factory()->engineer()->createOne();
     WorkRecord::factory()->inProgress()->create();
     Client::factory()->createOne(['address' => null, 'notes' => null]);
+    Project::query()->update(['commercial_flow' => null]);
     expect(array_slice(array_values(ExportFiles::rows($owner, 'engineers')[0]), 2))->toBe([$engineer->email, '', '', ''])
         ->and(ExportFiles::column($owner, 'work-records', '作業終了'))->toBe([''])
+        ->and(ExportFiles::column($owner, 'projects', '商流'))->toBe([''])
         ->and(array_slice(array_values(ExportFiles::rows($owner, 'clients')[1]), 2))->toBe(['', '']);
 });
 
