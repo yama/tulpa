@@ -29,6 +29,15 @@ final class WorkReportRules
     public const STALE = '画面を開いた後に、この稼働報告が変わっています。今の内容を確かめて、もう一度操作してください。';
 
     /**
+     * 月の合計に、提出で残した合計（total_minutes）を使う報告か。使わない報告（差戻しの間で、現場指定のファイルの無いもの）の合計は、今の記録の和
+     * （work-record-and-report-design.md「7」）。画面（WorkReportDisplay::total）と、書き出しの CSV（ExportCatalog）が使う
+     */
+    public static function showsSubmittedTotal(WorkReportStatus $status, bool $hasFile): bool
+    {
+        return $status->isFixed() || $hasFile;
+    }
+
+    /**
      * エンジニアの行をロックしてから、契約と報告を読み直す（トランザクションの中で呼ぶ）。返す報告は、契約の期間と openedKey() の値を読んである
      *
      * @param  WorkReport  $report  契約（engineer_id）を読んだもの。ほかの値は古くてもよい

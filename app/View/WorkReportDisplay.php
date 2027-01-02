@@ -4,6 +4,7 @@ namespace App\View;
 
 use App\Actions\MonthEndProjection;
 use App\Actions\WorkRecordRules;
+use App\Actions\WorkReportRules;
 use App\Enums\WorkReportStatus;
 use App\Models\Contract;
 use App\Models\WorkRecord;
@@ -91,7 +92,7 @@ final class WorkReportDisplay
      */
     public static function total(?WorkReport $report, Collection $records): string
     {
-        return $report !== null && ($report->status->isFixed() || $report->work_report_file_id !== null)
+        return $report !== null && WorkReportRules::showsSubmittedTotal($report->status, $report->work_report_file_id !== null)
             ? WorkRecordDisplay::duration($report->total_minutes)
             : WorkRecordDisplay::total($records, WorkRecordDisplay::NOT_ENDED);
     }

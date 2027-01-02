@@ -203,6 +203,8 @@ final class RouteAccess
             'GET|HEAD /owner/demo' => self::roles(UserRole::Owner),
             'POST /owner/demo' => self::roles(UserRole::Owner),
             'DELETE /owner/demo' => self::roles(UserRole::Owner),
+            'GET|HEAD /owner/exports' => self::roles(UserRole::Owner),
+            'POST /owner/exports/{type}' => self::roles(UserRole::Owner),
             'GET|HEAD /engineer' => self::roles(UserRole::Engineer),
             'GET|HEAD /engineer/work-records' => self::roles(UserRole::Engineer),
             'GET|HEAD /engineer/work-records/create' => self::roles(UserRole::Engineer),
