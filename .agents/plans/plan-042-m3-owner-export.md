@@ -1,6 +1,6 @@
 # オーナーが、Tulpa のデータを CSV で取り出せるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Http/Controllers/Owner/`・`app/Policies/UserPolicy.php`・`app/Services/`・`app/View/`・`docs/setup/`・`public/build/`・`resources/views/owner/`・`routes/web.php`・`tests/`
 Excluded: `app/Policies/EngineerDataPolicy.php`・`app/Services/DemoMode.php`・`app/Services/DemoTables.php`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `app/Policies/EngineerDataPolicy.php`・`app/Services/DemoMode.php`・
 Milestone: M3
 Depends On: 040, 041
 Approved: 2027-01-02 AI（PoCの自走）
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -80,7 +80,7 @@ AI が決めてよい: クラスの分け方、画面の文の細部、列の並
 
 ## Progress
 
-- [x] U1: （2027-01-02 18:04 JST）書き出しの画面と、9個の CSV、表と列の漏れの検査、手順書を足す（`26348c1`・`f23d149`・`a4ace9e`、開始 `161ed2a`。手元の全19スイートと、DB に届かない状態の Larastan が通過。独立レビュー〔Fable〕は合格、修正必須0: 列を計画の表と1つずつ照らして過不足なし、式の守りに27個の値を当てて抜けなし、MySQL 8.0 で142件・MariaDB 10.6 で338件通過、17通りに壊して16通りを検出〔残る1つは、二重の守りの片方を外したもので、ルートの側が止める〕。もう1つの目〔feature-dev〕も確信の高い指摘0。商流の列は、#130 の取り込みの後に足す）
+- [x] U1: （2027-01-02 18:04 JST）書き出しの画面と、9個の CSV、表と列の漏れの検査、手順書を足す（`26348c1`・`f23d149`・`a4ace9e`、開始 `161ed2a`。手元の全19スイートと、DB に届かない状態の Larastan が通過。独立レビュー〔Fable〕は合格、修正必須0: 列を計画の表と1つずつ照らして過不足なし、式の守りに27個の値を当てて抜けなし、MySQL 8.0 で142件・MariaDB 10.6 で338件通過、17通りに壊して16通りを検出〔残る1つは、二重の守りの片方を外したもので、ルートの側が止める〕。もう1つの目〔feature-dev〕も確信の高い指摘0。商流の列は、#130 の取り込みの後に `7517072` で足した。足す前に、漏れの検査が `projects.commercial_flow` を名指しして落ちることを見た。関係する1,460件が MySQL 8.0 と MariaDB 10.6 で通過）
 
 ## Surprises & Discoveries
 
@@ -192,7 +192,14 @@ AI が決めてよい: クラスの分け方、画面の文の細部、列の並
 
 ## Outcomes & Retrospective
 
-未着手。
+オーナーが、会社のデータを9種類の CSV で取り出せるようになった。見込みエンジニアと面談の情報、パスワードやリンクの値、ファイルの置き場所は出ない。項目を足すと、出すか出さないかを決めるまでテストが落ちるので、後から足した項目が黙って漏れることも、黙って抜けることも無い。
+
+残したこと:
+
+- 本物の Excel と Google スプレッドシートで開いた表示、Apache・nginx・PHP-FPM を通したときの圧縮は確かめていない。リリースの前に人が見る
+- 取り出した CSV に残る個人情報の扱いを、情報を持つ期間と一緒に人が決める。個人情報保護法に合うかの専門家の確認も受けていない（`open-questions.md` 7.37）
+
+学んだこと: ルートを足すと、全部のルートを見張るテストが3か所で登録を求める。選んで流したテストでは気づけず、全スイートで初めて落ちた。次からは `Surprises & Discoveries` の検索で先に洗う。
 
 ## Context and Orientation
 
