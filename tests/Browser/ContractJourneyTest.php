@@ -105,12 +105,14 @@ test('[U9-1] エージェントがクライアント → 案件 → agent_engine
         'rate_max' => '900000',
         'location' => '東京都（リモート併用）',
         'utilization_rate' => '100',
+        'commercial_flow' => '通しの元請け → 自社',
     ], ['status' => ProjectStatus::BeforeStart->value]);
     BrowserActions::press($agent, '登録する');
     assertContractJourneyScreen($agent, '/agent/projects/*', '通しの基幹システム');
     $projectPath = '/agent/projects/'.Project::query()->sole(['id'])->id;
     $agent->assertPathIs($projectPath)
-        ->assertSee('案件を登録しました。');
+        ->assertSee('案件を登録しました。')
+        ->assertScript(contractJourneyValue('商流'), '通しの元請け → 自社');
 
     // 同じ案件・エンジニア・期間で、組み合わせだけ違う2つの契約を登録する（重なりの規則は組み合わせごと。project-contract-lifecycle.md「4.3」）
     $registered = [];
@@ -166,6 +168,7 @@ test('[U9-1] エージェントがクライアント → 案件 → agent_engine
         ->assertScript(contractJourneyValue('概要'), '通しの案件の概要')
         ->assertDontSee('800,000円')
         ->assertDontSee('社内だけの通しのメモ')
+        ->assertDontSee('通しの元請け')
         ->assertDontSee('東京都千代田区通し1-1');
 
     BrowserMemory::forget();

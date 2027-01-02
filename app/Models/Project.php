@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * @property ProjectStatus $status キャストした値（Larastan はマイグレーションから文字列と読むので、型を明示する）
  */
-#[Fillable(['title', 'description', 'skills', 'rate_min', 'rate_max', 'location', 'utilization_rate', 'status'])]
+#[Fillable(['title', 'description', 'skills', 'rate_min', 'rate_max', 'location', 'utilization_rate', 'commercial_flow', 'status'])]
 class Project extends Model
 {
     /** @use HasFactory<ProjectFactory> */

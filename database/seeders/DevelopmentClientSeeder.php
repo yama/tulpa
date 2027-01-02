@@ -82,6 +82,7 @@ class DevelopmentClientSeeder extends DevelopmentSeeder
             'rate_max' => 800000,
             'location' => '東京都千代田区（週2日の出社）',
             'utilization_rate' => 100,
+            'commercial_flow' => '元請けの会社 → 自社',
             'status' => ProjectStatus::Active,
         ]);
 
