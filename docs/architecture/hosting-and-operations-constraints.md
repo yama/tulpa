@@ -239,6 +239,8 @@ MVP の配布形態は次を優先する。
 
 この前提により、導入手順は「Composer で依存を入れる」「`.env` を設定する」「DB を migrate する」程度に収める。
 
+最初のオーナーは、端末のコマンドのほかに、画面からも作れる（ExecPlan 043。[access-control-and-roles.md](./access-control-and-roles.md) の 6.24）。Composer と migrate を端末なしで行う機能は、Tulpa は持たない。端末の使えないサーバーでの代わりの手段は、導入ガイドで案内する（仮決め。[open-questions.md](./open-questions.md) の 2.31）。
+
 ---
 
 ## 5. 共有ホスティング前提での判断基準
