@@ -11,5 +11,6 @@
         <x-description-list.item term="単価レンジ（月額・税抜）">{{ \App\View\ProjectDisplay::rateRange($project) }}</x-description-list.item>
         <x-description-list.item term="勤務地">{{ $project->location ?? '未登録' }}</x-description-list.item>
         <x-description-list.item term="稼働率">{{ \App\View\ProjectDisplay::utilizationRate($project) }}</x-description-list.item>
+        <x-description-list.item term="商流">{{ $project->commercial_flow ?? '未登録' }}</x-description-list.item>
     </x-description-list>
 </x-card>

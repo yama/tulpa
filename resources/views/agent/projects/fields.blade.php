@@ -6,6 +6,7 @@
 <x-input name="rate_max" label="単価レンジの上限（円・月額・税抜）" type="number" :value="$project?->rate_max" :min="\App\Http\Requests\ProjectRequest::RATE_MIN" :max="\App\Http\Requests\ProjectRequest::RATE_MAX" inputmode="numeric" />
 <x-input name="location" label="勤務地" type="text" :value="$project?->location" :maxlength="\App\Http\Requests\ClientRequest::STRING_MAX" />
 <x-input name="utilization_rate" label="稼働率（%）" type="number" :value="$project?->utilization_rate" :min="\App\Http\Requests\ProjectRequest::UTILIZATION_RATE_MIN" :max="\App\Http\Requests\ProjectRequest::UTILIZATION_RATE_MAX" inputmode="numeric" />
+<x-input name="commercial_flow" label="商流" type="text" :value="$project?->commercial_flow" :maxlength="\App\Http\Requests\ClientRequest::STRING_MAX" hint="間に入る会社を、クライアントに近い順に書きます（例: 元請けの会社 → 自社）。" />
 <x-select
     :name="\App\View\ProjectDisplay::STATE_FIELD"
     label="状態"

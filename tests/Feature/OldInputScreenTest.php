@@ -193,7 +193,7 @@ function oldInputClient(?Client $client): array
 function oldInputProject(bool $isEdit): array
 {
     [$project, $other] = Project::factory()->count(2)->create();
-    $input = ['title' => '', 'description' => '前の概要', 'skills' => '', 'rate_min' => '1', 'rate_max' => '2', 'location' => '前の勤務地', 'utilization_rate' => '', 'status' => ''];
+    $input = ['title' => '', 'description' => '前の概要', 'skills' => '', 'rate_min' => '1', 'rate_max' => '2', 'location' => '前の勤務地', 'utilization_rate' => '', 'commercial_flow' => '前の商流', 'status' => ''];
     [$screen, $method, $action] = $isEdit
         ? ["/agent/projects/{$project->id}/edit", 'PUT', "/agent/projects/{$project->id}"]
         : ["/agent/clients/{$project->client_id}/projects/create", 'POST', "/agent/clients/{$project->client_id}/projects"];

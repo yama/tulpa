@@ -33,6 +33,7 @@ test('クライアントに担当者2人と案件2件を保存し、読み直す
             'rate_max' => 800000,
             'location' => '東京都港区（週2日出社）',
             'utilization_rate' => 100,
+            'commercial_flow' => '株式会社髙橋システム → 自社',
             'status' => ProjectStatus::Active,
         ],
         [
@@ -43,6 +44,7 @@ test('クライアントに担当者2人と案件2件を保存し、読み直す
             'rate_max' => null,
             'location' => null,
             'utilization_rate' => null,
+            'commercial_flow' => null,
             'status' => ProjectStatus::BeforeStart,
         ],
     ];
@@ -128,7 +130,7 @@ test('参照されている行を消そうとすると、外部キーの制約�
     ],
 ]);
 
-test('3つのテーブルの列と、必須か任意かが、ExecPlan 010 の表と過不足なく一致する', function (string $table, array $required, array $optional) {
+test('3つのテーブルの列と、必須か任意かが、ExecPlan 010 の表と過不足なく一致する（案件の商流は、後から足した列）', function (string $table, array $required, array $optional) {
     $columns = array_column(Schema::getColumns($table), 'nullable', 'name');
 
     expect(array_keys($columns, false, true))->toEqualCanonicalizing(['id', ...$required])
@@ -136,7 +138,7 @@ test('3つのテーブルの列と、必須か任意かが、ExecPlan 010 の表
 })->with([
     ['clients', ['name'], ['address', 'notes']],
     ['client_contacts', ['client_id', 'name', 'email', 'is_active'], ['user_id']],
-    ['projects', ['client_id', 'title', 'status'], ['description', 'skills', 'rate_min', 'rate_max', 'location', 'utilization_rate']],
+    ['projects', ['client_id', 'title', 'status'], ['description', 'skills', 'rate_min', 'rate_max', 'location', 'utilization_rate', 'commercial_flow']],
 ]);
 
 test('案件の状態の値が、稼働前・稼働中・終了の3つ', function () {

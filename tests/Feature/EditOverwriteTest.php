@@ -55,10 +55,10 @@ function editOverwriteCase(string $screen): array
     if ($screen === 'project') {
         $project = Project::factory()->createOne();
         $url = "/agent/projects/{$project->id}";
-        $input = ['description' => '', 'skills' => '', 'rate_min' => '', 'rate_max' => '', 'location' => '', 'utilization_rate' => ''];
+        $input = ['description' => '', 'skills' => '', 'rate_min' => '', 'rate_max' => '', 'location' => '', 'utilization_rate' => '', 'commercial_flow' => ''];
 
-        return ["{$url}/edit", $url, $project, [$url, [...$input, 'title' => '先の案件', 'location' => '先の勤務地', 'status' => ProjectStatus::cases()[0]->value]],
-            [...$input, 'title' => '後の案件', 'status' => ProjectStatus::cases()[1]->value], ['先の案件', '先の勤務地']];
+        return ["{$url}/edit", $url, $project, [$url, [...$input, 'title' => '先の案件', 'location' => '先の勤務地', 'commercial_flow' => '先の商流', 'status' => ProjectStatus::cases()[0]->value]],
+            [...$input, 'title' => '後の案件', 'commercial_flow' => '後の商流', 'status' => ProjectStatus::cases()[1]->value], ['先の案件', '先の勤務地', '先の商流']];
     }
 
     $contract = Contract::factory()->createOne(['start_date' => '2027-05-01', 'end_date' => '2028-04-30', 'rate' => 500000]);

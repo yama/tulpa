@@ -92,6 +92,17 @@ final class SampleClients
         [17, '回収の経路の計算', '車の数と時間から、回る順番の案を出す。', 'Python、Google Cloud', 95, 120, 'フルリモート', 100, ProjectStatus::BeforeStart],
     ];
 
+    /** 案件の番号 => 商流。無い案件は空のまま。クライアントに近い順に並べる */
+    private const COMMERCIAL_FLOWS = [
+        1 => '自社（クライアントと直接）',
+        2 => '（見本）つきかげシステム株式会社 → 自社',
+        6 => '自社（クライアントと直接）',
+        9 => '（見本）株式会社あさぎり情報 → （見本）みちしお開発株式会社 → 自社',
+        12 => '（見本）つきかげシステム株式会社 → 自社',
+        21 => '自社（クライアントと直接）',
+        29 => '（見本）株式会社あさぎり情報 → 自社',
+    ];
+
     /**
      * クライアント・担当者・案件を入れる
      *
@@ -127,6 +138,7 @@ final class SampleClients
             'rate_max' => $project[5] * 10000,
             'location' => $project[6],
             'utilization_rate' => $project[7],
+            'commercial_flow' => self::COMMERCIAL_FLOWS[$index + 1] ?? null,
             'status' => $project[8]->value,
             'created_at' => $createdAt = $calendar->recordedAt((SampleContracts::firstStart($plan, project: $index + 1) ?? $calendar->today)->subDays(20), 15, daysAgo: 6),
             'updated_at' => $createdAt,
