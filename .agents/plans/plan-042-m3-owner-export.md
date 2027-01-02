@@ -1,6 +1,6 @@
 # オーナーが、Tulpa のデータを CSV で取り出せるようにする
 
-Status: todo
+Status: in_progress
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Http/Controllers/Owner/`・`app/Policies/UserPolicy.php`・`app/Services/`・`app/View/`・`docs/setup/`・`public/build/`・`resources/views/owner/`・`routes/web.php`・`tests/`
 Excluded: `app/Policies/EngineerDataPolicy.php`・`app/Services/DemoMode.php`・`app/Services/DemoTables.php`・`tests/Feature/UserRoleTest.php`
@@ -172,6 +172,12 @@ AI が決めてよい: クラスの分け方、画面の文の細部、列の並
   弱さ: `LOG_LEVEL` を `error` 以上にした環境では、だれが取り出したかが分からない。差戻しの間で、ファイルの無い報告の合計は空になり、稼働記録の CSV から足す手間が要る。覆すと変わるもの: ログの書き方と、合計の列の条件
   Date/Author: 2027-01-02 AI（PoCの自走）
 
+- Decision: 案件の CSV に「商流」の列を足す。手順書に、合計が空になる報告の説明を足す。この版で AI が再了承する（PoC の自走）
+  Rationale: 商流の欄（`open-questions.md` 7.39）が、この計画の了承の後に案件の画面へ入る。「今の画面にあるものだけを出す」の決まりに沿い、漏れの検査も、この列をどちらかの一覧に入れないと通らない。合計の説明は、独立レビューの推奨
+  Alternatives: 商流を出さない側に入れる（画面にある項目が CSV に無い理由を、説明できない）
+  弱さ: 間に入る会社の名前が、取り出したファイルにも載る。覆すと変わるもの: 列の一覧の1行
+  Date/Author: 2027-01-02 AI（統括役、着手時）
+
 ## Outcomes & Retrospective
 
 未着手。
@@ -204,7 +210,7 @@ AI が決めてよい: クラスの分け方、画面の文の細部、列の並
 | クライアント | 番号、クライアント名、住所、社内用メモ | `agent/clients/show`・`summary` |
 | クライアント担当者 | 番号、氏名、メールアドレス、有効か、登録済みか | `agent/clients/contacts/listed`（「状態」） |
 | クライアント担当者 | クライアントの番号と名前 | `agent/clients/show` |
-| 案件 | 番号、案件名、状態、概要、必要スキル、単価レンジの下限と上限、勤務地、稼働率 | `agent/projects/show`・`summary` |
+| 案件 | 番号、案件名、状態、概要、必要スキル、単価レンジの下限と上限、勤務地、稼働率、商流（7.39 の列） | `agent/projects/show`・`summary` |
 | 案件 | クライアントの番号と名前 | `agent/projects/summary` |
 | エンジニア | 番号、氏名、メールアドレス、スキル、AIスキル、経験 | `agent/engineers/show` |
 | 契約 | 番号、当事者の組み合わせ、開始日、終了日、単価、精算幅の下限と上限、支払いサイト | `agent/contracts/show` |
@@ -251,7 +257,7 @@ AI が決めてよい: クラスの分け方、画面の文の細部、列の並
 - [U1] 0件の種類も、見出しだけの CSV が取れる。作業終了の無い稼働記録・まだ登録していない担当者・スキルシートの無いエンジニアは、空の欄で出る
 - [U1] 画面に、個人情報と単価が入ること、見込みエンジニアと面談の情報は入らないこと、取り出した後は Tulpa の外で、自分で守って要らなくなったら消すこと、バックアップの代わりにならないこと、`'` が付くことがある
 - [U1] 開発環境で、稼働記録300,000件（月5,000件の5年分）を `memory_limit=128M` で取り出し、30秒以内に保存が始まる。1回測り、値を `Surprises & Discoveries` に書く。超えるなら、稼働記録を年で分ける
-- [U1] 手順書に、取り出し方、入らないもの、ユーザーの CSV の「有効か」はエージェントだけで、クライアント担当者の有効かは担当者の CSV にあること、`LOG_LEVEL` を `error` 以上にすると取り出しの記録が残らないこと、`'` の外し方、件数の見比べ方、ファイルの取り方、バックアップとの違い、Tulpa をやめるときの順がある（文書を読むテスト）
+- [U1] 手順書に、取り出し方、入らないもの、差戻しの間でファイルの無い報告は合計が空で、稼働記録の CSV から足すこと、ユーザーの CSV の「有効か」はエージェントだけで、クライアント担当者の有効かは担当者の CSV にあること、`LOG_LEVEL` を `error` 以上にすると取り出しの記録が残らないこと、`'` の外し方、件数の見比べ方、ファイルの取り方、バックアップとの違い、Tulpa をやめるときの順がある（文書を読むテスト）
 
 CI の MySQL 8.0 と MariaDB 10.6 の両方で通す。
 
