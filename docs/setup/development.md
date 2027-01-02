@@ -42,7 +42,7 @@ docker run --rm \
     laravelsail/php83-composer:latest \
     composer install --ignore-platform-reqs
 
-# 2. .env を作る（空いているポートを選び、開く URL を APP_URL として表示する。.env はコミットしない）
+# 2. .env を作る（空いているポートを選び、開く URL を APP_URL として、送ったメールを見る画面の URL と一緒に表示する。.env はコミットしない）
 bash scripts/sail-worktree-init.sh
 
 # 3. コンテナを起動する（初回は Sail のイメージのビルドに数分かかる。--wait で MySQL の起動を待つ）
@@ -110,6 +110,49 @@ bash scripts/verify.sh                                                         #
 - DB のボリュームを消す `down -v` は使いません（開発用 DB のデータが消えます。フックも止めます）
 - `compose.yaml` か `.env` のポートを変えた後は、`sail up -d --wait` でコンテナを作り直します。起動中のコンテナや `sail restart` には反映されません
 - Node.js の版（`compose.yaml` の `NODE_VERSION`）を変えた後は、`./vendor/bin/sail build` でイメージを作り直してから `sail up -d --wait` を実行します
+
+---
+
+## メールを見る
+
+Sail を起動すると、Mailpit（送ったメールをブラウザで見る道具）も立ち上がります。開発環境でアプリが送ったメールは、宛先によらず全部 Mailpit に届き、外へは送られません。
+
+画面は `http://localhost:<.env の FORWARD_MAILPIT_DASHBOARD_PORT>` です。`.env` を作ったときに `scripts/sail-worktree-init.sh` が表示した URL と同じです。次のコマンドで、試しのメールを1通送れます。
+
+```bash
+./vendor/bin/sail artisan tulpa:mail-test hanako@example.com
+```
+
+### 前からある環境で使う
+
+`.env` が既にある環境では、メールは今までどおりログに出ます。Mailpit へ切り替えるには、`.env` の次の行を書き換えます（無い行は足します）。`FORWARD_MAILPIT_DASHBOARD_PORT` は、ほかの環境と重ならない番号にします。`MAIL_PORT` は Compose の中の番号なので、どの環境でも `1025` です。
+
+```dotenv
+MAIL_MAILER=smtp
+MAIL_HOST=mailpit
+MAIL_PORT=1025
+FORWARD_MAILPIT_DASHBOARD_PORT=8025
+```
+
+`MAIL_URL` の行があれば消し、コンテナを作り直します。
+
+```bash
+./vendor/bin/sail up -d --wait
+```
+
+`FORWARD_MAILPIT_DASHBOARD_PORT` の行が無いと、空いているポートを Docker が起動のたびに選びます。番号は `./vendor/bin/sail port mailpit 8025` で見られます。
+
+### ログに戻す
+
+`.env` の `MAIL_MAILER` を `log` にします。メールの全文が `storage/logs` に出ます。コンテナの作り直しは要りません。
+
+### 気をつけること
+
+- Mailpit には、宛先・氏名のほか、そのまま使える登録リンクと再設定リンクが残ります。画面にログインは無く、同じネットワークのほかの端末からも開けます。人に見せず、本物の個人情報を入れて試しません
+- 残ったメールは、Mailpit の画面で全部消せます。`./vendor/bin/sail stop` か `./vendor/bin/sail down` で止めても消えます（DB のデータは残ります）
+- 送れるのは、`APP_ENV` が `local` で、`MAIL_HOST` がちょうど `mailpit` のときだけです。`localhost` や `127.0.0.1` は、本物の送信サーバーが動いていることがあるので断ります
+- デモの間は、Mailpit にも送りません
+- Mailpit が止まっていても、画面とテストは動きます。メールだけが「送れなかった」になります。テストは Mailpit へ送りません
 
 ---
 

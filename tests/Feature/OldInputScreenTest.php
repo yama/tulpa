@@ -440,6 +440,7 @@ const OLD_INPUT_SCREENS_WITHOUT_FIELDS = [
     'engineer.work-records.index' => '見るだけ',
     'engineer.work-records.calendar' => '見るだけ',
     'engineer.work-records.show' => '見るだけ',
+    'owner.exports.index' => '種類ごとの書き出すボタンだけ',
 ];
 
 /** 戻る先の画面を覚えなくてよい入力と、その理由。上の画面と対 */

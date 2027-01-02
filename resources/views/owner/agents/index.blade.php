@@ -7,6 +7,7 @@
     <x-page heading="エージェント">
         <p><x-link :href="route('owner.agents.invitations.create')">エージェントを招待する</x-link></p>
         <p><x-link :href="route('owner.password-resets.index')">パスワードを忘れた人に再設定リンクを出す（エンジニア・クライアント担当者も）</x-link></p>
+        <p><x-link :href="route('owner.exports.index')">データの書き出し</x-link></p>
         <x-form-error :name="\App\Http\Controllers\Owner\AgentInvitationController::ACTION_ERROR" />
         @if (session(\App\Http\Controllers\Owner\AgentDeactivationController::GUIDE_KEY) === true)
             @include('owner.agents.invited-people-guide')
