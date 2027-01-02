@@ -2,9 +2,11 @@
 
 namespace Tests;
 
+use App\Services\FirstOwnerPassphrase;
 use App\Services\WebPushPrivateKey;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\FirstOwnerFile;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -20,5 +22,15 @@ abstract class TestCase extends BaseTestCase
 
         // 偽の応答を決めていない HTTP は、外へ送らずに例外にする（同 U4）
         Http::preventStrayRequests();
+
+        // 最初のオーナーを作る画面の合言葉は、開発環境のファイルに触らず、プロセスごとの一時の場所に置く（ExecPlan 043）
+        app()->bind(FirstOwnerPassphrase::class, fn (): FirstOwnerPassphrase => new FirstOwnerPassphrase(FirstOwnerFile::directory()));
+    }
+
+    protected function tearDown(): void
+    {
+        FirstOwnerFile::clean();
+
+        parent::tearDown();
     }
 }

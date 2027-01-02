@@ -6,6 +6,9 @@
     @if (($notice = \App\View\Notice::message()) !== null)
         <x-notice>{{ $notice }}</x-notice>
     @endif
+    @if ($needsFirstOwner)
+        <p>オーナーがまだいません。<x-link :href="route('first-owner.create')">最初のオーナーを作る</x-link></p>
+    @endif
     <form method="POST" action="{{ route('login.store') }}" novalidate>
         @csrf
         <x-stack>

@@ -83,8 +83,9 @@ final class OldInputScreens
      *
      * @param  array<string, string|UploadedFile>  $input
      * @param  list<string>  $others
+     * @param  list<string>  $dropped  元の画面にも戻さない欄（合言葉など）。空で出ることを確かめる
      */
-    public static function assertKeptOnlyOn(string $screen, string $method, string $action, array $input, string $message, array $others): void
+    public static function assertKeptOnlyOn(string $screen, string $method, string $action, array $input, string $message, array $others, array $dropped = []): void
     {
         $fields = array_filter($input, is_string(...));
         $submit = function () use ($screen, $method, $action, $fields, $input): void {
@@ -103,6 +104,10 @@ final class OldInputScreens
         [$shown, $errors] = self::shown($screen);
         // 画面を開いた時点の印（opened_…）を戻すかは、画面ごとに違う
         $kept = array_filter(array_intersect_key($fields, $shown), fn (string $name): bool => ! str_starts_with($name, 'opened_'), ARRAY_FILTER_USE_KEY);
+        foreach ($dropped as $name) {
+            expect($shown[$name] ?? null)->toBe('', "{$name} が欄に戻っている");
+            unset($kept[$name]);
+        }
         expect($kept)->not->toBe([])
             ->and(array_intersect_key($shown, $kept))->toEqual($kept)
             ->and($errors)->toContain($message);

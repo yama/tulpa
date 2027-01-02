@@ -35,6 +35,7 @@ use App\Http\Controllers\Agent\WorkReportConfirmController as AgentWorkReportCon
 use App\Http\Controllers\Agent\WorkReportController as AgentWorkReportController;
 use App\Http\Controllers\Agent\WorkReportFileController as AgentWorkReportFileController;
 use App\Http\Controllers\Agent\WorkReportReturnController as AgentWorkReportReturnController;
+use App\Http\Controllers\Auth\FirstOwnerController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\InvitationController;
 use App\Http\Controllers\Auth\LoginController;
@@ -94,6 +95,13 @@ Route::middleware([
 ])->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
+
+    // 最初のオーナーを作る（ExecPlan 043）。オーナーがいれば 404。開くことと送ることを合わせて、同じ IP から1分に30回まで。登録リンクとは別に数える
+    // （access-control-and-roles.md「6.24」）。URL は手順書に書くので、公開した後に変えない
+    Route::middleware('throttle:30,1,first-owner')->group(function () {
+        Route::get('/first-owner', [FirstOwnerController::class, 'create'])->name('first-owner.create');
+        Route::post('/first-owner', [FirstOwnerController::class, 'store'])->name('first-owner.store');
+    });
 
     // 登録リンク（ExecPlan 023 U1、024 U1、030 U1）。どの種類の招待も同じ URI を使う。{token} は招待に結び付けず、使えない値の応答をどれも同じにする（UnusableInvitationException）。
     // 開くことと送ることを合わせて、同じ IP から1分に30回まで（access-control-and-roles.md「6.7」）

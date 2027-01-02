@@ -100,6 +100,8 @@ final class RouteAccess
             'GET|HEAD /' => self::authenticated(),
             'GET|HEAD /login' => self::guestOnly(),
             'POST /login' => self::guestOnly(),
+            'GET|HEAD /first-owner' => self::guestOnly(),
+            'POST /first-owner' => self::guestOnly(),
             'GET|HEAD /invitations/{token}' => self::guestOnly(),
             'POST /invitations/{token}' => self::guestOnly(),
             'GET|HEAD /interview-supplements/received' => self::guestOnly(),
