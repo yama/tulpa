@@ -321,6 +321,8 @@ test('ログイン中に無効になった A は、ログインの要る全ル�
         'engineerLead' => $lead->id, 'interviewNote' => InterviewNote::factory()->for($lead)->for($a, 'author')->createOne()->id,
         'interviewSupplement' => InterviewSupplement::factory()->for($lead)->createOne()->id,
         'invitation' => Invitation::factory()->createOne()->uuid, 'agent' => $b->id, 'user' => $b->id, 'workReport' => $report->id, 'workRecord' => 1, 'file' => $file->id,
+        // 書き出しの種類（番号でなく語）
+        'type' => 'contracts',
     ])];
     $input = ['assigned_agent_id' => (string) $b->id, 'name' => '佐藤 次郎', 'email' => 'jiro@example.com', 'address' => '', 'notes' => '', 'content' => '本文', 'comment' => '差戻しの理由', 'version' => '1'];
     $passed = [];
