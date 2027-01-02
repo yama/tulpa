@@ -18,7 +18,7 @@ use Illuminate\View\View;
  * 見せるのは、本人の agent_engineer と client_engineer_direct の契約だけ。agent_client の契約は本人の契約でも見せない。
  * 一覧は DB の問い合わせで絞り（Contract::visibleToEngineer）、詳細はその契約の ContractPolicy::view で判定する
  * （ほかのエンジニアの契約と agent_client の契約は 404。access-control-and-roles.md「6.4」）。ルートのロールの制限はエンジニアだけ。
- * 案件の項目は、案件名・クライアント名・概要・必要スキル・勤務地・稼働率だけを取り出す。単価レンジ・案件の状態・クライアントの住所と
+ * 案件の項目は、案件名・クライアント名・概要・必要スキル・勤務地・稼働率だけを取り出す。単価レンジ・商流・案件の状態・クライアントの住所と
  * 社内用メモは取り出さない（取り出していない列を読むと、本番以外では例外になる）。作成・変更の操作は作らない（オーナーとエージェントだけ）
  */
 final class ContractController extends Controller
