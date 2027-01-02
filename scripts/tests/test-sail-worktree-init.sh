@@ -66,7 +66,8 @@ n=$( { ports "$a"; ports "$b"; } | grep -cE '^[0-9]+$')
 u=$( { ports "$a"; ports "$b"; } | sort -u | grep -c .)
 if [ "$nkeys" -ge 3 ] && [ "$n" -eq $((nkeys * 2)) ] && [ "$u" -eq "$n" ]; then ok "compose.yaml の変数（$(echo $keys)）がすべて入り、重ならない"; else ng "ポートの重なり・抜け" "変数 $nkeys・値 $n・種類 $u"; fi
 if [ "$(value "$a" APP_URL)" = "http://localhost:$(value "$a" APP_PORT)" ]; then ok "APP_URL が APP_PORT に合う"; else ng "APP_URL" "$(detail)"; fi
-skip=$(printf '%s|' $keys)APP_URL
+# Mailpit へ向けるメールの3行は除く。値は下の「送ったメールは Mailpit へ」が確かめる
+skip=$(printf '%s|' $keys)'APP_URL|MAIL_MAILER|MAIL_HOST|MAIL_PORT'
 if [ "$(grep -vE "^($skip)=" "$a/.env")" = "$(grep -vE "^($skip)=" "$TOP/.env.example")" ]; then ok "ほかの行は .env.example のまま"; else ng "ほかの行が変わった"; fi
 
 echo "== 送ったメールは Mailpit へ"
