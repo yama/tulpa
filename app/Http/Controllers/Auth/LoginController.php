@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Actions\CreateFirstOwner;
 use App\Actions\RemovePushDevice;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\LoginRequest;
@@ -24,9 +25,10 @@ final class LoginController extends Controller
     /** ログアウトの直後のログイン画面だけで、ブラウザの側の購読を解く印（1回だけの値） */
     public const LOGGED_OUT = 'logged_out';
 
-    public function create(): View
+    public function create(CreateFirstOwner $createFirstOwner): View
     {
-        return view('auth.login');
+        // オーナーがいない間だけ、作る画面への案内を出す（ExecPlan 043）。DB を読めなければ、例外のまま 500 にする
+        return view('auth.login', ['needsFirstOwner' => ! $createFirstOwner->ownerExists()]);
     }
 
     public function store(LoginRequest $request, PushDevice $device, RemovePushDevice $remove): RedirectResponse

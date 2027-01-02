@@ -20,14 +20,15 @@ final class ParallelProcesses
      *
      * @param  list<array<string, mixed>>  $inputs  1つのプロセスに1つ
      * @param  array<string, mixed>  $config  DB のほかに替える設定
+     * @param  list<string>  $options  PHP の起動の引数
      */
-    public static function start(string $script, array $inputs, array $config = []): self
+    public static function start(string $script, array $inputs, array $config = [], array $options = []): self
     {
         $name = config()->string('database.default');
         $config = ['database.default' => $name, "database.connections.{$name}" => config("database.connections.{$name}"), 'logging.default' => 'null', ...$config];
         $processes = [];
         foreach ($inputs as $input) {
-            $process = proc_open([PHP_BINARY, base_path("tests/Fixtures/registration/{$script}")], [['pipe', 'r'], ['pipe', 'w']], $pipes);
+            $process = proc_open([PHP_BINARY, ...$options, base_path("tests/Fixtures/registration/{$script}")], [['pipe', 'r'], ['pipe', 'w']], $pipes);
             if ($process === false) {
                 throw new RuntimeException('プロセスを起動できない');
             }

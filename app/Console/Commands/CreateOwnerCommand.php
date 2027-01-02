@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Actions\CreateFirstOwner;
+use App\Services\FirstOwnerTurn;
 use Illuminate\Console\Command;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Console\Question\Question;
@@ -35,7 +36,7 @@ final class CreateOwnerCommand extends Command
         }
 
         if ($createFirstOwner->ownerExists()) {
-            $this->error('オーナーは既にいます。このコマンドは最初のオーナーを作るときだけ使えます。');
+            $this->error(FirstOwnerTurn::EXISTS);
 
             return self::FAILURE;
         }

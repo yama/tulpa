@@ -37,6 +37,9 @@ return Application::configure(basePath: dirname(__DIR__))
             FailureNotices::capture($exception);
         });
 
+        // 最初のオーナーを作る画面の合言葉は、入力の誤りで戻っても欄に戻さない。セッションにも残さない（ExecPlan 043）。パスワードは Laravel が除く
+        $exceptions->dontFlash(['passphrase']);
+
         $rendersJson = fn (Request $request): bool => $request->is('api/*') || $request->expectsJson();
         $exceptions->shouldRenderJsonWhen($rendersJson);
 

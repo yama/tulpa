@@ -30,6 +30,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\MessageBag;
 use Illuminate\Support\ViewErrorBag;
+use Tests\Support\FirstOwnerFile;
 use Tests\Support\InviteForm;
 use Tests\Support\OldInputScreens;
 use Tests\Support\OpenedRows;
@@ -257,6 +258,16 @@ test('パスワードの決め直しの誤りで戻る前に別の再設定リ�
         ->toBe([['email' => 'hanako@example.com', 'password' => '', 'password_confirmation' => ''], [UnusableResetLinkException::MESSAGE]]);
 });
 
+test('最初のオーナーを作る画面と登録リンクの画面は、一方の誤りで戻る前に他方を開いても、前の入力と誤りの文が出ず、元の画面には残る', function (bool $isFirstOwner) {
+    FirstOwnerFile::put();
+    Invitation::factory()->withToken($invited = str_repeat('a', 43))->createOne(['name' => '佐藤 次郎']);
+    $link = "/invitations/{$invited}";
+
+    $isFirstOwner
+        ? OldInputScreens::assertKeptOnlyOn('/first-owner', 'POST', '/first-owner', ['name' => '高橋 花子', 'email' => 'takahashi@example.net', 'passphrase' => FirstOwnerFile::VALUE], 'パスワードを入力してください。', [$link], ['passphrase'])
+        : OldInputScreens::assertKeptOnlyOn($link, 'POST', $link, ['name' => '直した 氏名'], 'パスワードを入力してください。', ['/first-owner']);
+})->with(['最初のオーナーを作る画面の誤り' => [true], '登録リンクの画面の誤り' => [false]]);
+
 // ---- contacts
 
 test('担当者の招待の誤りで戻る前に別の担当者や別の会社の招待の画面を開いても、前の入力と誤りの文は出ず、元の画面には残る', function (bool $isExisting, string $email, string $message) {
@@ -389,6 +400,7 @@ test('入力を伴わない誤りの文は、送った画面と違う画面へ�
 /** 別の画面の入力を捨てなくてよいか、欄の無い画面と、その理由 */
 const OLD_INPUT_EXEMPT_ROUTES = [
     'login' => '本人が打つ、ログインの欄だけ',
+    'first-owner.create' => 'オーナーがいない間だけ開ける。下のテストはオーナーのいる DB で見るので、専用のテストで見る',
     'engineer-registration.create' => '登録する相手を選ばない1つの画面。欄の値は、送る前に本人が見る',
     'engineer.profile.create' => '本人の1件だけの画面。ほかの画面の入力は、自分の印で見分けて捨てる（ProfileController）',
     'engineer.profile.edit' => '本人の1件だけの画面。ほかの画面の入力は、自分の印で見分けて捨てる（ProfileController）',
