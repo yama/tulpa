@@ -205,7 +205,7 @@ DELETE FROM migrations WHERE migration = '2027_01_01_000000_create_demo_runs_tab
    30 14 5 4 * cd /path/to/tulpa && /usr/bin/php artisan migrate --force > storage/logs/migrate.log 2>&1
    ```
 
-8. 時刻を過ぎたら、`storage/logs/migrate.log` を開く。各行の終わりが `DONE` で、エラーが無ければ、表はできている。**見たら、Cron の登録をすぐに外す**
+8. 時刻を過ぎたら、`storage/logs/migrate.log` を開く。`DONE` の行が並び、エラーが無ければ、表はできている。**見たら、Cron の登録をすぐに外す**
 9. 下の「[画面から作る](#画面から作る)」で、最初のオーナーを作る
 
 - `migrate.log` ができなければ、Cron が動いていないか、ディレクトリが違うか、`storage/logs` に書けない
@@ -228,12 +228,13 @@ DELETE FROM migrations WHERE migration = '2027_01_01_000000_create_demo_runs_tab
    ```
 
 3. 手元の PC に新しい版を置き、`composer install --no-dev` を実行する。`.env` と `storage` のほかを、サーバーへ上書きで送る。`vendor` と `bootstrap/cache` も送る
-4. 次の1行を Cron で1回だけ動かす。`migrate` が失敗すると、メンテナンス中のまま止まる
+4. 次の1行を Cron で1回だけ動かす。`view:clear` は、サーバーに残った前の版の画面を消す。無いと、新しい版にしても前の画面が出ることがある
 
    ```cron
-   30 14 5 4 * cd /path/to/tulpa && /usr/bin/php artisan migrate --force > storage/logs/update.log 2>&1 && /usr/bin/php artisan up >> storage/logs/update.log 2>&1
+   30 14 5 4 * cd /path/to/tulpa && /usr/bin/php artisan migrate --force > storage/logs/update.log 2>&1 && /usr/bin/php artisan view:clear >> storage/logs/update.log 2>&1 && /usr/bin/php artisan up >> storage/logs/update.log 2>&1
    ```
 
+   途中で失敗すると、メンテナンス中のまま止まる。`storage/logs/update.log` を見て原因を直し、同じ行をもう一度動かす。前の版に戻すなら、前の版のファイルを送り、「[バックアップ](#バックアップ)」のとおりに DB とファイルを戻してから、同じ行を動かす
 5. `storage/logs/update.log` の終わりに `Application is now live` と出て、画面が開けば、登録を外す
 
 ---
@@ -807,8 +808,11 @@ Tulpa のファイルを新しい版で上書きする。`.env` と `storage` �
 ```bash
 composer install --no-dev
 php artisan migrate --force
+php artisan view:clear
 php artisan up
 ```
+
+`view:clear` は、サーバーに残った前の版の画面を消す。無いと、新しい版にしても前の画面が出ることがある（zip の展開など、ファイルの日時が古いまま置かれるとき）。
 
 `migrate` が済むまでは、画面を開くとエラーになり、メールと通知も送られないことがある。上のとおり `down` にしておけば、その間に開いた人にはメンテナンス中の画面が出る。`--render="errors::503"` を付けないと、ファイルの入れ替えの間は、代わりにエラーになることがある。
 

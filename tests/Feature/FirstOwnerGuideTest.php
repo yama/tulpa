@@ -3,10 +3,13 @@
 use App\Exceptions\FirstOwnerPassphraseUnavailableException;
 use App\Http\Controllers\Auth\FirstOwnerController;
 use App\Services\FirstOwnerPassphrase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Tests\Support\RepositoryFiles;
 
 use function Pest\Laravel\get;
+
+uses(RefreshDatabase::class);
 
 // 導入ガイドの「最初のオーナーを作る」と「端末を使えないサーバーで始める」が、実物と合い、要ることを落としていないこと（ExecPlan 043 U2）
 
@@ -112,10 +115,16 @@ test('[043 U2-2] 端末を使わない更新は、バックアップ、止める
         '登録を外す', "\n1. ", '[バックアップ](#バックアップ)',
         "\n2. ", 'php artisan down --render="errors::503"',
         "\n3. ", 'composer install --no-dev', '`.env` と `storage` のほか',
-        "\n4. ", 'php artisan migrate --force', '&& /usr/bin/php artisan up ',
+        "\n4. ", 'php artisan migrate --force', '&& /usr/bin/php artisan view:clear ', '&& /usr/bin/php artisan up ',
+        '同じ行をもう一度動かす', '[バックアップ](#バックアップ)',
         "\n5. ", 'Application is now live',
     ]);
     expect(firstOwnerGuide('## 新しい版にするとき'))->toContain('](#端末を使わずに新しい版にする)');
+});
+
+test('[043 U2-2] 端末で行う更新も、migrate の後、画面を開く前に、前の版の画面を消す', function () {
+    // ファイルの日時が古いまま置かれると、Laravel は画面を作り直さない
+    expectInOrder(firstOwnerGuide('## 新しい版にするとき'), ["\nphp artisan migrate --force\n", "php artisan view:clear\n", "php artisan up\n"]);
 });
 
 test('[043 U2-3] うまくいかないときの見方が、画面に出る文と合う', function () {
@@ -162,7 +171,7 @@ test('[043 U2] 足した節のコマンドとリンクの先が、どれも実�
     // GitHub の見出しのリンク: 記号を除き、空白を - にする
     $anchors = array_map(fn (string $heading): string => str_replace(' ', '-', (string) preg_replace('/[^\p{L}\p{N}ー _-]/u', '', mb_strtolower($heading))), $headings[1]);
 
-    expect(array_values(array_unique($commands[1])))->toEqualCanonicalizing(['tulpa:create-owner', 'key:generate', 'migrate', 'down', 'up']);
+    expect(array_values(array_unique($commands[1])))->toEqualCanonicalizing(['tulpa:create-owner', 'key:generate', 'migrate', 'down', 'view:clear', 'up']);
     expect(Artisan::all())->toHaveKeys($commands[1]);
     expect($links[1])->not->toBeEmpty();
     foreach ($links[1] as $link) {
