@@ -227,15 +227,15 @@ DELETE FROM migrations WHERE migration = '2027_01_01_000000_create_demo_runs_tab
    30 14 5 4 * cd /path/to/tulpa && /usr/bin/php artisan down --render="errors::503" > storage/logs/update.log 2>&1
    ```
 
-3. 手元の PC に新しい版を置き、`composer install --no-dev` を実行する。`.env` と `storage` のほかを、サーバーへ上書きで送る。`vendor` と `bootstrap/cache` も送る
+3. 手元の PC に新しい版を置き、`composer install --no-dev` を実行する。下の「[ファイルの入れ替え方](#ファイルの入れ替え方)」のとおりに、サーバーのファイルを替える。`vendor` と `bootstrap/cache` も送る
 4. 次の1行を Cron で1回だけ動かす。`view:clear` は、サーバーに残った前の版の画面を消す。無いと、新しい版にしても前の画面が出ることがある
 
    ```cron
    30 14 5 4 * cd /path/to/tulpa && /usr/bin/php artisan migrate --force > storage/logs/update.log 2>&1 && /usr/bin/php artisan view:clear >> storage/logs/update.log 2>&1 && /usr/bin/php artisan up >> storage/logs/update.log 2>&1
    ```
 
-   途中で失敗すると、メンテナンス中のまま止まる。`storage/logs/update.log` を見て原因を直し、同じ行をもう一度動かす。前の版に戻すなら、前の版のファイルを送り、「[バックアップ](#バックアップ)」のとおりに DB とファイルを戻してから、同じ行を動かす
-5. `storage/logs/update.log` の終わりに `Application is now live` と出て、画面が開けば、登録を外す
+   途中で失敗すると、メンテナンス中のまま止まる。`storage/logs/update.log` を見て原因を直し、同じ行をもう一度動かす。戻すなら、下の「[前の版に戻す](#前の版に戻す)」を見る
+5. `storage/logs/update.log` の終わりに `Application is now live` と出て、画面が開けば、登録を外す。「サーバーのエラー」と出たら、下の「[新しい版にするとき](#新しい版にするとき)」の、直後に出たときの直し方を見る
 
 ---
 
@@ -803,7 +803,7 @@ Web サーバーの公開の場所（ドキュメントルート）は、Tulpa �
 php artisan down --render="errors::503"
 ```
 
-Tulpa のファイルを新しい版で上書きする。`.env` と `storage` は残す。`public` は消さずに上書きする。`public/index.php` が無い間は、メンテナンス中の画面が出ない。続けて次を実行する。
+下の「[ファイルの入れ替え方](#ファイルの入れ替え方)」のとおりに、新しい版のファイルに替える。続けて次を実行する。
 
 ```bash
 composer install --no-dev
@@ -819,6 +819,35 @@ php artisan up
 `migrate` が済むまでは、画面を開くとエラーになり、メールと通知も送られないことがある。上のとおり `down` にしておけば、その間に開いた人にはメンテナンス中の画面が出る。`--render="errors::503"` を付けないと、ファイルの入れ替えの間は、代わりにエラーになることがある。
 
 端末を使えなければ、「[端末を使わずに、新しい版にする](#端末を使わずに新しい版にする)」を見る。
+
+### ファイルの入れ替え方
+
+新しい版にするときも、前の版に戻すときも同じ。`git` で版を切り替えるなら、要らないファイルは `git` が消すので、この手順は要らない。
+
+始める前に、バックアップを取ってあることと、画面が「ただいま利用できません」になっていることを見る。
+
+1. サーバーの、Tulpa を置いたディレクトリの中のものを消す。**次の3つは消さない。**
+
+   | 消さないもの | 消すと起きること |
+   |---|---|
+   | `storage` | 受け取ったファイルとログを失う |
+   | `.env` | DB のパスワードと鍵を失う |
+   | `public` | メンテナンス中の画面が出なくなる。サーバーの公開の設定が外れることもある |
+
+2. 入れる版のファイルを送る。`storage` と `.env` は送らない。`public` は、中のファイルを上書きする
+
+自分で置いたファイルがあれば、それも消さない。消さずに上書きだけすると、入れる版に無いファイルが残る。前の版に戻すときは、残った新しい版のファイルが、戻した DB の表を変えてしまう。
+
+### 前の版に戻す
+
+新しい版にする前に取ったバックアップへ戻す。**新しい版にした後に入れたものは、すべて消える。**
+
+1. `php artisan down --render="errors::503"` を実行する。メンテナンス中のまま止まっているなら、要らない
+2. 上の「[ファイルの入れ替え方](#ファイルの入れ替え方)」のとおりに、前の版のファイルに替える
+3. 下の「[バックアップ](#バックアップ)」のとおりに、DB と `storage/app/private` を戻す
+4. 新しい版にするときと同じに、`composer install --no-dev` から `php artisan up` までを実行する。`migrate` は `Nothing to migrate` と出る。代わりに `DONE` の行が出たら、新しい版のファイルが残っていて、DB の表が変わっている。`php artisan down --render="errors::503"` にして、2 からやり直す
+
+端末を使えなければ、1 と 4 を「[端末を使わずに、新しい版にする](#端末を使わずに新しい版にする)」の 2 と 4 の Cron の行にする。前の版の `vendor` は、手元の PC に前の版を置いて作り、2 で一緒に送る。
 
 ### ログを日ごとに分ける
 

@@ -114,10 +114,10 @@ test('[043 U2-2] 端末を使わない更新は、バックアップ、止める
     expectInOrder(firstOwnerGuide('### 端末を使わずに、新しい版にする'), [
         '登録を外す', "\n1. ", '[バックアップ](#バックアップ)',
         "\n2. ", 'php artisan down --render="errors::503"',
-        "\n3. ", 'composer install --no-dev', '`.env` と `storage` のほか',
+        "\n3. ", 'composer install --no-dev', '[ファイルの入れ替え方](#ファイルの入れ替え方)',
         "\n4. ", 'php artisan migrate --force', '&& /usr/bin/php artisan view:clear ', '&& /usr/bin/php artisan up ',
-        '同じ行をもう一度動かす', '[バックアップ](#バックアップ)',
-        "\n5. ", 'Application is now live',
+        '同じ行をもう一度動かす', '[前の版に戻す](#前の版に戻す)',
+        "\n5. ", 'Application is now live', '「サーバーのエラー」と出たら', '[新しい版にするとき](#新しい版にするとき)',
     ]);
     expect(firstOwnerGuide('## 新しい版にするとき'))->toContain('](#端末を使わずに新しい版にする)');
 });
@@ -125,6 +125,18 @@ test('[043 U2-2] 端末を使わない更新は、バックアップ、止める
 test('[043 U2-2] 端末で行う更新も、migrate の後、画面を開く前に、前の版の画面を消す', function () {
     // ファイルの日時が古いまま置かれると、Laravel は画面を作り直さない
     expectInOrder(firstOwnerGuide('## 新しい版にするとき'), ["\nphp artisan migrate --force\n", "php artisan view:clear\n", "php artisan up\n"]);
+});
+
+test('[043 U2-2] ファイルの入れ替えは、進むときも戻すときも、3つだけを残して消してから送る', function () {
+    $swap = firstOwnerGuide('### ファイルの入れ替え方');
+    preg_match_all('/^ +\| `([^`]+)` \|/m', $swap, $kept);
+
+    expect($kept[1])->toBe(['storage', '.env', 'public']);
+    expectInOrder($swap, ['バックアップを取ってあること', "\n1. ", 'の中のものを消す。**次の3つは消さない。**', "\n2. ", '`storage` と `.env` は送らない']);
+    expectInOrder(firstOwnerGuide('## 新しい版にするとき'), ['php artisan down', '](#ファイルの入れ替え方)', 'composer install --no-dev', '「サーバーのエラー」と出たら']);
+    expectInOrder(firstOwnerGuide('### 前の版に戻す'), [
+        "\n1. ", 'php artisan down', "\n2. ", '](#ファイルの入れ替え方)', "\n3. ", '](#バックアップ)', "\n4. ", '`Nothing to migrate`', '2 からやり直す',
+    ]);
 });
 
 test('[043 U2-3] うまくいかないときの見方が、画面に出る文と合う', function () {
@@ -164,7 +176,7 @@ test('[043 U2-4] 「まず動かす」のコマンドは増えず、番号の手
 });
 
 test('[043 U2] 足した節のコマンドとリンクの先が、どれも実物にある', function () {
-    $section = firstOwnerGuide('## 端末を使えないサーバーで始める').firstOwnerGuide('### 最初のオーナーを作る');
+    $section = firstOwnerGuide('## 端末を使えないサーバーで始める').firstOwnerGuide('### 最初のオーナーを作る').firstOwnerGuide('## 新しい版にするとき');
     preg_match_all('/php artisan ([a-z:-]+)/', $section, $commands);
     preg_match_all('/\]\(#([^)]+)\)/', $section, $links);
     preg_match_all('/^#+ (.+)$/m', RepositoryFiles::contents('docs/setup/installation.md'), $headings);
