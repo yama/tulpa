@@ -73,6 +73,7 @@ final class ProjectRequest extends FormRequest
             'rate_max' => $rate,
             'location' => ['present', 'nullable', 'string', 'max:'.ClientRequest::STRING_MAX],
             'utilization_rate' => ['bail', 'present', 'nullable', 'integer', 'min:'.self::UTILIZATION_RATE_MIN, 'max:'.self::UTILIZATION_RATE_MAX],
+            'commercial_flow' => ['present', 'nullable', 'string', 'max:'.ClientRequest::STRING_MAX],
             ProjectDisplay::STATE_FIELD => ['required', Rule::enum(ProjectStatus::class)],
         ];
     }
@@ -122,6 +123,7 @@ final class ProjectRequest extends FormRequest
             'rate_max' => '単価レンジの上限',
             'location' => '勤務地',
             'utilization_rate' => '稼働率',
+            'commercial_flow' => '商流',
             ProjectDisplay::STATE_FIELD => '状態',
         ];
     }
