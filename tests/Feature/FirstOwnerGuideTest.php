@@ -135,7 +135,7 @@ test('[043 U2-2] ファイルの入れ替えは、進むときも戻すときも
     expectInOrder($swap, ['バックアップを取ってあること', "\n1. ", 'の中のものを消す。**次の3つは消さない。**', "\n2. ", '`storage` と `.env` は送らない']);
     expectInOrder(firstOwnerGuide('## 新しい版にするとき'), ['php artisan down', '](#ファイルの入れ替え方)', 'composer install --no-dev', '「サーバーのエラー」と出たら']);
     expectInOrder(firstOwnerGuide('### 前の版に戻す'), [
-        "\n1. ", 'php artisan down', "\n2. ", '](#ファイルの入れ替え方)', "\n3. ", '](#バックアップ)', "\n4. ", '`Nothing to migrate`', '2 からやり直す',
+        "\n1. ", 'php artisan down', "\n2. ", '](#ファイルの入れ替え方)', "\n3. ", '](#バックアップ)', '**DB は、空にしてから戻す。**', "\n4. ", '`Nothing to migrate`', '2 からやり直す',
     ]);
 });
 
