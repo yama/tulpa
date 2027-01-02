@@ -1,6 +1,6 @@
 # オーナーが、Tulpa のデータを CSV で取り出せるようにする
 
-Status: todo
+Status: done
 Autonomy Level: B（実行＋報告）
 Scope: `app/Actions/`・`app/Http/Controllers/Owner/`・`app/Policies/UserPolicy.php`・`app/Services/`・`app/View/`・`docs/setup/`・`public/build/`・`resources/views/owner/`・`routes/web.php`・`tests/`
 Excluded: `app/Policies/EngineerDataPolicy.php`・`app/Services/DemoMode.php`・`app/Services/DemoTables.php`・`tests/Feature/UserRoleTest.php`
@@ -8,7 +8,7 @@ Excluded: `app/Policies/EngineerDataPolicy.php`・`app/Services/DemoMode.php`・
 Milestone: M3
 Depends On: 040, 041
 Approved: 2027-01-02 AI（PoCの自走）
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -80,7 +80,7 @@ AI が決めてよい: クラスの分け方、画面の文の細部、列の並
 
 ## Progress
 
-- [ ] U1: 書き出しの画面と、9個の CSV、表と列の漏れの検査、手順書を足す
+- [x] U1: （2027-01-02 18:04 JST）書き出しの画面と、9個の CSV、表と列の漏れの検査、手順書を足す（`26348c1`・`f23d149`・`a4ace9e`、開始 `161ed2a`。手元の全19スイートと、DB に届かない状態の Larastan が通過。独立レビュー〔Fable〕は合格、修正必須0: 列を計画の表と1つずつ照らして過不足なし、式の守りに27個の値を当てて抜けなし、MySQL 8.0 で142件・MariaDB 10.6 で338件通過、17通りに壊して16通りを検出〔残る1つは、二重の守りの片方を外したもので、ルートの側が止める〕。もう1つの目〔feature-dev〕も確信の高い指摘0。商流の列は、#130 の取り込みの後に `7517072` で足した。足す前に、漏れの検査が `projects.commercial_flow` を名指しして落ちることを見た。関係する1,460件が MySQL 8.0 と MariaDB 10.6 で通過）
 
 ## Surprises & Discoveries
 
@@ -94,6 +94,13 @@ AI が決めてよい: クラスの分け方、画面の文の細部、列の並
 - パスワードを確かめ直す仕組み（`password.confirm`・`current_password`）は、今のどの画面にも無い
 - `composer.json` が求めるのは PHP の版だけで、拡張の指定は無い
 - `DemoTablesTest` が、全部の表がどこかの一覧にあることを見ている。表が増えたときに気づく手本になる
+
+- 実装で分かったこと（2027-01-02）:
+  - 稼働記録300,000件（`memory_limit=128M`、本物の PHP のサーバー、MySQL 8.0）: 保存が始まるまで3.7〜4.1秒、メモリの最大は48.2MB。独立レビューの測り直しでは7.66秒（実行時間の上限30秒の設定）。年で分ける必要は無い
+  - 初めの形では69.6秒かかった。つなぐ表の行が少ないと、MySQL が残りの全部の行をつないで並べ替えてから切っていた。番号の範囲を先に決めてからつなぐ形で直した
+  - `zlib.output_compression=On` と gzip を受ける要求で、`Content-Length` と届いたバイト数が一致し、最後まで読めた（実装で17,745,688バイト、独立レビューで15,000,088バイト。中身の違うデータ）。PHP は、`Content-Length` を付けた応答を自分では圧縮しない。計画で考えていた「圧縮を止める処理」は要らず、入れていない。途中のサーバーに圧縮させないよう、`Cache-Control` に `no-transform` を足した
+  - DB との接続が途中で切れたときは、`PDOException` が表に出る。CSV は渡らない
+  - ルートを足すと、`RouteAccess` のほかにも、全部のルートを見張る表（`JsonNotFoundTest`・`AgentDeactivationTest`）と、件数を固定したテスト（`AgentInvitationTest`）への登録が要る。1回目の全スイートで4件落ちて分かった。`git grep -lE "RouteAccess|LivewireProbe|getRoutes" tests` で洗うと全部出る
 
 ## Decision Log
 
@@ -172,9 +179,27 @@ AI が決めてよい: クラスの分け方、画面の文の細部、列の並
   弱さ: `LOG_LEVEL` を `error` 以上にした環境では、だれが取り出したかが分からない。差戻しの間で、ファイルの無い報告の合計は空になり、稼働記録の CSV から足す手間が要る。覆すと変わるもの: ログの書き方と、合計の列の条件
   Date/Author: 2027-01-02 AI（PoCの自走）
 
+- Decision: 案件の CSV に「商流」の列を足す。手順書に、合計が空になる報告の説明を足す。この版で AI が再了承する（PoC の自走）
+  Rationale: 商流の欄（`open-questions.md` 7.39）が、この計画の了承の後に案件の画面へ入る。「今の画面にあるものだけを出す」の決まりに沿い、漏れの検査も、この列をどちらかの一覧に入れないと通らない。合計の説明は、独立レビューの推奨
+  Alternatives: 商流を出さない側に入れる（画面にある項目が CSV に無い理由を、説明できない）
+  弱さ: 間に入る会社の名前が、取り出したファイルにも載る。覆すと変わるもの: 列の一覧の1行
+  Date/Author: 2027-01-02 AI（統括役、着手時）
+
+- Decision: 書き方の細部。対象月は `2027-01`、時刻は `09:00`、ファイルの名前は `Tulpa_契約_2027-02-12.csv`（デモは `Tulpa_デモ_契約_…`）。読む前に分離レベルを `repeatable read` にする。`engineers.user_id` などつなぐだけの番号は出さない
+  Rationale: 計画に指定が無かった。月は画面の URL と同じ形。分離レベルは、DB の既定が低くても、途中の変更が混ざらないようにするため
+  弱さ: ユーザーとエンジニアの CSV は、番号でなくメールアドレスで結ぶ。分離レベルを決めた直後に接続が切れてつなぎ直すと、DB の既定で読む（既定が `repeatable read` なら害は無い）。元から `'` で始まる値は、守りで付いた `'` と見分けられない。本物の Excel での表示は確かめていない。覆すと変わるもの: `app/Services/Export/` の中だけ
+  Date/Author: 2027-01-02 AI（実装役が決め、独立レビューが確かめた）
+
 ## Outcomes & Retrospective
 
-未着手。
+オーナーが、会社のデータを9種類の CSV で取り出せるようになった。見込みエンジニアと面談の情報、パスワードやリンクの値、ファイルの置き場所は出ない。項目を足すと、出すか出さないかを決めるまでテストが落ちるので、後から足した項目が黙って漏れることも、黙って抜けることも無い。
+
+残したこと:
+
+- 本物の Excel と Google スプレッドシートで開いた表示、Apache・nginx・PHP-FPM を通したときの圧縮は確かめていない。リリースの前に人が見る
+- 取り出した CSV に残る個人情報の扱いを、情報を持つ期間と一緒に人が決める。個人情報保護法に合うかの専門家の確認も受けていない（`open-questions.md` 7.37）
+
+学んだこと: ルートを足すと、全部のルートを見張るテストが3か所で登録を求める。選んで流したテストでは気づけず、全スイートで初めて落ちた。次からは `Surprises & Discoveries` の検索で先に洗う。
 
 ## Context and Orientation
 
@@ -204,7 +229,7 @@ AI が決めてよい: クラスの分け方、画面の文の細部、列の並
 | クライアント | 番号、クライアント名、住所、社内用メモ | `agent/clients/show`・`summary` |
 | クライアント担当者 | 番号、氏名、メールアドレス、有効か、登録済みか | `agent/clients/contacts/listed`（「状態」） |
 | クライアント担当者 | クライアントの番号と名前 | `agent/clients/show` |
-| 案件 | 番号、案件名、状態、概要、必要スキル、単価レンジの下限と上限、勤務地、稼働率 | `agent/projects/show`・`summary` |
+| 案件 | 番号、案件名、状態、概要、必要スキル、単価レンジの下限と上限、勤務地、稼働率、商流（7.39 の列） | `agent/projects/show`・`summary` |
 | 案件 | クライアントの番号と名前 | `agent/projects/summary` |
 | エンジニア | 番号、氏名、メールアドレス、スキル、AIスキル、経験 | `agent/engineers/show` |
 | 契約 | 番号、当事者の組み合わせ、開始日、終了日、単価、精算幅の下限と上限、支払いサイト | `agent/contracts/show` |
@@ -251,7 +276,7 @@ AI が決めてよい: クラスの分け方、画面の文の細部、列の並
 - [U1] 0件の種類も、見出しだけの CSV が取れる。作業終了の無い稼働記録・まだ登録していない担当者・スキルシートの無いエンジニアは、空の欄で出る
 - [U1] 画面に、個人情報と単価が入ること、見込みエンジニアと面談の情報は入らないこと、取り出した後は Tulpa の外で、自分で守って要らなくなったら消すこと、バックアップの代わりにならないこと、`'` が付くことがある
 - [U1] 開発環境で、稼働記録300,000件（月5,000件の5年分）を `memory_limit=128M` で取り出し、30秒以内に保存が始まる。1回測り、値を `Surprises & Discoveries` に書く。超えるなら、稼働記録を年で分ける
-- [U1] 手順書に、取り出し方、入らないもの、ユーザーの CSV の「有効か」はエージェントだけで、クライアント担当者の有効かは担当者の CSV にあること、`LOG_LEVEL` を `error` 以上にすると取り出しの記録が残らないこと、`'` の外し方、件数の見比べ方、ファイルの取り方、バックアップとの違い、Tulpa をやめるときの順がある（文書を読むテスト）
+- [U1] 手順書に、取り出し方、入らないもの、差戻しの間でファイルの無い報告は合計が空で、稼働記録の CSV から足すこと、ユーザーの CSV の「有効か」はエージェントだけで、クライアント担当者の有効かは担当者の CSV にあること、`LOG_LEVEL` を `error` 以上にすると取り出しの記録が残らないこと、`'` の外し方、件数の見比べ方、ファイルの取り方、バックアップとの違い、Tulpa をやめるときの順がある（文書を読むテスト）
 
 CI の MySQL 8.0 と MariaDB 10.6 の両方で通す。
 

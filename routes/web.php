@@ -70,6 +70,7 @@ use App\Http\Controllers\Owner\AgentDeactivationController;
 use App\Http\Controllers\Owner\AgentInvitationController;
 use App\Http\Controllers\Owner\AgentInvitationReissueController;
 use App\Http\Controllers\Owner\DemoController;
+use App\Http\Controllers\Owner\ExportController;
 use App\Http\Controllers\Owner\PasswordResetLinkController;
 use App\Http\Controllers\WebAppManifestController;
 use App\Http\Middleware\EnsureContactIsActive;
@@ -277,6 +278,9 @@ Route::middleware([
         Route::get('/owner/demo', [DemoController::class, 'show'])->name('owner.demo.show');
         Route::post('/owner/demo', [DemoController::class, 'store'])->name('owner.demo.store');
         Route::delete('/owner/demo', [DemoController::class, 'destroy'])->name('owner.demo.destroy');
+        // データの書き出し（ExecPlan 042。access-control-and-roles.md「6.23」）。CSV は、リンクを開いただけで動かないよう POST で受け取る
+        Route::get('/owner/exports', [ExportController::class, 'index'])->name('owner.exports.index');
+        Route::post('/owner/exports/{type}', [ExportController::class, 'store'])->name('owner.exports.store');
     });
 
     Route::middleware(EnsureUserHasRole::any(UserRole::Engineer))->group(function () {

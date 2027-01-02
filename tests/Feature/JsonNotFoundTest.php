@@ -183,6 +183,8 @@ function numberedData(): array
             'user' => User::factory()->agent()->createOne()->id,
             'clientContact' => $invited->id,
             'invitation' => $engineerInvitation,
+            // 書き出しの種類。番号でなく語だが、ある種類と無い種類で、同じ 403・404 になることを見る
+            'type' => 'contracts',
         ],
         'contactInvitation' => $contactInvitation($invited),
         'agentInvitation' => $agentInvitation,
