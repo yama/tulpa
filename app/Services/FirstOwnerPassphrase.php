@@ -52,6 +52,7 @@ final class FirstOwnerPassphrase
      * @throws FirstOwnerPassphraseUnavailableException 書けないか、読み取れない（1時間に1回だけログに残す）
      * @throws FirstOwnerExistsException
      * @throws FirstOwnerBusyException
+     * @throws Throwable ログを書けない
      */
     public function prepare(): void
     {
@@ -70,9 +71,7 @@ final class FirstOwnerPassphrase
                 }
             });
         } catch (FirstOwnerPassphraseUnavailableException $exception) {
-            if (Cache::add('first-owner-passphrase|warned|'.$exception->reason, true, self::WARNING_INTERVAL_SECONDS)) {
-                Log::warning('最初のオーナーを作る画面を使えない: '.$exception->getMessage());
-            }
+            self::warn($exception->reason, '最初のオーナーを作る画面を使えない: '.$exception->getMessage());
 
             throw $exception;
         }
@@ -142,10 +141,32 @@ final class FirstOwnerPassphrase
      * 新しい値のファイルを置く。既にあれば上書きしない
      *
      * @throws FirstOwnerPassphraseUnavailableException 書けない
+     * @throws Throwable ログを書けない
      */
     private function place(): void
     {
-        $content = implode("\n", [
+        $content = self::content();
+        // 公開の場所を誤った環境で開かれても中身が出ないように、書きかけも .php にする
+        $temporary = $this->directory.'/first-owner-passphrase.'.bin2hex(random_bytes(8)).'.tmp.php';
+
+        try {
+            self::write($temporary, $content);
+            if (! $this->link($temporary) && ! $this->exists()) {
+                // link() が使えない。順番の中なので、ほかの処理とは重ならない。この間に強制終了されると欠けたファイルが残るが、読み取れないので使えない。
+                // 止まっても後から分かるように、書く前に残す
+                self::warn('written-directly', '合言葉のファイル（'.self::PATH.'）を、link() を使えないので直に書く。途中で止まると、欠けたファイルが残ることがある。');
+                self::write($this->path(), $content);
+            }
+        } catch (ErrorException) {
+            throw FirstOwnerPassphraseUnavailableException::notWritable();
+        } finally {
+            self::delete($temporary);
+        }
+    }
+
+    private static function content(): string
+    {
+        return implode("\n", [
             '<?php',
             '',
             '// Tulpa の、最初のオーナーを作る画面で使う合言葉。オーナーができると、このファイルは消える。',
@@ -153,19 +174,27 @@ final class FirstOwnerPassphrase
             self::LINE.Str::random(self::LENGTH),
             '',
         ]);
-        // 公開の場所を誤った環境で開かれても中身が出ないように、書きかけも .php にする
-        $temporary = $this->directory.'/first-owner-passphrase.'.bin2hex(random_bytes(8)).'.tmp.php';
+    }
+
+    /**
+     * 同じ理由の警告を、間隔をあけて残す
+     *
+     * @throws Throwable ログを書けない
+     */
+    private static function warn(string $reason, string $message): void
+    {
+        $key = 'first-owner-passphrase|warned|'.$reason;
+        if (! Cache::add($key, true, self::WARNING_INTERVAL_SECONDS)) {
+            return;
+        }
 
         try {
-            self::write($temporary, $content);
-            if (! $this->link($temporary) && ! $this->exists()) {
-                // link() が使えない。順番の中なので、ほかの処理とは重ならない。この間に強制終了されると欠けたファイルが残るが、読み取れないので使えない
-                self::write($this->path(), $content);
-            }
-        } catch (ErrorException) {
-            throw FirstOwnerPassphraseUnavailableException::notWritable();
-        } finally {
-            self::delete($temporary);
+            Log::warning($message);
+        } catch (Throwable $exception) {
+            // 控えだけが残ると、次から何も残さずに進む
+            Cache::forget($key);
+
+            throw $exception;
         }
     }
 

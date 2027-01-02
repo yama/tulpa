@@ -7,6 +7,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Tests\Support\FirstOwnerFile;
 use Tests\Support\ParallelProcesses;
 use Tests\Support\RegistrationUploads;
@@ -95,6 +96,8 @@ test('ファイルが無い状態で同時に2つ開くと、どちらにもフ�
 test('置く直前に、ほかの処理がファイルを置いていても、上書きしない', function () {
     FirstOwnerFile::put();
     $passphrase = new FirstOwnerPassphrase(FirstOwnerFile::directory());
+    // 直に書く道に入らないので、警告も出ない
+    Log::shouldReceive('warning')->never();
     // 順番のロックが外れて重なった形。無いことを確かめた後の所から動かす
     (fn () => $this->place())->call($passphrase);
 
@@ -120,19 +123,65 @@ test('書いている途中で強制終了されても、決めた名前のフ�
     expect(fn () => firstOwnerProcesses([['action' => 'prepare', 'file_size_limit' => $limit, 'is_killed' => true]])->finish())->toThrow(RuntimeException::class, '別のプロセスが失敗した')
         ->and(FirstOwnerFile::exists())->toBeFalse()
         ->and(FirstOwnerFile::names())->toHaveCount(1)
-        ->and(FirstOwnerFile::names()[0])->toEndWith('.tmp.php');
+        ->and(FirstOwnerFile::names()[0])->toEndWith('.tmp.php')
+        ->and(filesize(FirstOwnerFile::directory().'/'.FirstOwnerFile::names()[0]))->toBe($limit);
 
     get('/first-owner')->assertOk()->assertSee('name="passphrase"', false);
     post('/first-owner', [...firstOwnerAttempt('send', 'takahashi@example.net')['input'], 'passphrase' => FirstOwnerFile::value()])->assertRedirect('/login');
     expect(FirstOwnerFile::names())->toBe([]);
 });
 
+/**
+ * 合言葉のファイルを、終わりの $missing バイトを欠いた形で残す。決めた名前のファイルへ直に書いている途中の、強制終了
+ */
+function firstOwnerCutFile(int $missing): string
+{
+    FirstOwnerFile::directory();
+    (new FirstOwnerPassphrase(FirstOwnerFile::directory()))->prepare();
+    $length = (int) filesize(FirstOwnerFile::path());
+    unlink(FirstOwnerFile::path());
+
+    expect(fn () => firstOwnerProcesses([['action' => 'write', 'file_size_limit' => $length - $missing, 'is_killed' => true]])->finish())->toThrow(RuntimeException::class, '別のプロセスが失敗した')
+        ->and(FirstOwnerFile::names())->toBe([basename(FirstOwnerPassphrase::PATH)])
+        ->and(filesize(FirstOwnerFile::path()))->toBe($length - $missing);
+
+    return (string) file_get_contents(FirstOwnerFile::path());
+}
+
 // 2.31 の弱さ。link() が無いと、決めた名前のファイルへ直に書くしかない。安全な側（作れない側）へ倒れることを見る
-test('link() を止めているサーバーで、書いている途中で強制終了されると、欠けたファイルが残りうるが、それでは作れない', function () {
-    expect(fn () => firstOwnerProcesses([['action' => 'prepare', 'file_size_limit' => 100, 'is_killed' => true]], ['-d', 'disable_functions=link'])->finish())->toThrow(RuntimeException::class);
-    foreach (['', FirstOwnerFile::VALUE] as $passphrase) {
+test('決めた名前のファイルへ直に書いている途中で強制終了されると、欠けたファイルが残るが、残った値を送っても作れない', function (int $missing, int $length) {
+    $content = firstOwnerCutFile($missing);
+    // 合言葉の行の途中で切れている
+    expect(preg_match('#\n// 合言葉: ([A-Za-z0-9]*)\z#', $content, $matches))->toBe(1)->and(strlen($matches[1] ?? ''))->toBe($length);
+
+    foreach (['', $matches[1] ?? '', FirstOwnerFile::VALUE] as $passphrase) {
         post('/first-owner', [...firstOwnerAttempt('send', 'takahashi@example.net')['input'], 'passphrase' => $passphrase])->assertRedirect('/first-owner');
     }
+    get('/first-owner')->assertOk()->assertSee('から、合言葉を読み取れません。')->assertDontSee('name="passphrase"', false);
+    expect(User::query()->count())->toBe(0)->and(file_get_contents(FirstOwnerFile::path()))->toBe($content);
+})->with(['値が1文字も無い' => [41, 0], '値の途中' => [21, 20], '値の長さは足りるが、行の終わりが無い' => [5, 36]]);
+
+test('link() を止めているサーバーでは、書く前に、直に書くことが1行残る。くり返しても1時間に1行で、合言葉と絶対パスは入らない。使えるサーバーでは残らない', function (array $options, int $lines) {
+    /** @var list<string> $options */
+    $log = (string) tempnam(sys_get_temp_dir(), 'first-owner-log-');
+    try {
+        expect(firstOwnerProcesses([['action' => 'prepare', 'log' => $log, 'times' => 3]], $options)->finish())->toBe([($lines === 1 ? "logged-before-write\n" : '')."ok\nok\nok"]);
+        $written = (string) file_get_contents($log);
+    } finally {
+        unlink($log);
+    }
+
+    expect(substr_count($written, 'link() を使えないので直に書く'))->toBe($lines)
+        ->and(substr_count($written, "\n"))->toBe($lines);
+    expect($written)->not->toContain(FirstOwnerFile::value());
+    expect($written)->not->toContain(FirstOwnerFile::directory());
+    expect($written)->not->toContain(base_path());
+})->with(['link() を止めている' => [['-d', 'disable_functions=link'], 1], 'link() を使える' => [[], 0]]);
+
+test('直に書くことをログに残せなければ、何度開いても、決めた名前のファイルも書きかけも残らず、作れない', function () {
+    expect(firstOwnerProcesses([['action' => 'prepare', 'log' => '/proc/no-such-directory/laravel.log', 'times' => 2]], ['-d', 'disable_functions=link'])->finish())->toBe(["log-failed\nlog-failed"])
+        ->and(FirstOwnerFile::names())->toBe([]);
+    post('/first-owner', [...firstOwnerAttempt('send', 'takahashi@example.net')['input'], 'passphrase' => ''])->assertRedirect('/first-owner');
     expect(User::query()->count())->toBe(0);
 });
 

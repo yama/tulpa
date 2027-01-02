@@ -148,7 +148,7 @@ test('[043 U2-3] うまくいかないときの見方が、画面に出る文と
         'SFTP や FTPS で読めない' => ['`https://` の管理画面のファイルマネージャーで読む', 'それでも読めない構成がある', '`php artisan tulpa:create-owner`', '端末も無ければ、画面からは作れない'],
         $shown(FirstOwnerPassphraseUnavailableException::unreadable()) => ['合言葉のファイルを消して、画面を開き直す'],
         '「'.FirstOwnerController::INSECURE.'」' => ['HTTPS で公開し', '`APP_URL`'],
-        '「'.__('Server Error').'」' => ['DB の表がまだ無い', '`php artisan migrate --force`'],
+        '「'.__('Server Error').'」' => ['DB の表がまだ無い', '`php artisan migrate --force`', 'オーナーはできていることがある。`/login` からログインを試す', '`storage/logs` に書けるようにする'],
     ];
 
     foreach ($expected as $trouble => $texts) {
