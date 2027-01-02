@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\DemoData;
 use Tests\Support\ParallelProcesses;
@@ -280,11 +281,29 @@ test('[U5-2] デモモードの無い版のバックアップを、表を残し�
 
     // 手順書に書いた文で止まる
     expect(fn () => Artisan::call('migrate', ['--force' => true]))->toThrow(QueryException::class, "Table 'demo_runs' already exists");
-    DB::connection()->getPdo()->exec(DemoData::guideSql('DROP'));
+    DB::connection()->getPdo()->exec(DemoData::guideSql('DROP TABLE demo_runs'));
     expect(Artisan::call('migrate', ['--force' => true]))->toBe(0)
         ->and(DB::table('migrations')->where('migration', 'like', '%_create_demo_runs_table')->count())->toBe(1)
         ->and($contents())->toBe($before);
 
     actingAs($owner);
+    get('/agent/clients')->assertOk()->assertDontSee('デモ中')->assertSee($client->name);
+});
+
+test('[U5-2] エラーが出ていないのに印の表を消してしまっても、手順書のとおりに、migrations の記録を消してから流すと、表が戻り、本物のデータは変わらない', function () {
+    actingAs(DemoData::owner());
+    $client = Client::factory()->createOne(['name' => '本物の株式会社']);
+    $contents = fn (): array => array_diff_key(DemoData::snapshot(), ['demo_runs' => true, 'migrations' => true]);
+    $before = $contents();
+    DB::connection()->getPdo()->exec(DemoData::guideSql('DROP TABLE demo_runs'));
+    // もう一度流すだけでは戻らない
+    expect(Artisan::call('migrate', ['--force' => true]))->toBe(0)->and(Schema::hasTable('demo_runs'))->toBeFalse();
+
+    $migrations = DB::table('migrations')->count();
+    DB::connection()->getPdo()->exec(DemoData::guideSql('DELETE FROM migrations'));
+    expect(DB::table('migrations')->count())->toBe($migrations - 1)
+        ->and(Artisan::call('migrate', ['--force' => true]))->toBe(0)
+        ->and(DB::table('demo_runs')->count())->toBe(0)
+        ->and($contents())->toBe($before);
     get('/agent/clients')->assertOk()->assertDontSee('デモ中')->assertSee($client->name);
 });

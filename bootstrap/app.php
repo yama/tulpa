@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureContactIsActive;
 use App\Http\Middleware\EnsureUserHasRole;
+use App\Services\FailureNotices;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -31,6 +32,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(EnsureUserHasRole::class, EnsureContactIsActive::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // 予期しないエラーを控え、応答を返した後にオーナーへメールで知らせる（ExecPlan 041 U2）。元のログはそのまま書かれる
+        $exceptions->report(function (Throwable $exception): void {
+            FailureNotices::capture($exception);
+        });
+
         $rendersJson = fn (Request $request): bool => $request->is('api/*') || $request->expectsJson();
         $exceptions->shouldRenderJsonWhen($rendersJson);
 

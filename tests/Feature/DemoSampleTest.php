@@ -361,8 +361,12 @@ test('[U3-2][U3-3] いつ始めても、稼働記録と報告は、画面の操�
             ->and($revision->changed_by_user_id)->toBe($contracts->get($record->contract_id)?->engineer?->user_id)
             ->and([$revision->new_contract_id, $revision->new_work_date->toDateString(), $revision->new_start_time, $revision->new_end_time])->toBe([$record->contract_id, $record->work_date->toDateString(), $record->start_time, $record->end_time])
             ->and([$revision->previous_start_time, $revision->previous_end_time])->not->toBe([$revision->new_start_time, $revision->new_end_time])
-            ->and($revision->reason)->not->toBe('');
+            ->and($revision->reason)->not->toBe('')
+            // 記録は、直したときに更新されている
+            ->and($record->updated_at?->toDateTimeString())->toBe($revision->created_at->toDateTimeString());
     }
+    // 直していない記録は、作業の終わりに更新したまま（作業中なら、始めたとき）
+    expect(DB::table('work_records')->whereNotIn('id', DB::table('work_record_revisions')->select('work_record_id'))->whereRaw('updated_at <> timestamp(work_date, coalesce(end_time, start_time))')->count())->toBe(0);
 })->with(DEMO_START_DAYS);
 
 test('[U3-1] エージェントのダッシュボードに確認待ち8件、案内するエンジニアのホームに差戻し1件、担当者の一覧に確認待ち3件と差戻し1件が出る。今日の記録は無い', function () {
