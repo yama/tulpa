@@ -125,14 +125,13 @@ Sail を起動すると、Mailpit（送ったメールをブラウザで見る�
 
 ### 前からある環境で使う
 
-`.env` が既にある環境では、メールは今までどおりログに出ます。Mailpit へ切り替えるには、`.env` の次の行を書き換えます（無い行は足します）。ポートは、ほかの環境と重ならない番号にします。
+`.env` が既にある環境では、メールは今までどおりログに出ます。Mailpit へ切り替えるには、`.env` の次の行を書き換えます（無い行は足します）。`FORWARD_MAILPIT_DASHBOARD_PORT` は、ほかの環境と重ならない番号にします。`MAIL_PORT` は Compose の中の番号なので、どの環境でも `1025` です。
 
 ```dotenv
 MAIL_MAILER=smtp
 MAIL_HOST=mailpit
 MAIL_PORT=1025
 FORWARD_MAILPIT_DASHBOARD_PORT=8025
-FORWARD_MAILPIT_PORT=1025
 ```
 
 `MAIL_URL` の行があれば消し、コンテナを作り直します。
@@ -141,7 +140,7 @@ FORWARD_MAILPIT_PORT=1025
 ./vendor/bin/sail up -d --wait
 ```
 
-`FORWARD_MAILPIT_…` の行が無いと、空いているポートを Docker が起動のたびに選びます。番号は `./vendor/bin/sail port mailpit 8025` で見られます。
+`FORWARD_MAILPIT_DASHBOARD_PORT` の行が無いと、空いているポートを Docker が起動のたびに選びます。番号は `./vendor/bin/sail port mailpit 8025` で見られます。
 
 ### ログに戻す
 

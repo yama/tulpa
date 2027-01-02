@@ -165,12 +165,14 @@ test('local の Mailpit へは、暗号化の無いまま1通渡り、tulpa:mail
         ->and(substr_count($server->received(), 'RCPT TO:'))->toBe(1);
 });
 
-test('compose.yaml の mailpit は、版を固定し、外へ転送する設定を持たず、アプリの起動の条件にしない', function () {
+test('compose.yaml の mailpit は、版を固定し、画面だけをホストへ公開し、外へ転送する設定を持たず、アプリの起動の条件にしない', function () {
     /** @var array{services: array<string, array<string, mixed>>} $compose */
     $compose = Yaml::parseFile(base_path('compose.yaml'));
     $mailpit = $compose['services']['mailpit'];
 
     expect($mailpit['image'])->toMatch('/\Aaxllent\/mailpit:v\d+\.\d+\.\d+\z/')
+        // SMTP（1025）は公開しない
+        ->and($mailpit['ports'])->toBe(['${FORWARD_MAILPIT_DASHBOARD_PORT:-0}:8025'])
         // 転送（relay・forward）は、環境変数・起動の引数・設定のファイルのどれかで入れる
         ->and(array_keys($mailpit))->toEqualCanonicalizing(['image', 'ports', 'networks'])
         ->and($compose['services']['laravel.test']['depends_on'])->toBe(['mysql']);

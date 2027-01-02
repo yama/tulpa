@@ -55,12 +55,12 @@ services:
             retries: 3
             timeout: 5s
     # 開発環境で送ったメールを、外へ送らずにブラウザで見る道具（docs/setup/development.md「メールを見る」）。外へ転送する設定（relay・forward）は入れない。
+    # 公開するのは画面だけ。アプリは Compose の中の名前でつなぐので、SMTP（1025）は公開しない。
     # ポートの既定の 0 は、空いているポートを Docker に選ばせる。.env に行の無い前からの環境を2つ同時に起動しても、ぶつからないように
     mailpit:
         image: 'axllent/mailpit:v1.35.2'
         ports:
             - '${FORWARD_MAILPIT_DASHBOARD_PORT:-0}:8025'
-            - '${FORWARD_MAILPIT_PORT:-0}:1025'
         networks:
             - sail
 networks:
