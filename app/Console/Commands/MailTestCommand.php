@@ -60,9 +60,11 @@ final class MailTestCommand extends Command
             return self::FAILURE;
         }
 
-        $this->info($this->laravel->environment('production')
-            ? '試しのメールを、送信サーバーへ渡しました。届いたかは、受信箱（迷惑メールも）で確かめてください。'
-            : '本番以外なので、メールは外へ送っていません。MAIL_MAILER が log なら、本文がログ（storage/logs）に出ています。');
+        $this->info(match (true) {
+            $this->laravel->environment('production') => '試しのメールを、送信サーバーへ渡しました。届いたかは、受信箱（迷惑メールも）で確かめてください。',
+            $settings->isMailpit() => '試しのメールを、開発環境の Mailpit へ渡しました。本番以外なので、メールは外へ送っていません。Mailpit の画面（http://localhost の、.env の FORWARD_MAILPIT_DASHBOARD_PORT のポート）で見られます。',
+            default => '本番以外なので、メールは外へ送っていません。MAIL_MAILER が log なら、本文がログ（storage/logs）に出ています。',
+        });
 
         return self::SUCCESS;
     }

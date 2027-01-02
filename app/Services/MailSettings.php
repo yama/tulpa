@@ -12,7 +12,7 @@ use Throwable;
  *
  * - 見るのはメーラーの名前でなく、実際に使われる transport（MAIL_URL を解いた後。failover・roundrobin は中のメーラーを入れ子まで）
  * - 本番では、外へ届かない設定と、送信サーバーとの暗号化を切る設定、受け取った人が安全に開けないリンクになる設定を断る
- * - 本番以外では、外へ送らない transport だけが「送れる設定」。守りそのものは OutboundMailManager が行う
+ * - 本番以外では、外へ送らない transport と、開発環境の Mailpit だけが「送れる設定」。守りそのものは OutboundMailManager が行う
  * - 送信サーバーに届くかは確かめない（tulpa:mail-test で確かめる）
  * - デモの間は、設定によらず送れない（ExecPlan 040 U2）。設定を直しても送れないので、ほかの理由は並べない
  */
@@ -35,6 +35,14 @@ final class MailSettings
     public function isSendable(): bool
     {
         return $this->refusals() === [];
+    }
+
+    /**
+     * 既定のメーラーが、開発環境の Mailpit か。送れる設定のときに呼ぶ
+     */
+    public function isMailpit(): bool
+    {
+        return $this->manager->isMailpit($this->manager->resolvedConfig(config()->string('mail.default')) ?? []);
     }
 
     /**
@@ -90,6 +98,10 @@ final class MailSettings
         $transport = $config['transport'] ?? null;
         if (! is_string($transport) || trim($transport) === '') {
             return ["メーラー {$name} の送り方が決まっていません。.env の MAIL_URL を使わないなら、その行を消してください。"];
+        }
+
+        if ($this->manager->isMailpit($config)) {
+            return [];
         }
 
         // Laravel は、大文字や区切りの違う綴りも同じ transport として作る

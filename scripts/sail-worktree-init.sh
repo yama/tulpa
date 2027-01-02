@@ -6,6 +6,7 @@
 # - .env が既にあれば何も変えずに 0 で終わる（何度実行しても安全）
 # - 無ければ .env.example から作り、compose.yaml の ports が使う変数（APP_PORT・VITE_PORT・FORWARD_DB_PORT など）と
 #   APP_URL を書く。変数の一覧はここに持たず compose.yaml から読む
+# - メールは開発用の Mailpit へ渡す設定にする（.env.example は本番の導入でも写すので、log のまま）
 # - ポートは 20000 + 1000 × (compose.yaml での順番) + 枠（0〜999）。OS が一時的に使うポート（Linux は 32768 から）より下。
 #   枠はディレクトリの絶対パスのハッシュから始め、次のどれかと重なれば1つずつ進める
 #     - 同じリポジトリのほかのワークツリーの .env のポート（まだ起動していないものも避ける。ポートの行だけを読む）
@@ -31,6 +32,7 @@ exec python3 -I - <<'PY'
 import contextlib, errno, fcntl, hashlib, json, os, re, socket, subprocess, sys
 
 BASE, SLOTS, LIMIT = 20000, 1000, 32768
+MAIL = {"MAIL_MAILER": "smtp", "MAIL_HOST": "mailpit", "MAIL_PORT": 1025}
 OVERRIDES = [f"{stem}.override.{ext}" for stem in ("compose", "docker-compose") for ext in ("yaml", "yml")]
 
 
@@ -82,8 +84,9 @@ def published_ports(path):
         elif re.search(r"\b(extends|include|network_mode)\b|\\", line):
             die(unknown)
     names = [name for name, _ in found]
-    if "APP_PORT" not in names:
-        die(f"{path} の ports に APP_PORT が無い")
+    for name in ("APP_PORT", "FORWARD_MAILPIT_DASHBOARD_PORT"):
+        if name not in names:
+            die(f"{path} の ports に {name} が無い")
     if len(set(names)) != len(names):
         die(f"{path} の ports に同じ変数が2回ある")
     if BASE + SLOTS * len(names) > LIMIT:
@@ -191,6 +194,8 @@ def main():
     assigned = dict(zip(names, ports))
     url = f"http://localhost:{assigned['APP_PORT']}"
     text = with_value(read(".env.example"), "APP_URL", url, required=True)
+    for name, value in MAIL.items():
+        text = with_value(text, name, value, required=True)
     for name, port in assigned.items():
         text = with_value(text, name, port)
     try:
@@ -208,6 +213,7 @@ def main():
     for name, port in assigned.items():
         print(f"  {name}={port}")
     print(f"  APP_URL={url}")
+    print(f"  送ったメールを見る画面（Mailpit）: http://localhost:{assigned['FORWARD_MAILPIT_DASHBOARD_PORT']}")
 
 
 main()
