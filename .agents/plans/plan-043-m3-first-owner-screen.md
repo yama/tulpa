@@ -1,14 +1,14 @@
 # 最初のオーナーを、端末を使わず画面からも作れるようにする
 
-Status: in_progress
+Status: done
 Autonomy Level: B（実行＋報告）
-Scope: `app/Actions/CreateFirstOwner.php`・`app/Console/Commands/CreateOwnerCommand.php`・`app/Exceptions/`・`app/Http/Controllers/Auth/`・`app/Http/Requests/`・`app/Services/`・`app/View/`・`bootstrap/app.php`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/auth/`・`routes/web.php`・`tests/`
+Scope: `app/Actions/CreateFirstOwner.php`・`app/Console/Commands/CreateOwnerCommand.php`・`app/Exceptions/`・`app/Http/Controllers/Auth/`・`app/Http/Requests/`・`app/Services/`・`app/View/`・`bootstrap/app.php`・`docs/architecture/access-control-and-roles.md`・`docs/architecture/open-questions.md`・`docs/setup/`・`lang/`・`public/build/`・`resources/views/auth/`・`routes/web.php`・`tests/`
 Excluded: `app/Http/Requests/LoginRequest.php`・`app/Services/DemoMode.php`・`app/Services/MailSettings.php`・`tests/Feature/UserRoleTest.php`
 レビュー強度: 厳格 — ログインの前に、いちばん強いロール（オーナー）のユーザーを作る入口を新しく開くため（`.agents/PLANS.md`「レビュー強度」の厳格の 1。ロールの付け方と認証の入口）。守りのパスの `CreateFirstOwner`・`CreateOwnerCommand`・`app/Http/Controllers/Auth/` も変える
 Milestone: M3
 Depends On: 023, 026, 040
 Approved: 2027-01-02 AI（PoCの自走）
-Next Actor: AI
+Next Actor: なし
 GitHub: 未同期
 
 このExecPlanは生きたドキュメントです。`Progress`・`Surprises & Discoveries`・`Decision Log`・`Outcomes & Retrospective` の各セクションは実装の進行に合わせて随時更新してください。
@@ -92,7 +92,7 @@ AI が決めてよい: URL、クラスとファイルの名前と分け方、合
 ## Progress
 
 - [x] U1: （2027-01-02 18:25 JST）オーナーがいない間だけ、合言葉つきの画面から最初のオーナーを作れる。同時に送っても1人。ログイン画面に案内が出る。`6c1b932`（開始 `1523539`。手元の全19スイートと、DB に届かない状態の Larastan を通過。独立レビュー〔Fable〕は修正必須0で合格し、守りを10通り壊して全部テストが落ちた。`link()` の例外を書いた `2c3a668` も合格）
-- [ ] U2: 手順書に、画面から作る手順と、端末を使えないサーバーでの代わりの手段を書く
+- [x] U2: （2027-01-02 20:09 JST）手順書に、画面から作る手順と、端末を使えないサーバーでの代わりの手段を書く。`6a9b9bb`・`5b0d963`・`73d5a54`・`f6447d8`（開始 `d8913a7`。`origin/main` を取り込んだ `f6447d8` で、手元の全19スイートを通過。独立レビュー〔Fable〕は、手順書のとおりに動かして2回不合格にした後、`73d5a54` で合格。PR 全体は `f6447d8` で、コードと手順書に問題なし、`Scope` の書き漏れで不合格。この記録で直した）
 
 ## Surprises & Discoveries
 
@@ -109,6 +109,12 @@ U1 の実装で分かったこと:
 - オーナーがいても、この URL だけは、1分に31回目で 429 になる。存在しない URL とは、そこで見分けがつく。見分けられて困る情報は無い
 - `CreateOwnerTerminalTest` は本物の `artisan` を動かすので、開発環境に合言葉のファイルが残っていると消す。画面を開けば、また作られる
 - 画面に出す相対パス（`storage/app/…`）は、置き場所が `/app` の環境では絶対パスの一部と重なる。漏れを見るテストが、そこでは落ちた。U2 で、重ならない見方に直す
+
+U2 の実装とレビューで分かったこと:
+
+- 手順書のとおりに更新すると、古い画面が残ったまま「動いた」と出ることがある。Laravel は、ファイルの日時だけで画面を作り直すかを決める
+- 上書きだけで前の版に戻すと、残った新しい版のマイグレーションが、戻した DB の表を変える。空にしないで DB を書き戻すと、新しい版で増えた表が残り、次の更新が止まる
+- どちらも文を読むだけでは見つからず、古い版から動かして分かった
 
 ## Decision Log
 
@@ -160,9 +166,22 @@ U1 の実装で分かったこと:
   弱さ: PHP が覚えている古いコード（OPcache）は消えない。更新の直後に数秒だけ 500 になるのを見た。手順書に、待つことと PHP を動かし直すことを書いた。動かし直し方は、サーバーごとに違い、確かめていない。覆すと変わるもの: 手順書の2か所
   Date/Author: 2027-01-02 AI（U2 のレビューで分かったこと）
 
+- Decision: 再了承（AI、PoC の自走）。`Scope` に `docs/architecture/access-control-and-roles.md` と `docs/architecture/open-questions.md` の2つを足す
+  Rationale: 実装で分かった弱さ（`link()`）と、外した手段（phpMyAdmin）を、規則の正本と仮決めに書くため。2つの変更の中身は、上の再了承のとおり。`docs/architecture/` の全部には広げない
+  弱さ: 変えた後に `Scope` を足した。次からは、設計書を変えると決めた時に、`Scope` も同じコミットで直す。覆すと変わるもの: 状態行だけ
+  Date/Author: 2027-01-02 AI（PR 全体のレビューで分かったこと）
+
 ## Outcomes & Retrospective
 
-未記入。
+オーナーが1人もいない間だけ、ブラウザの画面から最初のオーナーを作れるようになった。サーバーのファイルの合言葉を入れないと作れず、同時に送っても1人しかできない。端末のコマンドは今のまま使える。
+
+残したこと:
+
+- この画面だけでは、端末なしで始められない。`vendor`・`APP_KEY`・`migrate` は、手順書の代わりの手段で用意する。Cron も端末も使えないサーバーでは始められない
+- 実際のレンタルサーバーでは、何も確かめていない（2.31 の「確かめ方」）。残る3つも端末なしで行う機能を作るかは、試した後にメンテナが決める
+- 認証の入口を、人が見ないまま入れた。リリースの前の、認証と権限の点検の対象にする
+
+学んだこと: 手順書は、書いたとおりに古い版から動かすと、読むだけでは見えない穴が出る。更新と、前の版に戻す手順は、両方を通しで試す。
 
 ## Context and Orientation
 
