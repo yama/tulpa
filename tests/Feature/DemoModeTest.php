@@ -131,7 +131,7 @@ test('[U1-1][U1-8] ダッシュボードのボタンで始め、会社を足し�
 
     $owner->post('/agent/clients', ['name' => '足した会社', 'address' => '', 'notes' => ''])->assertSessionHasNoErrors();
     $project = Project::query()->firstOrFail();
-    $owner->post("/agent/projects/{$project->id}", [...OpenedRows::field($project), ...$project->only(['description', 'skills', 'rate_min', 'rate_max', 'location', 'utilization_rate']), '_method' => 'PUT', 'title' => '変えた案件名', 'status' => 'active'])->assertSessionHasNoErrors();
+    $owner->post("/agent/projects/{$project->id}", [...OpenedRows::field($project), ...$project->only(['description', 'skills', 'rate_min', 'rate_max', 'location', 'utilization_rate', 'commercial_flow']), '_method' => 'PUT', 'title' => '変えた案件名', 'status' => 'active'])->assertSessionHasNoErrors();
     expect($project->refresh()->title)->toBe('変えた案件名');
 
     $html = (string) $owner->get('/owner/demo')->assertOk()->getContent();

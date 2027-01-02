@@ -35,6 +35,7 @@ const PROJECT_INPUT = [
     'rate_max' => '800000',
     'location' => '東京都港区',
     'utilization_rate' => '80',
+    'commercial_flow' => '元請け<b>"A" & B</b> → 自社',
     'status' => 'active',
 ];
 
@@ -47,10 +48,11 @@ const PROJECT_SAVED = [
     'rate_max' => 800000,
     'location' => PROJECT_INPUT['location'],
     'utilization_rate' => 80,
+    'commercial_flow' => PROJECT_INPUT['commercial_flow'],
     'status' => ProjectStatus::Active,
 ];
 
-const PROJECT_COLUMNS = ['client_id', 'title', 'description', 'skills', 'rate_min', 'rate_max', 'location', 'utilization_rate', 'status'];
+const PROJECT_COLUMNS = ['client_id', 'title', 'description', 'skills', 'rate_min', 'rate_max', 'location', 'utilization_rate', 'commercial_flow', 'status'];
 
 /** 開けるロール。RouteAccess の表から作らず直に書く */
 const PROJECT_SCREEN_ROLES = [UserRole::Owner, UserRole::Agent];
@@ -253,6 +255,7 @@ test('クライアントの詳細から登録すると、そのクライアン�
             '単価レンジ（月額・税抜）', '600,000円〜800,000円',
             '勤務地', '東京都港区',
             '稼働率', '80%',
+            '商流', e(PROJECT_INPUT['commercial_flow']),
         ], false)
         ->assertSee('href="'.route('agent.clients.show', $client).'"', false);
     PageHeading::assertOne((string) $show->getContent(), PROJECT_INPUT['title']);
@@ -288,16 +291,16 @@ test('案件名と状態のほかは空でも登録でき、詳細に「未登�
 
     post(route('agent.clients.projects.store', $client), [
         'title' => '最小の案件', 'description' => '', 'skills' => '', 'rate_min' => '', 'rate_max' => '',
-        'location' => '', 'utilization_rate' => '', 'status' => 'before_start',
+        'location' => '', 'utilization_rate' => '', 'commercial_flow' => '', 'status' => 'before_start',
     ])->assertRedirect();
 
     $project = Project::query()->sole();
     expect(projectSaved($project))->toBe([
         'title' => '最小の案件', 'description' => null, 'skills' => null, 'rate_min' => null, 'rate_max' => null,
-        'location' => null, 'utilization_rate' => null, 'status' => ProjectStatus::BeforeStart,
+        'location' => null, 'utilization_rate' => null, 'commercial_flow' => null, 'status' => ProjectStatus::BeforeStart,
     ]);
     get(route('agent.clients.projects.show', $project))->assertOk()->assertSeeInOrder([
-        '状態', '稼働前', '概要', '未登録', '必要スキル', '未登録', '単価レンジ（月額・税抜）', '未登録', '勤務地', '未登録', '稼働率', '未登録',
+        '状態', '稼働前', '概要', '未登録', '必要スキル', '未登録', '単価レンジ（月額・税抜）', '未登録', '勤務地', '未登録', '稼働率', '未登録', '商流', '未登録',
     ]);
 });
 
@@ -315,7 +318,7 @@ test('編集の画面は今の値を出し、保存すると値が変わって�
     $client = Client::factory()->createOne();
     $project = Project::factory()->for($client)->createOne([
         'title' => '元の案件名', 'description' => '元の概要', 'skills' => '元のスキル', 'rate_min' => 500000, 'rate_max' => 700000,
-        'location' => '元の勤務地', 'utilization_rate' => 60, 'status' => ProjectStatus::BeforeStart,
+        'location' => '元の勤務地', 'utilization_rate' => 60, 'commercial_flow' => '元の商流', 'status' => ProjectStatus::BeforeStart,
     ]);
     $other = Project::factory()->createOne();
     $otherBefore = $other->only(PROJECT_COLUMNS);
@@ -330,6 +333,7 @@ test('編集の画面は今の値を出し、保存すると値が変わって�
         ->assertSee('value="700000"', false)
         ->assertSee('value="元の勤務地"', false)
         ->assertSee('value="60"', false)
+        ->assertSee('value="元の商流"', false)
         ->assertSee('<option value="before_start" selected>稼働前</option>', false)
         ->assertDontSee('<option value="" selected', false);
 
@@ -421,6 +425,7 @@ dataset('omitted project field', [
     '単価レンジの上限' => ['rate_max', '単価レンジの上限の欄がありません。'],
     '勤務地' => ['location', '勤務地の欄がありません。'],
     '稼働率' => ['utilization_rate', '稼働率の欄がありません。'],
+    '商流' => ['commercial_flow', '商流の欄がありません。'],
 ]);
 
 test('任意の欄のキーを本文から省くと、登録でも編集でも誤りの文が出て、行は増えず変わらない', function (string $field, string $message) {
@@ -449,7 +454,7 @@ test('単価レンジの片方を省いた編集で、保存済みの片方と�
 
     put(route('agent.clients.projects.update', $project), [
         ...OpenedRows::field($project),
-        'title' => '変えた案件名', 'description' => null, 'skills' => null, 'location' => null, 'utilization_rate' => null,
+        'title' => '変えた案件名', 'description' => null, 'skills' => null, 'location' => null, 'utilization_rate' => null, 'commercial_flow' => null,
         'status' => 'active', ...$sent,
     ])->assertSessionHasErrors($omitted);
 

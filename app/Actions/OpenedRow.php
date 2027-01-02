@@ -22,7 +22,7 @@ final class OpenedRow
             'rate', 'settlement_min', 'settlement_max', 'payment_terms_days',
         ],
         Client::class => ['name', 'address', 'notes'],
-        Project::class => ['title', 'description', 'skills', 'rate_min', 'rate_max', 'location', 'utilization_rate', 'status'],
+        Project::class => ['title', 'description', 'skills', 'rate_min', 'rate_max', 'location', 'utilization_rate', 'commercial_flow', 'status'],
     ];
 
     /**

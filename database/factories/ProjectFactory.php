@@ -30,6 +30,7 @@ class ProjectFactory extends Factory
             'rate_max' => $rateMin + fake()->numberBetween(0, 20) * 10000,
             'location' => fake()->city(),
             'utilization_rate' => fake()->randomElement([60, 80, 100]),
+            'commercial_flow' => fake()->company().' → 自社',
             'status' => ProjectStatus::BeforeStart,
         ];
     }
