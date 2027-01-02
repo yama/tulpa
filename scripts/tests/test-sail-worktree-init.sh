@@ -69,6 +69,11 @@ if [ "$(value "$a" APP_URL)" = "http://localhost:$(value "$a" APP_PORT)" ]; then
 skip=$(printf '%s|' $keys)APP_URL
 if [ "$(grep -vE "^($skip)=" "$a/.env")" = "$(grep -vE "^($skip)=" "$TOP/.env.example")" ]; then ok "ほかの行は .env.example のまま"; else ng "ほかの行が変わった"; fi
 
+echo "== 送ったメールは Mailpit へ"
+if [ "$(grep -E '^MAIL_(MAILER|HOST|PORT|URL)=' "$a/.env")" = $'MAIL_MAILER=smtp\nMAIL_HOST=mailpit\nMAIL_PORT=1025' ]; then ok ".env のメールの行が Mailpit を指す（1行ずつ）"; else ng ".env のメールの行" "$(grep '^MAIL_' "$a/.env")"; fi
+if grep -qx 'MAIL_MAILER=log' "$a/.env.example"; then ok ".env.example は log のまま"; else ng ".env.example の MAIL_MAILER"; fi
+if printf '%s\n' "$a_out" | grep -q "Mailpit.*http://localhost:$(value "$a" FORWARD_MAILPIT_DASHBOARD_PORT)\$"; then ok "画面の URL を表示する"; else ng "画面の URL" "$a_out"; fi
+
 echo "== 既にある .env を変えない"
 before=$(cksum <"$a/.env"); run "$a"
 if [ "$rc" -eq 0 ] && has "$out" "既にある" && [ "$(cksum <"$a/.env")" = "$before" ]; then ok "2回目は何もしない"; else ng "2回目" "$(detail)"; fi
@@ -146,6 +151,7 @@ compose "ホストのネットワーク" "知らない書き方" "s/image: sail.
 compose "別のファイルの取り込み" "知らない書き方" "s/^services:/include: [other.yaml]\nservices:/"
 compose "同じ変数が2回" "同じ変数が2回" "s/FORWARD_DB_PORT:-3306/APP_PORT:-80/"
 compose "APP_PORT が無い" "APP_PORT が無い" "s/APP_PORT/WEB_PORT/"
+compose "Mailpit の画面のポートが無い" "FORWARD_MAILPIT_DASHBOARD_PORT が無い" "s/FORWARD_MAILPIT_DASHBOARD_PORT/OTHER_PORT/"
 sed "s/^\( *\)- '\${FORWARD_DB_PORT.*/&\n\1# 足したポート\n\1- \"\${FORWARD_MAIL_PORT:-8025}:8025\"/" "$TOP/compose.yaml" >"$b/compose.yaml"; again
 if [ "$rc" -eq 0 ] && value "$b" FORWARD_MAIL_PORT | grep -qE '^[0-9]+$'; then ok "compose.yaml に足したポートも割り当てる"; else ng "足したポート" "$(detail)"; fi
 cp "$TOP/compose.yaml" "$b/compose.yaml"
@@ -156,6 +162,7 @@ grep -v '^APP_URL=' "$TOP/.env.example" >"$b/.env.example"; again; refused ".env
 { cat "$TOP/.env.example"; echo 'APP_PORT=80'; } >"$b/.env.example"; again
 if [ "$rc" -eq 0 ] && [ "$(grep -c '^APP_PORT=' "$b/.env")" -eq 1 ] && [ "$(value "$b" APP_PORT)" != 80 ]; then ok ".env.example にあるポートの行は置き換える"; else ng ".env.example のポートの行" "$(detail)"; fi
 { cat "$TOP/.env.example"; printf 'APP_PORT=80\nAPP_PORT=81\n'; } >"$b/.env.example"; again; refused ".env.example にポートの行が2つ" "$b" "APP_PORT"
+grep -v '^MAIL_HOST=' "$TOP/.env.example" >"$b/.env.example"; again; refused ".env.example に MAIL_HOST が無い" "$b" "MAIL_HOST"
 rm "$b/.env.example"; again; refused ".env.example が無い" "$b" ".env.example を読めない"
 out=$(cd "$b" && bash scripts/sail-worktree-init.sh --force 2>&1); rc=$?
 if [ "$rc" -eq 2 ] && has "$out" "使い方"; then ok "引数があれば 2"; else ng "引数" "$(detail)"; fi

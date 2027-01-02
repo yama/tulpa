@@ -12,6 +12,7 @@ use Throwable;
 
 /**
  * 本番以外では、メールを外へ送らない MailManager（ExecPlan 026 U2。open-questions.md「2.12」）。本番では、暗号化できない送信サーバーへ送らない（同「7.31」）。
+ * 本番以外の例外は、開発環境（local）の Mailpit だけ（同「7.40」）。外へ転送しない、Compose の中の受け皿なので。
  * デモの間は、どの環境でも、どのメーラーでも送らない（ExecPlan 040 U2。access-control-and-roles.md「6.21」）。
  *
  * 既定のメーラーも、名前で選んだメーラーも、failover・roundrobin の中のメーラーも、送信の仕組み（transport）は allowedTransport() で
@@ -25,6 +26,9 @@ final class OutboundMailManager extends MailManager
 
     /** ほかのメーラーへ渡すだけの transport。中のメーラーも1つずつ同じ検査を通る */
     public const GROUPS = ['failover', 'roundrobin'];
+
+    /** compose.yaml の mailpit サービスの名前。Compose の中だけで通じる */
+    private const MAILPIT_HOST = 'mailpit';
 
     /**
      * 送る直前にデモ中かを見るメーラーを作る。名前で選ぶメーラーも、ここで作られる（resolve() が、名前を付けて呼ぶ）。標準との違いは、メーラーのクラスだけ
@@ -71,7 +75,7 @@ final class OutboundMailManager extends MailManager
      */
     private function allowedTransport(array $config): TransportInterface
     {
-        if (! $this->app->environment('production')) {
+        if (! $this->app->environment('production') && ! $this->isMailpit($config)) {
             $transport = $config['transport'] ?? config('mail.driver');
             // extend で足した処理は、名前が log でも中身が分からない
             if (! is_string($transport) || ! in_array($transport, [...self::LOCAL, ...self::GROUPS], true) || isset($this->customCreators[$transport])) {
@@ -80,6 +84,19 @@ final class OutboundMailManager extends MailManager
         }
 
         return parent::createSymfonyTransport($config);
+    }
+
+    /**
+     * 開発環境の Mailpit へ渡す設定か。localhost などは、本物の送信サーバーがありうるので通さない
+     *
+     * @param  array<array-key, mixed>  $config  MAIL_URL を解いた後の、メーラーの設定
+     */
+    public function isMailpit(array $config): bool
+    {
+        return $this->app->environment('local')
+            && ($config['transport'] ?? null) === 'smtp'
+            && ($config['host'] ?? null) === self::MAILPIT_HOST
+            && ! isset($this->customCreators['smtp']);
     }
 
     private function assertNotDemo(): void
@@ -92,14 +109,14 @@ final class OutboundMailManager extends MailManager
 
     /**
      * 送信サーバーとの暗号化を、いつも必須にする（open-questions.md「7.31」）。failover・roundrobin の中も、名前で選んだメーラーも、ここを通る。
-     * 本番以外では、上の allowedTransport() が smtp を断るので、ここには来ない
+     * 本番以外でここに来るのは、暗号化に対応していない開発環境の Mailpit だけ。暗号化せずに渡す
      *
      * @param  array<array-key, mixed>  $config
      */
     #[Override]
     protected function createSmtpTransport(array $config)
     {
-        return parent::createSmtpTransport([...$config, ...array_fill_keys(SmtpEncryption::OPTIONS, true)]);
+        return parent::createSmtpTransport([...$config, ...array_fill_keys(SmtpEncryption::OPTIONS, ! $this->isMailpit($config))]);
     }
 
     /**
