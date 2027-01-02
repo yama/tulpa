@@ -276,7 +276,9 @@ test('画面と応答のヘッダーに、合言葉の値もサーバーの絶�
 
     $shown = $response->getContent()."\n".$response->headers;
     expect($shown)->not->toContain(FirstOwnerFile::VALUE);
-    expect($shown)->not->toContain(base_path());
+    // 前に文字の続く所は数えない。置き場所が /app だと、相対パス（storage/app/…）の途中と重なる
+    expect($shown)->not->toMatch('#(?<![\w.-])'.preg_quote(base_path(), '#').'(?![\w-])#');
+    expect($shown)->not->toContain(storage_path());
     expect($shown)->not->toContain(FirstOwnerFile::directory());
 })->with([
     'フォーム' => [fn () => null],
